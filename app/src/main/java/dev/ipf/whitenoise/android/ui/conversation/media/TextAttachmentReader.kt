@@ -189,7 +189,7 @@ internal fun TextAttachmentReaderDialog(
                 clipboard.copy(value, "text attachment")
             },
             onReadAloud = if (speechContext != null) ({ preview -> start(preview) }) else null,
-            onSave = if (actions.canSave) ({ scope.launch { actions.save() } }) else null,
+            onSave = if (actions.canSave) actions::save else null,
             onShare = if (actions.canShare) ({ scope.launch { actions.share() } }) else null,
             shareBusy = actions.sharing,
             readAloudBusy = speechRequested,
@@ -198,7 +198,7 @@ internal fun TextAttachmentReaderDialog(
                     { close { scope.launch { open() } } }
                 },
             mentionDisplayName = appState::mentionDisplayName,
-            onNostrProfileTap = appState::presentProfile,
+            onNostrProfileTap = textAttachmentProfileTap(appState),
             transport = {
                 val host = dev.ipf.whitenoise.android.ui.conversation.LocalShellPlaybackHost.current
                 val bodyClick = dev.ipf.whitenoise.android.ui.conversation.LocalPlaybackDialogBodyClickHost.current

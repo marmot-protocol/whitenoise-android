@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.audio.DictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
+import dev.ipf.whitenoise.android.audio.endMessageEditDictation
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
@@ -67,11 +68,13 @@ internal interface AppConversationDictationHost {
 
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
+    /** Names and titles already in memory for this chat, which may help spell what is dictated into it. */
+    fun preferredSpeechWords(target: ConversationDictationTarget): Sequence<String>
+
+    /** Sends [request] as an ordinary text message of the mounted [controller], reporting through its callbacks. */
     suspend fun sendConversationText(
         controller: ConversationController,
-        text: String,
-        onSendSettled: (durablyAccepted: Boolean) -> Unit,
-        onAccepted: () -> Unit,
+        request: ConversationDictationSendRequest,
     ): Boolean
 
     suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean
@@ -121,6 +124,7 @@ internal class AppConversationDictation(
                 readDraft = ::conversationDictationDraftSnapshot,
                 writeDraft = ::setConversationDictationDraftIfCurrent,
                 completionWrite = ::writeCompletedDictationDraft,
+                mountedEdits = { account, group -> host.newestMatchingController(account, group)?.unsavedEdits },
                 // Chat rows are a refreshable projection, not proof that the immutable origin was removed.
                 targetAvailable = { accountRef, _ ->
                     host.accounts.any { it.label == accountRef && it.signedOut != true }
@@ -160,6 +164,7 @@ internal class AppConversationDictation(
                 },
                 sendTranscriptIfOriginUnchanged = ::sendDictationTranscriptIfOriginUnchanged,
                 detachedTranslation = ::detachedDictationTranslation,
+                preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
                     host.presentDictationSendBlocked(cause)
@@ -249,7 +254,8 @@ internal class AppConversationDictation(
 
     /**
      * Runs on the process mutationsScope's main dispatcher, as do composer mode changes.
-     * The draft claim is taken with origin resolution. Mounted admission rechecks the route after native reads.
+     * The draft is reserved with origin resolution. Mounted admission rechecks the route after native reads.
+     * Each transport claims [ConversationDictationSendRequest.beginDispatch] itself, right before it publishes.
      * Failed or unknown sends preserve their captured text instead of borrowing another editor's state.
      */
     internal suspend fun sendDictationTranscriptIfOriginUnchanged(request: ConversationDictationSendRequest): Boolean {
@@ -277,7 +283,7 @@ internal class AppConversationDictation(
         }
     }
 
-    /** Verifies draft revision, reply origin, and claims the dictation dispatch before any send checks run. */
+    /** Verifies draft revision, reply origin, and reserves the captured draft before any send checks run. */
     private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
@@ -297,7 +303,7 @@ internal class AppConversationDictation(
                 is ConversationDictationReplyTargetResolution.Mounted ->
                     !initialReply.controller.agentAnswerWrites().inProgress
             }
-        return draftMatches && replyOriginAvailable && request.beginDispatch()
+        return draftMatches && replyOriginAvailable && request.reserveDispatch()
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =
@@ -332,12 +338,12 @@ internal class AppConversationDictation(
             durablyAccepted =
                 host.sendConversationText(
                     controller,
-                    request.payload,
-                    onSendSettled = request.onTextSendSettled,
-                    onAccepted = {
-                        pendingShown = true
-                        request.onPendingShown()
-                    },
+                    request.copy(
+                        onPendingShown = {
+                            pendingShown = true
+                            request.onPendingShown()
+                        },
+                    ),
                 )
             if (!durablyAccepted && !pendingShown) rejectDictationDispatchBeforeTransport(request) else durablyAccepted
         } finally {
@@ -350,14 +356,14 @@ internal class AppConversationDictation(
     /**
      * Sends the dictated text together with the composer's staged attachments, as an ordinary Send would.
      *
-     * A refusal publishes nothing and releases the dispatch claim, so the transcript returns to the draft
+     * A refusal publishes nothing and releases the reserved draft, so the transcript returns to the draft
      * with the attachments still staged instead of leaving as a text-only message.
      */
     private suspend fun sendDictationWithStagedAttachments(
         staged: StagedAttachmentSender,
         request: ConversationDictationSendRequest,
     ): Boolean {
-        if (staged.sendWithCaption(request.payload, request.onPendingShown)) return true
+        if (staged.sendWithCaption(request.payload, request.beginDispatch, request.onPendingShown)) return true
         return rejectDictationDispatchBeforeTransport(request)
     }
 }
@@ -387,6 +393,9 @@ internal fun dictationFailureLabelResource(
     when (reason) {
         ConversationDictationFailure.ProviderUnavailable -> dictationProviderUnavailableResource(context)
         ConversationDictationFailure.ProviderAccessRejected -> R.string.dictation_provider_access_rejected
+        ConversationDictationFailure.SpeechModelNeeded -> R.string.speech_model_needed
+        ConversationDictationFailure.SpeechModelDownloading -> R.string.speech_model_downloading
+        ConversationDictationFailure.SpeechLanguageUnsupported -> R.string.speech_language_unsupported
         ConversationDictationFailure.PermissionDenied -> R.string.dictation_permission_denied
         ConversationDictationFailure.PermissionPermanentlyDenied -> R.string.dictation_permission_denied_permanently
         ConversationDictationFailure.MicrophoneMuted -> R.string.dictation_microphone_muted
@@ -425,3 +434,11 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
         DictationProviderRecoveryGuidance.GenericUnavailable -> R.string.dictation_provider_unavailable
     }
 }
+
+/** The conversation's unsaved edits; when a message edit ends, a dictation meant for it ends too. */
+internal fun ConversationController.dictationAwareUnsavedEdits() =
+    ConversationUnsavedEdits { messageId ->
+        appState.dictation
+            .initializedController()
+            ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)
+    }

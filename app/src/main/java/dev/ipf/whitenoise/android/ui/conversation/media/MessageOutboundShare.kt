@@ -10,13 +10,12 @@ import android.net.Uri
 import androidx.core.content.FileProvider
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
-import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
-import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
+import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.exportFileName
 import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
@@ -275,20 +274,17 @@ internal suspend fun launchStagedMessageShare(
  * MDK lacks a retained body, such as optimistic in-memory sends). The complete set is bounded before one chooser
  * launch; partial failure or cancellation releases every acquired lease and deletes every staged file.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 internal suspend fun stageMessageShareStreams(
     context: Context,
     accountRef: String,
     sources: List<MessageShareAttachmentSource>,
-    acquireHandoff: (suspend (MessageShareAttachmentSource) -> OwnedAttachmentHandoff?)? = null,
+    bodyToken: AttachmentBodyFence.Token,
+    writePermit: SharedPlaintextWrite,
+    messageFence: Long,
+    acquireHandoff: (suspend (MessageShareAttachmentSource) -> OwnedAttachmentHandoff?)?,
     resolveSource: suspend (MessageShareAttachmentSource) -> AttachmentPlaintext,
 ): StagedMessageShareStreams {
-    if (sources.isEmpty()) return StagedMessageShareStreams(emptyList(), emptyList())
-    val bodyToken =
-        AttachmentBodyFence.capture(accountRef)
-            ?: cancelStagedShare("shared attachment cleanup is in progress")
-    val writePermit = captureSharedPlaintextWrite(accountRef)
-    val messageFence = AttachmentCachePublication.captureMessageFence()
     val protectedFiles = mutableListOf<File>()
     val acquiredHandoffs = mutableListOf<OwnedAttachmentHandoff>()
     var totalBytes = 0L

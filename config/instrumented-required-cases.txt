@@ -27,9 +27,6 @@ dev.ipf.whitenoise.android.media.BackgroundReceiptPolicyDiagnosticsAndroidTest#p
 dev.ipf.whitenoise.android.ui.chats.newchat.NewMessagePreparationAndroidTest#recipientRemainsActionableWhileProfilePrewarmAndLookupAreDelayed
 dev.ipf.whitenoise.android.state.ChatListColdStartDirectPeerPresentationFfiIntegrationTest#processRecreation_unnamedDirectChat_rendersDurablePeerPresentationOnFirstFrame
 
-# #4796: recovery words stay out of autofill and non-accessibility services in the real window, then release.
-dev.ipf.whitenoise.android.ui.settings.HistoryBackupsRecoveryWordsHostAndroidTest#recoveryWordsHostIsHiddenFromAutofillAndSensitiveWhileShownThenRestored
-
 # #3310: a DM abandoned after a refused handover stays forgotten through real old-group delivery and restart.
 dev.ipf.whitenoise.android.state.DmAbandonmentAndroidTest#newlyStartedDm_abandonedAfterHandoverAttempt_staysForgottenThroughDeliveryAndRestart
 
@@ -294,3 +291,18 @@ dev.ipf.whitenoise.android.media.sandbox.MediaAvPerformanceDeviceTest#measurePro
 dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#savedPinMatchesIndependentPackageManagerDigestAndIsStable
 dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#bindingRecordedForAnotherPackagesCertificateIsRefused
 dev.ipf.whitenoise.android.amber.SignerCertificatePinDeviceTest#missingPackageFailsClosed
+
+# Sign-in, link request and changed key questions show their answers on a real screen and send only the chosen one.
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#linkingElsewhereWithdrawsTheRejection
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#recognizingASignInSaysHowToLinkIt
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#repeatedLinkRequestOffersReviewAndNeverLink
+dev.ipf.whitenoise.android.ui.devices.LinkedDeviceQuestionsDeviceTest#hidingAChangedKeyAsksFirst
+
+# Leaving a chat that is read to the end clears its unread badges while an earlier read is still under way.
+dev.ipf.whitenoise.android.ui.navigation.VisibleMentionReadBackDeviceTest#backClearsTheVisibleLatestMentionWhileEarlierReadIsInFlight
+
+# #2452: a re-invited member is shown as reached only once a relay holds their Welcome, and an account that is not
+# selected gets its invitation and a notification naming it, also when the app started offline.
+dev.ipf.whitenoise.android.state.RemovedMemberReinviteDeviceTest#reinvitedMemberIsNotShownAsReachedUntilTheirInvitationIsStored
+dev.ipf.whitenoise.android.state.UnselectedAccountInviteDeviceTest#startupAndCatchUpDeliverAnInvitationToTheUnselectedAccount
+dev.ipf.whitenoise.android.state.UnselectedAccountInviteDeviceTest#offlineStartDeliversTheInvitationToTheUnselectedAccountAfterReconnecting

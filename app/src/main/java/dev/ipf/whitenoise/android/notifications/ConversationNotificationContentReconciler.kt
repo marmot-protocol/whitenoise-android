@@ -21,6 +21,7 @@ internal data class ActiveConversationCard(
     val groupIdHex: String,
     val messageIdHex: String?,
     val isMessageCard: Boolean,
+    val isMentionCard: Boolean,
     val contentSinceMs: Long,
     val entryMessageIds: List<String?>,
 )
@@ -198,6 +199,7 @@ internal class ConversationNotificationContentReconciler(
         REMOVED_CONTENT_EXTRAS.forEach(builder.extras::remove)
         val newestKeptId = publisher.entryMessageId(kept.last())
         if (newestKeptId != conversationCardMessageIdHex(live)) {
+            NotificationMarkReadNotice.clear(context, builder, live)
             builder.clearActions()
             LocalNotificationFormatter.conversationScopeOfCard(key.tag, key.id)?.let { (accountRef, groupIdHex) ->
                 val target =
@@ -258,6 +260,7 @@ internal class ConversationNotificationContentReconciler(
                         groupIdHex = groupIdHex,
                         messageIdHex = conversationCardMessageIdHex(sbn.notification),
                         isMessageCard = sbn.id == LocalNotificationFormatter.MESSAGE_NOTIFICATION_ID,
+                        isMentionCard = sbn.id == LocalNotificationFormatter.MENTION_NOTIFICATION_ID,
                         contentSinceMs = entries.flatten().minOfOrNull { it.timestamp } ?: sbn.notification.`when`,
                         entryMessageIds = entries.map(publisher::entryMessageId),
                     )

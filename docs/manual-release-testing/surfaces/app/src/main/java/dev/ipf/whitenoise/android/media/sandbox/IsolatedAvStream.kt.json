@@ -34,6 +34,14 @@
         "test_ids": [
           "MED-084"
         ]
+      },
+      {
+        "surface": "Next playback stream can start once the last source cleanup ends",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAvStream.kt",
+        "anchor": "onCleanupFinished = ::finishIfPossible",
+        "test_ids": [
+          "MED-046"
+        ]
       }
     ]
   },

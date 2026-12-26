@@ -10,6 +10,15 @@
         "test_ids": [
           "PRO-019"
         ]
+      },
+      {
+        "surface": "An address is looked up only after the person asks its domain",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientResolution.kt",
+        "anchor": "val awaitsRequest =",
+        "test_ids": [
+          "NCH-003",
+          "NCH-016"
+        ]
       }
     ]
   },

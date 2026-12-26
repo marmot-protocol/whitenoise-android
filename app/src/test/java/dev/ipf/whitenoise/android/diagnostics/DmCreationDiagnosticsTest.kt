@@ -63,7 +63,6 @@ class DmCreationDiagnosticsTest {
                             runtimeGeneration = 1,
                             query = "private-query",
                             targetReference = "private-recipient",
-                            retryKey = 0,
                         ),
                         prewarm = {
                             finishPrewarm.await()
@@ -182,6 +181,10 @@ class DmCreationDiagnosticsTest {
         assertEquals(
             DmCreationFailure.LOOKUP_UNAVAILABLE,
             dmCreationFailure(MarmotKitException.DirectoryLookupIncomplete(PRIVATE)),
+        )
+        assertEquals(
+            DmCreationFailure.INVITE_UPLOAD,
+            dmCreationFailure(MarmotKitException.RatchetTreeBlobUploadFailed()),
         )
     }
 

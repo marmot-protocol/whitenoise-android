@@ -1,13 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -113,6 +118,52 @@ class OptimisticGroupRosterMutationTest {
                     mutations = listOf(OptimisticGroupRosterMutation.Invite(canonicalRefs)),
                 ),
             )
+        }
+
+    /** Invitees are looked up one after another, and the first that fails decides the error and ends the lookups. */
+    @Test
+    fun firstFailingInviteeDecidesTheErrorAndEndsTheLookups() =
+        runBlocking {
+            val offline = IllegalStateException("offline")
+            for (failure in listOf(null, offline, CancellationException("closed"))) {
+                val lookups = mutableListOf<String>()
+                val caught =
+                    runCatching {
+                        canonicalGroupInviteRefs(listOf("ada", "ben", "cleo")) { ref ->
+                            lookups += ref
+                            if (ref != "ben") ref else failure?.let { throw it }
+                        }
+                    }.exceptionOrNull()
+                assertEquals(listOf("ada", "ben"), lookups)
+                if (failure == null) {
+                    assertEquals("Invalid member reference", (caught as IllegalArgumentException).message)
+                } else {
+                    assertSame(failure, caught)
+                }
+            }
+        }
+
+    /** Leaving the screen stops the open lookup, and nobody else is looked up. */
+    @Test
+    fun cancelledInviteStopsItsOpenLookup() =
+        runBlocking {
+            val lookups = mutableListOf<String>()
+            var stopped = false
+            val resolving =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    canonicalGroupInviteRefs(listOf("ada", "ben")) { ref ->
+                        lookups += ref
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            stopped = true
+                        }
+                    }
+                }
+            assertFalse(stopped)
+            resolving.cancelAndJoin()
+            assertTrue(stopped)
+            assertEquals(listOf("ada"), lookups)
         }
 
     @Test

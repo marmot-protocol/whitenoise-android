@@ -9,7 +9,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -19,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.ProfileLink
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
@@ -165,7 +163,6 @@ private fun NewMessageAccountScreen(
         }
     var profileTimingKey by remember(session) { mutableStateOf<NewMessageRecipientPreparationKey?>(null) }
     val queryState = rememberTextFieldState()
-    var searchRetry by remember { mutableIntStateOf(0) }
     val query = queryState.text.toString()
     var scannerSession by remember { mutableStateOf<Long?>(null) }
     var agentSettingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -228,9 +225,8 @@ private fun NewMessageAccountScreen(
             deriveRecipientCandidates(appState, activeHex)
         }
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
-    val addressQuery = ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05
-    val resolution =
-        rememberRecipientResolution(query, appState, retryKey = searchRetry) { stage ->
+    val lookup =
+        rememberRecipientLookup(query, appState) { stage ->
             when (stage) {
                 RecipientResolutionStage.Cleared ->
                     appState.abandonChatCreateOpenTiming(ChatCreateOpenTiming.STAGE_RECIPIENT_REPLACED)
@@ -249,12 +245,9 @@ private fun NewMessageAccountScreen(
                     appState.markChatCreateOpenStage(ChatCreateOpenTiming.STAGE_PROFILE_REFRESH_RETURN)
             }
         }
-    val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    // Not keyed on the query: the search state keys each request itself, and keeps its follow read and debounce
-    // across keystrokes.
-    val userSearch by rememberRecipientUserSearchState(directoryQuery, appState, retryKey = searchRetry)
-    val discovered = userSearch.candidates
-    val followedIds = userSearch.followedAccountIds
+    val resolution = lookup.resolution
+    val discovered = lookup.search.candidates
+    val followedIds = lookup.search.followedAccountIds
     val matches =
         remember(query, resolution.resolvedHex, candidates, discovered, followedIds, activeHex) {
             recipientDirectoryMatches(
@@ -281,7 +274,6 @@ private fun NewMessageAccountScreen(
                 runtimeGeneration = runtimeGeneration,
                 query = query,
                 targetReference = appState.npubForDisplay(resolvedHex).ifBlank { resolvedHex },
-                retryKey = searchRetry,
                 chatRevision = appState.forwardTargetsRevision,
             )
         } else {
@@ -459,7 +451,7 @@ private fun NewMessageAccountScreen(
             resolutionHex = resolution.resolvedHex,
             resolvedHex = resolvedHex,
             matches = matches,
-            addressFallback = addressQuery && resolution.resolvedHex == null,
+            addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null,
             addressResultLabel = stringResource(R.string.user_search_address_result),
         )
 
@@ -493,7 +485,7 @@ private fun NewMessageAccountScreen(
             },
             invite = ::shareInvite,
             agentSettings = { if (canInteract() && !inviteShareInProgress) agentSettingsOpen = true },
-            retrySearch = { if (canInteract()) searchRetry++ },
+            lookup = lookup.actions.guardedBy(::canInteract),
             retryChat = {
                 startChatError?.let { error ->
                     openOrCreateChat(error.npub, error.progressHex, error.recipientName, error.retryGroupIdHex)
@@ -561,13 +553,10 @@ private fun NewMessageAccountScreen(
             isValidNpub = { npub -> appState.accountIdHexForMention(npub) != null || isValidPastedNpub(npub) },
             queryState = queryState,
             people = people,
-            search = userSearch,
-            resolvingIdentifier = identifierQuery && resolution.state == RecipientPreviewState.Resolving,
+            lookup = lookup.feedback,
             connectQrEnabled = myQrContent != null,
             creatingHex = creatingHex,
             error = startChatError,
-            retryableIdentifier = addressQuery,
-            identifierLookupFailed = recipientAddressLookupFailed(query, resolution.state),
             actions = actions,
             friendsEntry = friendsOnMarmotEntry(friends),
         )

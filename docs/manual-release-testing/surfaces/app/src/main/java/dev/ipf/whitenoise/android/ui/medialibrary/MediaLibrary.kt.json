@@ -12,16 +12,6 @@
         ]
       },
       {
-        "surface": "MonthSectionedColumn",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
-        "anchor": "fun <T> MonthSectionedColumn(",
-        "test_ids": [
-          "INT-001",
-          "GRP-018",
-          "FIND-017"
-        ]
-      },
-      {
         "surface": "EmptyPlaceholder",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "fun EmptyPlaceholder(",
@@ -147,14 +137,6 @@
         ]
       },
       {
-        "surface": "string:shared_content_go_to_message",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
-        "anchor": "R.string.shared_content_go_to_message",
-        "test_ids": [
-          "INT-001"
-        ]
-      },
-      {
         "surface": "string:shared_media_empty_files",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "R.string.shared_media_empty_files",
@@ -175,7 +157,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "R.string.shared_media_save",
         "test_ids": [
-          "INT-001"
+          "INT-001",
+          "MED-106"
         ]
       },
       {
@@ -205,14 +188,6 @@
         ]
       },
       {
-        "surface": "R.string.shared_content_go_to_message",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
-        "anchor": "R.string.shared_content_go_to_message",
-        "test_ids": [
-          "GRP-018"
-        ]
-      },
-      {
         "surface": "Custom emoji excluded from shared media and the viewer",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "internal fun TimelineMessage.mediaAttachments(",
@@ -236,7 +211,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
         "anchor": "rememberDocumentSaveFallback(appState, controller.group.groupIdHex)",
         "test_ids": [
-          "STB-001"
+          "STB-001",
+          "MED-106"
         ]
       },
       {

@@ -248,12 +248,15 @@ internal fun ChatsController.projectionAccountIdHex(): String? = boundAccountIdH
 /** Trace slice for one full retained-window projection, the main-thread cost hidden updates must not pay. */
 internal const val CHAT_LIST_PROJECTION_TRACE = "WhiteNoise.chatList.projection"
 
-/** Projects the existing backing rows without retaining another presentation snapshot. */
+/** Projects the existing backing rows, except invitations being declined, without retaining another snapshot. */
 internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? = projectionAccountIdHex()): List<ChatListItem> {
     Trace.beginSection(CHAT_LIST_PROJECTION_TRACE)
     try {
         val projector = rowProjector(activeAccountIdHex)
-        return chatRows.map(projector::retained)
+        val declines = appState.attachedChatList.inviteDeclines
+        return chatRows
+            .filterNot { declines.hides(activeAccountIdHex, it.groupIdHex, groupRecordsById[it.groupIdHex]) }
+            .map(projector::retained)
     } finally {
         Trace.endSection()
     }
@@ -364,7 +367,7 @@ internal fun ChatsController.retainedGroupIds(): Set<String> = chatRowsByGroup.k
  * replaced controller recomputing after an account switch never decodes its rows in the new account's worker.
  * Pending/unresolved invites, blocked DM peers, unavailable block state, and blocked latest senders are skipped
  * both immediately and on deferred profile-URL arrival. A direct chat whose peer's picture MDK already stores
- * downloads nothing for that peer, since its next notification reads the stored copy (#6081).
+ * downloads nothing for that peer; [warmStoredNotificationPictures] decodes the stored copy instead (#6081).
  */
 internal fun ChatsController.preWarmNotificationAvatars(
     item: ChatListItem,

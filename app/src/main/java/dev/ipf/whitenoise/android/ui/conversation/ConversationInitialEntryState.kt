@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.isLoadingPage
+import dev.ipf.whitenoise.android.state.isWithheld
 import kotlinx.coroutines.flow.first
 
 /** First-open loading and recovery. The surface retains a stalled backfill when its composition leaves. */
@@ -135,8 +136,9 @@ internal fun ConversationInitialBackfillEffect(
         latestRenderableId,
         entry.backfillRetryGeneration,
     ) {
-        // Wait inside the effect so its own page request cannot restart it.
-        snapshotFlow { controller.isLoading || controller.isLoadingPage }.first { !it }
+        // Wait inside the effect so its own page request cannot restart it. A withheld window has rows it may not
+        // show yet, so paging past it would only leave the chat at its oldest history (#5909).
+        snapshotFlow { controller.isLoading || controller.isLoadingPage || controller.isWithheld }.first { !it }
         val shouldPage =
             entry.prepareBackfill(
                 hasInitialPosition = position.initialTimelineAnchored.value || hasSavedViewport,

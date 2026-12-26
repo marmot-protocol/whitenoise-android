@@ -305,7 +305,7 @@ abstract class NotificationDelayedRosterFixture {
                 group = group(),
             )
         val gate = RouteOrderGate(preloadFinishesFirst, targetRosterFailures)
-        val appState = appState(fakeMarmot(gate), subscriptions)
+        val appState = appState(gate.report.recording(fakeMarmot(gate)), subscriptions)
         appState.cacheGroupMemberSnapshot(SOURCE_ACCOUNT, SHARED_GROUP, sourceAccountThreeMemberSnapshot())
         assertNull(appState.cachedGroupMemberSnapshot(TARGET_ACCOUNT, SHARED_GROUP))
         val targetAttachment = delayedRosterAttachment(TARGET_ACCOUNT)
@@ -359,7 +359,7 @@ abstract class NotificationDelayedRosterFixture {
         if (preloadFinishesFirst) {
             // The separate state-holder tests cover replacement of a pre-activation controller.
             // Keep this single-subscription fixture focused on preload, roster, and card ownership.
-            awaitCondition { fixture.appState.activeAccountRef == TARGET_ACCOUNT }
+            awaitTargetAccount(fixture)
             fixture.gate.releasePreload.countDown()
             awaitCondition { fixture.handled.get() }
             if (verifyCardOwnership) {
@@ -367,7 +367,7 @@ abstract class NotificationDelayedRosterFixture {
             }
             fixture.gate.releaseActivation.countDown()
         } else {
-            awaitCondition { fixture.appState.activeAccountRef == TARGET_ACCOUNT }
+            awaitTargetAccount(fixture)
             assertEquals(1L, fixture.gate.broadBindStarted.count)
             assertEquals(
                 (fixture.sourceKeys + fixture.targetKeys + fixture.lateSource).toSet(),
@@ -376,6 +376,14 @@ abstract class NotificationDelayedRosterFixture {
             fixture.gate.releasePreload.countDown()
         }
     }
+
+    /** Waits for the account switch, and reports where it stopped when it never lands. */
+    private fun awaitTargetAccount(fixture: DelayedRosterFixture) =
+        awaitCondition(
+            failureMessage = {
+                "Target account not active " + fixture.gate.report.describe(fixture.appState, fixture.gate)
+            },
+        ) { fixture.appState.activeAccountRef == TARGET_ACCOUNT }
 
     /** Waits for the real target controller to publish its exact authoritative message page. */
     private fun awaitAuthoritativeController(fixture: DelayedRosterFixture): ConversationController {
@@ -584,7 +592,7 @@ abstract class NotificationDelayedRosterFixture {
         if (accountRef == TARGET_ACCOUNT) {
             gate.targetRosterReadCount.incrementAndGet()
             gate.targetRosterStarted.countDown()
-            check(gate.releaseTargetRoster.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+            check(gate.releaseTargetRoster.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 "target roster gate timed out"
             }
             val failsThisAttempt =
@@ -607,7 +615,7 @@ abstract class NotificationDelayedRosterFixture {
         check(groupIdHex == SHARED_GROUP) { "wrong projection group" }
         if (accountRef == TARGET_ACCOUNT) {
             gate.preloadStarted.countDown()
-            check(gate.releasePreload.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "preload gate timed out" }
+            check(gate.releasePreload.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "preload gate timed out" }
             gate.preloadCompleted.countDown()
         }
         return chatListRow(requireNotNull(groupIdHex))
@@ -621,7 +629,7 @@ abstract class NotificationDelayedRosterFixture {
         val accountRef = arguments?.firstOrNull() as? String
         if (accountRef == TARGET_ACCOUNT) {
             gate.broadBindStarted.countDown()
-            check(gate.releaseActivation.await(ROUTE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+            check(gate.releaseActivation.await(GATE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
                 "activation gate timed out"
             }
         }
@@ -728,6 +736,7 @@ private class RouteOrderGate(
     preloadFinishesFirst: Boolean,
     targetRosterFailures: Int,
 ) {
+    val report = RouteTimeoutReport()
     val preloadStarted = CountDownLatch(1)
     val preloadCompleted = CountDownLatch(1)
     val broadBindStarted = CountDownLatch(1)
@@ -885,4 +894,7 @@ private const val RESUMED_BODY = "post-resume body"
 private const val TAP_TOKEN = "trusted-test-token"
 private const val TEST_CHANNEL = "notification-delayed-roster-test"
 private const val ROUTE_TIMEOUT_MILLIS = 30_000L
+
+// Gates must outlast the wait that reports on them, or the report describes a route that has already moved on.
+private const val GATE_TIMEOUT_MILLIS = 2 * ROUTE_TIMEOUT_MILLIS
 private const val POLL_INTERVAL_MILLIS = 20L

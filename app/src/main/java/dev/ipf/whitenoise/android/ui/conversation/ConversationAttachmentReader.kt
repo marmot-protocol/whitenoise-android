@@ -11,14 +11,16 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.conversation.media.BoundedDocumentRead
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickBudget
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedPickFailure
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendLimits
 import dev.ipf.whitenoise.android.ui.conversation.media.FileBackedSendStaging
-import dev.ipf.whitenoise.android.ui.conversation.media.closeQuietly
+import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadHandle
 import dev.ipf.whitenoise.android.ui.conversation.media.nativeFileBackedSendLimits
 import dev.ipf.whitenoise.android.ui.conversation.media.normalizeDocumentMime
-import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
+import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
+import dev.ipf.whitenoise.android.ui.conversation.media.queryBoundedContentSize
 import dev.ipf.whitenoise.android.ui.conversation.media.queryDisplayName
 import dev.ipf.whitenoise.android.ui.conversation.media.readBoundedDocument
 import dev.ipf.whitenoise.android.ui.conversation.media.removeDocumentMetadata
@@ -28,9 +30,8 @@ import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import dev.ipf.whitenoise.android.ui.conversation.media.scrubVideoMetadata
 import dev.ipf.whitenoise.android.ui.conversation.media.uploadSourcesDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 
 // Keep picker limits aligned with the retained-upload LRU. A larger value
 // could evict an attachment during its own insert and make retries impossible.
@@ -50,6 +51,9 @@ internal class ConversationAttachmentReader(
     private val domain: (String?) -> dev.ipf.whitenoise.android.media.MediaTrustDomain = {
         dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique
     },
+    private val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    /** How long a composer draft read waits for its open and first byte; a send gives its own to [readPickedImages]. */
+    private val draftFirstByteTimeoutMs: Long = providerReadTimeoutMs,
 ) {
     /**
      * The file-backed budget of one outgoing message, staging under the private upload directory and
@@ -152,7 +156,7 @@ internal class ConversationAttachmentReader(
         if (!mediaType.startsWith("image/", ignoreCase = true)) return ImageAttachmentReadOutcome(null)
         val bytes =
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
+                context.contentResolver.openBoundedInputStream(uri)?.use { stream ->
                     MediaPipeline.readBoundedBytes(stream, maxBytes)
                 }
             }.getOrNull() ?: return ImageAttachmentReadOutcome(null)
@@ -215,11 +219,9 @@ internal class ConversationAttachmentReader(
         }
     }
 
-    // Read document-picker URIs: images follow the Photo Picker policy; other files stay byte-for-byte.
-    // Bounded streaming prevents OOM before the retained-uploads LRU can evict; album totals stop once full.
-
     /**
-     * Reads document picks against [bytesBudget], staging oversized non-images when [allowFileBacked] is true.
+     * Reads document picks against [bytesBudget] behind a stall watchdog per URI. With [allowFileBacked], a non-image
+     * document that does not fit in memory is staged to a private file; [staging] hears about adopted snapshots.
      * Passing a shared [fileBacked] budget enforces cumulative ciphertext and disk bounds across one message.
      */
     @Suppress("LongParameterList") // Owned MIME is supplied only by the collection journal.
@@ -232,33 +234,29 @@ internal class ConversationAttachmentReader(
         ownedMime: Map<android.net.Uri, String> = emptyMap(),
         keepPdfMetadata: Set<android.net.Uri> = emptySet(),
         fileBacked: FileBackedPickBudget? = null,
-    ): DocumentReadOutcome =
-        withContext(Dispatchers.IO) {
-            val state =
-                DocumentReadAccumulator(
-                    checkCancellation = { ensureActive() },
-                    staging = staging,
-                    fileBacked = fileBacked,
-                )
-            for (uri in uris) {
-                if (!allowFileBacked && state.totalBytes >= bytesBudget) {
-                    state.albumOverflowed = true
-                    break
-                }
-                val before = state.attachments.size
+    ): DocumentReadOutcome {
+        val state = DocumentReadAccumulator(staging = staging, fileBacked = fileBacked)
+        for (uri in uris) {
+            currentCoroutineContext().ensureActive()
+            if (!allowFileBacked && state.totalBytes >= bytesBudget) {
+                state.albumOverflowed = true
+                break
+            }
+            val remaining = (bytesBudget - state.totalBytes).coerceAtLeast(0L)
+            readGuardedDocumentInto(providerReadTimeoutMs, uri.authority, staging, state) { single ->
                 readPickedDocument(
                     uri,
-                    bytesBudget,
-                    state,
+                    remaining,
+                    single,
                     allowFileBacked,
                     pickKey(uri.toString()),
                     ownedMime[uri],
                     uri in keepPdfMetadata,
                 )
-                admitNewDocumentToFileBudget(state, before)
             }
-            state.outcome()
         }
+        return state.outcome()
+    }
 
     /** Routes one document pick, [pick], to the image sanitizer or the raw-file reader. */
     @Suppress("LongParameterList") // Combines one pick, its budget and the result of the current read pass.
@@ -308,6 +306,7 @@ internal class ConversationAttachmentReader(
      * Reads a raw document in memory when it fits the remaining budget. With [allowFileBacked], one
      * that is declared or found larger is staged to a private file rather than refused.
      */
+    @Suppress("MissingUseCall") // Opener lambda returns a stream closed immediately by readBoundedDocument's use block.
     private fun readRawDocument(
         uri: android.net.Uri,
         mediaType: String,
@@ -316,7 +315,7 @@ internal class ConversationAttachmentReader(
         allowFileBacked: Boolean,
         keepPdfMetadata: Boolean,
     ) {
-        val declaredSize = queryContentSize(context.contentResolver, uri)
+        val declaredSize = context.contentResolver.queryBoundedContentSize(uri, state.providerHandle)
         val inMemoryCap = minOf(MEDIA_ATTACHMENT_MAX_BYTES, remainingBytes)
         val smallBudgetRefusal = state.preReadSmallDocRefusal(declaredSize, inMemoryCap)
         if (allowFileBacked && (inMemoryCap <= 0L || declaredSize > inMemoryCap)) {
@@ -326,11 +325,9 @@ internal class ConversationAttachmentReader(
         } else if (declaredSize > MEDIA_ATTACHMENT_MAX_BYTES) {
             state.failures += DocumentReadFailure.TOO_LARGE
         } else {
-            val perFileCap =
-                inMemoryCap
-                    .coerceAtMost(Int.MAX_VALUE.toLong())
-                    .toInt()
-            when (val read = readBoundedDocument(perFileCap) { context.contentResolver.openInputStream(uri) }) {
+            val perFileCap = inMemoryCap.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val open = { context.contentResolver.openBoundedInputStream(uri, state.providerHandle) }
+            when (val read = readBoundedDocument(perFileCap, open)) {
                 BoundedDocumentRead.TooLarge -> {
                     if (allowFileBacked) {
                         readFileBackedDocument(uri, mediaType, declaredSize = -1L, state, keepPdfMetadata)
@@ -365,6 +362,7 @@ internal class ConversationAttachmentReader(
      * Stages one document into a private file under [DocumentReadAccumulator.fileBacked] (or a fresh message budget),
      * removing private metadata inside staging before reserving disk.
      */
+    @Suppress("MissingUseCall") // Opener lambda returns a stream closed immediately by FileBackedPickBudget.stage.
     private fun readFileBackedDocument(
         uri: android.net.Uri,
         mediaType: String,
@@ -379,9 +377,10 @@ internal class ConversationAttachmentReader(
                 declaredSize,
                 state.checkCancellation,
                 accept = { source ->
+                    state.checkCancellation()
                     source.removeDocumentMetadata(mediaType, keepPdfMetadata).also { metadataRemoved = it }
                 },
-            ) { context.contentResolver.openInputStream(uri) }
+            ) { context.contentResolver.openBoundedInputStream(uri, state.providerHandle) }
         val source = pick?.source
         if (source == null) {
             state.failures +=
@@ -399,86 +398,88 @@ internal class ConversationAttachmentReader(
     }
 
     /**
-     * Reads visual picks in order. Without [fileBacked], every pick shares the in-memory album budget
-     * exactly as before. With it, a video that does not fit the remaining [inMemoryBytesBudget] is
-     * staged to a private file, and every accepted item is charged against the message's file budget.
-     * A named [pick] is one file and decodes in its draft's worker. [ownedMime] comes from a journaled copy.
+     * Reads visual picks in order behind a stall watchdog per URI, staging large videos when [fileBacked] is set.
+     * Only a send that no longer holds the composer passes a [firstByteTimeoutMs] longer than the idle limit.
      */
+    @Suppress("LongParameterList") // The picks, their budgets, the draft and type of a single one, and its patience.
     suspend fun readPickedImages(
         uris: List<android.net.Uri>,
         fileBacked: FileBackedPickBudget? = null,
         inMemoryBytesBudget: Long = MEDIA_ALBUM_MAX_TOTAL_BYTES,
         pick: String? = null,
         ownedMime: String? = null,
+        firstByteTimeoutMs: Long = providerReadTimeoutMs,
     ): VisualReadOutcome {
         require(pick == null || uris.size <= 1) { "One pick names one picked file" }
-        // A file-backed pick copies up to 512 MiB, which belongs on the IO pool rather than a CPU worker.
-        return withContext(if (fileBacked == null) Dispatchers.Default else Dispatchers.IO) {
-            val checkCancellation = { ensureActive() }
-            val attachments = mutableListOf<PendingAttachment>()
-            var consumedBytes = 0L
-            var overflowed = false
-            var storageUnavailable = false
-            var videoMetadataRefused = false
-            for (uri in uris) {
-                val remainingBytes = (inMemoryBytesBudget - consumedBytes).coerceAtLeast(0L)
-                if (remainingBytes == 0L && fileBacked == null) {
-                    overflowed = true
-                    break
-                }
-                val outcome = readVisualAttachment(uri, remainingBytes, fileBacked, checkCancellation, pick, ownedMime)
-                overflowed = overflowed || outcome.overflowed
-                storageUnavailable = storageUnavailable || outcome.storageUnavailable
-                videoMetadataRefused = videoMetadataRefused || outcome.videoMetadataRefused
-                outcome.attachment?.let { attachment ->
-                    // Null when there is no file budget to answer to, or when the item fits it.
-                    val refusal = fileBacked?.admit(attachment.byteCount, attachment.sourceFile == null)
-                    if (refusal == null) {
-                        consumedBytes += attachment.plaintextBytes.size
-                        attachments += attachment
-                    } else {
-                        // The message's ciphertext bound is spent, or the item's disk copies no longer fit the send.
-                        attachment.sourceFile?.closeQuietly()
-                        overflowed = overflowed || refusal == FileBackedPickFailure.TOO_LARGE
-                        storageUnavailable = storageUnavailable || refusal == FileBackedPickFailure.STORAGE
-                    }
-                }
+        val acc = VisualReadAccumulator()
+        for (uri in uris) {
+            currentCoroutineContext().ensureActive()
+            val remainingBytes = (inMemoryBytesBudget - acc.consumedBytes).coerceAtLeast(0L)
+            if (remainingBytes == 0L && fileBacked == null) {
+                acc.overflowed = true
+                break
             }
-            VisualReadOutcome(attachments, overflowed, storageUnavailable, videoMetadataRefused)
+            val outcome =
+                readGuardedVisualOutcome(
+                    providerReadTimeoutMs,
+                    uri.authority,
+                    fileBacked,
+                    firstByteTimeoutMs,
+                ) { handle, workerBudget ->
+                    readVisualAttachment(uri, remainingBytes, workerBudget, handle, pick, ownedMime)
+                }
+            acc.merge(outcome, fileBacked)
         }
+        return acc.outcome()
     }
 
-    /**
-     * Reads one visual [pick] through the same transform and in-memory limits used at send time, decoding in that
-     * pick's draft's outgoing worker, while a read that names no pick decodes single-use. A send names the domain of
-     * each attachment it sends itself. With [toFile], a video too large for memory is copied to a private file with
-     * its metadata removed instead of refused; the copy stops once the read is cancelled, and the caller owns the file
-     * only once it receives the attachment.
-     */
+    /** Reads one visual [pick] behind a stall watchdog and distinguishes timeouts from unreadable sources. */
+    suspend fun readVisualDraftOutcome(
+        uri: android.net.Uri,
+        pick: String? = null,
+        toFile: Boolean = false,
+    ): DraftProviderReadOutcome =
+        runGuardedDraftRead(providerReadTimeoutMs, uri.authority, draftFirstByteTimeoutMs) { handle, staging ->
+            val fileBacked = if (toFile) fileBackedBudget(staging) else null
+            readVisualAttachment(uri, MEDIA_ALBUM_MAX_TOTAL_BYTES, fileBacked, handle, pick).attachment
+        }
+
+    /** Reads one visual [pick] through the send-time pipeline; returns null on failure or provider timeout. */
     suspend fun readVisualDraft(
         uri: android.net.Uri,
         pick: String? = null,
         toFile: Boolean = false,
-    ): PendingAttachment? =
-        ownedDraftRead { staging ->
-            // Copying a large video to a file is I/O-bound, so it runs on the IO pool, an in-memory read on Default.
-            withContext(if (toFile) Dispatchers.IO else Dispatchers.Default) {
-                val fileBacked = if (toFile) fileBackedBudget(staging) else null
-                readVisualAttachment(uri, MEDIA_ALBUM_MAX_TOTAL_BYTES, fileBacked, { ensureActive() }, pick).attachment
-            }
+    ): PendingAttachment? = (readVisualDraftOutcome(uri, pick, toFile) as? DraftProviderReadOutcome.Ready)?.attachment
+
+    /** Reads one document pick behind a stall watchdog and distinguishes timeouts from unreadable sources. */
+    suspend fun readDocumentDraftOutcome(
+        uri: android.net.Uri,
+        toFile: Boolean = false,
+    ): DraftProviderReadOutcome =
+        runGuardedDraftRead(providerReadTimeoutMs, uri.authority, draftFirstByteTimeoutMs) { handle, staging ->
+            val state =
+                DocumentReadAccumulator(
+                    checkCancellation = handle.progressCheck(),
+                    staging = staging,
+                    providerHandle = handle,
+                )
+            readPickedDocument(
+                uri,
+                MEDIA_ALBUM_MAX_TOTAL_BYTES,
+                state,
+                toFile,
+                uri.toString(),
+                ownedMime = null,
+                keepPdfMetadata = true,
+            )
+            state.attachments.singleOrNull()
         }
 
     /** Reads one document pick through the same MIME and byte limits used at send time, [toFile] as above. */
     suspend fun readDocumentDraft(
         uri: android.net.Uri,
         toFile: Boolean = false,
-    ): PendingAttachment? =
-        ownedDraftRead { staging ->
-            // Preserve the source for the per-file choice; the sender applies the PDF policy at upload.
-            readPickedDocuments(listOf(uri), allowFileBacked = toFile, staging = staging, keepPdfMetadata = setOf(uri))
-                .attachments
-                .singleOrNull()
-        }
+    ): PendingAttachment? = (readDocumentDraftOutcome(uri, toFile) as? DraftProviderReadOutcome.Ready)?.attachment
 
     /** Reads one image or video pick; only a video may be staged to a file, and only with [fileBacked]. */
     @Suppress("LongParameterList") // Combines one pick's metadata and read budget with its decoder domain.
@@ -486,21 +487,21 @@ internal class ConversationAttachmentReader(
         uri: android.net.Uri,
         remainingBytes: Long,
         fileBacked: FileBackedPickBudget?,
-        checkCancellation: () -> Unit = {},
+        handle: ProviderReadHandle? = null,
         pick: String? = null,
         ownedMime: String? = null,
     ): ImageAttachmentReadOutcome {
         val mime = ownedMime ?: safeGetType(context.contentResolver, uri)
         val isVideo = mime.startsWith("video/", ignoreCase = true)
-        val declaredSize = if (isVideo) queryContentSize(context.contentResolver, uri) else -1L
+        val declaredSize = if (isVideo) context.contentResolver.queryBoundedContentSize(uri, handle) else -1L
         val inMemoryCap = minOf(MediaPipeline.VIDEO_MAX_BYTES, remainingBytes)
         return when {
             // Images stay in memory; with no budget left there is nothing to decode for.
             !isVideo && remainingBytes <= 0L -> ImageAttachmentReadOutcome(null, overflowed = true)
             !isVideo -> readImageAttachment(uri, remainingBytes, pick)
             fileBacked != null && (inMemoryCap <= 0L || declaredSize > inMemoryCap) ->
-                readFileBackedVideo(uri, mime, declaredSize, fileBacked, checkCancellation)
-            else -> readInMemoryVideo(uri, mime, remainingBytes, fileBacked, checkCancellation)
+                readFileBackedVideo(uri, mime, declaredSize, fileBacked, handle)
+            else -> readInMemoryVideo(uri, mime, remainingBytes, fileBacked, handle)
         }
     }
 
@@ -510,7 +511,7 @@ internal class ConversationAttachmentReader(
         mediaType: String,
         remainingBytes: Long,
         fileBacked: FileBackedPickBudget?,
-        checkCancellation: () -> Unit,
+        handle: ProviderReadHandle?,
     ): ImageAttachmentReadOutcome =
         when (val result = MediaPipeline.readVideoForUpload(context, uri, remainingBytes, mediaType)) {
             is MediaPipeline.VideoReadResult.Success ->
@@ -525,7 +526,7 @@ internal class ConversationAttachmentReader(
                 )
             MediaPipeline.VideoReadResult.TooLarge ->
                 if (fileBacked != null) {
-                    readFileBackedVideo(uri, mediaType, declaredSize = -1L, fileBacked, checkCancellation)
+                    readFileBackedVideo(uri, mediaType, declaredSize = -1L, fileBacked, handle)
                 } else {
                     ImageAttachmentReadOutcome(null, overflowed = true)
                 }
@@ -539,25 +540,27 @@ internal class ConversationAttachmentReader(
      * metadata from that snapshot. A snapshot whose private metadata cannot be removed, or whose poster metadata
      * cannot be read, is refused inside staging, before the budget reserves any disk for it.
      */
+    @Suppress("MissingUseCall") // Opener lambda returns a stream closed immediately by FileBackedPickBudget.stage.
     private fun readFileBackedVideo(
         uri: android.net.Uri,
         mediaType: String,
         declaredSize: Long,
         fileBacked: FileBackedPickBudget,
-        checkCancellation: () -> Unit,
+        handle: ProviderReadHandle?,
     ): ImageAttachmentReadOutcome {
         var metadata: MediaPipeline.VideoFileMetadata? = null
         var metadataRemoved = true
         val pick =
             fileBacked.stage(
                 declaredSize,
-                checkCancellation,
+                handle?.progressCheck() ?: {},
                 accept = { source ->
                     metadataRemoved = source.scrubVideoMetadata() is VideoScrubResult.Scrubbed
                     metadataRemoved &&
-                        MediaPipeline.readVideoFileMetadata(source.file).also { metadata = it } != null
+                        MediaPipeline.readVideoFileMetadata(source.file).also { metadata = it } != null &&
+                        handle?.isAborted != true
                 },
-            ) { context.contentResolver.openInputStream(uri) }
+            ) { context.contentResolver.openBoundedInputStream(uri, handle) }
         val source = pick.source
         val poster = metadata
         return when {
@@ -584,12 +587,3 @@ internal class ConversationAttachmentReader(
         }
     }
 }
-
-/** Maps a refused file-backed pick to the document toast; no budget at all reads as too large. */
-internal fun FileBackedPickFailure?.toDocumentReadFailure(): DocumentReadFailure =
-    when (this) {
-        FileBackedPickFailure.EMPTY -> DocumentReadFailure.EMPTY
-        FileBackedPickFailure.UNREADABLE -> DocumentReadFailure.UNREADABLE
-        FileBackedPickFailure.STORAGE -> DocumentReadFailure.STORAGE
-        FileBackedPickFailure.TOO_LARGE, null -> DocumentReadFailure.TOO_LARGE
-    }

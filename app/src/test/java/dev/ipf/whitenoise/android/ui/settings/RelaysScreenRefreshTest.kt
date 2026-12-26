@@ -1,14 +1,23 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.MarmotInterface
@@ -20,11 +29,21 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.refreshAccountRelayLists
 import dev.ipf.whitenoise.android.state.relayListRefreshBatches
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.navigation.CHATS_ROOT
+import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
+import dev.ipf.whitenoise.android.ui.navigation.ShellSectionMotion
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,6 +62,122 @@ class RelaysScreenRefreshTest {
     val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
     private val fetches = mutableListOf<Pair<String, List<String>>>()
+
+    /** MDK's saved selected-relays-only choice for the account; null makes the read fail. */
+    private var savedSelectedRelaysOnly: Boolean? = false
+    private val publishing = app.getString(R.string.relay_list_publishing)
+    private val noFetch: () -> AccountRelayListsFfi = { error("Opening the relay pages does not fetch from relays") }
+
+    /** The list row of the relay at [url]. */
+    private fun row(url: String) = "relays.row.$url"
+
+    /** Opens the relay at [url] from the list. */
+    private fun openRelay(url: String) {
+        awaitTag(row(url))
+        compose
+            .onNodeWithTag(row(url))
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        awaitTag("relay.details.roles")
+    }
+
+    /** Back from a relay finds the list drawn and its rows open while that relay's removal is still publishing. */
+    @Test fun listAndOtherRelaysStayUsableDuringARemoval() {
+        val setter = HeldRelaySetter()
+        var stored = relayLists(nip65 = listOf(POST), inbox = listOf(INBOX, POST))
+        val stack = mutableStateOf(relaysStack)
+        showShellSettings(relayAppState(native({ stored }, noFetch, setter)), stack)
+        openRelay(INBOX)
+        compose.onNodeWithText(app.getString(R.string.remove_relay)).performScrollTo().performClick()
+        awaitTag("confirmation.confirm")
+        compose.onNodeWithTag("confirmation.confirm").performClick()
+        awaitCondition { setter.writes.size == 1 }
+        openRelay(POST)
+        compose.onNodeWithText(POST).assertExists()
+        compose.runOnIdle { stack.value = emptyList() }
+        awaitTag(CHATS)
+        compose.runOnIdle { stack.value = relaysStack }
+        awaitTag(row(POST))
+        compose.onNodeWithTag(row(INBOX)).assertDoesNotExist()
+        compose.onNodeWithTag(row(POST)).performScrollTo().assertIsEnabled()
+        assertEquals(listOf("inbox" to listOf(POST)), setter.writes)
+        stored = relayLists(nip65 = listOf(POST), inbox = listOf(POST))
+        compose.runOnIdle { setter.release(Result.success(stored)) }
+        awaitCondition { compose.onAllNodesWithText(publishing).fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag(row(INBOX)).assertDoesNotExist()
+    }
+
+    /** Two quick switches both show their wanted state, publish in tap order, and a failure returns only its own. */
+    @Test fun quickSwitchesQueueAndAFailureRestoresOnlyItsOwn() {
+        val setter = HeldRelaySetter()
+        var stored = relayLists(nip65 = listOf(POST, INBOX), inbox = listOf(INBOX, POST))
+        showShellSettings(relayAppState(native({ stored }, noFetch, setter)), mutableStateOf(relaysStack))
+        openRelay(INBOX)
+        val profile = compose.onNodeWithText(app.getString(R.string.profile))
+        val inbox = compose.onNodeWithText(app.getString(R.string.relay_role_inbox))
+        profile.performScrollTo().assertIsOn().performClick()
+        awaitCondition { setter.writes.size == 1 }
+        profile.assertIsOff()
+        inbox.assertIsOn().assertIsEnabled().performClick()
+        inbox.assertIsOff()
+        compose.onAllNodesWithText(publishing).assertCountEquals(2)
+        assertEquals(listOf("nip65" to listOf(POST)), setter.writes)
+        compose.runOnIdle { setter.release(Result.failure(IllegalStateException("relay refused"))) }
+        awaitCondition { setter.writes.size == 2 }
+        profile.assertIsOn()
+        inbox.assertIsOff()
+        compose.onAllNodesWithText(publishing).assertCountEquals(1)
+        assertEquals("inbox" to listOf(POST), setter.writes.last())
+        stored = relayLists(nip65 = listOf(POST, INBOX), inbox = listOf(POST))
+        compose.runOnIdle { setter.release(Result.success(stored)) }
+        awaitCondition { compose.onAllNodesWithText(publishing).fetchSemanticsNodes().isEmpty() }
+        profile.assertIsOn()
+        inbox.assertIsOff()
+    }
+
+    /** A switch, sign-out or wipe drops the kept lists, even when the same account label comes back. */
+    @Test fun keptListsEndWithTheAccountSession() {
+        val appState = relayAppState(native({ error("No read expected") }, noFetch))
+        val lists = relayLists(nip65 = listOf(POST), inbox = listOf(INBOX))
+
+        /** Loads the attached session's lists, detaches it and expects an empty session after the return. */
+        fun assertDroppedBy(
+            detach: () -> Unit,
+            attach: () -> Unit,
+        ) {
+            val kept = appState.relayListSession()
+            kept.confirmed = lists
+            assertTrue(appState.ownsRelayLists(kept))
+            detach()
+            assertFalse(appState.ownsRelayLists(kept))
+            assertNull(appState.relayListSession().confirmed)
+            attach()
+            assertFalse(appState.ownsRelayLists(kept))
+            assertNull(appState.relayListSession().confirmed)
+        }
+        val handoff = appState.accountSession.handoff
+        assertDroppedBy({ handoff.beginRequest("other-relays-account") }, { handoff.beginRequest(ACCOUNT_REF) })
+        assertDroppedBy({ appState.signOutInProgress = true }, { appState.signOutInProgress = false })
+        assertDroppedBy({ appState.wipeInProgress = true }, { appState.wipeInProgress = false })
+    }
+
+    /** An account switch that fails leaves the open page working: its next tap reloads the lists for this account. */
+    @Test fun openPageRecoversAfterAFailedAccountSwitch() {
+        var reads = 0
+        val lists = relayLists(nip65 = listOf(POST), inbox = listOf(INBOX))
+        val appState = relayAppState(native({ lists.also { reads++ } }, { lists }))
+        compose.setContent { WhiteNoiseTheme(darkTheme = false) { RelaysScreen(appState = appState, onBack = {}) } }
+        awaitTag(row(POST))
+        val handoff = appState.accountSession.handoff
+        compose.runOnIdle { handoff.finishRequest(handoff.beginRequest("other-relays-account")) }
+        val before = reads
+        compose.onNodeWithTag(REFRESH).performClick()
+        awaitCondition { reads > before }
+        awaitTag(row(POST))
+        compose.onNodeWithTag(REFRESH).performClick()
+        awaitCondition { fetches.size == 1 }
+    }
 
     /** Refresh finds an Inbox list the device had never seen. */
     @Test fun refreshFindsAnInboxListPublishedElsewhere() {
@@ -83,6 +218,38 @@ class RelaysScreenRefreshTest {
         compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
     }
 
+    /**
+     * Adding to an Inbox list this device has not seen reads the published lists first. When the read finds none,
+     * nothing is published until the person confirms a new list, and Cancel publishes nothing (#3818).
+     */
+    @Test fun addingToAListNoReadFindsWaitsForConfirmation() {
+        val setter = HeldRelaySetter()
+        val missing = listOf(MissingRelayListKindFfi.INBOX)
+        // An address literal passes the host check without a resolver, and already posting it leaves only Inbox.
+        val cached = relayLists(nip65 = listOf(ADDRESS), inbox = emptyList(), missing = missing)
+        val appState = relayAppState(native({ cached }, { cached }, setter))
+        compose.setContent { WhiteNoiseTheme(darkTheme = false) { RelaysScreen(appState = appState, onBack = {}) } }
+        awaitTag(row(ADDRESS))
+        compose.onNodeWithText(app.getString(R.string.add_relay)).performScrollTo().performClick()
+        awaitTag(ADD_URL)
+        compose.onNodeWithTag(ADD_URL).performTextInput(ADDRESS)
+        compose.onNodeWithTag(ADD_SUBMIT).performClick()
+        awaitTag(CANCEL)
+        assertEquals(1, fetches.size)
+        compose.onNodeWithTag(CANCEL).performClick()
+        awaitCondition { compose.onAllNodesWithTag(CANCEL).fetchSemanticsNodes().isEmpty() }
+        assertEquals(emptyList<Pair<String, List<String>>>(), setter.writes)
+        compose.onNodeWithTag(ADD_SUBMIT).performClick()
+        awaitTag(CONFIRM)
+        compose.onNodeWithTag(CONFIRM).performClick()
+        awaitCondition { setter.writes.isNotEmpty() }
+        assertEquals(listOf("inbox" to listOf(ADDRESS)), setter.writes)
+        assertEquals(2, fetches.size)
+        compose.runOnIdle {
+            setter.release(Result.success(relayLists(nip65 = listOf(ADDRESS), inbox = listOf(ADDRESS))))
+        }
+    }
+
     /** More relays than MarmotKit takes in one fetch are asked in batches, and the last batch's status is shown. */
     @Test fun refreshAsksMoreThanSixteenRelaysInBatches() {
         val cached = (1..10).map { "wss://write$it.example.com" }
@@ -96,6 +263,21 @@ class RelaysScreenRefreshTest {
         compose.onNodeWithTag(PUBLISH).assertDoesNotExist()
         val asked = MarmotClient.discoveryRelays + cached
         assertEquals(listOf(asked.take(BATCH), asked.drop(BATCH)), fetches.map { it.second })
+    }
+
+    /**
+     * An account restricted to its selected relays, or whose choice MDK cannot read, is looked up only on White Noise
+     * relays and its own NIP-65 relays, never on the public indexers.
+     */
+    @Test fun restrictedAccountRefreshSkipsThePublicIndexers() {
+        for (saved in listOf(true, null)) {
+            savedSelectedRelaysOnly = saved
+            fetches.clear()
+            val cached = relayLists(nip65 = listOf(POST), inbox = listOf(INBOX))
+            val appState = relayAppState(native(cached = { cached }, fetched = { cached }))
+            runBlocking { appState.refreshAccountRelayLists(ACCOUNT_REF) }
+            assertEquals(listOf(ACCOUNT_ID to MarmotClient.bootstrapRelays + POST), fetches)
+        }
     }
 
     /**
@@ -128,25 +310,68 @@ class RelaysScreenRefreshTest {
         fetched: () -> AccountRelayListsFfi,
     ) {
         val appState =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { ACCOUNT_ID },
-                accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
-                activeAccountRef = ACCOUNT_REF,
-                initialMarmotRuntime = AppMarmotRuntime("relays-refresh-test", native(cachedNip65, fetched)),
-                marmotIoDispatcher = Dispatchers.Unconfined,
+            relayAppState(
+                native(
+                    cached = { relayLists(cachedNip65, emptyList(), listOf(MissingRelayListKindFfi.INBOX)) },
+                    fetched = fetched,
+                ),
             )
         compose.setContent { WhiteNoiseTheme(darkTheme = false) { RelaysScreen(appState = appState, onBack = {}) } }
     }
 
+    /** Uses the shell's real Settings entry and section motion with deterministic transitions. */
+    private fun showShellSettings(
+        appState: WhiteNoiseAppState,
+        stack: MutableState<List<ShellRoute.Settings>>,
+    ) {
+        compose.setContent {
+            WhiteNoiseTheme(darkTheme = false) {
+                ShellNavDisplay(
+                    stack = CHATS_ROOT + stack.value,
+                    frame = { route, entry ->
+                        ShellSectionMotion(route, ACCOUNT_REF, suppressMotion = true, content = entry)
+                    },
+                ) {
+                    if (it is ShellRoute.Settings) {
+                        SettingsScreen(
+                            appState = appState,
+                            onBackToChats = {},
+                            onOpenDiagnostics = {},
+                            onOpenSupportChat = {},
+                            stack = stack.value,
+                            onStackChange = { next -> stack.value = next },
+                            homeViewport = SettingsHomeViewport.Top,
+                            onHomeViewportChange = {},
+                            suppressMotion = true,
+                        )
+                    } else {
+                        Box(Modifier.testTag(CHATS))
+                    }
+                }
+            }
+        }
+    }
+
+    /** A signed-in account whose MarmotKit calls go to [native]. */
+    private fun relayAppState(native: MarmotInterface) =
+        WhiteNoiseAppState(
+            context = app,
+            draftStore = DraftStore.forContext(app),
+            accountIdHexResolver = { ACCOUNT_ID },
+            accounts = listOf(UiOtherFixtures.account(ACCOUNT_REF, ACCOUNT_ID)),
+            activeAccountRef = ACCOUNT_REF,
+            initialMarmotRuntime = AppMarmotRuntime("relays-refresh-test", native),
+            marmotIoDispatcher = Dispatchers.Unconfined,
+        )
+
     /**
-     * A MarmotKit fake whose cache holds [cachedNip65] and no Inbox list, which refuses plaintext relays, and whose
-     * relay fetches are recorded and answered by [fetched].
+     * A MarmotKit fake whose cache answers [cached], which refuses plaintext relays, and whose
+     * relay fetches are recorded and answered by [fetched]. List writes go to [setter].
      */
     private fun native(
-        cachedNip65: List<String>,
+        cached: () -> AccountRelayListsFfi,
         fetched: () -> AccountRelayListsFfi,
+        setter: HeldRelaySetter? = null,
     ): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
@@ -154,7 +379,11 @@ class RelaysScreenRefreshTest {
         ) { proxy, method, arguments ->
             val args = arguments.orEmpty()
             when (method.name) {
-                "accountRelayLists" -> relayLists(cachedNip65, emptyList(), listOf(MissingRelayListKindFfi.INBOX))
+                "accountRelayLists" -> cached()
+                "accountSelectedRelaysOnly" -> checkNotNull(savedSelectedRelaysOnly) { "unreadable choice" }
+                "accountNip65Relays" -> cached().nip65.relays
+                "setAccountInboxRelays" -> checkNotNull(setter).hold("inbox", args)
+                "setAccountNip65Relays" -> checkNotNull(setter).hold("nip65", args)
                 "classifyRelayEndpoints" -> {
                     @Suppress("UNCHECKED_CAST")
                     val endpoints = args[0] as List<String>
@@ -194,10 +423,12 @@ class RelaysScreenRefreshTest {
     ) = RelayEndpointClassificationFfi(endpoint, normalized, policy)
 
     private companion object {
+        val relaysStack = listOf(ShellRoute.Settings(null), ShellRoute.Settings(SettingsDetail.Relays))
         const val ACCOUNT_REF = "relays-account"
         val ACCOUNT_ID = "a1".repeat(32)
         const val POST = "wss://post.example.com"
         const val INBOX = "wss://inbox.example.com"
+        const val ADDRESS = "wss://1.1.1.1"
         const val CUSTOM_PORT = "wss://relay.example.com:7777"
         const val LEGACY = "ws://legacy.example.com"
         const val BATCH = 16
@@ -209,9 +440,14 @@ class RelaysScreenRefreshTest {
                 else -> RelayEndpointPolicyFfi.ALLOWED
             }
 
+        const val CHATS = "relays.test.chats"
         const val PUBLISH = "relay.publication.publish"
         const val REFRESH = "relay.publication.refresh"
         const val RETRY = "relay.publication.retry"
+        const val ADD_URL = "relay.add.url"
+        const val ADD_SUBMIT = "relay.add.submit"
+        const val CONFIRM = "confirmation.confirm"
+        const val CANCEL = "confirmation.cancel"
         const val WAIT_MILLIS = 5_000L
     }
 }

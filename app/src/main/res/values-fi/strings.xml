@@ -833,11 +833,10 @@
     <string name="notification_scope_custom_chat">Mukautettu tälle keskustelulle</string>
     <string name="notification_custom_for_chat_control">%1$s: mukautettu tälle keskustelulle</string>
     <string name="open_notification_category_settings">Avaa Androidin asetukset: %1$s</string>
-    <string name="notification_notify_restore">Suorat maininnat voivat ilmoittaa myös mykistyksen aikana. Ilmoitusvalintasi palaa käyttöön, kun mykistys päättyy.</string>
-    <string name="notification_mute_detail">Hiljennä tavalliset viestit. Suorat maininnat voivat silti ilmoittaa.</string>
+    <string name="notification_mute_detail">Hiljentää kaikki tämän keskustelun ilmoitukset, myös maininnat.</string>
     <string name="notification_scope_switch_detail">Poista käytöstä, niin yleinen oletus on taas käytössä.</string>
     <string name="notification_chat_categories_detail">Viesti-ilmoitukset käyttävät tämän keskustelun asetuksia. Muut luokat voivat käyttää yleisiä oletuksia tai tämän keskustelun mukautettuja asetuksia.</string>
-    <string name="notify_nothing_while_muted">Vain suorat maininnat mykistyksen aikana.</string>
+    <string name="notify_nothing_while_muted">Mykistetty, myös maininnat.</string>
     <string name="notification_categories_loading">Ladataan ilmoitusluokkia…</string>
     <string name="toast_notification_scope_update_failed">Tätä ilmoitusasetusta ei voitu päivittää</string>
     <string name="toast_notification_settings_unavailable">Ilmoitusasetuksia ei voitu avata</string>
@@ -973,6 +972,10 @@
     <string name="relay_list_refreshing">Päivitetään…</string>
     <string name="relay_list_publishing">Julkaistaan…</string>
     <string name="relay_list_refresh_failed">Relelistoja ei voitu päivittää. Näytetään viimeisin tunnettu tila.</string>
+    <string name="relay_list_read_failed_kept">Julkaistuja relelistojasi ei voitu lukea, joten mitään ei julkaistu. Asetuksesi säilytettiin.</string>
+    <string name="relay_list_not_found_kept">Julkaistua listaa ei löytynyt, joten mitään ei julkaistu. Aloita uusi lista valitsemalla Lisää rele.</string>
+    <string name="relay_new_list_title">Julkaistaanko uusi relelista?</string>
+    <string name="relay_new_list_detail">Julkaistua listaa ei löytynyt. Releen lisääminen julkaisee uuden listan, joka korvaa kaikki listat releillä, joihin tämä laite ei saanut yhteyttä.</string>
     <string name="relay_lists_published_help">Relelistasi on julkaistu.</string>
     <string name="relay_lists_missing_help">Etsi julkaistuja listoja päivittämällä tila.</string>
     <string name="relay_lists_unavailable_help">Relelistojen tila ei ole saatavilla. Näytetään tallennetut asetuksesi.</string>
@@ -1153,7 +1156,9 @@
     <string name="notification_action_unlock_required">Avaa White Noisen lukitus ja yritä uudelleen.</string>
     <string name="notification_reply_saved_as_draft">Ei lähetetty. Vastauksesi on tallennettu luonnoksena keskusteluun.</string>
     <string name="notification_action_device_unlock_required">Avaa laitteen lukitus ja yritä uudelleen.</string>
+    <string name="notification_mark_read_device_unlock_short">Avaa laitteen lukitus</string>
     <string name="notification_mark_read_app_unlock_required">Avaa White Noise ja poista sen lukitus, jotta voit merkitä tämän keskustelun luetuksi.</string>
+    <string name="notification_mark_read_app_unlock_short">Avaa White Noisen lukitus</string>
     <string name="toast_send_failed">Lähetys epäonnistui</string>
     <string name="toast_message_too_long">Viesti on liian pitkä. Lyhennä viestiä ja lähetä se uudelleen.</string>
     <string name="toast_send_storage_full">Tallennustila ei riitä lähettämiseen. Vapauta tilaa ja yritä uudelleen.</string>
@@ -1833,9 +1838,13 @@
     <string name="no_matches">Ei osumia</string>
     <string name="new_message">Uusi viesti</string>
     <string name="search_people_hint">Nimi, Nostr-osoite tai npub</string>
-    <string name="user_search_searching">Haetaan verkosta…</string>
+    <string name="user_search_device_empty">Ei osumia tällä laitteella</string>
+    <string name="user_search_directory_action">Hae julkisesta hakemistosta (%1$s)</string>
+    <string name="user_search_directory_searching">Haetaan palvelusta %1$s…</string>
+    <string name="user_search_address_searching">Kysytään osoitteesta %1$s…</string>
+    <string name="user_search_directory_failed">Haku palvelusta %1$s epäonnistui. Tarkista yhteytesi.</string>
+    <string name="user_search_device_failed">Tältä laitteelta ei voitu hakea.</string>
     <string name="user_search_incomplete">Osa verkon tuloksista voi puuttua.</string>
-    <string name="user_search_failed">Verkosta ei voitu hakea. Tarkista yhteys ja yritä uudelleen.</string>
     <string name="user_search_you_follow">Seuraat</string>
     <string name="user_search_result">Hakutulos</string>
     <string name="user_search_address_unverified">Tätä osoitetta ei voitu vahvistaa.</string>
@@ -1859,7 +1868,7 @@
     <string name="notify_all_messages">Kaikki viestit</string>
     <string name="notify_only_mentions">Vain maininnat</string>
     <string name="notify_nothing">Ei mitään</string>
-    <string name="notify_muted_until">Mykistetty %1$s asti, suorat maininnat voivat ilmoittaa.</string>
+    <string name="notify_muted_until">Mykistetty %1$s asti, myös maininnat.</string>
     <string name="vibration_pattern">Värinäkuvio</string>
     <string name="vibration_pattern_description">Valitse kuvio tämän keskustelun uusille viesteille. Esikatselu toistetaan kerran.</string>
     <string name="vibration_pattern_system_default">Järjestelmän oletus</string>
@@ -3115,6 +3124,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Lataa kerran</string>
     <string name="media_download_untrusted_sender">Lähettäjä ei ole luotetuissa henkilöissä. Lataa kerran.</string>
+    <string name="media_download_external_server">Ulkoinen palvelin</string>
+    <string name="media_download_untrusted_host">Tallennettu ulkoiselle palvelimelle. Lataa napauttamalla.</string>
+    <string name="media_download_large_file">Suuri tiedosto</string>
+    <string name="media_download_size_limit">Tiedosto ylittää automaattisen latauksen kokorajan. Lataa napauttamalla.</string>
     <string name="download_sender_audience">Automaattiset lataukset lähettäjiltä</string>
     <string name="download_sender_audience_all">Kaikki lähettäjät</string>
     <string name="download_sender_audience_all_subtitle">Noudata verkko- ja mediasääntöjä kaikille estämättömille lähettäjille</string>
@@ -3151,6 +3164,7 @@
     <string name="trusted_people_add_cd">Lisää %1$s (%2$s) luotettuihin henkilöihin</string>
     <string name="trusted_people_suggestions_section">Ehdotukset keskusteluista ja seuratuista</string>
     <string name="trusted_people_suggestions_help">Keskusteluja ja seurattuja ei koskaan lisätä luotetuiksi automaattisesti. Vahvista henkilö lisätäksesi hänet.</string>
+    <string name="trusted_people_suggestions_failed">Kaikkia ehdotuksia ei voitu ladata.</string>
     <string name="trusted_people_clear_all">Tyhjennä kaikki luotetut henkilöt</string>
     <string name="trusted_people_clear_all_confirm">Poistetaanko kaikki luotetut henkilöt tililtä %1$s? Kun Vain luotetut henkilöt on valittu, odottavat automaattiset lataukset pysähtyvät; jo ladatut tiedostot pysyvät laitteellasi.</string>
     <string name="trusted_people_save_failed">Luotettuja henkilöitä ei voitu päivittää</string>

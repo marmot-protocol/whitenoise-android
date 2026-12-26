@@ -11,6 +11,7 @@ internal fun WhiteNoiseAppState.resumeForegroundWorkAfterAppLock() {
     if (!appInForeground) return
     initializedConversationDictation()?.onAppForegrounded()
     scheduleShortcutAccountSwitchWarmup()
+    warmStoredPicturesOfCurrentChats(activeAccountRef)
 }
 
 /** Preserves notification tap priority and offers the shortcut refill after catch-up admission. */
@@ -34,27 +35,40 @@ internal fun WhiteNoiseAppState.scheduleForegroundMaintenance() {
  * first interactive tap hits the warm transient cache without stalling startup or active switch frames.
  */
 internal fun WhiteNoiseAppState.scheduleShortcutAccountSwitchWarmup(delayMs: Long = SHORTCUT_WARM_IDLE_DELAY_MS) {
-    if (!canRunBackgroundWarmup() || quickSwitchAvatarAccounts().isEmpty()) return
-    val capturedRuntime = runtimeGeneration
-    shortcutSwitchWarmCache.requestWarmup(mutationsScope, delayMs) {
-        for (candidate in quickSwitchAvatarAccounts().take(MAX_TOP_BAR_OTHER_ACCOUNTS)) {
-            notificationOpenPriority.awaitShortcutWarmupPriority()
-            currentCoroutineContext().ensureActive()
-            if (!canRunBackgroundWarmup() || runtimeGeneration != capturedRuntime) return@requestWarmup
-            if (isWarmShortcutCandidate(candidate.label)) warmShortcutAccountSnapshot(candidate.label)
-        }
-    }
+    requestShortcutRefills { delayMs }
 }
 
-/** Requeues an invalidated shortcut if the changed account is still an inactive shortcut on Main. */
+/**
+ * Requeues an invalidated shortcut if the changed account is still an inactive shortcut on Main. Every account keeps
+ * its own gap between reads; those that are still prepared are not read.
+ */
 internal fun WhiteNoiseAppState.scheduleShortcutWarmupForChangedAccount(accountRef: String) {
     mutationsScope.launch {
-        if (isWarmShortcutCandidate(accountRef)) {
-            scheduleShortcutAccountSwitchWarmup()
+        if (accountRef in warmShortcutRefs()) {
+            requestShortcutRefills { shortcutSwitchWarmCache.refills.delayAfterChange(it, SHORTCUT_WARM_IDLE_DELAY_MS) }
         }
     }
 }
 
-/** Limits speculative reads to the current bounded set of shortcut accounts. */
-private fun WhiteNoiseAppState.isWarmShortcutCandidate(accountRef: String): Boolean =
-    quickSwitchAvatarAccounts().take(MAX_TOP_BAR_OTHER_ACCOUNTS).any { it.label == accountRef }
+/** Requests a refill for each current shortcut account after the delay [delayMsFor] gives it. */
+private fun WhiteNoiseAppState.requestShortcutRefills(delayMsFor: (String) -> Long) {
+    if (!canRunBackgroundWarmup()) return
+    for (accountRef in warmShortcutRefs()) {
+        shortcutSwitchWarmCache.refills.request(mutationsScope, accountRef, delayMsFor(accountRef)) {
+            refillShortcut(it)
+        }
+    }
+}
+
+/** Prepares [accountRef] once notification opens and catch-up are done, if it is still an inactive shortcut. */
+private suspend fun WhiteNoiseAppState.refillShortcut(accountRef: String) {
+    notificationOpenPriority.awaitShortcutWarmupPriority()
+    currentCoroutineContext().ensureActive()
+    if (accountRef in warmShortcutRefs()) warmShortcutAccountSnapshot(accountRef)
+}
+
+/** The current bounded set of shortcut accounts that speculative reads are limited to. */
+private fun WhiteNoiseAppState.warmShortcutRefs(): List<String> {
+    val candidates = quickSwitchAvatarAccounts().take(MAX_TOP_BAR_OTHER_ACCOUNTS)
+    return candidates.map { it.label }
+}

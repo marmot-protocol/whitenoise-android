@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.common
 
 import android.content.Context
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -19,7 +20,6 @@ import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientPersonRow
 import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.profile
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,6 +27,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
@@ -57,7 +58,13 @@ class FollowedPeopleReadRevisionTest {
         composeRule.setContent { latest = rememberFollowedPeople(state) }
         // The first read starts before Add contact succeeds and returns the list as it was: not followed.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(FIRST_READ) }
-        runBlocking { state.setProfileFollowing(TARGET_HEX, following = true) }
+        composeRule.runOnIdle {
+            state.profileFollows.toggle(state.unfollowedTarget())
+        }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.writeEntered.count == 0L }
+        composeRule.runOnIdle { assertEquals(STARTING_REVISION, state.relationshipRevision) }
+        native.releaseWrite.countDown()
+        awaitMain { state.relationshipRevision == CHANGED_REVISION }
         native.release(FIRST_READ)
         // The change queues a second read; holding it keeps the first read's list on screen for the assertions.
         composeRule.waitUntil(TIMEOUT_MILLIS) { native.entered(SECOND_READ) }
@@ -68,6 +75,77 @@ class FollowedPeopleReadRevisionTest {
         native.release(SECOND_READ)
         composeRule.waitUntil(TIMEOUT_MILLIS) {
             latest.followingOrNull(ACCOUNT_REF, CHANGED_REVISION, TARGET_HEX) == true
+        }
+    }
+
+    /** A profile read that began before the tap and returns during the write neither flips the row nor its baseline. */
+    @Test fun aProfileReadThatFinishesDuringAChangeIsDropped() {
+        val state = readyState()
+        native.failWrite = true
+        val follow = state.unfollowedTarget()
+        val readFinished = CountDownLatch(1)
+        state.launchMutation {
+            state.profileFollows.confirm(follow)
+            readFinished.countDown()
+        }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.profileReadEntered.count == 0L }
+        composeRule.runOnIdle { state.profileFollows.toggle(follow) }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.writeEntered.count == 0L }
+
+        // The held read answers "followed"; the write then fails, so taking that answer would show up as the rollback.
+        native.releaseProfileRead.countDown()
+        awaitMain { readFinished.count == 0L }
+        composeRule.runOnIdle {
+            assertEquals(true, follow.following)
+            assertEquals(false, follow.confirmed)
+        }
+        native.releaseWrite.countDown()
+        awaitMain { follow.wanted == null }
+        composeRule.runOnIdle {
+            assertEquals(false, follow.following)
+            assertEquals(STARTING_REVISION, state.relationshipRevision)
+        }
+    }
+
+    /** A write that fails once another account is being opened reports nothing there. */
+    @Test fun aFailureAfterAnAccountSwitchIsNotReported() {
+        val state = readyState()
+        native.failWrite = true
+        val follow = state.unfollowedTarget()
+        composeRule.runOnIdle { state.profileFollows.toggle(follow) }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.writeEntered.count == 0L }
+
+        composeRule.runOnIdle {
+            state.accountSession.handoff.beginRequest("bob")
+            // The next account's row for the same person starts from its own answer.
+            assertEquals(false, state.profileFollows.follow("bob", TARGET_HEX, seed = false).following)
+        }
+        native.releaseWrite.countDown()
+        awaitMain { follow.wanted == null }
+        composeRule.runOnIdle { assertNull(state.toast) }
+    }
+
+    /** A write that ends after its runtime was replaced changes neither the new runtime's row nor the follow lists. */
+    @Test fun aResultFromAReplacedRuntimeIsIgnored() {
+        val state = readyState()
+        val follow = state.unfollowedTarget()
+        composeRule.runOnIdle { state.profileFollows.toggle(follow) }
+        composeRule.waitUntil(TIMEOUT_MILLIS) { native.writeEntered.count == 0L }
+
+        val successor =
+            composeRule.runOnIdle {
+                WhiteNoiseAppState::class.java
+                    .getDeclaredField("marmotRuntime")
+                    .apply { isAccessible = true }
+                    .set(state, AppMarmotRuntime("follow-read-revision-test", native.marmot))
+                state.unfollowedTarget()
+            }
+        native.releaseWrite.countDown()
+        awaitMain { follow.wanted == null }
+        composeRule.runOnIdle {
+            assertEquals(false, successor.following)
+            assertEquals(false, follow.following)
+            assertEquals(STARTING_REVISION, state.relationshipRevision)
         }
     }
 
@@ -119,13 +197,29 @@ class FollowedPeopleReadRevisionTest {
         return state
     }
 
-    /** A runtime whose numbered follow reads each wait for [release]. */
+    /** Waits for [condition] while running main-thread work, where app-owned coroutines resume. */
+    private fun awaitMain(condition: () -> Boolean) =
+        composeRule.waitUntil(TIMEOUT_MILLIS) {
+            shadowOf(Looper.getMainLooper()).idle()
+            condition()
+        }
+
+    /** The active account's follow of the target, starting from "not followed". */
+    private fun WhiteNoiseAppState.unfollowedTarget() = profileFollows.follow(ACCOUNT_REF, TARGET_HEX, seed = false)
+
+    /** A runtime whose numbered follow reads each wait for [release], as do its profile read and follow write. */
     private class HeldFollowReads {
         @Volatile var failFirst: Boolean = false
+
+        @Volatile var failWrite: Boolean = false
         private val pool = Executors.newCachedThreadPool()
         private val calls = AtomicInteger()
         private val entered = List(READ_SLOTS) { CountDownLatch(1) }
         private val released = List(READ_SLOTS) { CountDownLatch(1) }
+        val writeEntered = CountDownLatch(1)
+        val releaseWrite = CountDownLatch(1)
+        val profileReadEntered = CountDownLatch(1)
+        val releaseProfileRead = CountDownLatch(1)
         val dispatcher = pool.asCoroutineDispatcher()
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
@@ -140,7 +234,19 @@ class FollowedPeopleReadRevisionTest {
                         if (call == FIRST_READ && failFirst) error("First read failed")
                         if (call == FIRST_READ || failFirst) emptyList() else listOf(TARGET_HEX)
                     }
-                    "followUser" -> listOf(TARGET_HEX)
+                    "isFollowing" -> {
+                        profileReadEntered.countDown()
+                        check(releaseProfileRead.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
+                            "Profile read held too long"
+                        }
+                        true
+                    }
+                    "followUser" -> {
+                        writeEntered.countDown()
+                        check(releaseWrite.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) { "Write held too long" }
+                        check(!failWrite) { "Publish rejected" }
+                        listOf(TARGET_HEX)
+                    }
                     "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "toString" -> "HeldFollowReads"
                     "hashCode" -> System.identityHashCode(proxy)
@@ -158,6 +264,8 @@ class FollowedPeopleReadRevisionTest {
         /** Releases every held read and closes the dispatcher. */
         fun stop() {
             released.forEach(CountDownLatch::countDown)
+            releaseWrite.countDown()
+            releaseProfileRead.countDown()
             dispatcher.close()
         }
     }

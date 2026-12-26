@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
@@ -209,16 +210,6 @@ class WhiteNoiseAppState private constructor(
     private val appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val dictationDiagnosticLifecycle = DictationDiagnosticLifecycle()
-
-    /** Interactive imports stay separate from the active account until MDK certifies readiness. */
-    internal val accountSetup by lazy {
-        AccountSetupCoordinator(
-            this,
-            mutationsScope,
-            onPhaseChange = { phase = it },
-            awaitActivationReadiness = ::completeReceiverGatedStartup,
-        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
-    }
 
     /** Process-owned, bounded composer geometry keyed by account and conversation. */
     internal val composerExpansionStateRetention = ComposerExpansionStateRetention()
@@ -408,18 +399,15 @@ class WhiteNoiseAppState private constructor(
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
+                    /** Names only what this chat already keeps in memory. */
+                    override fun preferredSpeechWords(target: ConversationDictationTarget): Sequence<String> =
+                        preferredSpeechWordCandidates(target.accountRef, target.groupIdHex)
+
+                    /** Sends through the mounted chat, whose pending message is the handover. */
                     override suspend fun sendConversationText(
                         controller: ConversationController,
-                        text: String,
-                        onSendSettled: (durablyAccepted: Boolean) -> Unit,
-                        onAccepted: () -> Unit,
-                    ): Boolean =
-                        this@WhiteNoiseAppState.sendConversationText(
-                            controller,
-                            text,
-                            onSendSettled = onSendSettled,
-                            onAccepted = onAccepted,
-                        )
+                        request: ConversationDictationSendRequest,
+                    ): Boolean = this@WhiteNoiseAppState.sendMountedDictationText(controller, request)
 
                     override suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean =
                         this@WhiteNoiseAppState.sendDetachedDictationText(request)
@@ -474,7 +462,7 @@ class WhiteNoiseAppState private constructor(
     internal val mediaThumbnailRevisionState = MutableStateFlow(0L)
     internal val mediaThumbnailRevision: StateFlow<Long> = mediaThumbnailRevisionState.asStateFlow()
 
-    /** Publishes one observable revision for an L1, encrypted-L2 or native attachment availability mutation. */
+    /** Publishes one observable revision for an L1, encrypted-L2 or native-retained attachment availability change. */
     internal fun bumpMediaCacheRevision() {
         mediaCacheRevisionState.update { it + 1L }
     }
@@ -674,7 +662,6 @@ class WhiteNoiseAppState private constructor(
         StartupDiagnostics.bindNative(runtime.marmot)
         hostPerformance.publishEmitter(runtime, runtimeGeneration, runtimeHostPerformanceEmitter(runtime))
         attachmentPermissionRefresh.invalidateRuntime(runtime)
-        HistoryBackupConditions.attach(appContext, runtime.marmot) { historyBackupFacts() }
         mutationsScope.launch {
             if (marmotRuntime === runtime) refreshNativeAttachmentPermissions()
         }
@@ -686,7 +673,6 @@ class WhiteNoiseAppState private constructor(
         clearTransientProfileAndRosterActions()
         chatMuteOwner.upgrades.endBootstrap()
         StartupDiagnostics.unbindNative(runtime.marmot)
-        HistoryBackupConditions.detach(runtime.marmot)
         AvatarImageLoader.clearStoredAvatars()
         hostPerformance.clearEmitter(runtime)
         publishExternalTreeInviteRuntime { marmotRuntime = null }
@@ -906,7 +892,7 @@ class WhiteNoiseAppState private constructor(
     internal val shortcutSwitchWarmCache = ShortcutAccountSwitchWarmCache()
     internal val wipeJournalIndex = AccountWipeJournalIndex()
     internal val accountUnreadStore = AccountUnreadStore(::invalidateShortcutWarmCacheForAccountChange)
-    internal val runtimeMirrors = RuntimeMirrors(currentRuntimeGeneration = { runtimeGeneration })
+    internal val runtimeMirrors = RuntimeMirrors(preferences, currentRuntimeGeneration = { runtimeGeneration })
     internal val freshGroupCreations = FreshGroupCreationRegistry()
 
     var activeAccountRef by mutableStateOf(initialActiveAccountRef ?: preferences.getString(ACTIVE_ACCOUNT_KEY, null))
@@ -1028,6 +1014,10 @@ class WhiteNoiseAppState private constructor(
     val languageTag: String get() = settings.languageTag
 
     var toast by mutableStateOf<ToastMessage?>(null)
+        private set
+
+    /** Grows with every notice raised, because raising the one already shown again leaves [toast] unchanged. */
+    internal var raisedToasts = 0
         private set
 
     /** Group-change notices this process has seen and has on screen. Main thread only. */
@@ -1166,7 +1156,7 @@ class WhiteNoiseAppState private constructor(
                 object : AppContactDetailsHost {
                     override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
                     override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockCoversApp: Boolean get() = appLock.coversApp
                     override val signOutInProgress: Boolean get() = this@WhiteNoiseAppState.signOutInProgress
                     override val wipeInProgress: Boolean get() = this@WhiteNoiseAppState.wipeInProgress
                     override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
@@ -1305,6 +1295,15 @@ class WhiteNoiseAppState private constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+
+    /** Keeps imports apart until MDK certifies them. Not lazy: background work can use it before a screen does. */
+    internal val accountSetup =
+        AccountSetupCoordinator(
+            this,
+            mutationsScope,
+            onPhaseChange = { phase = it },
+            awaitActivationReadiness = ::completeReceiverGatedStartup,
+        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
     internal val friendsOnMarmot by lazy { FriendsOnMarmotOwner(this) }
     private val hostPerformance =
         HostPerformanceRecorder(generation = { runtimeGeneration }).also { recorder ->
@@ -3456,7 +3455,7 @@ class WhiteNoiseAppState private constructor(
             val selectionGeneration = accountSession.retireSelectionsForSignOut()
             notificationDelivery.notificationDeliveryModeIntent.advance()
             notificationDelivery.nativePushFallback.invalidateAll()
-            return withContext(NonCancellable) {
+            return holdAttachmentSavesForSignOut(account) {
                 withContext(Dispatchers.Main.immediate) { friendsOnMarmot.forget(account) }
                 val attempt =
                     try {
@@ -4032,7 +4031,7 @@ class WhiteNoiseAppState private constructor(
     /** Refresh [connectivitySignals] from relay health. See [AppNetworkConnectivity.refreshRelayConnectivity]. */
     suspend fun refreshRelayConnectivity() = network.refreshRelayConnectivity()
 
-    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag)
+    fun updateLanguageTag(tag: String) = settings.updateLanguageTag(tag).also { appContext.onAppLanguageApplied() }
 
     /** Applies the Activity visibility boundary immediately and schedules native lifecycle work off-main. */
     fun setAppInForeground(
@@ -4556,24 +4555,8 @@ class WhiteNoiseAppState private constructor(
         origin: androidx.compose.ui.geometry.Rect? = null,
     ) = pendingProfileSheet.presentDiscoveredProfile(npub, profile, origin)
 
-    // Null means the relationship is unreadable, not "not following" — the write
-    // side throws without an active account, so a false here would enable a
-    // Follow the user cannot perform.
-    suspend fun isFollowingProfile(userRef: String): Boolean? {
-        val account = activeAccountRef ?: return null
-        return marmotIo { isFollowing(account, userRef) }
-    }
-
-    suspend fun setProfileFollowing(
-        userRef: String,
-        following: Boolean,
-    ) {
-        val account = activeAccountRef ?: throw StartProfileChatNoActiveAccountException()
-        marmotIo {
-            if (following) followUser(account, userRef) else unfollowUser(account, userRef)
-        }
-        relationshipRevision += 1L
-    }
+    /** Follow choices made on a profile; a saved one makes every follow list re-read. */
+    internal val profileFollows = AppProfileFollows(this) { relationshipRevision += 1L }
 
     /**
      * In-app route for a tapped nostr profile entity in a message body. The
@@ -4706,12 +4689,8 @@ class WhiteNoiseAppState private constructor(
 
     /** Publishes a scoped UI notice through the same privacy-safe copy gate as ordinary errors. */
     internal fun presentText(notice: ToastMessage) {
-        val safeReport = notice.diagnosticReport?.trim()?.takeIf(String::isNotEmpty)
-        toast =
-            notice.copy(
-                copyable = notice.copyable && safeReport != null,
-                diagnosticReport = safeReport,
-            )
+        raisedToasts++
+        toast = notice.withSafeReport()
     }
 
     fun presentTransient(

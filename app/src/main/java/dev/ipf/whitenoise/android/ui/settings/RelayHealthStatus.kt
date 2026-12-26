@@ -26,7 +26,9 @@ internal const val RELAY_HEALTH_CHECK_TAG = "relays.health.check"
 
 /**
  * The short status after a relay's address. A relay this device refuses says only that, unless [addressNoted]
- * because the summary already flags its address. Otherwise its connection state, then the inbox check's verdict.
+ * because the summary already flags its address. Otherwise its connection state, then, for a relay in the inbox
+ * list, the inbox check's progress or verdict. A relay outside that list is not an inbox, whatever state MDK reports
+ * for it, so its row agrees with its page's Not in your inbox list.
  */
 internal fun RelayHealthRowFfi.statusLines(addressNoted: Boolean = false): List<Int> =
     if (state == RelayHealthStateFfi.NOT_ALLOWED) {
@@ -36,8 +38,13 @@ internal fun RelayHealthRowFfi.statusLines(addressNoted: Boolean = false): List<
             else -> listOf(R.string.relay_health_not_used)
         }
     } else {
-        listOfNotNull(livenessRes(liveness), if (checking) R.string.relay_health_checking else verdictRes(state))
+        val inbox = if (checking) R.string.relay_health_checking else verdictRes(state)
+        listOfNotNull(livenessRes(liveness), inbox.takeIf { inInboxList })
     }
+
+/** Whether the relay is in the account's inbox list, the only list the inbox check speaks for. */
+internal val RelayHealthRowFfi.inInboxList: Boolean
+    get() = RelayRoleFfi.INBOX in roles
 
 /** The connection state MDK reports, or null when it knows none. */
 @StringRes
@@ -134,7 +141,7 @@ internal fun RelayHealthRowFfi.connectionLines(): List<RelayStatusText> =
  * previous result. A relay outside the inbox list is not checked, and one this device refuses never delivers here.
  */
 internal fun RelayHealthRowFfi.deliveryLines(): List<RelayStatusText> {
-    if (RelayRoleFfi.INBOX !in roles) return listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox))
+    if (!inInboxList) return listOf(RelayStatusText(R.string.relay_health_delivery_not_inbox))
     val verdict =
         when (state) {
             RelayHealthStateFfi.NOT_ALLOWED -> R.string.relay_health_delivery_not_allowed

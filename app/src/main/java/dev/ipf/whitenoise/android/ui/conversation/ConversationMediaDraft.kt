@@ -20,16 +20,15 @@ import dev.ipf.whitenoise.android.media.editor.PhotoEditorCommitResult
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorCommitter
 import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
 import dev.ipf.whitenoise.android.media.editor.editorDigest
-import dev.ipf.whitenoise.android.media.editor.hasInlineBody
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
-import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -44,21 +43,26 @@ import kotlinx.coroutines.withContext
 // Draft commands and asynchronous fences share one conversation-scoped owner.
 @Suppress("TooManyFunctions", "LargeClass")
 internal class ConversationMediaDraftState(
-    private val appState: WhiteNoiseAppState,
+    internal val appState: WhiteNoiseAppState,
     private val controller: ConversationController,
-    private val context: Context,
+    internal val context: Context,
     private val scope: CoroutineScope,
     private val messages: PhotoEditorMessages,
     private val pendingCameraFiles: PendingCameraCaptureFiles? = null,
+    internal val providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
+    internal val providerFirstByteTimeoutMs: Long = composerFirstByteTimeoutMs(providerReadTimeoutMs),
+    maxPendingCommitBytes: Long = MAX_PENDING_COMMIT_BYTES,
 ) {
     // Every inspection, preview and render names its pick's draft's outgoing domain per call.
     private val renderer = PhotoEditorRenderer()
-    private val groupIdHex get() = controller.group.groupIdHex
+    internal val groupIdHex get() = controller.group.groupIdHex
+    internal val preparationMutex = Mutex()
+    private val restoreMutex = Mutex()
 
     /** The outgoing domain of one pick's draft, by slot id or document URI, for previews that hold no controller. */
     fun pickedMediaDomain(pick: String?): MediaTrustDomain = controller.outgoingMediaTrustDomain(pick)
 
-    private val stager =
+    internal val stager =
         PhotoDraftStager(
             contentResolver = context.contentResolver,
             sources = appState.editorSourceStore,
@@ -67,14 +71,21 @@ internal class ConversationMediaDraftState(
             drafts = appState.messageDraftRepository,
             outgoingDomain = controller::outgoingMediaTrustDomain,
             alternateAttachmentId = ::legacyImportedDocumentId,
+            providerReadTimeoutMs = providerReadTimeoutMs,
+            providerFirstByteTimeoutMs = providerFirstByteTimeoutMs,
+            commitMutex = preparationMutex,
         )
     private val committer = PhotoEditorCommitter(appState.editorSourceStore, renderer, appState.messageDraftRepository)
-    private val attachmentReader =
-        ConversationAttachmentReader(appState, context, domain = controller::outgoingMediaTrustDomain)
-    private var currentSlots: List<PendingMediaSlot> = emptyList()
-    private var currentDocumentUris: List<Uri> = emptyList()
+    internal val attachmentReader = composerAttachmentReader(controller::outgoingMediaTrustDomain)
+    internal var currentSlots: List<PendingMediaSlot> = emptyList()
+        private set
+    internal var currentDocumentUris: List<Uri> = emptyList()
+        private set
     private var currentDocumentIds: Map<String, String> = emptyMap()
-    private var currentAccountRef: String? = null
+    internal var currentAccountRef: String? by mutableStateOf(null)
+        private set
+    internal var isDisposed: Boolean = false
+        private set
 
     @Volatile private var preservedOnExitIds: Set<String> = emptySet()
 
@@ -82,7 +93,7 @@ internal class ConversationMediaDraftState(
         preservedOnExitIds = preservedOnExitIds + attachmentIds
     }
 
-    private fun keepsNativeDraft(
+    internal fun keepsNativeDraft(
         accountRef: String,
         attachmentId: String,
     ): Boolean =
@@ -90,12 +101,13 @@ internal class ConversationMediaDraftState(
             attachmentId in appState.collectionOwnedDraftIds(accountRef, controller.group.groupIdHex)
 
     private var restoredDraftRevision: DraftRestorationVersion? = null
-    private var inputsRevision = 0L
-    private var editsRevision = 0L
-    private val preparationMutex = Mutex()
+    internal val hasRestoredDraft: Boolean get() = restoredDraftRevision != null
+    private var inputsRevision by mutableStateOf(0L) // Snapshot state, so a held Send's owner sees new picks
+    private var editsRevision by mutableStateOf(0L) // and a saved crop, quality change or removal at once.
     private val visualRemovals = ConversationVisualDraftRemovals(appState, groupIdHex, stager, preparationMutex)
-    private val documentOwnerFence = DraftDocumentOwnerFence()
-    private var documentRemovalFence = DraftDocumentRemovalFence()
+    internal val documentOwnerFence = DraftDocumentOwnerFence()
+    internal var documentRemovalFence = DraftDocumentRemovalFence()
+        private set
 
     var backedPhotos by mutableStateOf<Map<String, DraftBackedPhoto>>(emptyMap())
         private set
@@ -105,6 +117,10 @@ internal class ConversationMediaDraftState(
         private set
     var preparingSlotIds by mutableStateOf<Set<String>>(emptySet())
         private set
+    var timedOutUris by mutableStateOf<Set<Uri>>(emptySet())
+        private set
+    internal val preparations =
+        DraftPreparationTracker(appState, { preparingSlotIds = it }, { timedOutUris = it }, maxPendingCommitBytes)
     var nonEditableDescriptions by mutableStateOf<Map<String, String>>(emptyMap())
         private set
     var activeEditor by mutableStateOf<ActivePhotoEditor?>(null)
@@ -135,6 +151,7 @@ internal class ConversationMediaDraftState(
         }
         val ownerChanged = documentOwnerFence.update(accountRef)
         if (ownerChanged) {
+            preparations.cancelAll()
             documentRemovalFence = DraftDocumentRemovalFence()
             preservedOnExitIds = emptySet()
         }
@@ -159,62 +176,53 @@ internal class ConversationMediaDraftState(
         }
         currentDocumentIds = documentIds
         currentAccountRef = accountRef
+        cancelUnretainedPreparations(accountRef)
         // A sent pick that left the composer releases its draft, and an empty composer ends the current one.
         controller.retainOutgoingPicks(slots.mapTo(HashSet()) { it.id } + documentUris.map(Uri::toString))
     }
 
-    /** Stages picks on the process lifetime so navigation cannot cancel native-draft persistence. */
+    /**
+     * Stages each missing pick on its own cancellable process-lifetime job, keeping provider I/O off the mutex, and
+     * asks the providers which picks are photos so Send can take them before they are prepared (#5944).
+     */
     fun prepareMissingAttachments() {
-        appState.launchMutation { early.classify(context.contentResolver, currentSlots) }
-        appState.launchMutation {
-            early.duringPass { preparationMutex.withLock { prepareMissingAttachmentsNow() } }
-        }
-    }
-
-    /** Serializes draft insertion so native attachment order matches the composer shelf. */
-    private suspend fun prepareMissingAttachmentsNow() {
-        val owner = documentOwnerFence.current() ?: return
-        val removalFence = documentRemovalFence
-        val trackedSlotIds =
-            backedPhotos.keys + preparedPhotos.keys + preparingSlotIds + nonEditableDescriptions.keys
-        currentSlots.forEach { slot ->
-            if (slot.id !in trackedSlotIds && documentOwnerFence.isCurrent(owner)) preparePhoto(slot)
-        }
-        // Saved document grants may still work; restore their native ownership before staging.
-        if (restoredDraftRevision == null) return
-        currentDocumentUris.forEach { uri ->
-            val documentId = documentAttachmentId(owner.accountRef, uri)
-            if (
-                uri !in preparedDocuments &&
-                documentId !in preparingSlotIds &&
-                removalFence.canPublish(uri.toString(), currentDocumentUris.map(Uri::toString))
-            ) {
-                prepareDocument(uri, documentId, owner, removalFence)
-            }
-        }
+        appState.launchMutation { early.classify(context.contentResolver, currentSlots, providerReadTimeoutMs) }
+        launchMissingPreparations()
     }
 
     val isPreparing: Boolean
         get() = preparingSlotIds.isNotEmpty()
 
+    /** Opens the photo editor immediately if backed, or starts a bounded per-slot preparation without locking. */
     fun openEditor(
         slot: PendingMediaSlot,
         origin: Rect? = null,
     ) {
         if (slot.id in nonEditableDescriptions) return
         requestedEditor = EditorRequest(slot.id, origin)
-        if (slot.id in preparingSlotIds) return
-        scope.launch {
-            val accountRef = currentAccountRef ?: return@launch
-            if (!canPreparePhoto(slot, accountRef) || requestedEditor?.slotId != slot.id) return@launch
-            backedPhotos[slot.id]?.let { return@launch openPhotoEditor(slot, accountRef, it) }
-            preparationMutex.withLock { if (requestedEditor?.slotId == slot.id) preparePhoto(slot) }
+        val accountRef = currentAccountRef
+        when {
+            preparations.isActive(slot.id) -> preparations.prioritize(slot.id)
+            accountRef == null || !canPreparePhoto(slot, accountRef) -> Unit
+            else -> {
+                val backed = backedPhotos[slot.id]
+                if (backed != null) {
+                    scope.launch { if (requestedEditor?.slotId == slot.id) openPhotoEditor(slot, accountRef, backed) }
+                } else {
+                    preparations.clearFailed(slot.id)
+                    preparations.launch(slot.id, isDocument = false) { prep ->
+                        if (requestedEditor?.slotId == slot.id) preparePhoto(slot, prep)
+                    }
+                }
+            }
         }
     }
 
-    /** Revokes send ownership immediately, including removal before background preparation has completed. */
+    /** Revokes send ownership immediately, cancelling any in-flight preparation before releasing native bytes. */
     fun releasePreparedPhoto(slot: PendingMediaSlot) {
         val slotId = slot.id
+        val wasPreparing = preparations.isActive(slotId)
+        preparations.cancel(slotId)
         clearRequestedEditor(slotId)
         activeEditor?.takeIf { it.slot.id == slotId }?.let(::dismissEditor)
         editsRevision += 1L
@@ -226,7 +234,7 @@ internal class ConversationMediaDraftState(
         currentSlots = currentSlots.filterNot { it.id == slotId }
         if (currentSlots.none { it.uri == slot.uri }) pendingCameraFiles?.discard(slot.uri)
         val accountRef = currentAccountRef ?: return
-        visualRemovals.remove(accountRef, slot, photo, prepared, slotId in preparingSlotIds)
+        visualRemovals.remove(accountRef, slot, photo, prepared, wasPreparing)
     }
 
     fun dismissEditor() {
@@ -325,7 +333,7 @@ internal class ConversationMediaDraftState(
         }
     }
 
-    /** Removes a document only after an explicit shelf action, never because the screen was disposed. */
+    /** Removes a document only after an explicit shelf action, cancelling any in-flight read immediately. */
     fun releasePreparedDocument(uri: Uri) {
         editsRevision += 1L
         val uriString = uri.toString()
@@ -337,30 +345,28 @@ internal class ConversationMediaDraftState(
         val accountRef = owner.accountRef
         val groupId = controller.group.groupIdHex
         val attachmentId = document?.attachment?.id ?: documentAttachmentId(accountRef, uri)
-        val sharedRemoval =
-            appState.draftAttachmentRemovalTombstones.begin(
-                accountRef,
-                groupId,
-                attachmentId,
-            )
+        preparations.cancel(attachmentId)
+        val sharedRemoval = appState.draftAttachmentRemovalTombstones.begin(accountRef, groupId, attachmentId)
         appState.launchMutation {
-            preparationMutex.withLock {
-                val removed =
-                    document ?: appState.messageDraftRepository
-                        .draftWithBodiesOf(accountRef, groupId, setOf(attachmentId))
-                        .getOrNull()
-                        ?.mediaAttachments
-                        ?.firstOrNull { it.id == attachmentId }
-                        ?.let { DraftPreparedPhoto(it, it.editorDigest()) }
-                removed?.let { stager.removeAttachment(accountRef, groupId, attachmentId, it.attachmentDigest) }
-                appState.draftAttachmentRemovalTombstones.complete(sharedRemoval)
-                removalFence.completeRemoval(ownedRemoval.removal)
-                val currentUris = currentDocumentUris.map(Uri::toString)
-                if (
-                    uri !in preparedDocuments &&
-                    canPublishDocument(uriString, currentUris, owner, removalFence)
-                ) {
-                    prepareDocument(uri, documentAttachmentId(accountRef, uri), owner, removalFence)
+            val shouldReselect =
+                preparationMutex.withLock {
+                    val removed =
+                        document ?: appState.messageDraftRepository
+                            .draftWithBodiesOf(accountRef, groupId, setOf(attachmentId))
+                            .getOrNull()
+                            ?.mediaAttachments
+                            ?.firstOrNull { it.id == attachmentId }
+                            ?.let { DraftPreparedPhoto(it, it.editorDigest()) }
+                    removed?.let { stager.removeAttachment(accountRef, groupId, attachmentId, it.attachmentDigest) }
+                    appState.draftAttachmentRemovalTombstones.complete(sharedRemoval)
+                    removalFence.completeRemoval(ownedRemoval.removal)
+                    val currentUris = currentDocumentUris.map(Uri::toString)
+                    uri !in preparedDocuments && canPublishDocument(uriString, currentUris, owner, removalFence)
+                }
+            if (shouldReselect) {
+                val freshId = documentAttachmentId(accountRef, uri)
+                preparations.launch(freshId, isDocument = true) { prep ->
+                    prepareDocumentUri(uri, freshId, owner, removalFence, prep)
                 }
             }
         }
@@ -384,82 +390,99 @@ internal class ConversationMediaDraftState(
     suspend fun restorePersistedAttachments(canPublish: () -> Boolean = { true }): RestoredConversationAttachments? =
         restoreRetryingInterruptions { restorePass(canPublish) }
 
-    /** One guarded restoration pass over a fresh native read. */
-    @Suppress("LongMethod", "ReturnCount") // One guarded pass reads, materializes and publishes one native snapshot.
+    /** One guarded restore pass: reconciles sends and probes providers off [preparationMutex], commits under lock. */
     private suspend fun restorePass(canPublish: () -> Boolean): DraftRestorePass<RestoredConversationAttachments> =
-        preparationMutex.withLock {
+        restoreMutex.withLock {
             val owner = documentOwnerFence.current() ?: return@withLock DraftRestorePass.Finished(null)
-            appState.reconcileDraftSends(owner.accountRef, controller)
+            appState.reconcileDraftSends(owner.accountRef, controller, providerReadTimeoutMs)
+            val snapshot = planRestoreSnapshot() ?: return@withLock DraftRestorePass.Finished(null)
+            try {
+                val materialized =
+                    withContext(Dispatchers.IO) {
+                        snapshot.attempt.materializeAll(snapshot.plan.reconciliation.unmatched, snapshot.matched)
+                    }
+                commitRestoreSnapshot(snapshot, materialized, canPublish)
+            } finally {
+                // A restore cancelled or abandoned before the composer took its files leaves none behind.
+                snapshot.attempt.releaseUnadopted()
+            }
+        }
+
+    /** Captures a fresh native draft snapshot and restore plan under [preparationMutex] without provider I/O. */
+    @Suppress("ReturnCount") // Unchanged, missing, or invalidated native snapshots exit before planning.
+    private suspend fun planRestoreSnapshot(): DraftRestoreSnapshot? =
+        preparationMutex.withLock {
+            val owner = documentOwnerFence.current() ?: return@withLock null
             val cleanupRevision = appState.nativeComposerCleanupRevision(owner.accountRef, controller.group.groupIdHex)
             val requested = DraftRestorationVersion(owner, cleanupRevision, inputsRevision)
             val restored = restoredDraftRevision
             if (restored?.owner == owner && restored.nativeRevision == requested.nativeRevision) {
-                return@withLock DraftRestorePass.Finished(null)
+                return@withLock null
             }
             val accountRef = owner.accountRef
             val read =
                 readDraftForRestoration(appState.messageDraftRepository, accountRef, controller.group.groupIdHex)
-                    .getOrElse { return@withLock DraftRestorePass.Finished(null) }
+                    .getOrElse { return@withLock null }
             val attachments = read.draft?.mediaAttachments.orEmpty()
             if (
                 !documentOwnerFence.isCurrent(owner) ||
                 appState.nativeComposerCleanupRevision(owner.accountRef, controller.group.groupIdHex) != cleanupRevision
             ) {
-                return@withLock DraftRestorePass.Finished(null)
+                return@withLock null
             }
-            // Reconcile against picks/removals made while the native read was suspended.
-            // A later change during materialization still invalidates the publication below.
             val version = requested.copy(inputsRevision = inputsRevision)
+            val inputs = restorationInputs()
             val plan =
                 planDraftRestoration(
-                    restorationInputs(),
+                    inputs,
                     accountRef,
                     controller.group.groupIdHex,
                     attachments,
                     removedDraftAttachmentIds(accountRef),
                 )
-            val drafts = appState.messageDraftRepository
-            val attempt = DraftRestoreAttempt(ContextDraftPresentation(context), drafts, accountRef, read)
-            try {
-                val matched = matchedStoredEntries(restorationInputs(), plan, read.fileBacked.keys)
-                val materialized =
-                    withContext(Dispatchers.IO) { attempt.materializeAll(plan.reconciliation.unmatched, matched) }
-                if (
-                    !restorationIsCurrent(
-                        version,
-                        documentOwnerFence,
-                        appState.nativeComposerCleanupRevision(version.owner.accountRef, controller.group.groupIdHex),
-                        inputsRevision,
-                    )
-                ) {
-                    return@withLock DraftRestorePass.Finished(null)
-                }
-                // Check the screen snapshot before committing owner state or its restored version.
-                // The caller applies the result on the main thread without another suspension.
-                if (!canPublish()) return@withLock DraftRestorePass.Finished(null)
-                // Not recorded as restored, so the pass runs again rather than dropping a file the draft still holds.
-                if (attempt.interrupted) return@withLock DraftRestorePass.Interrupted
-                restoredDraftRevision = version
-                val projection =
-                    projectDraftRestoration(
-                        restorationInputs(),
-                        plan,
-                        materialized.added,
-                        removedDraftAttachmentIds(accountRef),
-                        messages.sourceUnavailable,
-                        materialized.relinked,
-                    )
-                preparedPhotos = projection.inputs.preparedPhotos.withStoredSizes(read)
-                preparedDocuments = projection.inputs.preparedDocuments.withStoredSizes(read)
-                activeEditor?.takeIf { it.slot.id in plan.removedPhotos }?.let(::dismissEditor)
-                backedPhotos = projection.inputs.backedPhotos
-                nonEditableDescriptions = projection.inputs.descriptions
-                attempt.adopt()
-                DraftRestorePass.Finished(projection.shelf())
-            } finally {
-                // A restore cancelled or abandoned before the composer took its files leaves none behind.
-                attempt.releaseUnadopted()
+            val presentation = ContextDraftPresentation(context, providerReadTimeoutMs)
+            val attempt = DraftRestoreAttempt(presentation, appState.messageDraftRepository, accountRef, read)
+            val matched = matchedStoredEntries(inputs, plan, read.fileBacked.keys)
+            DraftRestoreSnapshot(version, read, plan, matched, attempt)
+        }
+
+    /** Revalidates and publishes a materialized restoration under [preparationMutex]. */
+    @Suppress("ReturnCount") // Stale, unpublishable, or interrupted snapshots reject without adopting files.
+    private suspend fun commitRestoreSnapshot(
+        snapshot: DraftRestoreSnapshot,
+        materialized: MaterializedRestoration,
+        canPublish: () -> Boolean,
+    ): DraftRestorePass<RestoredConversationAttachments> =
+        preparationMutex.withLock {
+            val version = snapshot.version
+            val restored = restoredDraftRevision
+            val alreadyApplied = restored?.owner == version.owner && restored.nativeRevision == version.nativeRevision
+            val currentCleanup = appState.nativeComposerCleanupRevision(version.owner.accountRef, groupIdHex)
+            if (
+                alreadyApplied ||
+                !restorationIsCurrent(version, documentOwnerFence, currentCleanup, inputsRevision) ||
+                !canPublish()
+            ) {
+                return@withLock DraftRestorePass.Finished(null)
             }
+            if (snapshot.attempt.interrupted) return@withLock DraftRestorePass.Interrupted
+            restoredDraftRevision = version
+            val projection =
+                projectDraftRestoration(
+                    restorationInputs(),
+                    snapshot.plan,
+                    materialized.added,
+                    removedDraftAttachmentIds(version.owner.accountRef),
+                    messages.sourceUnavailable,
+                    materialized.relinked,
+                )
+            preparedPhotos = projection.inputs.preparedPhotos.withStoredSizes(snapshot.read)
+            preparedDocuments = projection.inputs.preparedDocuments.withStoredSizes(snapshot.read)
+            activeEditor?.takeIf { it.slot.id in snapshot.plan.removedPhotos }?.let(::dismissEditor)
+            backedPhotos = projection.inputs.backedPhotos
+            nonEditableDescriptions = projection.inputs.descriptions
+            snapshot.attempt.adopt()
+            DraftRestorePass.Finished(projection.shelf())
         }
 
     /** Snapshots the composer's current shelf and prepared attachments for restoration planning. */
@@ -488,89 +511,42 @@ internal class ConversationMediaDraftState(
             }.toMap()
 
     /** Resolves the selected document's identity for both staging and explicit removal. */
-    private fun documentAttachmentId(
+    internal fun documentAttachmentId(
         accountRef: String,
         uri: Uri,
     ): String =
         currentDocumentIds[uri.toString()]
             ?: stagedDocumentAttachmentId(accountRef, controller.group.groupIdHex, uri.toString())
 
+    /** Records a prepared document after in-lock revalidation succeeds. */
+    internal fun recordPreparedDocument(
+        uri: Uri,
+        prepared: DraftPreparedPhoto,
+    ) {
+        preparedDocuments += uri to prepared
+    }
+
     /** Releases presentation resources without deleting the native attachment draft. */
     fun dispose() {
+        isDisposed = true
         requestedEditor = null
         dismissEditor()
         releaseDraftPresentationFiles(context, currentSlots.isEmpty() && currentDocumentUris.isEmpty())
         controller.clearRetainedUploads()
     }
 
-    /** Stages one shelf photo or video into the native draft unless it is already there. */
-    @Suppress("LongMethod", "ReturnCount") // One slot-scoped coroutine owns stale-result and editor-open races.
-    private suspend fun preparePhoto(slot: PendingMediaSlot) {
-        val slotId = slot.id
-        if (slotId in preparingSlotIds || slotId in nonEditableDescriptions) return
-        if (preparedPhotos[slotId]?.attachment?.hasInlineBody() == false) return clearRequestedEditor(slotId)
-        val accountRef = currentAccountRef ?: return
-        if (!canPreparePhoto(slot, accountRef)) return
-        backedPhotos[slotId]?.let { return openPhotoEditor(slot, accountRef, it) }
-        val occurrence = legacyOccurrenceIndex(currentSlots, slot)
-        preparingSlotIds += slotId
-        try {
-            val mime = withContext(Dispatchers.IO) { safeGetType(context.contentResolver, slot.uri) }
-            if (!canPreparePhoto(slot, accountRef)) return
-            if (mime.startsWith("video/", ignoreCase = true)) {
-                stageVisualAttachment(slot, accountRef)
-                return clearRequestedEditor(slotId)
-            }
-            val staged = stager.stage(slot.uri, slotId, accountRef, groupIdHex, appState.mediaQuality, occurrence)
-            handleStageResult(slot, accountRef, staged)
-        } finally {
-            preparingSlotIds -= slotId
-        }
-    }
+    /** Delegates one photo or video slot to its bounded off-mutex preparation routine. */
+    private suspend fun preparePhoto(
+        slot: PendingMediaSlot,
+        prep: DraftPreparationContext = DraftPreparationContext.Direct,
+    ) = preparePhotoSlot(slot, prep)
 
-    private fun canPreparePhoto(
+    internal fun canPreparePhoto(
         slot: PendingMediaSlot,
         accountRef: String,
     ): Boolean = ownsSlot(slot.id, accountRef) && !visualRemovals.isRemoving(accountRef, slot)
 
-    private suspend fun handleStageResult(
-        slot: PendingMediaSlot,
-        accountRef: String,
-        result: PhotoDraftStageResult,
-    ) {
-        when (result) {
-            is PhotoDraftStageResult.Success -> handleStagedPhoto(slot, accountRef, result.photo)
-            is PhotoDraftStageResult.NotEditable -> {
-                if (canPreparePhoto(slot, accountRef)) {
-                    markNotEditable(slot.id, result)
-                    stageVisualAttachment(slot, accountRef)
-                }
-            }
-            is PhotoDraftStageResult.PreparedOnly -> {
-                publishPreparedVisual(slot, accountRef, result.photo, sourceUnavailable = true)
-            }
-            PhotoDraftStageResult.DraftUnavailable,
-            PhotoDraftStageResult.SourceUnavailable,
-            -> {
-                stageVisualAttachment(slot, accountRef)
-                showUnavailableIfRequested(slot.id)
-            }
-        }
-    }
-
-    /** Persists video and non-editable image bytes using the send-time media pipeline. */
-    private suspend fun stageVisualAttachment(
-        slot: PendingMediaSlot,
-        accountRef: String,
-    ) {
-        val prepared =
-            attachmentReader.stageVisualDraft(appState.messageDraftRepository, groupIdHex, accountRef, slot) {
-                canPreparePhoto(slot, accountRef)
-            } ?: return
-        publishPreparedVisual(slot, accountRef, prepared)
-    }
-
-    private suspend fun publishPreparedVisual(
+    internal suspend fun publishPreparedVisual(
         slot: PendingMediaSlot,
         accountRef: String,
         prepared: DraftPreparedPhoto,
@@ -591,35 +567,8 @@ internal class ConversationMediaDraftState(
         }
     }
 
-    /** Persists one document before its picker grant can be revoked. */
-    @Suppress("ReturnCount") // Missing owner, unreadable picker data, and draft failure are distinct no-op exits.
-    private suspend fun prepareDocument(
-        uri: Uri,
-        attachmentId: String,
-        owner: DraftDocumentOwner,
-        removalFence: DraftDocumentRemovalFence,
-    ) {
-        if (!documentOwnerFence.isCurrent(owner) || removalFence !== documentRemovalFence) return
-        val accountRef = owner.accountRef
-        preparingSlotIds += attachmentId
-        try {
-            val pending = attachmentReader.readDocumentDraft(uri, toFile = true) ?: return
-            val target = DraftAttachmentTarget(accountRef, groupIdHex, attachmentId)
-            val prepared = stageGenericAttachment(appState.messageDraftRepository, target, pending) ?: return
-            val currentUris = currentDocumentUris.map(Uri::toString)
-            val stillSelected = documentAttachmentId(accountRef, uri) == attachmentId
-            if (stillSelected && canPublishDocument(uri.toString(), currentUris, owner, removalFence)) {
-                preparedDocuments += uri to prepared
-            } else if (!keepsNativeDraft(accountRef, prepared.attachment.id)) {
-                stager.removeAttachment(accountRef, groupIdHex, prepared.attachment.id, prepared.attachmentDigest)
-            }
-        } finally {
-            preparingSlotIds -= attachmentId
-        }
-    }
-
     /** Rejects results from an old account lifetime or its detached removal fence. */
-    private fun canPublishDocument(
+    internal fun canPublishDocument(
         uri: String,
         currentUris: List<String>,
         owner: DraftDocumentOwner,
@@ -629,12 +578,12 @@ internal class ConversationMediaDraftState(
             removalFence === documentRemovalFence &&
             removalFence.canPublish(uri, currentUris)
 
-    /** Publishes a staging result while the slot still owns it or hands cleanup to explicit removal. */
-    private suspend fun handleStagedPhoto(
+    /** Publishes a staging result while the slot still owns it, returning it for editor open outside the lock. */
+    internal suspend fun handleStagedPhoto(
         slot: PendingMediaSlot,
         accountRef: String,
         photo: DraftBackedPhoto,
-    ) {
+    ): DraftBackedPhoto? {
         pendingCameraFiles?.releasePersisted(slot.uri)
         val attachmentId = photo.attachment.id
         val restored = photo.restoredFromNative
@@ -645,15 +594,15 @@ internal class ConversationMediaDraftState(
                 stager.remove(accountRef, groupIdHex, photo)
             }
             clearRequestedEditor(slot.id)
-            return
+            return null
         }
         preparedPhotos -= slot.id
         nonEditableDescriptions -= slot.id
         backedPhotos += slot.id to photo
-        openPhotoEditor(slot, accountRef, photo)
+        return photo
     }
 
-    private suspend fun openPhotoEditor(
+    internal suspend fun openPhotoEditor(
         slot: PendingMediaSlot,
         accountRef: String,
         photo: DraftBackedPhoto,
@@ -687,7 +636,7 @@ internal class ConversationMediaDraftState(
         }
     }
 
-    private fun markNotEditable(
+    internal fun markNotEditable(
         slotId: String,
         result: PhotoDraftStageResult.NotEditable,
     ) {
@@ -699,13 +648,13 @@ internal class ConversationMediaDraftState(
         }
     }
 
-    private fun showUnavailableIfRequested(slotId: String) {
+    internal fun showUnavailableIfRequested(slotId: String) {
         if (requestedEditor?.slotId != slotId) return
         requestedEditor = null
         appState.presentText(AppText.Plain(messages.sourceUnavailable), copyable = true)
     }
 
-    private fun clearRequestedEditor(slotId: String) {
+    internal fun clearRequestedEditor(slotId: String) {
         if (requestedEditor?.slotId == slotId) requestedEditor = null
     }
 

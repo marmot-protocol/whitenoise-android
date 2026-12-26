@@ -52,6 +52,8 @@ internal data class AccountSetupState(
     val detailsExpanded: Boolean = false,
     val relayRemovalIssue: RelayRemovalIssue? = null,
     val removalReview: Boolean = false,
+    /** MDK's saved choice to keep setup off public indexers, read on each mount; null until read or if unreadable. */
+    val selectedRelaysOnly: Boolean? = null,
 ) {
     val accountLabel: String
         get() = snapshot?.accountIdHex?.let { it.take(12) + "…" + it.takeLast(8) }.orEmpty()
@@ -126,6 +128,9 @@ internal class AccountSetupController(
     fun reconnect() =
         operate {
             reader?.cancelAndJoin()
+            // Read MDK's saved choice on every mount, so a resumed or restarted setup shows the one MDK enforces.
+            val restricted = runCatchingCancellable { client.selectedRelaysOnly() }.getOrNull()
+            mutableState.value = mutableState.value.copy(selectedRelaysOnly = restricted)
             val subscription = client.subscribe()
             reader =
                 scope.launch(start = CoroutineStart.UNDISPATCHED) {

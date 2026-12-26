@@ -11,6 +11,7 @@ internal enum class ConversationCardOp {
     DISMISS_CANCEL,
     MARK_REPLY_HANDLED,
     MARK_REPLY_FAILED,
+    MARK_READ_BLOCKED,
     CANCEL_IF_SAME_GENERATION,
 }
 
@@ -74,6 +75,8 @@ private data class NotificationCardKey(
 // message card (tag, id) across every LocalNotificationPresenter instance.
 // Striped locks avoid unbounded per-conversation state.
 internal object ConversationCardPostSynchronizer {
+    /** Starts the tag a message still waiting to be posted registers under. No posted card uses it. */
+    const val WAIT_TAG_PREFIX = "candidate:"
     private const val STRIPE_COUNT = 64
     private val stripes = Array(STRIPE_COUNT) { Any() }
 
@@ -82,6 +85,11 @@ internal object ConversationCardPostSynchronizer {
     // so dismissal ordering adds no durable cache.
     private val inFlightShowsLock = Any()
     private val inFlightShows = mutableMapOf<NotificationCardKey, InFlightShowState>()
+
+    /** Advances with each sweep of expired messages, so a card it turned down can be told from an unwanted one. */
+    @Volatile
+    var sweepGeneration: Long = 0L
+        private set
 
     @VisibleForTesting
     @Volatile
@@ -175,11 +183,19 @@ internal object ConversationCardPostSynchronizer {
         }
     }
 
-    /** Invalidates every registered card for one account/conversation, including opaque invite keys. */
-    fun markConversationDismissed(scope: ConversationCardScope) {
+    /**
+     * Invalidates every registered card for one account/conversation, including opaque invite keys. It also ends the
+     * wait of a message not posted yet, unless [endsWaits] is false because the chat was not opened, read or removed.
+     */
+    fun markConversationDismissed(
+        scope: ConversationCardScope,
+        endsWaits: Boolean = true,
+    ) {
         synchronized(inFlightShowsLock) {
-            inFlightShows.values.forEach { state ->
-                if (state.activeScopes.containsKey(scope)) state.dismissals.advance()
+            if (!endsWaits) sweepGeneration += 1L
+            inFlightShows.forEach { (key, state) ->
+                val keepsWaiting = !endsWaits && key.tag.startsWith(WAIT_TAG_PREFIX)
+                if (!keepsWaiting && state.activeScopes.containsKey(scope)) state.dismissals.advance()
             }
         }
     }

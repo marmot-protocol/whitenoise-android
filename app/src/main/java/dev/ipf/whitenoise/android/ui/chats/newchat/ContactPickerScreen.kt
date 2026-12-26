@@ -20,7 +20,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,7 +31,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -112,9 +110,9 @@ internal fun ContactPickerScreen(
     val ownReview =
         remember(appState.activeAccountRef, appState.runtimeGeneration, reviewGroup?.id) { mutableStateOf(false) }
     var reviewingSelection by (reviewOpen ?: ownReview)
-    var searchRetry by remember { mutableIntStateOf(0) }
-    val resolution = rememberRecipientResolution(query, appState, searchRetry)
-    val addressQuery = ChatListIdentifierSearch.classify(query) is ChatListIdentifierSearch.Identifier.Nip05
+    val lookup = rememberRecipientLookup(query, appState)
+    val resolution = lookup.resolution
+    val addressQuery = recipientAddressDomain(query) != null
 
     // Installed unconditionally: a disabled handler would let back fall
     // through to the Activity while a mutation is mid-flight.
@@ -171,10 +169,8 @@ internal fun ContactPickerScreen(
             deriveRecipientCandidates(appState, activeHex)
         }
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
-    val directoryQuery = query.takeIf { resolution.resolvedHex == null }.orEmpty()
-    val userSearch by rememberRecipientUserSearchState(directoryQuery, appState, searchRetry)
-    val discovered = userSearch.candidates
-    val followedIds = userSearch.followedAccountIds
+    val discovered = lookup.search.candidates
+    val followedIds = lookup.search.followedAccountIds
     val directory =
         remember(query, resolution.resolvedHex, candidates, discovered, followedIds, activeHex, excludeAccountIdHexes) {
             recipientDirectoryMatches(
@@ -290,14 +286,12 @@ internal fun ContactPickerScreen(
                     contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
                     if (showingSelected || matches.isEmpty()) return@ContactPickerList
                 }
-                if (recipientAddressLookupFailed(query, resolution.state)) {
-                    item { RecipientAddressLookupFeedback(busy) { searchRetry++ } }
-                }
                 // A pasted/scanned self identifier is dropped like the browse
                 // list drops the active account, landing on "No matches".
                 val resolvedHex =
                     resolution.resolvedHex?.takeUnless { it.equals(activeHex, ignoreCase = true) }
-                if (identifierQuery && resolution.state == RecipientPreviewState.Resolving && matches.isEmpty()) {
+                val decodingKey = !addressQuery && resolution.state == RecipientPreviewState.Resolving
+                if (identifierQuery && decodingKey && matches.isEmpty()) {
                     item { ResolvingContactRow() }
                 } else if (identifierQuery && resolvedHex != null) {
                     item {
@@ -350,7 +344,7 @@ internal fun ContactPickerScreen(
                         )
                     }
                 } else if (matches.isEmpty()) {
-                    contactPickerEmptyState(userSearch, query.isBlank())
+                    if (query.isBlank()) contactPickerEmptyState()
                 } else {
                     item { SectionHeader(stringResource(R.string.contacts)) }
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
@@ -382,15 +376,11 @@ internal fun ContactPickerScreen(
                             onLongClick = profileClick,
                         )
                     }
-                    if (userSearch.isSearching || resolution.state == RecipientPreviewState.Resolving) {
-                        item { UserSearchStatusRow(R.string.user_search_searching, showProgress = true) }
-                    } else if (userSearch.failed || userSearch.isIncomplete) {
-                        item {
-                            UserSearchStatusRow(
-                                if (userSearch.failed) R.string.user_search_failed else R.string.user_search_incomplete,
-                            )
-                        }
-                    }
+                }
+                if (query.isNotBlank()) {
+                    val lookupActions = lookup.actions.guardedBy { queryState.text.toString() == query }
+                    val nobodyListed = matches.isEmpty() && resolvedHex == null
+                    item { RecipientLookupSection(lookup.feedback, lookupActions, nobodyListed, !busy) }
                 }
             }
             footer?.invoke()
@@ -503,23 +493,13 @@ private fun rememberContactPickerMatches(
 private fun List<RecipientSearch.Candidate>.withoutPickedMembers(selectedHexes: Set<String>) =
     filterNot { it.accountIdHex.lowercase(Locale.ROOT) in selectedHexes }
 
-/** Show search status only when neither a selection nor a result is visible. */
-private fun LazyListScope.contactPickerEmptyState(
-    userSearch: RecipientUserSearchState,
-    blankQuery: Boolean,
-) {
+/** Says how to add someone new when the untouched picker has nobody to suggest. */
+private fun LazyListScope.contactPickerEmptyState() {
     item {
-        when {
-            userSearch.isSearching ->
-                UserSearchStatusRow(R.string.user_search_searching, showProgress = true)
-            userSearch.failed -> UserSearchStatusRow(R.string.user_search_failed)
-            userSearch.isIncomplete -> UserSearchStatusRow(R.string.user_search_incomplete)
-            else ->
-                WhiteNoiseEmptyState(
-                    stringResource(R.string.no_matches),
-                    if (blankQuery) stringResource(R.string.recipient_search_empty_hint) else null,
-                )
-        }
+        WhiteNoiseEmptyState(
+            stringResource(R.string.no_matches),
+            stringResource(R.string.recipient_search_empty_hint),
+        )
     }
 }
 

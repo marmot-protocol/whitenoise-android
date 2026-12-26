@@ -8,7 +8,7 @@
         "source": "app/src/main/res/xml/backup_rules.xml",
         "anchor": "<full-backup-content>",
         "test_ids": [
-          "SET-073"
+          "INT-014"
         ]
       }
     ]

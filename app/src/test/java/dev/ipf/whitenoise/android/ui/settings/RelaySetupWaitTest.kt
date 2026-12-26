@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -10,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -18,6 +20,7 @@ import org.junit.Test
 class RelaySetupWaitTest {
     private val states = mutableListOf<SupportRelayState>()
     private var reads = 0
+    private val overdue = mutableStateOf(false)
     private val owner =
         object : LifecycleOwner {
             override val lifecycle = LifecycleRegistry.createUnsafe(this)
@@ -42,9 +45,71 @@ class RelaySetupWaitTest {
     @Test fun aSecondWaitReportsTheMissingListAtOnce() =
         runTest {
             owner.lifecycle.currentState = Lifecycle.State.RESUMED
-            backgroundScope.launchWatch(alreadyWaited = true)
+            overdue.value = true
+            backgroundScope.launchWatch()
             advanceTimeBy(1)
             assertEquals(listOf(SupportRelayState.Missing), states)
+        }
+
+    /** A failed read says nothing about the lists, so it keeps the warning; only a usable list settles it. */
+    @Test fun onlyAUsableListSettlesTheWarning() =
+        runTest {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            overdue.value = true
+            var lists: AccountRelayListsFfi? = null
+            val wait = backgroundScope.launchWatch { lists }
+            advanceTimeBy(60_000)
+            assertEquals(setOf(SupportRelayState.Missing), states.toSet())
+            assertTrue(overdue.value)
+            lists = relayLists(emptyList(), listOf("wss://inbox.example.com"))
+            advanceTimeBy(10_000)
+            assertEquals(SupportRelayState.Configured, states.last())
+            assertFalse(overdue.value)
+            assertFalse(wait.isActive)
+        }
+
+    /** Setup can end while reads fail. Reading goes on until one succeeds, which then ends the wait. */
+    @Test fun setupThatEndsDuringFailedReadsIsSettledByTheNextRead() =
+        runTest {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            overdue.value = true
+            var failing = true
+            val wait = backgroundScope.launchWatch({ false }) { if (failing) null else missingInbox(it) }
+            advanceTimeBy(30_000)
+            assertTrue(wait.isActive)
+            failing = false
+            advanceTimeBy(10_000)
+            assertFalse(wait.isActive)
+            assertEquals(setOf(SupportRelayState.Missing), states.toSet())
+            assertTrue(overdue.value)
+        }
+
+    /** Failed reads after the warning come no more often than reads of a missing list, and none while hidden. */
+    @Test fun failedReadsKeepThePaceOfTheWait() =
+        runTest {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            overdue.value = true
+            var failed = 0
+            backgroundScope.launchWatch()
+            backgroundScope.launchWatch { null.also { failed++ } }
+            advanceTimeBy(120_000)
+            assertTrue(reads > 2)
+            assertEquals(reads, failed)
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            val hidden = failed
+            advanceTimeBy(600_000)
+            assertEquals(hidden, failed)
+        }
+
+    /** An account that was never warned is not warned by a failed read, and reading ends as before. */
+    @Test fun aFailedReadWithoutAWarningIsUnavailable() =
+        runTest {
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+            val wait = backgroundScope.launchWatch { null }
+            advanceTimeBy(1)
+            assertEquals(listOf(SupportRelayState.Unavailable), states)
+            assertFalse(overdue.value)
+            assertFalse(wait.isActive)
         }
 
     /** A screen in the background reads nothing until it is visible again. */
@@ -62,11 +127,13 @@ class RelaySetupWaitTest {
             assertTrue(reads > before)
         }
 
-    /** Watches an account whose setup never finishes and whose inbox list never arrives. */
-    private fun CoroutineScope.launchWatch(alreadyWaited: Boolean = false) =
-        launch {
-            watchReceivingRelays("alice", ::missingInbox, { true }, owner.lifecycle, alreadyWaited) { states += it }
-        }
+    /** Watches an account whose setup never finishes and whose inbox list never arrives, unless told otherwise. */
+    private fun CoroutineScope.launchWatch(
+        publishing: (String) -> Boolean = { true },
+        load: (String) -> AccountRelayListsFfi? = ::missingInbox,
+    ) = launch {
+        watchReceivingRelays("alice", load, publishing, owner.lifecycle, overdue) { states += it }
+    }
 
     /** Counts a read of lists without an inbox relay. */
     private fun missingInbox(account: String): AccountRelayListsFfi {

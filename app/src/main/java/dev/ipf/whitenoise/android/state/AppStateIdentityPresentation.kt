@@ -58,6 +58,7 @@ internal fun WhiteNoiseAppState.presentNostrProfileAsync(
         return
     }
     val presentationId = pendingProfilePresentationId
+    val invite = pendingProfileSheet.openingInvite
     val epoch = profileCacheLifetime.capture()
     val runtime = runtimeGeneration
     profileScope.launch {
@@ -65,7 +66,7 @@ internal fun WhiteNoiseAppState.presentNostrProfileAsync(
         val npub = resolveNpubForDisplay(hex).ifBlank { hex }
         withContext(Dispatchers.Main.immediate) {
             if (isProfilePresentationCurrent(token, presentationId, epoch, runtime)) {
-                presentProfile(npub, origin = origin)
+                pendingProfileSheet.openedFrom(invite) { presentProfile(npub, origin = origin) }
             }
         }
     }
@@ -74,7 +75,8 @@ internal fun WhiteNoiseAppState.presentNostrProfileAsync(
 /**
  * Resolves a known [accountIdHex] to its canonical npub without crossing the FFI on Main and
  * delivers it to [onResolved] only while this remains the latest profile presentation request
- * inside the active account-cache lifetime and runtime generation.
+ * inside the active account-cache lifetime and runtime generation. A late delivery still belongs to the invitation
+ * this call was made from ([PendingProfileSheet.openedFrom]).
  */
 internal fun WhiteNoiseAppState.openAccountProfileWith(
     accountIdHex: String,
@@ -89,13 +91,14 @@ internal fun WhiteNoiseAppState.openAccountProfileWith(
         return
     }
     val presentationId = pendingProfilePresentationId
+    val invite = pendingProfileSheet.openingInvite
     val epoch = profileCacheLifetime.capture()
     val runtime = runtimeGeneration
     profileScope.launch {
         val npub = resolveNpubForDisplay(trimmed).ifBlank { trimmed }
         withContext(Dispatchers.Main.immediate) {
             if (isProfilePresentationCurrent(token, presentationId, epoch, runtime)) {
-                onResolved(npub)
+                pendingProfileSheet.openedFrom(invite) { onResolved(npub) }
             }
         }
     }

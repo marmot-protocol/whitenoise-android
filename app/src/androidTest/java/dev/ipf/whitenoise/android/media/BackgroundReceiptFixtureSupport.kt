@@ -225,7 +225,7 @@ internal object BackgroundReceiptFixtureSupport {
         }
     }
 
-    /** Records closed facts about a stalled album: native and WorkManager states, policy and approval only. */
+    /** Records closed facts about a stalled album: native, MDK worker and WorkManager states, policy and approval. */
     suspend fun reportStall(
         context: Context,
         state: WhiteNoiseAppState,
@@ -248,6 +248,7 @@ internal object BackgroundReceiptFixtureSupport {
                 .put("native_states", nativeStates.toString())
                 .put("work_states", workStates.toString())
                 .put("scheduling", backgroundReceiptSchedulingDiagnostics(context, workInfos.flatten()))
+                .put("native_worker", backgroundReceiptNativeDiagnostics(marmot))
                 .put("allowed_types", state.automaticAttachmentPolicy(receiver.label).allowedNow().toString())
                 .put("approval_applied", permissions(state).appliedRevision(receiver.label) != null)
                 .put("validated_internet", state.hasValidatedInternet()),

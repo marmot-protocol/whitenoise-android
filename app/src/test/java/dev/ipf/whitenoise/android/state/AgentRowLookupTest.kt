@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
@@ -7,6 +8,7 @@ import dev.ipf.whitenoise.android.ui.conversation.agent.AgentHistoryRows
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentRecordingFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.ui.conversation.agent.FakeAgentTimeline
 import dev.ipf.whitenoise.android.ui.conversation.agent.agentProjectionEvent
+import dev.ipf.whitenoise.android.ui.conversation.agent.finished
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -115,6 +117,25 @@ class AgentRowLookupTest {
         assertEquals("s" to "t", names())
 
         native.records = native.records - tail.last()
+        assertEquals("s" to "t", names())
+    }
+
+    /**
+     * A first search has read every row itself, so it does not start over when the row it pages on from leaves the
+     * history. Its caller gets the error, and the next look succeeds.
+     */
+    @Test
+    fun aFirstSearchThatLosesItsCursorFailsOnce() {
+        val messages = rows.messages(900, from = 3)
+        native.records = listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + messages
+        native.afterRead = {
+            native.afterRead = {}
+            // The newest page has been read, and the next one pages on from its oldest message.
+            remove(messages[messages.size - CONVERSATION_WINDOW_MAX_ROWS.toInt()])
+        }
+        assertThrows(MarmotKitException.Runtime::class.java) { names() }
+        assertEquals(1, native.olderPages())
+
         assertEquals("s" to "t", names())
     }
 
@@ -287,7 +308,8 @@ class AgentRowLookupTest {
             native.queries.clear()
             val refused = assertThrows(IllegalStateException::class.java) { confirmedNames() }
             assertEquals(UNSETTLED_AGENT_WORK, refused.message)
-            assertEquals(2 + AGENT_CHECK_PAGES, native.queries.size)
+            // New messages, the newest page and the current session's row, whose turn the pages lead back to.
+            assertEquals(3 + AGENT_CHECK_PAGES, native.queries.size)
         }
         native.put(rows.turn("t2", "s", 5_999), index = before.size)
         assertEquals("s" to "t2", confirmedNames())
@@ -339,6 +361,173 @@ class AgentRowLookupTest {
         assertEquals(older, native.olderPages())
     }
 
+    /**
+     * The current session is the newest open one, whatever finished or unnamed rows follow it, for display, a request
+     * and a prompt alike. Only when none is open is it the newest row (#6056).
+     */
+    @Test
+    fun theCurrentSessionIsTheNewestOpenOne() {
+        val placeholder = rows.placeholder(600)
+        native.records = listOf(rows.session("s1", 1)) + rows.messages(500, from = 2) + placeholder
+        assertCurrent("s1")
+
+        put(rows.session("s2", 550), index = 501)
+        assertCurrent("s2")
+        put(rows.session("s2", 550, version = 2).finished())
+        assertCurrent("s1")
+        put(rows.session("s1", 1, version = 2).finished())
+        assertCurrent(null)
+        assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex)
+
+        put(rows.session("s1", 1, version = 3))
+        assertCurrent("s1")
+    }
+
+    /** A chat with only the unnamed row shows it, even when another agent has an open session there. */
+    @Test
+    fun aPlaceholderAloneIsTheCurrentSession() {
+        val placeholder = rows.placeholder(5)
+        native.records = listOf(AgentHistoryRows("ab".repeat(32)).session("other", 1), placeholder)
+        repeat(2) { assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex) }
+        assertCurrent(null)
+
+        native.records = native.records.take(1)
+        assertEquals(null, look { currentSession() })
+    }
+
+    /** Deleted and invalidated rows are never the current session, open or not. */
+    @Test
+    fun deletedAndInvalidatedSessionsAreNotCurrent() {
+        val invalidated = rows.session("invalidated", 4).copy(invalidationStatus = "stale")
+        val deleted = rows.session("deleted", 3).copy(deleted = true)
+        native.records =
+            listOf(rows.session("s0", 1), rows.session("s1", 2), deleted, invalidated, rows.placeholder(5))
+        assertCurrent("s1")
+
+        put(rows.session("s1", 2, version = 2).copy(deleted = true))
+        assertCurrent("s0")
+        put(rows.placeholder(5).copy(deleted = true))
+        put(rows.session("s0", 1, version = 2).copy(invalidationStatus = "stale"))
+        assertCurrent(null)
+        assertEquals(null, look { currentSession() })
+    }
+
+    /** An open session is found behind pages of finished ones, which later looks do not read again. */
+    @Test
+    fun anOpenSessionIsFoundBehindManyFinishedOnes() {
+        native.records = listOf(rows.session("s", 1)) + List(1_000) { rows.session("done-$it", 2 + it).finished() }
+        assertCurrent("s")
+        native.queries.clear()
+        assertEquals("s", look { currentSession() }?.agentItem?.session)
+        assertEquals("new messages, the newest session and the open one", 3, native.queries.size)
+    }
+
+    /** A look nearby stops after a fixed number of pages, and later ones read none. Any other look reads on. */
+    @Test
+    fun onlyTheSearchNearbyIsBounded() {
+        val placeholder = rows.placeholder(9_000)
+        native.records = listOf(rows.session("s", 1)) + rows.messages(5_000, from = 2) + placeholder
+        repeat(3) {
+            assertEquals(placeholder.messageIdHex, look { currentSession(nearby = true) }?.messageIdHex)
+            assertEquals(AGENT_CHECK_PAGES, native.olderPages())
+        }
+        repeat(2) { assertCurrent("s") }
+        assertEquals("s", look { currentSession(nearby = true) }?.agentItem?.session)
+        assertEquals("no page is read twice", 25, native.olderPages())
+    }
+
+    /** An agent without an open session has its history read to the start once, however often it writes after that. */
+    @Test
+    fun aMissingOpenSessionIsLookedForOnce() {
+        val placeholder = rows.placeholder(2)
+        native.records = listOf(rows.session("s", 1).finished(), placeholder) + rows.messages(5_000, from = 3)
+        assertCurrent(null)
+        val older = native.olderPages()
+        repeat(5) {
+            put(rows.messages(1, from = 6_000 + it).single())
+            assertCurrent(null)
+        }
+        assertEquals(placeholder.messageIdHex, look { currentSession() }?.messageIdHex)
+        assertEquals(older, native.olderPages())
+    }
+
+    /** The open session keeps its own running turn although a newer session and its turn have finished (#6056). */
+    @Test
+    fun theOpenSessionKeepsItsOwnTurn() {
+        val turn = rows.turn("t1", "s1", 2)
+        native.records =
+            listOf(rows.session("s1", 1), turn, rows.session("s2", 3).finished(), rows.turn("t2", "s2", 4).finished())
+        assertEquals("s1" to turn.messageIdHex, look { modelSession() }?.let { it.session to it.activeTurnRowId })
+
+        put(turn.finished())
+        assertEquals("s1" to null, look { modelSession() }?.let { it.session to it.activeTurnRowId })
+    }
+
+    /** An open session without a turn of its own has none looked for behind its row, however long the history is. */
+    @Test
+    fun aMissingOwnTurnReadsNoOlderPages() {
+        val ended = listOf(rows.session("s1", 6_000).finished(), rows.turn("t1", "s1", 6_001).finished())
+        native.records = rows.messages(5_000, from = 1) + ended + rows.session("s2", 6_002)
+        assertEquals("s2" to null, look { modelSession() }?.let { it.session to it.activeTurnRowId })
+        assertEquals(0, native.olderPages())
+    }
+
+    /** The own turn is still found when a newer one moves behind it, or when an edit put the session's row after it. */
+    @Test
+    fun theOwnTurnIsFoundAroundMovedRows() {
+        val turn = rows.turn("t1", "s", 10).copy(sourceEpoch = 5uL)
+        val moved = rows.turn("t2", "s", 10).copy(sourceEpoch = 3uL)
+        val fromEdit = moved.copy(sourceEpoch = 7uL, agentItemFirstEventMissing = true)
+        native.records = listOf(rows.session("s", 1), turn, fromEdit) + rows.messages(300, from = 11)
+        assertEquals(fromEdit.messageIdHex, look { modelSession() }?.activeTurnRowId)
+        native.move(moved, index = 1)
+        assertEquals("moved", turn.messageIdHex, look { modelSession() }?.activeTurnRowId)
+
+        history.clear()
+        val late = rows.session("s", 400).copy(agentItemFirstEventMissing = true)
+        native.records = listOf(turn) + rows.messages(300, from = 11) + late
+        assertEquals("late session row", turn.messageIdHex, look { modelSession() }?.activeTurnRowId)
+    }
+
+    /** A check that finds the far running session only after counting it as missing is refused once, then passes. */
+    @Test
+    fun aFarSessionFoundByTheCheckItselfRefusesOnce() {
+        native.records =
+            listOf(rows.session("s", 1), rows.turn("t", "s", 2)) + List(5_000) { rows.output("t", "s", 3 + it) } +
+            rows.placeholder(9_000)
+        look { currentSession(nearby = true) }
+        val refused = assertThrows(IllegalStateException::class.java) { look { modelSession() } }
+        assertEquals(UNSETTLED_AGENT_WORK, refused.message)
+        assertEquals("s", look { modelSession() }?.session)
+    }
+
+    /** A stored turn that replaced the open session's own is found although another session's turn is newer. */
+    @Test
+    fun confirmingFindsTheOpenSessionsTurnBehindAnothers() {
+        native.records =
+            listOf(rows.session("s1", 1), rows.turn("t1", "s1", 2)) + rows.messages(300, from = 10) +
+            List(500) { rows.output("next", "s1", 400 + it) } +
+            listOf(rows.session("s2", 901).finished(), rows.turn("t2", "s2", 902).finished()) +
+            rows.output("next", "s1", 903)
+        assertEquals(rows.turn("t1", "s1", 2).messageIdHex, look { modelSession() }?.activeTurnRowId)
+
+        val next = rows.turn("next", "s1", 399)
+        native.put(next, index = 302)
+        assertEquals(next.messageIdHex, look { modelSession() }?.activeTurnRowId)
+    }
+
+    /** A stored session that replaced the open one is found before a request although a finished row is newer. */
+    @Test
+    fun confirmingFindsAReplacementOlderThanAFinishedRow() {
+        native.records =
+            listOf(rows.session("s1", 1)) + List(300) { rows.output("t2", "s2", 100 + it) } + rows.placeholder(500) +
+            rows.output("t2", "s2", 501)
+        assertCurrent("s1")
+
+        native.put(rows.session("s2", 99), index = 1)
+        assertCurrent("s2", unconfirmed = "s1")
+    }
+
     /** Lookups are kept while any stream of the chat is open, one per agent, and dropped with the last stream. */
     @Test
     fun lookupsLastAsLongAsAStreamIsOpen() {
@@ -379,6 +568,21 @@ class AgentRowLookupTest {
 
     /** The newest usable session row. */
     private fun session() = look { newest(AGENT_SESSION_ITEM) }
+
+    /** Checks that display, unless it still shows [unconfirmed], a request and a prompt all find [session] current. */
+    private fun assertCurrent(
+        session: String?,
+        unconfirmed: String? = session,
+    ) {
+        assertEquals("shown", unconfirmed, look { currentSession() }?.agentItem?.session)
+        val requested =
+            look {
+                confirm(AGENT_SESSION_ITEM)
+                currentSession()
+            }
+        assertEquals("requested", session, requested?.agentItem?.session)
+        assertEquals("prompted", session, look { modelSession() }?.session)
+    }
 
     /** The names of the newest session and turn. */
     private fun names(): Pair<String?, String?> = look { newestNames() }

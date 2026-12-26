@@ -83,7 +83,7 @@ class AppContactDetailsTest {
         private val idleScope = CoroutineScope(Job().apply { cancel() })
         override val activeAccountRef: String = ACCOUNT
         override val accounts = listOf(AccountSummaryFfi(ACCOUNT, ACCOUNT_ID, true, false, false, true, false))
-        override val appLockScreenVisible = false
+        override val appLockCoversApp = false
         override val signOutInProgress = false
         override val wipeInProgress = false
         override val mutationsScope: CoroutineScope = idleScope

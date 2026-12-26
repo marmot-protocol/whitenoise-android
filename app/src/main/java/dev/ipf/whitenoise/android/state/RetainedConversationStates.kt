@@ -30,6 +30,7 @@ internal class RetainedConversationStates(
     private val retention =
         ConversationStateRetention(maxRetained) { key ->
             isProtected(key) ||
+                states[key]?.pollVotes?.existing?.isRunning() == true ||
                 states[key]
                     ?.batchDeletePresentation
                     ?.existing
@@ -88,6 +89,12 @@ internal class RetainedConversationStates(
         accountRef: String?,
         groupIdHex: String,
     ): BatchDeletePresentation = retained(accountRef, groupIdHex) { batchDeletePresentation }
+
+    /** Retains in-flight poll votes for the same account and chat across controller replacement. */
+    fun pollVotes(
+        accountRef: String?,
+        groupIdHex: String,
+    ): ConversationPollVotes = retained(accountRef, groupIdHex) { pollVotes }
 
     fun projectedMessageIds(
         accountRef: String?,
@@ -255,6 +262,7 @@ internal class RetainedConversationStates(
                     key,
                     state?.hasMediaSend() == true ||
                         key in pendingAcceptedReplyCleanups ||
+                        state?.pollVotes?.existing?.isRunning() == true ||
                         batch?.inFlight?.value == true ||
                         batch?.retryState?.value != null,
                 )
@@ -330,6 +338,7 @@ internal class RetainedConversationStates(
         val agentRequests = unguarded { AgentRequestProgress() }
         val agentHistory = unguarded { AgentHistory() }
         val answerWrites = unguarded { AgentAnswerWrites() }
+        val pollVotes = unguarded { ConversationPollVotes() }
         val projectedMessageIds = unguarded { mutableSetOf<String>() }
         val timelineOrderOverrides = unguarded { mutableMapOf<String, ULong>() }
         val timelineTimestampOverrides = unguarded { mutableMapOf<String, ULong>() }
@@ -401,6 +410,7 @@ internal class RetainedConversationStates(
             agentRequests.existing?.clear()
             batchDeletePresentation.existing?.clear()
             agentHistory.existing?.clear()
+            pollVotes.existing?.clear()
             projectedMessageIds.existing?.clear()
             timelineOrderOverrides.existing?.clear()
             timelineTimestampOverrides.existing?.clear()

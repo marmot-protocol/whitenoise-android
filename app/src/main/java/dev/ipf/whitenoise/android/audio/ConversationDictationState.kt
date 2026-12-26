@@ -13,7 +13,17 @@ internal data class ConversationDictationTarget(
     val silenceDeliveryMode: ConversationDictationDeliveryMode = ConversationDictationDeliveryMode.PasteIntoDraft,
     val pauseOtherAudio: Boolean = true,
     val outgoingTranslation: ConversationDictationTranslationChoice? = null,
+    /** The sent message whose open edit receives the text; the unsent draft is not involved. */
+    val editingMessageId: String? = null,
 ) {
+    /** Saving an edit stays a separate step, so its dictation only ever fills the field. */
+    fun deliveryMode(requested: ConversationDictationDeliveryMode?): ConversationDictationDeliveryMode? =
+        if (editingMessageId != null && requested != null) {
+            ConversationDictationDeliveryMode.PasteIntoDraft
+        } else {
+            requested
+        }
+
     /** Compares the stable account and group identifiers without changing the captured target. */
     fun matchesConversation(
         accountRef: String,
@@ -24,7 +34,8 @@ internal data class ConversationDictationTarget(
 
     /** A fresh in-app retry uses the current origin choice, including an explicit toggle off. */
     fun retryTranslation(binding: ConversationDictationTranslationBinding?): ConversationDictationTranslationChoice? {
-        val origin = binding?.takeIf { mode == ConversationDictationMode.InApp && it.matches(this) }
+        val followsOrigin = mode == ConversationDictationMode.InApp && editingMessageId == null
+        val origin = binding?.takeIf { followsOrigin && it.matches(this) }
         return if (origin == null) outgoingTranslation else origin.resolve()?.choice
     }
 }
@@ -78,9 +89,14 @@ internal data class ConversationDictationSendRequest(
     val expectedDraftText: String,
     val payload: String,
     val replyToMessageIdHex: String? = null,
-    /** Called under the origin commit lock immediately before dispatch; false cancels an uncommitted send. */
+    /** Takes the captured draft out of the composer's store; a recall before [beginDispatch] puts it back. */
+    val reserveDispatch: () -> Boolean = { true },
+    /**
+     * The handover, claimed once on the main thread in the frame the pending message is added, or before the
+     * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.
+     */
     val beginDispatch: () -> Boolean = { true },
-    /** Releases a successful claim when a fresh ownership check rejects the request before transport. */
+    /** Gives a reserved draft back when a check refuses the request. After [beginDispatch] it changes nothing. */
     val onDispatchRejectedBeforeTransport: () -> Unit = {},
     /** Called after the send is visibly pending or natively accepted, when dictation UI can release ownership. */
     val onPendingShown: () -> Unit = {},
@@ -90,6 +106,15 @@ internal data class ConversationDictationSendRequest(
 
 internal enum class ConversationDictationFailure {
     ProviderUnavailable,
+
+    /** Verified Offline Speech to Text has no usable speech model yet. */
+    SpeechModelNeeded,
+
+    /** Verified Offline Speech to Text is still downloading the model that can serve this request. */
+    SpeechModelDownloading,
+
+    /** The model selected in verified Offline Speech to Text cannot recognize its configured language. */
+    SpeechLanguageUnsupported,
     ProviderAccessRejected,
     PermissionDenied,
     PermissionPermanentlyDenied,

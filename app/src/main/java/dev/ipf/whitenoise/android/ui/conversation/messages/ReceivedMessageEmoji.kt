@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.Nip30Emoji
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaAutoDownloadType
@@ -17,9 +18,13 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.messageTags
 import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.ReceivedEmoji
+import dev.ipf.whitenoise.android.ui.conversation.EmojiArtKey
+import dev.ipf.whitenoise.android.ui.conversation.EmojiDefinitionKey
+import dev.ipf.whitenoise.android.ui.conversation.ReceivedEmojiArtCache
 import dev.ipf.whitenoise.android.ui.conversation.media.automaticAttachmentDownloadsPaused
 import dev.ipf.whitenoise.android.ui.conversation.media.imageAttachmentBytes
 import dev.ipf.whitenoise.android.ui.conversation.media.shouldMaterializeAttachmentAutomatically
+import dev.ipf.whitenoise.android.ui.conversation.receivedEmojiArtCache
 import dev.ipf.whitenoise.android.ui.decodeEmojiImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +34,7 @@ private val ShortcodeInText = Regex(":[A-Za-z0-9_-]{1,64}:")
 
 /**
  * NIP-30 emoji one message defines. Artwork comes through the attachment download
- * path under the automatic image policy and lives only as long as this composition.
+ * path under the automatic image policy. While its chat stays open, artwork already shown returns in the first frame.
  */
 @Composable
 internal fun rememberReceivedEmoji(
@@ -70,7 +75,10 @@ internal fun rememberReplyReceivedEmoji(
         ?.let { rememberReceivedEmoji(it, controller, appState) } ?: ReceivedEmoji.None
 }
 
-/** Keeps all artwork slots excluded while materializing just the first image for each shortcode. */
+/**
+ * Keeps all artwork slots excluded while materializing just the first image for each shortcode, starting from what the
+ * open chat already decoded.
+ */
 @Composable
 private fun rememberReceivedEmojiInScope(
     item: TimelineMessage,
@@ -78,13 +86,14 @@ private fun rememberReceivedEmojiInScope(
     appState: WhiteNoiseAppState,
 ): ReceivedEmoji {
     val record = item.record
+    val cache = receivedEmojiArtCache(controller)
     val attachments =
         rememberMessageAttachments(record.tags, record.messageIdHex, record.sourceEpoch, item.projected?.media)
     val defined =
         if (attachments.accepted.isEmpty()) {
             emptyMap()
         } else {
-            rememberDefinedEmoji(controller, record, attachments)
+            rememberDefinedEmoji(controller, record, attachments, cache)
         }
     return if (defined.isEmpty()) {
         ReceivedEmoji.None
@@ -96,10 +105,18 @@ private fun rememberReceivedEmojiInScope(
                 mediaAutoDownloadAllowed = appState.shouldAutoDownloadMedia(MediaAutoDownloadType.Image),
                 automaticDownloadsPaused = controller.automaticAttachmentDownloadsPaused(record.sender),
             )
-        val messageArt by produceState(emptyMap<String, EmojiArt>(), record.messageIdHex, defined, allowNetwork) {
+        val domain = controller.mediaTrustDomain
+        val shown =
+            remember(cache, domain, defined) {
+                loadReceivedEmojiArtwork(defined, attachments.accepted) {
+                    cache?.picture(emojiArtKey(domain, record.messageIdHex, it))
+                }
+            }
+        val messageArt by produceState(shown, record.messageIdHex, defined, domain, allowNetwork) {
             value =
-                loadReceivedEmojiArtwork(defined, attachments.accepted) { (index, reference) ->
-                    emojiArt(controller.mediaTrustDomain) {
+                loadReceivedEmojiArtwork(defined, attachments.accepted) { attachment ->
+                    val (index, reference) = attachment
+                    cache.artOrDecode(emojiArtKey(domain, record.messageIdHex, attachment)) {
                         imageAttachmentBytes(
                             controller = controller,
                             messageIdHex = record.messageIdHex,
@@ -121,12 +138,13 @@ private fun rememberReceivedEmojiInScope(
 
 /**
  * Preserves first-image selection in attachment order, independently of tag/map insertion order.
- * Aliases share one read; an unavailable first image stays literal instead of trying duplicate slots.
+ * Aliases share one read; an unavailable first image stays literal instead of trying duplicate slots. Inlined, so the
+ * same choice serves a composing row's already decoded pictures and a suspending load.
  */
-internal suspend fun loadReceivedEmojiArtwork(
+internal inline fun loadReceivedEmojiArtwork(
     defined: Map<Int, List<String>>,
     attachments: List<IndexedAttachment>,
-    load: suspend (IndexedAttachment) -> EmojiArt?,
+    load: (IndexedAttachment) -> EmojiArt?,
 ): Map<String, EmojiArt> {
     val selected = mutableSetOf<String>()
     val artwork = mutableMapOf<String, EmojiArt>()
@@ -138,12 +156,39 @@ internal suspend fun loadReceivedEmojiArtwork(
     return artwork
 }
 
-/** Which attachments the message's own emoji tags claim, with every alias each carries, keyed by index. */
+/** Reads the tags a conversation-window row left off and matches them to [attachments]; empty when unreadable. */
+private suspend fun readDefinedEmoji(
+    controller: ConversationController,
+    record: AppMessageRecordFfi,
+    attachments: MessageAttachmentSet,
+): Map<Int, List<String>> {
+    val tags = controller.messageTags(record.messageIdHex).orEmpty()
+    return Nip30Emoji.attachmentShortcodes(tags, attachments.accepted)
+}
+
+/** The picture this open chat's cache keeps under [key], else the one decoded from [bytes], also without a cache. */
+private suspend fun ReceivedEmojiArtCache?.artOrDecode(
+    key: EmojiArtKey,
+    bytes: suspend () -> ByteArray?,
+): EmojiArt? = if (this == null) emojiArt(key.domain, bytes) else pictureOrLoad(key) { emojiArt(key.domain, bytes) }
+
+/** Names the picture [attachment] of the message [messageIdHex] holds in the chat [domain] stands for. */
+private fun emojiArtKey(
+    domain: MediaTrustDomain,
+    messageIdHex: String,
+    attachment: IndexedAttachment,
+) = EmojiArtKey(domain, messageIdHex, attachment.index, attachment.value.plaintextSha256)
+
+/**
+ * Which attachments the message's own emoji tags claim, with every alias each carries, keyed by index. Tags read for a
+ * message once are reused from [cache], so its artwork is recognized in the first frame when it returns.
+ */
 @Composable
 private fun rememberDefinedEmoji(
     controller: ConversationController,
     record: AppMessageRecordFfi,
     attachments: MessageAttachmentSet,
+    cache: ReceivedEmojiArtCache?,
 ): Map<Int, List<String>> {
     // Conversation-window rows omit event tags, so only a message that could define emoji is re-read.
     val hasEmojiTags = remember(record.tags) { Nip30Emoji.hasEmojiTags(record.tags) }
@@ -159,11 +204,14 @@ private fun rememberDefinedEmoji(
             remember(record.tags, attachments) {
                 Nip30Emoji.attachmentShortcodes(record.tags, attachments.accepted)
             }
-        else ->
-            produceState(emptyMap(), record.messageIdHex, record.tags, attachments, mayDefineEmoji) {
-                val tags = controller.messageTags(record.messageIdHex).orEmpty()
-                value = Nip30Emoji.attachmentShortcodes(tags, attachments.accepted)
+        else -> {
+            val key = EmojiDefinitionKey(controller.mediaTrustDomain, record.messageIdHex, attachments.accepted)
+            val known = remember(cache, key) { cache?.definitions(key) }
+            produceState(known.orEmpty(), key, record.tags, attachments, mayDefineEmoji) {
+                value = known ?: readDefinedEmoji(controller, record, attachments)
+                cache?.keepDefinitions(key, value)
             }.value
+        }
     }
 }
 

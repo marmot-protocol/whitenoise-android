@@ -52,7 +52,8 @@ internal val ConversationController.canSendAgentControl: Boolean
  * Returns null when nothing was sent, after showing the failure. A chat that cannot send, and every
  * native or lock failure, is reported to the person; cancellation is rethrown. An answer to a secret
  * question is refused, with its own reason, unless the verified roster is still the viewer and the asking
- * agent alone when the lock is held (D-041, D-181).
+ * agent alone when the lock is held (D-041, D-181). A private key anywhere else in an answer, or in a
+ * setting, is refused before anything is encoded.
  */
 @Suppress("TooGenericExceptionCaught", "CyclomaticComplexMethod") // Admission checks share one commit lock.
 internal suspend fun ConversationController.sendAgentRequest(
@@ -60,6 +61,10 @@ internal suspend fun ConversationController.sendAgentRequest(
     request: AgentRequest,
     token: String,
 ): AgentRequestAdmission? {
+    if (request.containsAccidentalSecret()) {
+        appState.present(R.string.send_private_key_blocked)
+        return null
+    }
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
     val event = AgentRequestEncoder.encode(target.agent, target.rowId, request)
     // The chat and account are fixed before the first suspension and checked again under the lock.
@@ -73,7 +78,7 @@ internal suspend fun ConversationController.sendAgentRequest(
                 check(canSendAgentControl && boundAccountRef == account && group.groupIdHex == groupId)
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
                 appState.marmotIo {
-                    check(appState.isCurrentAgentSession(this, account, groupId, target))
+                    check(appState.isCurrentAgentSession(this, account, groupId, target, request))
                     // The cached roster can trail a commit MDK already applied, so read MDK's own roster here.
                     // A failed read fails the send, which keeps the draft.
                     if (request.isSecretAnswer &&
@@ -155,21 +160,27 @@ private fun MarmotInterface.ownedLocalSendEventId(
         LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers, null -> null
     }
 
-/** Prevents a control from an older activity page acting on a session the UI has since replaced. */
+/**
+ * Prevents a control from an older activity page acting on a session the UI has since replaced. New session acts on the
+ * current session item whatever its state; every other request needs that item to be open and to name its session.
+ */
 private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     native: MarmotInterface,
     account: String,
     group: String,
     target: AgentRequestTarget,
+    request: AgentRequest,
 ): Boolean {
     if (!target.isSession) return true
     val currentSession =
         lookUpAgent(native, account, group, target.agent) {
             confirm(AGENT_SESSION_ITEM)
-            newest(AGENT_SESSION_ITEM)
+            currentSession()
         }
     val item = currentSession?.agentItem
-    return currentSession?.messageIdHex == target.rowId && item?.isOpen == true && !item.session.isNullOrBlank()
+    val takesRequest =
+        request is AgentRequest.NewSession || (item?.isOpen == true && !item.session.isNullOrBlank())
+    return currentSession?.messageIdHex == target.rowId && takesRequest
 }
 
 /** Checks the exact session and turn the Stop action showed after the admission history has been read. */
@@ -190,7 +201,7 @@ internal fun AgentRowLookup.Look.isCurrentTurn(shown: AgentItem): Boolean {
 }
 
 /** Running and waiting items still accept their controls. */
-private val AgentItemFfi.isOpen: Boolean
+internal val AgentItemFfi.isOpen: Boolean
     get() = state == AgentItemStateFfi.RUNNING || state == AgentItemStateFfi.WAITING
 
 /** True for session items that are neither deleted nor invalidated. */

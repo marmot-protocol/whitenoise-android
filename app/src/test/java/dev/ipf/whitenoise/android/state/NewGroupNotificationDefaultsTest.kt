@@ -114,7 +114,7 @@ class NewGroupNotificationDefaultsTest {
             }
         }
 
-    /** Starts with no preference override, matching first discovery and keeping tests isolated. */
+    /** Signs in "alice" with no saved preference. A mute is only sent for an account that is signed in. */
     private fun freshState(): WhiteNoiseAppState {
         val context = RuntimeEnvironment.getApplication()
         context
@@ -126,7 +126,7 @@ class NewGroupNotificationDefaultsTest {
             context = context,
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
-            accounts = emptyList(),
+            accounts = listOf(stateBAccount("alice", "alice")),
             activeAccountRef = "alice",
         )
     }

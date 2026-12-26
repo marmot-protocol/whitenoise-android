@@ -1,0 +1,414 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.AgentItemFfi
+import dev.ipf.marmotkit.AgentItemStateFfi
+import dev.ipf.marmotkit.ChatNotificationModeFfi
+import dev.ipf.marmotkit.ChatNotificationSettingsFfi
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.NotificationUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.AgentFailureRegistry
+import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
+import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * #5569: a failed agent run reaches the tray through the production delivery path, once and without the agent's own
+ * text. The turn's row sits below more messages than either candidate page holds and behind the read marker, where
+ * MDK leaves it when a later version fails it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+internal class AgentFailureNotificationTest : NotificationContentRetractionTestBase() {
+    private val turn = AtomicReference(turnRow())
+    private val request = AtomicReference(chatMessage(REQUEST_ID, ME))
+    private val marker = AtomicReference(readRow(NEWEST_ID))
+    private val failReads = AtomicBoolean(false)
+    private val muted = AtomicBoolean(false)
+    private val writes = AtomicInteger(0)
+    private val failureText get() = context.getString(R.string.agent_run_failed)
+
+    /** Starts from a known agent sender and no alerted failure, counting card writes. */
+    @Before
+    fun startClean() {
+        AgentFailureRegistry.clearForTest()
+        AgentSenderRegistry.clearForTest()
+        ConversationCardPostSynchronizer.testHook = countWrites(writes)
+    }
+
+    /** Forgets the process state a test left behind. */
+    @After
+    fun forgetAgents() {
+        AgentFailureRegistry.clearForTest()
+        AgentSenderRegistry.clearForTest()
+    }
+
+    /** An old, already-read turn that fails posts the fixed sentence on the chat's channel, never provider text. */
+    @Test
+    fun anOldFailedTurnAlertsWithOnlyTheFixedSentence() =
+        withFixture { fixture ->
+            AgentSenderRegistry.remember(ACCOUNT_REF, GROUP_ID, AGENT)
+            val update = failure(fixture)
+            assertEquals(NotificationChannelSpec.AGENT_REPLIES, NotificationChannelSpec.forUpdate(update))
+            deliver(fixture, update)
+            assertEquals(NotificationChannelSpec.GROUP_MESSAGES, NotificationChannelSpec.forUpdate(update))
+            assertCardShowsOnlyFixedSentence()
+            // Late content work would resolve the update's own text again.
+            pumpFor(NO_POST_WINDOW_MS)
+            assertCardShowsOnlyFixedSentence()
+        }
+
+    /** A repeated delivery and a later failed version of the same turn stay quiet; another turn alerts. */
+    @Test
+    fun oneTurnAlertsOnce() =
+        withFixture { fixture ->
+            deliver(fixture, failure(fixture))
+            deliver(fixture, failure(fixture))
+            turn.set(turnRow(version = 3uL))
+            deliver(fixture, failure(fixture).copy(timestampMs = 9_000L))
+            assertEquals(1, writes.get())
+            turn.set(turnRow(id = OTHER_TURN_ID))
+            deliver(fixture, failure(fixture, OTHER_TURN_ID))
+            assertEquals(2, writes.get())
+        }
+
+    /** An open chat, a muted chat and an unreadable timeline post nothing and use up no alert. */
+    @Test
+    fun withheldFailuresCanStillAlertLater() =
+        withFixture { fixture ->
+            val app = fixture.appState
+            fixture.onMain {
+                app.setAppInForeground(true)
+                app.setActiveConversation(ACCOUNT_REF, GROUP_ID)
+            }
+            deliver(fixture, failure(fixture))
+            assertFalse("the chat is open", cardActive())
+            fixture.onMain { app.clearActiveConversation() }
+
+            muted.set(true)
+            deliver(fixture, failure(fixture))
+            assertFalse("the chat is muted", cardActive())
+            muted.set(false)
+
+            failReads.set(true)
+            deliver(fixture, failure(fixture))
+            assertFalse("an unreadable row proves nothing", cardActive())
+            failReads.set(false)
+
+            deliver(fixture, failure(fixture))
+            assertCardShowsOnlyFixedSentence()
+        }
+
+    /** #6351: with the lock screen in front, the failure is announced without saying what happened. */
+    @Test
+    fun appLockInFrontHidesTheSentence() =
+        withFixture { fixture ->
+            fixture.onMain { fixture.appState.setAppInForeground(true) }
+            setLockScreen(fixture, true)
+            deliver(fixture, failure(fixture))
+            assertTrue(cardActive())
+            val text = activeCardText().orEmpty()
+            assertFalse(text, text.contains(failureText) || text.contains(PROVIDER_TEXT))
+        }
+
+    /** The name-only and no-preview settings keep even the fixed sentence off the card. */
+    @Test
+    fun hiddenPreviewsHideTheSentence() =
+        withFixture { fixture ->
+            val turns =
+                mapOf(NotificationPreviewMode.NAME_ONLY to MESSAGE_ID, NotificationPreviewMode.NONE to OTHER_TURN_ID)
+            try {
+                turns.forEach { (mode, id) ->
+                    assertTrue(NotificationPreviewPreferences.setMode(context, mode) { true })
+                    turn.set(turnRow(id = id))
+                    deliver(fixture, failure(fixture, id))
+                    assertTrue("$mode still shows a card", cardActive())
+                    val text = activeCardText().orEmpty()
+                    assertFalse(text, text.contains(failureText) || text.contains(PROVIDER_TEXT))
+                    manager().cancelAll()
+                }
+            } finally {
+                NotificationPreviewPreferences.setMode(context, NotificationPreviewMode.FULL) { true }
+            }
+        }
+
+    /** Only the account whose request started the run is alerted in a group. */
+    @Test
+    fun onlyTheRequesterIsAlertedInAGroup() =
+        withFixture { fixture ->
+            request.set(chatMessage(REQUEST_ID, OTHER_MEMBER))
+            deliver(fixture, failure(fixture))
+            assertFalse(cardActive())
+            request.set(chatMessage(REQUEST_ID, ME))
+            deliver(fixture, failure(fixture))
+            assertCardShowsOnlyFixedSentence()
+        }
+
+    /** Two local accounts in one chat are decided by their own requests and remembered separately. */
+    @Test
+    fun eachLocalAccountHasItsOwnAlert() =
+        runBlocking {
+            val update = bootstrapNotificationUpdate(GROUP_ID, MESSAGE_ID, PROVIDER_TEXT)
+            val rows = listOf(request.get(), turn.get())
+
+            /** The decision for the local account [id]. */
+            suspend fun stateFor(id: String): NotificationCandidateState? {
+                val own = update.copy(accountIdHex = id)
+                return agentTurnState(own, MESSAGE_ID, rows, null) { error("not on the page") }
+            }
+            assertEquals(NotificationCandidateState.AgentFailure(null), stateFor(ME))
+            assertEquals(NotificationCandidateState.Removed, stateFor(OTHER_MEMBER))
+
+            assertTrue(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID, null))
+            assertFalse(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID.uppercase(), null))
+            assertTrue(AgentFailureRegistry.claim("account-b", GROUP_ID, MESSAGE_ID, null))
+        }
+
+    /** A turn that a retry finished, or that was cancelled or removed after delivery, posts nothing. */
+    @Test
+    fun aTurnThatIsNoLongerFailedStaysQuiet() =
+        withFixture { fixture ->
+            val finished = listOf(AgentItemStateFfi.RUNNING, AgentItemStateFfi.DONE, AgentItemStateFfi.CANCELLED)
+            val quiet =
+                finished.map { turnRow(state = it, alerts = false) } +
+                    turnRow().copy(deleted = true) +
+                    turnRow().copy(invalidationStatus = "invalidated")
+            quiet.forEach {
+                turn.set(it)
+                deliver(fixture, failure(fixture))
+            }
+            assertEquals(0, writes.get())
+        }
+
+    /** Other failed items and plain messages keep the ordinary read-state rules, whatever their text says. */
+    @Test
+    fun onlyATypedTurnIsAFailure() =
+        withFixture { fixture ->
+            turn.set(turnRow(type = "tool"))
+            deliver(fixture, failure(fixture))
+            turn.set(chatMessage(MESSAGE_ID, AGENT))
+            deliver(fixture, failure(fixture))
+            assertFalse(AgentFailureRegistry.isFailure(failure(fixture)))
+            assertFalse(activeCardText().orEmpty().contains(failureText))
+        }
+
+    /** The next stream open keeps an unseen failure, and a read in the chat after the alert removes it. */
+    @Test
+    fun reconciliationKeepsAFailureUntilTheChatIsRead() =
+        withFixture(subscribe = false) { fixture ->
+            // An earlier process left this card; the new one has no memory of having alerted.
+            val shown = failure(fixture).copy(previewText = failureText)
+            assertTrue(LocalNotificationPresenter(context).show(shown, shortNpub = { "sender" }))
+            fixture.bootstrap()
+            fixture.awaitRuntimeEventSubscription()
+            awaitMainLooper { AgentFailureRegistry.isFailure(failure(fixture)) }
+            pumpFor(NO_POST_WINDOW_MS)
+            assertCardShowsOnlyFixedSentence()
+            deliver(fixture, failure(fixture))
+            assertEquals("a restart does not repeat a shown failure", 1, writes.get())
+
+            marker.set(readRow("ee".repeat(32)))
+            fixture.emitRuntimeEvent(readStateChanged())
+            awaitCardGone()
+        }
+
+    /** A failed turn that mentions the user sits on the mention card and stays there until the chat is read. */
+    @Test
+    fun reconciliationKeepsAFailureOnTheMentionCard() =
+        withFixture(subscribe = false) { fixture ->
+            // Cleanup keeps any card shown within the last second, so these cards have to be older than that.
+            val shownAtMs = System.currentTimeMillis() - 60_000L
+            val presenter = LocalNotificationPresenter(context, nowMillis = { shownAtMs })
+            val mention = failure(fixture).copy(previewText = failureText, isMention = true)
+            assertTrue(presenter.show(mention, shortNpub = { "sender" }))
+            // A read message on the ordinary card shows when the cleanup has run.
+            assertTrue(presenter.show(failure(fixture, NEWEST_ID), shortNpub = { "sender" }))
+            assertTrue(mentionCardActive())
+            fixture.bootstrap()
+            fixture.awaitRuntimeEventSubscription()
+            awaitCardGone()
+            pumpFor(NO_POST_WINDOW_MS)
+            assertTrue("the user has not seen the failure", mentionCardActive())
+
+            marker.set(readRow("ee".repeat(32)))
+            fixture.emitRuntimeEvent(readStateChanged())
+            awaitMainLooper { !mentionCardActive() }
+        }
+
+    /** The kept entry's rule for each later change, with and without this process's receipt. */
+    @Test
+    fun aShownFailureLeavesOnceSeenHiddenOrOver() {
+        val id = MESSAGE_ID
+        val state = NotificationReconciliationState(readRow(NEWEST_ID), emptyList(), emptySet(), mapOf(id to turnRow()))
+
+        fun shows(
+            state: NotificationReconciliationState,
+            shownAtMs: Long = 60_000L,
+            shownDuringRead: Boolean = false,
+        ) = isAgentFailureEntryShowable(ACCOUNT_REF, GROUP_ID, id, shownAtMs, shownDuringRead, state)
+
+        assertEquals("shown before the last read message", false, shows(state, shownAtMs = 11_999L))
+        assertEquals("not remembered when it leaves", null, AgentFailureRegistry.receipt(ACCOUNT_REF, GROUP_ID, id))
+        assertEquals("shown after it", true, shows(state))
+        assertNotNull(AgentFailureRegistry.receipt(ACCOUNT_REF, GROUP_ID, id))
+        val read = state.copy(row = readRow(REQUEST_ID))
+        assertEquals("read since the alert", false, shows(read))
+        assertEquals("posted while the marker was read", true, shows(read, shownDuringRead = true))
+        assertEquals("hidden here", false, shows(state.copy(hidden = setOf(id))))
+        val over = turnRow(state = AgentItemStateFfi.DONE, alerts = false)
+        assertEquals("no longer failed", false, shows(state.copy(agentTurns = mapOf(id to over))))
+        assertEquals("not a turn", null, shows(state.copy(agentTurns = emptyMap())))
+    }
+
+    /** Runs [block] against a started app whose timeline is this test's rows. */
+    private fun withFixture(
+        subscribe: Boolean = true,
+        block: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) = runBlocking {
+        NotificationBootstrapTestFixture(
+            context = context,
+            groupIdHex = GROUP_ID,
+            messageIdHex = MESSAGE_ID,
+            emitStartupNotification = false,
+            // Startup forgets remembered agents of accounts that are not on this device.
+            accounts = listOf(stateBAccount(ACCOUNT_REF, ME)),
+            onChatListRow = { _, _ -> marker.get() },
+            onTimelineQuery = { _, query -> page(query) },
+            onChatNotificationSettings = { account, group ->
+                ChatNotificationSettingsFfi(account, ME, group, muted.get(), null, 0L, ChatNotificationModeFfi.ALL)
+            },
+        ).use { fixture ->
+            if (subscribe) {
+                fixture.bootstrap()
+                fixture.awaitRuntimeEventSubscription()
+            }
+            block(fixture)
+        }
+    }
+
+    /** MDK's page for [query]: group cursors ordered by position, and the newest rows without one. */
+    private fun page(query: TimelineMessageQueryFfi): TimelinePageFfi {
+        val limit = query.limit?.toInt() ?: Int.MAX_VALUE
+        if (failReads.get() && limit == 1) throw MarmotKitException.Publish("offline")
+        val newer = List(NEWER_ROWS) { chatMessage("c" + it.toString().padStart(63, '0'), OTHER_MEMBER) }
+        val rows = listOf(request.get(), turn.get()) + newer + chatMessage(NEWEST_ID, OTHER_MEMBER)
+
+        requireStoredCursor(query, rows)
+
+        /** Where the row [id] sits. */
+        fun at(id: String) = rows.indexOfFirst { it.messageIdHex == id }
+        val after = query.afterMessageId?.let { rows.drop(at(it) + 1).take(limit) }
+        val found = after ?: rows.take(query.beforeMessageId?.let(::at) ?: rows.size).takeLast(limit)
+        return TimelinePageFfi(found, hasMoreBefore = false, hasMoreAfter = false)
+    }
+
+    /** MDK's update for the failed turn [id], previewing the agent's own text. */
+    private fun failure(
+        fixture: NotificationBootstrapTestFixture,
+        id: String = MESSAGE_ID,
+    ): NotificationUpdateFfi =
+        fixture.update.copy(
+            accountIdHex = ME,
+            messageIdHex = id,
+            notificationKey = "startup:$ACCOUNT_REF:$id",
+            previewText = PROVIDER_TEXT,
+            sender = fixture.update.sender.copy(accountIdHex = AGENT),
+        )
+
+    /** Runs [update] through production delivery until its first post is decided. */
+    private suspend fun deliver(
+        fixture: NotificationBootstrapTestFixture,
+        update: NotificationUpdateFfi,
+    ) = fixture.runWithMainLooperPumping { fixture.appState.processNotificationUpdateForTest(update) }
+
+    /** The agent's turn row, failed unless told otherwise. */
+    private fun turnRow(
+        id: String = MESSAGE_ID,
+        type: String = "turn",
+        state: AgentItemStateFfi = AgentItemStateFfi.FAILED,
+        alerts: Boolean = true,
+        version: ULong = 2uL,
+    ) = chatMessage(id, AGENT).copy(
+        agentItem =
+            AgentItemFfi(
+                version = version,
+                state = state,
+                title = PROVIDER_TEXT,
+                harness = "agent",
+                itemId = "turn-1",
+                seq = 1uL,
+                itemType = type,
+                fieldsJson = "{}",
+                session = null,
+                turn = "turn-1",
+                startedByMessageIdHex = REQUEST_ID,
+                settles = emptyList(),
+                alerts = alerts,
+            ),
+    )
+
+    /** A stored message [id] from [sender]. */
+    private fun chatMessage(
+        id: String,
+        sender: String,
+    ): TimelineMessageRecordFfi =
+        stateBTimelineRecord()
+            .copy(messageIdHex = id, groupIdHex = GROUP_ID, sender = sender, plaintext = PROVIDER_TEXT)
+
+    /** Shows or clears the app-lock screen, whose state production sets only from its own lifecycle. */
+    private suspend fun setLockScreen(
+        fixture: NotificationBootstrapTestFixture,
+        visible: Boolean,
+    ) = fixture.onMain {
+        AppLockController::class.java
+            .getDeclaredMethod("setScreenVisible", Boolean::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+            .invoke(fixture.appState.appLock, visible)
+        Unit
+    }
+
+    /** Whether the chat's mention card is in the tray. */
+    private fun mentionCardActive(): Boolean {
+        val key = LocalNotificationFormatter.mentionDismissalKey(ACCOUNT_REF, GROUP_ID)
+        return manager().activeNotifications.any { it.tag == key.tag && it.id == key.id }
+    }
+
+    /** The card shows the fixed sentence and nothing the agent wrote. */
+    private fun assertCardShowsOnlyFixedSentence() {
+        val text = activeCardText().orEmpty()
+        assertTrue(text, text.contains(failureText))
+        assertFalse(text, text.contains(PROVIDER_TEXT))
+    }
+
+    private companion object {
+        const val PROVIDER_TEXT = "private provider details"
+        const val NEWER_ROWS = 250
+        val ME = "11".repeat(32)
+        val OTHER_MEMBER = "22".repeat(32)
+        val AGENT = "33".repeat(32)
+        val REQUEST_ID = "44".repeat(32)
+        val OTHER_TURN_ID = "55".repeat(32)
+        val NEWEST_ID = "dd".repeat(32)
+    }
+}

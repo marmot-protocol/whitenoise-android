@@ -1,0 +1,250 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "RelayRepairFlow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun RelayRepairFlow(",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "RelayRepairSheet",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun RelayRepairSheet(",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "RelayRepairNoticeCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun RelayRepairNoticeCallout(",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "RelayRepairChanges",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun RelayRepairChanges(",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "RelayRepairGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun RelayRepairGroup(",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "ReviewChangesButton",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "fun ReviewChangesButton(",
+        "test_ids": [
+          "SET-130"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:nip_65",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.nip_65",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_health_fault_invalid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_health_fault_invalid",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_health_fault_retired",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_health_fault_retired",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_health_fault_unsafe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_health_fault_unsafe",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_list_publishing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_list_publishing",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_action",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_adding",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_adding",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_keeping",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_keeping",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_publish",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_publish",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_event_limit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_event_limit",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_excess",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_excess",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_failing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_failing",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_pow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_pow",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_redundancy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_redundancy",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_restricts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_restricts",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_reason_unreachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_reason_unreachable",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_repair_removing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_repair_removing",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:relay_role_inbox",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.relay_role_inbox",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_changes",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_role_both",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_role_both",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_role_read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_role_read",
+        "test_ids": [
+          "SET-130"
+        ]
+      },
+      {
+        "surface": "string:setup_review_role_write",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
+        "anchor": "R.string.setup_review_role_write",
+        "test_ids": [
+          "SET-130"
+        ]
+      }
+    ]
+  }
+}

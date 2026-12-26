@@ -55,6 +55,24 @@
           "DIC-002"
         ]
       }
+    ],
+    "composable_surfaces": [
+      {
+        "surface": "Dictation category name follows the app language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationForegroundService.kt",
+        "anchor": "manager.renameChannel(CHANNEL_ID, name, description)",
+        "test_ids": [
+          "SET-129"
+        ]
+      },
+      {
+        "surface": "string:notification_channel_dictation_description",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationForegroundService.kt",
+        "anchor": "R.string.notification_channel_dictation_description",
+        "test_ids": [
+          "SET-129"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

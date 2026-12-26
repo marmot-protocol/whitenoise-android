@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Vincular este dispositivo agora</string>
     <string name="link_device_this_detail">Junte-se aos dispositivos já vinculados a esta conta.</string>
     <string name="link_device_add_title">Adicionar um novo dispositivo</string>
-    <string name="link_device_add_steps">No novo dispositivo, entre na conta e toque em “Vincular este dispositivo agora”. Depois compare os emojis aqui. Mantenha o White Noise aberto nos dois dispositivos.</string>
+    <string name="link_device_add_steps">Inicie o vínculo somente no novo dispositivo. Entre na conta nele. No Android, abra Configurações → Perfil → Dispositivos e toque em “Vincular este dispositivo agora”. Em um iPhone, abra Configurações → Dispositivos e toque em “Vincular a outro dispositivo”. Em um computador, abra Account &amp; devices → Linked devices → Link to another device → Start linking. Mantenha o White Noise aberto nos dois dispositivos, com a tela Conversas visível aqui. Quando o pedido aparecer aqui, compare os emojis para aprová-lo.</string>
     <string name="link_device_signer_approves">Seu app de assinatura vai pedir sua aprovação.</string>
     <string name="link_device_waiting_title">Abra o White Noise em outro dispositivo</string>
     <string name="link_device_waiting_detail">Abra o White Noise em outro dispositivo conectado a esta conta. Procure o pedido de vínculo nele e mantenha os dois aplicativos abertos.</string>
@@ -120,7 +120,7 @@
     <string name="device_action_link_pending">Ainda não é possível remover o dispositivo</string>
     <string name="device_link_pending_approver_here">Mantenha o White Noise aberto e fique online. Este dispositivo aprovou a vinculação.</string>
     <string name="device_link_pending_approver_named">Abra o White Noise e fique online em %1$s, que aprovou a vinculação.</string>
-    <string name="device_link_pending_approver_unknown">Não se sabe qual dispositivo aprovou a vinculação. Quando ela terminar, remova o dispositivo pendente.</string>
+    <string name="device_link_pending_approver_unknown">O dispositivo que aprovou a vinculação é desconhecido ou está sendo removido. Quando ela terminar, remova o dispositivo pendente.</string>
     <string name="device_link_pending_cleanup_window">Vinculações incompletas podem ser descartadas cerca de uma hora após o início.</string>
     <string name="device_link_pending_next_step">Quando a vinculação terminar, remova o dispositivo que está sendo vinculado. Se ela for descartada, vincule o dispositivo de novo.</string>
     <string name="device_repair_busy">Seus dispositivos ainda estão aplicando uma alteração anterior. Tente de novo mais tarde.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Foi você?</string>
     <string name="sign_in_question_before">Este dispositivo é seu?</string>
     <string name="sign_in_reject_title">Outra pessoa entrou na conta?</string>
-    <string name="sign_in_link_there">Para vinculá-lo, abra Configurações → Perfil → Dispositivos nesse dispositivo e toque em “Vincular este dispositivo agora”.</string>
+    <string name="sign_in_link_there">Para vinculá-lo, comece somente nesse dispositivo. No Android, abra Configurações → Perfil → Dispositivos e toque em “Vincular este dispositivo agora”. Em um iPhone, abra Configurações → Dispositivos e toque em “Vincular a outro dispositivo”. Em um computador, abra Account &amp; devices → Linked devices → Link to another device → Start linking. Mantenha a tela Conversas aberta aqui e depois compare os emojis aqui para aprovar o vínculo.</string>
     <string name="sign_in_link_here">Para vinculá-lo, toque em “Vincular este dispositivo agora” acima.</string>
     <string name="sign_in_previously_linked">Ele já esteve vinculado aqui.</string>
     <string name="sign_in_reject">Não fui eu</string>
@@ -245,6 +245,10 @@
     <string name="link_activity_ended_answered_elsewhere">Respondida em outro lugar</string>
     <string name="link_activity_ended_cannot_link">Não foi possível vincular</string>
     <string name="link_activity_ended_update_other">É necessário atualizar o aplicativo</string>
-    <string name="link_activity_ended_rejected">Solicitação de vinculação rejeitada</string>
+    <string name="link_request_blocked_title">Solicitação de vinculação bloqueada</string>
+    <string name="link_request_blocked_title_other_profile">Solicitação de vinculação a %1$s bloqueada</string>
+    <string name="link_request_blocked_reason">Este login foi marcado como não sendo seu ou o dispositivo dele foi removido.</string>
+    <string name="link_request_blocked_if_yours">Se este dispositivo é seu, remova dele este perfil e as conversas dele no White Noise. Apenas sair não basta. Depois, entre novamente para vinculá-lo.</string>
+    <string name="link_request_blocked_if_not">Se não é seu, alguém pode ter sua chave privada.</string>
     <string name="link_activity_ended_link_failed">A vinculação não foi concluída</string>
 </resources>

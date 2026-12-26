@@ -22,11 +22,15 @@ internal fun AgentRequestProgress.modelChangesForPrompt(
     return recipients.filter { members == null || it in members }.mapNotNull(::modelChange)
 }
 
-/** The agent's open session with its active turn as MDK holds them now, or null when none is open. */
+/**
+ * The agent's open session with its own active turn as MDK holds them now, or null when none is open. A newer session's
+ * turn is not taken for it.
+ */
 internal fun AgentRowLookup.Look.modelSession(): AgentModelSession? {
     confirm(AGENT_SESSION_ITEM, AGENT_TURN_ITEM)
-    val session = newest(AGENT_SESSION_ITEM) ?: return null
-    return session.currentAgentModelSession(newest(AGENT_TURN_ITEM))
+    // Without an open session the turn does not matter, so none is looked for.
+    val session = currentSession()?.takeIf { it.openSessionName != null } ?: return null
+    return session.currentAgentModelSession(ownTurn(session))
 }
 
 /** Selects prompt holds using verified chat membership and the current reply selection. */

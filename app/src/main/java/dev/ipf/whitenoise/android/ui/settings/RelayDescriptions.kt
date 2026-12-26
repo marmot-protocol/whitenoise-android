@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayHealthFfi
-import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.whitenoise.android.R
 
 /** Visible guidance under the URL field: why an onion address cannot be added, else the wss:// hint. */
@@ -33,18 +32,20 @@ internal fun addRelayErrorRes(
 
 /**
  * A relay row's summary under its name: the note naming its kind of address concern when it is not a usable secure
- * wss:// URL, then MDK's status for the relay from [health] when it has one. The full address leads only with
- * [showAddress], for entries whose names alone cannot be told apart. Null when there is nothing to add to the name.
+ * wss:// URL, then MDK's status for the relay from [health] when it has one, then a flag when MDK warns that its
+ * checks keep failing. The full address leads only with [showAddress], for entries whose names alone cannot be told
+ * apart. Null when there is nothing to add to the name.
  */
 @Composable
 internal fun relaySummary(
     relay: AccountRelay,
-    health: RelayHealthRowFfi? = null,
+    health: AccountRelayHealthFfi? = null,
     showAddress: Boolean = false,
 ): String? {
     val note = relay.attention.summaryNoteRes()
-    val status = health?.statusLines(addressNoted = note != null).orEmpty()
-    val notes = listOfNotNull(note).plus(status).map { stringResource(it) }
+    val status = health?.rowFor(relay.url)?.statusLines(addressNoted = note != null).orEmpty()
+    val flag = health?.persistentFailureFlagRes(relay.url)
+    val notes = (listOfNotNull(note) + status + listOfNotNull(flag)).map { stringResource(it) }
     val parts = listOfNotNull(relay.url.takeIf { showAddress }) + notes
     return parts.joinToString(" · ").ifEmpty { null }
 }

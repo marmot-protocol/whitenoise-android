@@ -18,6 +18,14 @@
         "test_ids": [
           "MED-089"
         ]
+      },
+      {
+        "surface": "A document save starts over once when the removal of another attachment interrupts it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AttachmentDocumentMaterialization.kt",
+        "anchor": "retryAfterAttachmentCleanup(",
+        "test_ids": [
+          "MED-112"
+        ]
       }
     ]
   },

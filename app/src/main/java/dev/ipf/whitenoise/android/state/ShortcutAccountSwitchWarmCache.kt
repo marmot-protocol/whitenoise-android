@@ -7,13 +7,10 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 
 /**
@@ -26,6 +23,7 @@ import kotlinx.coroutines.launch
  */
 internal class ShortcutAccountSwitchWarmCache(
     private val maxAccounts: Int = MAX_TOP_BAR_OTHER_ACCOUNTS,
+    val refills: ShortcutRefillQueue = ShortcutRefillQueue(),
 ) {
     /** One cached transient presentation snapshot bound to its validating runtime and profile epochs. */
     internal data class Entry(
@@ -54,8 +52,6 @@ internal class ShortcutAccountSwitchWarmCache(
     private var nextInvalidationVersion = 0L
     private var globalInvalidationVersion = 0L
     private val accountInvalidationVersions = HashMap<String, Long>()
-    private var warmupJob: Job? = null
-    private var warmupRequested = false
 
     /** Returns the monotonic invalidation version for [accountRef], advancing on any per-account or global clear. */
     fun invalidationVersion(accountRef: String): Long = synchronized(lock) { versionLocked(accountRef) }
@@ -127,8 +123,12 @@ internal class ShortcutAccountSwitchWarmCache(
         }
     }
 
-    /** Drops cached snapshots for accounts no longer present in [eligibleAccounts] and invalidates removed keys. */
+    /**
+     * Drops cached snapshots and waiting refills for accounts no longer present in [eligibleAccounts] and
+     * invalidates removed snapshots.
+     */
     fun retainOnly(eligibleAccounts: Set<String>) {
+        refills.retainOnly(eligibleAccounts)
         synchronized(lock) {
             val removed = entries.keys.filter { it !in eligibleAccounts }
             removed.forEach { key ->
@@ -138,17 +138,14 @@ internal class ShortcutAccountSwitchWarmCache(
         }
     }
 
-    /** Cancels any pending background warmup, advances the global invalidation version, and wipes every snapshot. */
+    /** Cancels every pending refill, advances the global invalidation version, and wipes every snapshot. */
     fun clear() {
-        val jobToCancel =
-            synchronized(lock) {
-                entries.clear()
-                globalInvalidationVersion = ++nextInvalidationVersion
-                accountInvalidationVersions.clear()
-                warmupRequested = false
-                warmupJob.also { warmupJob = null }
-            }
-        jobToCancel?.cancel()
+        synchronized(lock) {
+            entries.clear()
+            globalInvalidationVersion = ++nextInvalidationVersion
+            accountInvalidationVersions.clear()
+        }
+        refills.clear()
     }
 
     /** Computes [accountRef]'s monotonic invalidation version while holding [lock]. */
@@ -157,51 +154,6 @@ internal class ShortcutAccountSwitchWarmCache(
             globalInvalidationVersion,
             accountInvalidationVersions[accountRef] ?: 0L,
         )
-
-    /** Batches requests on the first request's deadline and keeps one follow-up if a read is in flight. */
-    fun requestWarmup(
-        scope: CoroutineScope,
-        delayMs: Long,
-        warm: suspend () -> Unit,
-    ) {
-        val job =
-            synchronized(lock) {
-                warmupRequested = true
-                if (warmupJob != null) return
-                scope
-                    .launch(start = CoroutineStart.LAZY) { runWarmup(coroutineContext.job, delayMs, warm) }
-                    .also { warmupJob = it }
-            }
-        job.invokeOnCompletion {
-            synchronized(lock) {
-                if (warmupJob === job) warmupJob = null
-            }
-        }
-        job.start()
-    }
-
-    /** Claims pending requests before each pass and releases the worker atomically with the final check. */
-    private suspend fun runWarmup(
-        job: Job,
-        delayMs: Long,
-        warm: suspend () -> Unit,
-    ) {
-        while (true) {
-            delay(delayMs)
-            synchronized(lock) {
-                if (warmupJob !== job) return
-                warmupRequested = false
-            }
-            warm()
-            val continueWarming =
-                synchronized(lock) {
-                    val ownsWorker = warmupJob === job
-                    if (ownsWorker && !warmupRequested) warmupJob = null
-                    ownsWorker && warmupRequested
-                }
-            if (!continueWarming) return
-        }
-    }
 
     /** Current number of warm snapshots held in memory, for focused unit tests. */
     internal fun sizeForTest(): Int = synchronized(lock) { entries.size }

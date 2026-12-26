@@ -8,22 +8,40 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
 
+/** A composer that can show the text of one message edit. */
+internal interface MessageRevisionEditor {
+    /** The edited message whose text the field holds, or null while it holds the ordinary draft. */
+    val editOwnerId: String?
+    val currentValue: TextFieldValue
+
+    /** Advances with every text change, so a late write can tell that the text moved on. */
+    val contentGeneration: Long
+
+    /** Replaces the text and cursor of the field. */
+    fun updateValue(value: TextFieldValue)
+}
+
 /**
  * Text typed in one conversation's editors that has not been sent or saved. It lives in memory with the conversation
  * controller, which App Lock and Activity recreation keep while they take the screen away. One controller serves one
  * account and group, so an edit can never appear in another.
  */
-internal class ConversationUnsavedEdits {
+internal class ConversationUnsavedEdits(
+    private val onMessageEditEnded: (messageId: String) -> Unit = {},
+) {
     private var editedMessageId by mutableStateOf<String?>(null)
     private var messageRevision: TextFieldValue? = null
-    private var messageEditor: Any? = null
+    private var messageEditor: MessageRevisionEditor? = null
 
     /** The sent message being edited. Cancelling, sending or moving to another message drops the typed revision. */
     var messageId: String?
         get() = editedMessageId
         set(value) {
-            if (value != editedMessageId) messageRevision = null
+            val previous = editedMessageId
+            if (value == previous) return
+            messageRevision = null
             editedMessageId = value
+            previous?.let(onMessageEditEnded)
         }
 
     /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
@@ -35,7 +53,7 @@ internal class ConversationUnsavedEdits {
      */
     fun continueMessageRevision(
         id: String,
-        editor: Any,
+        editor: MessageRevisionEditor,
     ): TextFieldValue? {
         messageEditor = editor
         return messageRevision(id)
@@ -44,7 +62,7 @@ internal class ConversationUnsavedEdits {
     /** Keeps what [editor] shows for the edit of [id], unless that edit ended or another composer continued it. */
     fun keepMessageRevision(
         id: String,
-        editor: Any,
+        editor: MessageRevisionEditor,
         value: TextFieldValue,
     ) {
         if (id == editedMessageId && editor === messageEditor) messageRevision = value
@@ -54,6 +72,12 @@ internal class ConversationUnsavedEdits {
     fun messageRevision(id: String): TextFieldValue? {
         val revision = messageRevision.takeIf { id == editedMessageId }
         return revision?.copy(composition = null)
+    }
+
+    /** The composer showing the open edit of [id], or null once that edit ended or before its text is in the field. */
+    fun openMessageEditor(id: String): MessageRevisionEditor? {
+        val editor = messageEditor.takeIf { id == editedMessageId }
+        return editor?.takeIf { it.editOwnerId == id }
     }
 }
 

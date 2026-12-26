@@ -54,7 +54,6 @@
     <string name="learn_screen_privacy_block">&lt;b&gt;Estä joku&lt;/b&gt; hänen profiilistaan tai &lt;b&gt;ilmianna viesti&lt;/b&gt; sen valikosta.</string>
     <string name="learn_screen_account_title">Tilisi</string>
     <string name="learn_screen_account_key">Jos White Noise säilyttää avaintasi, &lt;b&gt;tallenna salattu kopio&lt;/b&gt; äläkä koskaan jaa avainta.</string>
-    <string name="learn_screen_account_history">&lt;b&gt;Varmuuskopioi keskusteluhistoriasi&lt;/b&gt; ja palauta se myöhemmin 12 palautussanalla.</string>
     <string name="learn_screen_account_device">Jos haluat &lt;b&gt;käyttää toista puhelinta&lt;/b&gt;, kirjaudu sillä sisään, valitse Linkitä tämä laite ja tarkista, että emojit täsmäävät molemmissa puhelimissa.</string>
     <string name="learn_screen_account_profiles">&lt;b&gt;Lisää toinen profiili&lt;/b&gt;, jotta työ- ja henkilökohtaiset keskustelut pysyvät erillään, kullakin oma nimi ja kuva.</string>
     <string name="learn_screen_yours_title">Tee siitä omasi</string>

@@ -29,6 +29,10 @@ internal sealed interface OptimisticGroupRosterMutation {
     ) : OptimisticGroupRosterMutation
 }
 
+/**
+ * Resolves [memberRefs] to account ids one after another, in their given order and each person once.
+ * The first ref that fails ends the lookups and decides the error.
+ */
 internal suspend fun canonicalGroupInviteRefs(
     memberRefs: List<String>,
     resolveAccountIdHex: suspend (String) -> String?,

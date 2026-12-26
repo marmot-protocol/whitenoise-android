@@ -193,7 +193,6 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/AppLockCredentialAvailabilityDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/EraseCleanupRecoveryDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/ExternalTreeInvite*.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HistoryBackupMaintenanceAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/HostTimingConsentDeviceTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/NostrEventPreviewProcessRecreationFfiIntegrationTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/state/QuickReactionMigrationAndroidTest.kt'
@@ -235,7 +234,6 @@ on:
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/RemoteSignerDisconnectAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/StoredAttachmentsSecureFlagAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationAndroidTest.kt'
-      - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/HistoryBackupsRecoveryWordsHostAndroidTest.kt'
       - 'app/src/androidTest/java/dev/ipf/whitenoise/android/ui/settings/SettingsRouteCloseAndroidTest.kt'
       # The wipe confirmation's 200% RTL keyboard geometry depends on its own layout, its action labels and the
       # shared dialog width and renderers; Robolectric gives dialog windows the full screen, so only the emulator
@@ -615,6 +613,27 @@ jobs:
       RELEASE_VERIFY_REPORT_DIR: app/build/reports/outbound-share-contract
 
     steps:
+      # The job name is the same for every suite because check readers match it, so a
+      # green focused run would look like a full pass. State the suite here instead.
+      - name: State the selected connected suite
+        shell: bash
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          DISPATCH_INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          focused="$(jq -r '[(. // {}) | to_entries[] | select(.value == true) | .key]
+            - ["connected_shards", "maestro_negative_control"] | join(", ")' <<< "$DISPATCH_INPUTS")"
+          if [[ "$CI_EVENT" == pull_request ]]; then
+            suite='pull request smoke classes only. This is NOT the full suite.'
+          elif [[ -n "$focused" ]]; then
+            suite="$focused only. This is NOT the full suite."
+          elif (( INSTRUMENTED_SHARD_COUNT > 1 )); then
+            suite="full suite, shard $INSTRUMENTED_SHARD_INDEX only ($INSTRUMENTED_SHARD_COUNT shards, counted from 0)."
+          else
+            suite='full suite.'
+          fi
+          echo "Selected connected suite: $suite" | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Reject AV trace selection without explicit trace dispatch
         if: inputs.media_trace_target == 'av' && (!inputs.media_startup_trace || github.event_name != 'workflow_dispatch')
         run: exit 2
@@ -724,6 +743,7 @@ jobs:
           exit 2
 
       - name: Run connected Android tests
+        id: connected_tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: ${{ inputs.range_selection_only && inputs.range_selection_api || inputs.outbound_share_only && inputs.outbound_share_api || inputs.media_sandbox_only && inputs.media_sandbox_api || 34 }}
@@ -739,6 +759,18 @@ jobs:
           # android-emulator-runner executes this input through /bin/sh. Keep it
           # to one command and delegate conditional selection to the executable.
           script: ./scripts/run-android-instrumented-tests.sh "${{ github.event_name }}" "${{ inputs.review_demo_e2e }}" "${{ inputs.document_provider_matrix }}" "${{ inputs.responsiveness_only }}" "${{ inputs.media_sandbox_only }}" "${{ inputs.outbound_share_only }}" "${{ inputs.mdk_adoption_only }}" "${{ inputs.media_startup_trace }}" "${{ inputs.media_sandbox_api }}" "${{ inputs.range_selection_only }}" "${{ inputs.media_trace_target || 'healthy' }}"
+
+      # Explains the failure above. It runs only once the job has failed, so it cannot change the result.
+      - name: Name failed connected tests
+        if: failure() && steps.connected_tests.outcome == 'failure'
+        run: |
+          {
+            echo '```'
+            python3 scripts/report_instrumented_failures.py \
+              app/build/outputs/androidTest-results \
+              cryptoBenchmark/build/outputs/androidTest-results
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload instrumented test reports
         if: always()

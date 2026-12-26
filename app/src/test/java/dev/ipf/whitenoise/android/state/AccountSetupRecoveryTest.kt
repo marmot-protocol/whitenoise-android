@@ -1,13 +1,61 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+private const val NSEC = "nsec1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq"
+
+/** Account-setup outcomes, and the selected-relays-only choice a sign-in carries through its retries. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class AccountSetupRecoveryTest {
+    /**
+     * A restricted nsec sign-in carries the choice to staged setup and the legacy login, again on the retry that
+     * the retry-required outcome asks for, and to consented recovery.
+     */
+    @Test
+    fun restrictedSignInKeepsTheChoiceAcrossItsRetryAndRecovery() =
+        runBlocking {
+            val engine = RecordingIdentityLoginCalls(loginFails = { MarmotKitException.AccountSetupRetryRequired() })
+            val import = signInTestAppState(ApplicationProvider.getApplicationContext(), engine).identityImport
+            repeat(2) {
+                assertEquals(
+                    IdentityImportOutcome.SetupRetryRequired,
+                    import.importIdentity(NSEC, selectedRelaysOnly = true),
+                )
+            }
+            assertEquals(
+                IdentityImportOutcome.Failed,
+                import.recoverIncompleteIdentitySetup(NSEC, selectedRelaysOnly = true),
+            )
+            assertEquals(listOf(true, true), engine.setupBeginSelections)
+            assertEquals(listOf(true, true), engine.logins.map(LoginCall::selectedRelaysOnly))
+            assertEquals(listOf(true), engine.recoveries.map(RecoveryCall::selectedRelaysOnly))
+        }
+
+    /** A sign-in without the choice keeps ordinary setup, which MDK lets use public indexers. */
+    @Test
+    fun ordinarySignInLeavesTheChoiceOff() =
+        runBlocking {
+            val engine = RecordingIdentityLoginCalls(loginFails = { MarmotKitException.AccountSetupRetryRequired() })
+            val import = signInTestAppState(ApplicationProvider.getApplicationContext(), engine).identityImport
+            import.importIdentity(NSEC)
+            import.recoverIncompleteIdentitySetup(NSEC)
+            assertEquals(listOf(false), engine.setupBeginSelections)
+            assertEquals(listOf(false), engine.logins.map(LoginCall::selectedRelaysOnly))
+            assertEquals(listOf(false), engine.recoveries.map(RecoveryCall::selectedRelaysOnly))
+        }
+
+    /** Each MDK account-setup state maps to its own sign-in outcome. */
     @Test
     fun eachAccountSetupStateGetsItsOwnOutcome() {
         val mapped =
@@ -36,6 +84,7 @@ class AccountSetupRecoveryTest {
         assertEquals(IdentityImportOutcome.Unlinked("work"), identityImportOutcome(refusal))
     }
 
+    /** Untyped and non-engine failures stay the generic sign-in failure. */
     @Test
     fun untypedEngineFailuresStayGeneric() {
         assertEquals(IdentityImportOutcome.Failed, identityImportOutcome(MarmotKitException.Runtime("boom")))
@@ -66,6 +115,7 @@ class AccountSetupRecoveryTest {
         assertTrue("AccountSessionActivationRequest(summary.label, shouldActivate = ownsRuntime)" in import)
     }
 
+    /** The one-call recovery keeps MDK's standalone reset API out of the app. */
     @Test
     fun standaloneResetApiIsNotWired() {
         val offenders =

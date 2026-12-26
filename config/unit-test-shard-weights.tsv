@@ -1037,10 +1037,7 @@ dev/ipf/whitenoise/android/state/GroupSyncStatusTest	0.1
 dev/ipf/whitenoise/android/state/GroupSystemRetentionControllerTest	0.1
 dev/ipf/whitenoise/android/state/HeaderShortcutPreferencesTest	0.4
 dev/ipf/whitenoise/android/state/HiddenMessageStateConcurrencyTest	0.1
-dev/ipf/whitenoise/android/state/HistoryBackupScheduleCoverageTest	0.3
-dev/ipf/whitenoise/android/state/HistoryBackupWorkerTest	0.4
-dev/ipf/whitenoise/android/state/HistoryBackupsControllerTest	0.1
-dev/ipf/whitenoise/android/state/HistoryRestoreWatchReconnectCoverageTest	0.1
+dev/ipf/whitenoise/android/state/HistoryBackupsRemovedCoverageTest	1.0
 dev/ipf/whitenoise/android/state/HostPerformanceTelemetryTest	0.1
 dev/ipf/whitenoise/android/state/HumanSnappinessInvariantsTest	4.1
 dev/ipf/whitenoise/android/state/HumanSnappinessUiInvariantsTest	4.3
@@ -2941,7 +2938,6 @@ dev/ipf/whitenoise/android/ui/screenshot/GroupSvgFailureNoticeScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/screenshot/GroupSystemProfileLinkScreenshotTest	0.4
 dev/ipf/whitenoise/android/ui/screenshot/GroupSystemRetentionScreenshotTest	0.3
 dev/ipf/whitenoise/android/ui/screenshot/HelpAboutScreenshotTest	0.4
-dev/ipf/whitenoise/android/ui/screenshot/HistoryBackupsScreenshotTest	0.7
 dev/ipf/whitenoise/android/ui/screenshot/IdentityImageCropScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/screenshot/ImportedHistoryScreenshotTest	0.1
 dev/ipf/whitenoise/android/ui/screenshot/InviteIdentityContinuityScreenshotTest	0.1
@@ -3117,9 +3113,6 @@ dev/ipf/whitenoise/android/ui/settings/FullSpectrumColorPickerTest	0.4
 dev/ipf/whitenoise/android/ui/settings/GestureSettingsScreenTest	0.6
 dev/ipf/whitenoise/android/ui/settings/HeaderShortcutsScreenshotTest	0.2
 dev/ipf/whitenoise/android/ui/settings/HelpAboutScreensTest	0.4
-dev/ipf/whitenoise/android/ui/settings/HistoryBackupsAuthAndOverlayCoverageTest	7.8
-dev/ipf/whitenoise/android/ui/settings/HistoryBackupsRecoveryWordsSemanticsTest	3.8
-dev/ipf/whitenoise/android/ui/settings/HistoryRestoreSubmissionTest	0.5
 dev/ipf/whitenoise/android/ui/settings/KeyExportProviderDispatchCoverageTest	0.1
 dev/ipf/whitenoise/android/ui/settings/KeyPackagePublicationAccountIsolationTest	0.5
 dev/ipf/whitenoise/android/ui/settings/KeyPackageRelayHistoryTest	0.1
@@ -3154,13 +3147,13 @@ dev/ipf/whitenoise/android/ui/settings/ProfileKeyWipeConfirmationTest	0.2
 dev/ipf/whitenoise/android/ui/settings/PublicKeyDisplayTest	0.1
 dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsScreenTest	0.3
 dev/ipf/whitenoise/android/ui/settings/QuarantinedGroupsSummaryTest	0.3
-dev/ipf/whitenoise/android/ui/settings/RecoveryWordsSurfaceCoverageTest	0.1
 dev/ipf/whitenoise/android/ui/settings/RelayExplanationsTest	0.3
 dev/ipf/whitenoise/android/ui/settings/RelayHealthTest	0.1
 dev/ipf/whitenoise/android/ui/settings/RelayOperationStateTest	0.1
 dev/ipf/whitenoise/android/ui/settings/RelaysContentTest	1.3
 dev/ipf/whitenoise/android/ui/settings/RelaysScreenRefreshTest	0.3
 dev/ipf/whitenoise/android/ui/settings/ScopedSettingKitScreenshotTest	0.2
+dev/ipf/whitenoise/android/ui/settings/SecretSurfaceOverlayCoverageTest	5.0
 dev/ipf/whitenoise/android/ui/settings/SettingsAppUpdateActionTest	0.1
 dev/ipf/whitenoise/android/ui/settings/SettingsBorderlessRouteMotionTest	0.1
 dev/ipf/whitenoise/android/ui/settings/SettingsBubbleMotionScreenshotTest	0.4

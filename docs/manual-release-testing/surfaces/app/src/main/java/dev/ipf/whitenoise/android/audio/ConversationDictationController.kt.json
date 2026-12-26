@@ -111,14 +111,6 @@
         ]
       },
       {
-        "surface": "Fresh Dictate retires only its origin's prior kept recording after safe settlement",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "internal fun requestFreshComposerStart(",
-        "test_ids": [
-          "DIC-009"
-        ]
-      },
-      {
         "surface": "Failed recognition settles saved text or ends an empty attempt without replaying an uncertain send",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
         "anchor": "internal fun finishFailedToDraft(",

@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.pendingInviteLabel
@@ -176,7 +177,8 @@ internal fun groupPendingInvites(
 
 /**
  * An unsent local invite offers Remove and Copy. An invite already handed to native still copies the key on tap.
- * A remote Waiting row is passive and shows only its wrapping status.
+ * A remote Waiting row is passive and shows only its wrapping status. Like the member rows, neither requests a picture
+ * until the reader accepts this chat's own invite (#6279).
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -195,6 +197,7 @@ internal fun GroupPendingInviteRow(
             avatarUrl = appState.contactAvatarSource(invite.memberRef),
             onClick = null,
             status = invitationStatusLine(InviteDeliveryNote.Queued),
+            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(invite.memberRef),
         )
         return
     }
@@ -215,6 +218,7 @@ internal fun GroupPendingInviteRow(
                     inviteNpub.isNotBlank() -> ({ onCopy(inviteNpub) })
                     else -> null
                 },
+            allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(invite.memberRef),
         )
         if (canCancel) {
             WhiteNoiseDropdownMenu(

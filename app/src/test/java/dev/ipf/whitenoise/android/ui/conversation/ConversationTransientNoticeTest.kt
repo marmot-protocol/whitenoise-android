@@ -51,6 +51,8 @@ import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.TopNoticeSlot
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -127,24 +129,39 @@ class ConversationTransientNoticeTest {
     /** The conversation's row shows a delivered scoped notice and clears it when its timeout retires it. */
     @Test
     fun deliveredNoticeClearsAfterTransientWindow() {
-        composeRule.mainClock.autoAdvance = false
-        val notice = mutableStateOf<TransientNotice?>(scopedNotice(GROUP_A))
-        composeRule.setContent {
-            TransientNoticeTimeoutEffect(notice.value) { delivered ->
-                if (notice.value === delivered) notice.value = null
-            }
-            WhiteNoiseTheme {
-                ConversationTransientNoticeLayout(
-                    notice = notice.value,
-                    accountRef = ACCOUNT,
-                    groupIdHex = GROUP_A,
-                ) {}
-            }
-        }
+        renderTimedNotice(onScreen = MutableStateFlow(true))
         composeRule.onNodeWithText(NOTICE_TEXT).assertIsDisplayed()
 
-        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS + 100L)
-        composeRule.waitForIdle()
+        advancePastNoticeTimeout()
+
+        composeRule.onNodeWithText(NOTICE_TEXT).assertDoesNotExist()
+    }
+
+    /** A notice that arrives under App Lock or in the background keeps its whole time for when the app is back. */
+    @Test
+    fun noticeArrivingOffScreenWaitsUntilTheAppIsBack() {
+        val onScreen = MutableStateFlow(false)
+        renderTimedNotice(onScreen)
+
+        advancePastNoticeTimeout()
+        composeRule.onNodeWithText(NOTICE_TEXT).assertIsDisplayed()
+
+        onScreen.value = true
+        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS / 2)
+        composeRule.onNodeWithText(NOTICE_TEXT).assertIsDisplayed()
+        advancePastNoticeTimeout()
+        composeRule.onNodeWithText(NOTICE_TEXT).assertDoesNotExist()
+    }
+
+    /** A notice the user has already seen is not shown a second time after the app locks. */
+    @Test
+    fun noticeAlreadyOnScreenEndsOnTimeWhenTheAppLocks() {
+        val onScreen = MutableStateFlow(true)
+        renderTimedNotice(onScreen)
+        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS / 2)
+
+        onScreen.value = false
+        advancePastNoticeTimeout()
 
         composeRule.onNodeWithText(NOTICE_TEXT).assertDoesNotExist()
     }
@@ -390,6 +407,30 @@ class ConversationTransientNoticeTest {
 
         composeRule.onNodeWithText(GLOBAL_TEXT).assertDoesNotExist()
         composeRule.onNodeWithText(SNACKBAR_TEXT).assertDoesNotExist()
+    }
+
+    /** Shows one scoped notice that times out only while [onScreen] holds, on a clock the test moves. */
+    private fun renderTimedNotice(onScreen: Flow<Boolean>) {
+        composeRule.mainClock.autoAdvance = false
+        val notice = mutableStateOf<TransientNotice?>(scopedNotice(GROUP_A))
+        composeRule.setContent {
+            TransientNoticeTimeoutEffect(notice.value, onScreen) { delivered ->
+                if (notice.value === delivered) notice.value = null
+            }
+            WhiteNoiseTheme {
+                ConversationTransientNoticeLayout(
+                    notice = notice.value,
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP_A,
+                ) {}
+            }
+        }
+    }
+
+    /** Moves the clock just past the time a notice stays on screen. */
+    private fun advancePastNoticeTimeout() {
+        composeRule.mainClock.advanceTimeBy(TRANSIENT_NOTICE_DURATION_MILLIS + 100L)
+        composeRule.waitForIdle()
     }
 
     /** One hosted shell around one conversation with a header, playback strip, transcript and composer. */

@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingSubscription
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFailure
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.remoteSignerFailureFor
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupController
@@ -107,6 +108,7 @@ class RemoteSignerOnboardingTest {
                 assertEquals(REMOTE_HEX, controller.account)
                 awaitControllerSettled(controller)
                 assertTrue(fixture.calls.contains("runOnboarding"))
+                assertFalse(fixture.calls.contains("setOnboardingDiscoveryRelays"))
                 val snapshot = controller.state.value.snapshot
                 assertEquals(REMOTE_HEX, snapshot?.accountIdHex)
 
@@ -202,6 +204,38 @@ class RemoteSignerOnboardingTest {
                 assertEquals(REMOTE_HEX, fallbackFixture.state.activeAccountRef)
             } finally {
                 runWithMainLooperPumping { fallbackFixture.state.accountSetup.close() }
+            }
+        }
+
+    /** A restricted remote-signer sign-in carries the choice to staged setup and to the legacy fallback login. */
+    @Test
+    fun restrictedRemoteSignerCarriesTheChoiceToSetupAndLegacyLogin() =
+        runBlocking {
+            val staged = Fixture(firstRun = false)
+            val stagedOptions = AtomicReference<OnboardingOptionsFfi?>()
+            staged.onBeginNip46Onboarding = { _, options ->
+                stagedOptions.set(options)
+                staged.pending
+            }
+            val legacy = Fixture(firstRun = false)
+            legacy.beginNip46Failure = MarmotKitException.OnboardingActionUnavailable()
+            legacy.pending = legacy.pending.copy(ready = true)
+            try {
+                runWithMainLooperPumping {
+                    staged.state.loginWithRemoteSigner(allocateSession(), staged.marmot, selectedRelaysOnly = true)
+                }
+                runWithMainLooperPumping {
+                    legacy.state.loginWithRemoteSigner(allocateSession(), legacy.marmot, selectedRelaysOnly = true)
+                }
+                val restricted =
+                    setupOptions().copy(discoveryRelays = MarmotClient.bootstrapRelays, selectedRelaysOnly = true)
+                assertEquals(restricted, stagedOptions.get())
+                assertEquals(true, legacy.nip46LoginArguments?.last())
+                awaitControllerSettled(checkNotNull(staged.state.accountSetup.controller))
+                assertTrue(staged.calls.contains("setOnboardingDiscoveryRelays"))
+            } finally {
+                runWithMainLooperPumping { staged.state.accountSetup.close() }
+                runWithMainLooperPumping { legacy.state.accountSetup.close() }
             }
         }
 
@@ -588,6 +622,9 @@ class RemoteSignerOnboardingTest {
         val removalTargets = ConcurrentLinkedQueue<String>()
         var onBeginNip46Onboarding: ((Nip46SessionFfi, OnboardingOptionsFfi) -> OnboardingSnapshotFfi)? = null
 
+        /** The last legacy login's arguments, without the suspend continuation. */
+        @Volatile var nip46LoginArguments: List<Any?>? = null
+
         val marmot: MarmotInterface =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -603,6 +640,7 @@ class RemoteSignerOnboardingTest {
                         onBeginNip46Onboarding?.invoke(session, options) ?: pending
                     }
                     "nip46Login" -> {
+                        nip46LoginArguments = arguments?.dropLast(1)
                         nip46LoginFailure?.let { return@newProxyInstance failSuspendedCall(arguments, it) }
                         remote
                     }
@@ -626,7 +664,9 @@ class RemoteSignerOnboardingTest {
                     "onboardingRecoveryRequired" -> arguments?.firstOrNull() == REMOTE_HEX && recoveryRequired
                     "onboardingSnapshot" -> pending.takeIf { arguments?.firstOrNull() == REMOTE_HEX }
                     "subscribeOnboarding" -> subscription()
-                    "runOnboarding" -> pending
+                    "runOnboarding", "setOnboardingDiscoveryRelays" -> pending
+                    // MDK keeps the account restricted, as after an earlier restricted sign-in.
+                    "accountSelectedRelaysOnly" -> true
                     "cancelOnboarding" -> Unit
                     "recoverOnboarding" -> Unit
                     "toString" -> "RemoteSignerOnboardingMarmotFake"

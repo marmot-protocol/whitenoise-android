@@ -196,7 +196,7 @@ jobs:
         run: python3 -B scripts/check_marmotkit_stable_promotion.py --if-stable
 
       - name: Test conservative CI classification
-        run: python3 -m unittest scripts/test_check_ci_changes.py
+        run: python3 -m unittest scripts/test_check_ci_changes.py scripts/test_affected_jvm_tests.py
 
   tooling-contracts:
     needs: changes
@@ -483,6 +483,7 @@ jobs:
           python3 -m unittest scripts/test_outbound_share_visibility.py
           python3 -m unittest scripts/test_select_android_cmdline_tools.py
           python3 -m unittest scripts/test_check_instrumented_required_cases.py
+          python3 -m unittest scripts/test_report_instrumented_failures.py
           python3 -m unittest scripts/test_select_instrumented_lanes.py
 
       - name: Fail on touched-function KDoc or English sentence case
@@ -1115,6 +1116,8 @@ jobs:
           touch "$RUNNER_TEMP/compile-started"
           UNIT_TEST_DEADLINE_MONOTONIC="$(python3 -c 'import time; print(time.monotonic() + 25 * 60)')"
           export UNIT_TEST_DEADLINE_MONOTONIC
+          # Most compiles finish sooner. The ones that time out are still in main Kotlin here.
+          export SLOW_BUILD_RECORD_AFTER_SECONDS=900
           python3 scripts/run_unit_tests_with_diagnostics.py -- \
             ./gradlew "${tasks[@]}" -I scripts/compile-task-timings.init.gradle \
               --max-workers=1 --build-cache --profile --no-daemon --stacktrace \

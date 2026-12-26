@@ -92,7 +92,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         retain(item)
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
-                ConversationHost { PollMessageContent(item, pollController, pollState, canVote = true) }
+                ConversationHost { PollMessageContent(item, pollController, canVote = true) }
             }
         }
     }
@@ -286,7 +286,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 ConversationHost {
-                    if (rowShown) PollMessageContent(item, pollController, pollState, canVote = true)
+                    if (rowShown) PollMessageContent(item, pollController, canVote = true)
                 }
             }
         }
@@ -328,7 +328,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 ConversationHost {
-                    if (rowShown) PollMessageContent(item, pollController, pollState, canVote = true)
+                    if (rowShown) PollMessageContent(item, pollController, canVote = true)
                 }
             }
         }
@@ -404,7 +404,7 @@ class PollVotesSheetTest : PollMessageTestFixtures() {
         composeRule.setContent {
             WhiteNoiseTheme(darkTheme = true, amoled = true) {
                 ConversationHost {
-                    if (rowShown.value) PollMessageContent(item, pollController, pollState, canVote = true)
+                    if (rowShown.value) PollMessageContent(item, pollController, canVote = true)
                 }
             }
         }

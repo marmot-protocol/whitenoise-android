@@ -23,6 +23,14 @@
           "SET-050",
           "SET-083"
         ]
+      },
+      {
+        "surface": "StorageVisibilityEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/ManageStorageScreen.kt",
+        "anchor": "fun StorageVisibilityEffect(",
+        "test_ids": [
+          "SET-047"
+        ]
       }
     ],
     "settings_controls": [

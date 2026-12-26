@@ -40,6 +40,55 @@ class RecipientDirectoryPresentationTest {
         }
     }
 
+    /** Nothing is offered until the device search settles; then only what the query supports. */
+    @Test fun offersFollowTheDeviceSearch() {
+        val searching = RecipientUserSearchState(isSearching = true)
+        assertEquals(RecipientLookupFeedback(), feedback("Bob", device = searching))
+        assertEquals(
+            RecipientLookupFeedback(offersDirectory = true, finished = RecipientSearchReach.Device),
+            feedback("Bob"),
+        )
+        assertEquals("example.com", feedback("bob@example.com").offeredDomain)
+        assertEquals("example.com", feedback("example.com").offeredDomain)
+        assertEquals(RecipientLookupFeedback(), feedback(" "))
+    }
+
+    /** One lookup runs at a time, and a finished one stays asked without being offered again. */
+    @Test fun runningAndFinishedLookupsAreNotOffered() {
+        val consent = RecipientLookupConsent().apply { searchDirectory() }
+        val running = feedback("bob@example.com", consent, directory = RecipientUserSearchState(isSearching = true))
+        assertEquals(RecipientLookupFeedback(progress = RecipientLookupProgress.Directory), running)
+        val done = feedback("bob@example.com", consent)
+        assertFalse(done.offersDirectory)
+        assertEquals("example.com", done.offeredDomain)
+        assertEquals(RecipientSearchReach.Everywhere, done.finished)
+    }
+
+    /** A failed address stays separate from the directory, which remains the person's choice. */
+    @Test fun addressFailureOffersButDoesNotStartTheDirectory() {
+        val consent = RecipientLookupConsent().apply { lookUpAddress() }
+        val failed = feedback("bob@example.com", consent, RecipientPreviewState.Invalid)
+        assertTrue(failed.addressFailed)
+        assertTrue(failed.offersDirectory)
+        assertEquals(null, failed.finished)
+        assertEquals(0, consent.directoryAttempt)
+        val asking = feedback("bob@example.com", consent, RecipientPreviewState.Resolving)
+        assertEquals(RecipientLookupFeedback(progress = RecipientLookupProgress.Address("example.com")), asking)
+    }
+
+    /** Failures of one source are reported as that source and never as an empty result. */
+    @Test fun failuresAreNotEmptyResults() {
+        val consent = RecipientLookupConsent().apply { searchDirectory() }
+        val failed = feedback("Bob", consent, directory = RecipientUserSearchState(failed = true, isIncomplete = true))
+        assertTrue(failed.directoryFailed)
+        assertFalse(failed.directoryIncomplete)
+        assertEquals(null, failed.finished)
+        val device = feedback("Bob", device = RecipientUserSearchState(failed = true))
+        assertTrue(device.deviceFailed)
+        assertTrue(device.offersDirectory)
+        assertEquals(null, device.finished)
+    }
+
     /** Discovery remains visible during a root lookup and after a missing underscore record. */
     @Test fun unresolvedBareDomainKeepsLocalMatches() {
         assertFalse(isPlainNameQuery("example.com") { null })
@@ -114,6 +163,22 @@ class RecipientDirectoryPresentationTest {
             ).isEmpty(),
         )
     }
+
+    /** Projects the feedback for [query] with every search idle unless a test says otherwise. */
+    private fun feedback(
+        query: String,
+        consent: RecipientLookupConsent = RecipientLookupConsent(),
+        resolution: RecipientPreviewState = RecipientPreviewState.Empty,
+        device: RecipientUserSearchState = RecipientUserSearchState(),
+        directory: RecipientUserSearchState = RecipientUserSearchState(),
+    ) = recipientLookupFeedback(
+        query,
+        usesRecipientDirectorySearch(query),
+        consent,
+        RecipientResolution.Empty.copy(state = resolution),
+        device,
+        directory,
+    )
 
     private fun matches(
         query: String,

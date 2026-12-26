@@ -24,6 +24,7 @@
     <string name="chat_encryption_loading">Chargement…</string>
     <string name="chat_encryption_status_unavailable">Statut indisponible</string>
     <string name="chat_encryption_quantum_safe_title">Chiffrement à sécurité quantique</string>
+    <string name="chat_encryption_standard">Chiffrement de bout en bout standard</string>
     <string name="chat_encryption_upgrading_title">Mise à niveau vers la sécurité quantique…</string>
     <string name="chat_encryption_upgrading_subtitle">En attente de l’arrivée de la nouvelle version de cette discussion.</string>
     <string name="chat_encryption_unavailable_title">Mise à niveau non terminée</string>

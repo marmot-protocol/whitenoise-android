@@ -76,19 +76,19 @@ class AppReadAloudLanguageRecheckTest {
         }
 
     /**
-     * A language recheck that times out keeps the working engine and stops that start without a prompt, and the next
-     * start rechecks and recovers.
+     * A language recheck that cannot connect keeps the working engine and stops that start without a prompt, and the
+     * next start rechecks and recovers.
      */
     @Test
-    fun timedOutLanguageRecheckKeepsTheEngineAndRetries() =
+    fun failedLanguageRecheckKeepsTheEngineAndRetries() =
         runBlocking {
             val first = frenchOnly()
-            val hung = frenchOnly()
+            val broken = frenchOnly()
             val recovered = frenchOnly()
-            readAloud = readAloudOver(first, hung, recovered, silent = hung)
+            readAloud = readAloudOver(first, broken, recovered, failing = broken)
             assertTrue(confirmIn(Locale.US))
             assertTrue(readAloud.ttsLacksVoiceFor(Locale.US))
-            // The first start after the change rechecks, and that connection never initializes.
+            // The first start after the change rechecks, and that connection fails to initialize.
             Locale.setDefault(Locale.GERMANY)
             assertFalse(confirmIn(Locale.GERMANY))
             assertSame(first, readAloud.attachedTtsHandle?.textToSpeech)
@@ -98,13 +98,14 @@ class AppReadAloudLanguageRecheckTest {
             assertTrue(readAloud.ttsLacksVoiceFor(Locale.GERMANY))
         }
 
+    /** A failed recheck does not keep an engine that Android may no longer reach, and the next start recovers. */
     @Test
-    fun timedOutLanguageRecheckDropsAnEngineFromAChangedRoute() =
+    fun failedLanguageRecheckDropsAnEngineFromAChangedRoute() =
         runBlocking {
             val first = frenchOnly()
-            val hung = frenchOnly()
+            val broken = frenchOnly()
             val recovered = frenchOnly()
-            readAloud = readAloudOver(first, hung, recovered, silent = hung)
+            readAloud = readAloudOver(first, broken, recovered, failing = broken)
             assertTrue(confirmIn(Locale.US))
             catalog.packages = listOf(ENGINE, LOCAL_ENGINE)
             Locale.setDefault(Locale.GERMANY)
@@ -146,12 +147,13 @@ class AppReadAloudLanguageRecheckTest {
     private fun frenchOnly() = CountingVoiceTextToSpeech(Voice("French", Locale.FRANCE, 300, 100, false, emptySet()))
 
     /**
-     * Builds the read-aloud owner over the real resolver, handing out [connections] in order. A [silent] connection
-     * never reports initialization, so its discovery times out.
+     * Builds the read-aloud owner over the real resolver, handing out [connections] in order. A [failing] connection
+     * reports an error, which the resolver answers exactly like an expired deadline. No connection races a short
+     * deadline, so a slow test machine cannot fail one that works.
      */
     private fun readAloudOver(
         vararg connections: TextToSpeech,
-        silent: TextToSpeech? = null,
+        failing: TextToSpeech? = null,
     ): AppReadAloud {
         val next = ArrayDeque(connections.toList())
         val resolver =
@@ -159,17 +161,18 @@ class AppReadAloudLanguageRecheckTest {
                 context,
                 ttsFactory =
                     TtsFactory { _, listener, _ ->
-                        next.removeFirst().also { if (it !== silent) listener.onInit(TextToSpeech.SUCCESS) }
+                        next.removeFirst().also {
+                            listener.onInit(if (it === failing) TextToSpeech.ERROR else TextToSpeech.SUCCESS)
+                        }
                     },
                 engineCatalog = catalog,
-                initTimeoutMs = SILENT_INIT_TIMEOUT_MS,
                 bindableEngines = { catalog.packages.toSet() },
             )
         return AppReadAloud(context, host, ttsEngineResolver = resolver)
     }
 
     /** An engine catalogue whose installed packages and Android default a test can change between discoveries. */
-    private class SwitchableCatalog(
+    internal class SwitchableCatalog(
         var defaultPackage: String,
     ) : TtsEngineCatalog {
         var packages = listOf(defaultPackage)
@@ -194,7 +197,7 @@ class AppReadAloudLanguageRecheckTest {
     }
 
     /** A signed-in account with no conversation history or auto-read, enough for discovery and consent. */
-    private class RecheckHost : AppReadAloudHost {
+    internal class RecheckHost : AppReadAloudHost {
         private val scopes = mutableListOf<CoroutineScope>()
 
         override var activeAccountRef: String? = "account-a"
@@ -231,6 +234,5 @@ class AppReadAloudLanguageRecheckTest {
         const val ENGINE = "test.vendor.reader"
         const val LOCAL_ENGINE = "com.reecedunn.espeak"
         const val START_DEADLINE_MS = 5_000L
-        const val SILENT_INIT_TIMEOUT_MS = 100L
     }
 }

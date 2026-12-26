@@ -41,11 +41,11 @@ class ConversationDictationCompletionOwnerTest {
         var writes = 0
         val owner =
             ConversationDictationCompletionOwner(
-                readDraft = { _, _ ->
+                readDraft = { _ ->
                     reads += 1
                     ConversationDictationDraftSnapshot(draft, 5L)
                 },
-                writeDraft = { _, _, _, _ ->
+                writeDraft = { _, _, _ ->
                     writes += 1
                     throw IllegalStateException("draft store unavailable")
                 },
@@ -127,9 +127,9 @@ class ConversationDictationCompletionOwnerTest {
         val writtenRevisions = mutableListOf<Long>()
         val owner =
             ConversationDictationCompletionOwner(
-                readDraft = { _, _ -> ConversationDictationDraftSnapshot(draft, revision) },
-                writeDraft = { _, _, _, _ -> error("Typed completion writer must own this operation") },
-                completionWrite = { _, _, expected, _ ->
+                readDraft = { _ -> ConversationDictationDraftSnapshot(draft, revision) },
+                writeDraft = { _, _, _ -> error("Typed completion writer must own this operation") },
+                completionWrite = { _, expected, _ ->
                     writtenRevisions.add(expected)
                     if (defer) {
                         ConversationDictationDraftWrite.DeferredByHost

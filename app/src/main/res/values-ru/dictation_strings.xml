@@ -37,4 +37,7 @@
     <string name="dictation_original_conversation">Завершите диктовку в исходном разговоре.</string>
     <string name="dictation_provider_missing">Установите Offline Speech to Text, чтобы диктовать на этом устройстве.</string>
     <string name="dictation_provider_setup_needed">Откройте Offline Speech to Text один раз, чтобы завершить настройку, и повторите попытку.</string>
+    <string name="speech_model_needed">Настройте модель распознавания речи в Offline Speech to Text, затем повторите попытку.</string>
+    <string name="speech_model_downloading">Модель распознавания речи ещё загружается. Повторите попытку, когда загрузка завершится.</string>
+    <string name="speech_language_unsupported">Язык не поддерживается выбранной моделью распознавания речи.</string>
 </resources>

@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
-import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
@@ -38,7 +37,6 @@ import dev.ipf.whitenoise.android.state.withChunkState
 import dev.ipf.whitenoise.android.state.withoutFailedItems
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.queryContentSize
-import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -55,10 +53,13 @@ internal data class CollectionSendRequest(
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
     val releasedModelChoices: AgentModelPromptChoices? = null,
-    /** Photos Send took before the composer prepared them, by slot id. */
-    val unpreparedPhotoIds: Set<String> = emptySet(),
-    val canQueue: () -> Boolean = { true },
-)
+    /** The declared types of the photos Send took before the composer prepared them, by slot id. */
+    val unpreparedPhotos: Map<String, String> = emptyMap(),
+    val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
+) {
+    /** The slot ids of [unpreparedPhotos]. */
+    val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
+}
 
 /** The PDF sources this request still needs, so a resume asks only about those. */
 private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOperation): Set<Uri> =
@@ -149,17 +150,18 @@ internal fun ConversationMediaSender.startCollectionSend(
                     // Without the lease, stale cleanup could delete private sources before their chunk is read.
                     return@launchMutation appState.present(R.string.share_import_storage)
                 }
+            val shared = SharedReadDeadline(providerReadTimeoutMs)
+            val sizes = resolveCollectionItemSizes(context, request, shared.forSizes(request).leftMs)
             val operation =
                 withContext(Dispatchers.IO) {
-                    val quality = appState.mediaQuality
-                    val plan = planCollectionOperation(context, account, groupIdHex, request, registry.now(), quality)
+                    val sizing = CollectionSizing(appState.mediaQuality, sizes)
+                    val plan = planCollectionOperation(context, account, groupIdHex, request, registry.now(), sizing)
                     stagedOperation = plan
                     val copied = appState.copyStoredCollectionSources(context, plan, request, permit)
-                    holdEarlyPhotos(context, copied, request, permit)
+                    holdEarlyPhotos(context, copied, request, permit, shared)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome =
-                appState.admitCollectionOperation(account, sessionEpoch, operation, admission, request.canQueue)
+            val outcome = appState.admitCollectionOperation(request, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation
@@ -191,31 +193,32 @@ internal fun ConversationMediaSender.startCollectionSend(
 
 /**
  * Builds the journaled operation: stable item ids in shelf order, and a byte-bounded deterministic chunk plan. A photo
- * nobody prepared yet counts with the size it is expected to have at [quality].
+ * nobody prepared yet counts with the size it is expected to have at the [sizing] quality.
  */
-@Suppress("LongParameterList") // The operation's owner, its picks, the clock and the quality its photos will get.
+@Suppress("LongParameterList") // The operation's owner, its picks, the clock and how its picks are sized.
 internal fun planCollectionOperation(
     context: Context,
     accountRef: String,
     groupIdHex: String,
     request: CollectionSendRequest,
     nowMs: Long,
-    quality: MediaQuality = MediaQuality.Original,
+    sizing: CollectionSizing = CollectionSizing(),
 ): AttachmentCollectionOperation {
     val resolver = context.contentResolver
     val sized = { prepared: PendingAttachment?, uri: Uri ->
-        prepared?.byteCount ?: queryContentSize(resolver, uri).takeIf { it >= 0L }
+        prepared?.byteCount
+            ?: if (sizing.sizes != null) {
+                sizing.sizes[uri]
+            } else {
+                queryContentSize(resolver, uri).takeIf { it >= 0L }
+            }
     }
     val documentIds = collectionDocumentIds(request.documentUris.map(Uri::toString))
     val media =
         request.imageSlots.map { slot ->
             val size = sized(request.preparedImages[slot.id], slot.uri)
-            val planned =
-                if (slot.id in request.unpreparedPhotoIds) {
-                    estimatedPreparedPhotoBytes(size, safeGetType(resolver, slot.uri), quality)
-                } else {
-                    size
-                }
+            val type = request.unpreparedPhotos[slot.id]
+            val planned = if (type == null) size else estimatedPreparedPhotoBytes(size, type, sizing.quality)
             CollectionItem(slot.id, slot.uri.toString(), CollectionItemKind.MEDIA) to planned
         }
     val documents =

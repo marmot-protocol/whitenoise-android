@@ -58,6 +58,14 @@
         "test_ids": [
           "SET-035"
         ]
+      },
+      {
+        "surface": "Widget text in the app language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetProvider.kt",
+        "anchor": "ConversationWidgets.refresh(application",
+        "test_ids": [
+          "SET-129"
+        ]
       }
     ]
   },

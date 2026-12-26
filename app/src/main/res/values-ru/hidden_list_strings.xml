@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hidden_list_unreadable">Некоторые сообщения не показаны, потому что не удаётся открыть ваш список «Удалить у меня».</string>
+    <string name="hidden_list_clear_title">Очистить список «Удалить у меня»?</string>
+    <string name="hidden_list_clear_body">Сообщения, которые вы удалили у себя, снова появятся во всех чатах и профилях на этом устройстве. Это действие нельзя отменить.\n\nWhite Noise не может открыть список и поэтому не показывает сообщения, которые не может проверить. Возможно, перезагрузка устройства поможет, и очищать список не придётся.</string>
+    <string name="hidden_list_clear">Очистить список</string>
+    <string name="hidden_list_clear_failed">Не удалось очистить список. Повторите попытку.</string>
+</resources>

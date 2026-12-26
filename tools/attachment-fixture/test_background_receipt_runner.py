@@ -198,6 +198,11 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
                           "eligible_in_ms": 90000, "network_requirement": "CONNECTED",
                           "storage_not_low_required": True, "system_job_count": 1, "pending_reasons": [10]}],
             },
+            "native_worker": {
+                "snapshot_available": True,
+                "operations": {"worker_attachment_pass": {"started": 22, "successes": 0, "failures": 22,
+                                                          "in_flight": 0, "oldest_in_flight_ms": 0}},
+            },
         }]
         for diagnostic in diagnostics:
             instrument_output = (

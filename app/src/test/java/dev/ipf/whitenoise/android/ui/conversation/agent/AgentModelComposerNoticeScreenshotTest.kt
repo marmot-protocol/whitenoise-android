@@ -1,7 +1,14 @@
 package dev.ipf.whitenoise.android.ui.conversation.agent
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -40,7 +47,7 @@ class AgentModelComposerNoticeScreenshotTest : ShotsComposeV2Test() {
             .captureRoboImage("src/test/snapshots/agent_model_waiting_light.png")
     }
 
-    /** Keeps Retry and the reported model readable in AMOLED at large RTL font sizes. */
+    /** Keeps Retry and the reported model readable in AMOLED at large RTL font sizes, and Use only accepts it. */
     @Test
     fun recoveryFitsLargeRightToLeftTextInAmoled() {
         composeRule.setContent {
@@ -61,6 +68,7 @@ class AgentModelComposerNoticeScreenshotTest : ShotsComposeV2Test() {
             }
         }
         composeRule.onNodeWithText("Use fast-model").assertIsDisplayed()
+        composeRule.onNodeWithText("Send with fast-model").assertDoesNotExist()
         composeRule
             .onNodeWithTag(AGENT_MODEL_NOTICE_TAG)
             .captureRoboImage("src/test/snapshots/agent_model_recovery_amoled_rtl.png")
@@ -90,6 +98,86 @@ class AgentModelComposerNoticeScreenshotTest : ShotsComposeV2Test() {
         composeRule
             .onNodeWithTag(AGENT_MODEL_NOTICE_TAG)
             .captureRoboImage("src/test/snapshots/agent_model_current_turn_amoled.png")
+    }
+
+    /**
+     * A recovery that also sends the held draft says so and names the model, visibly and to TalkBack, and the one tap
+     * accepts the model.
+     */
+    @Test
+    fun heldDraftRecoveryNamesSendAndTheModelInLightTheme() {
+        var used = false
+        showHeldDraftRecovery("fast-model", onUseCurrent = { used = true }) { ShotsTheme(content = it) }
+        composeRule.onNodeWithText("Use fast-model").assertDoesNotExist()
+        composeRule
+            .onNode(hasText("Send with fast-model") and hasClickAction())
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+        composeRule
+            .onNodeWithTag(AGENT_MODEL_NOTICE_TAG)
+            .captureRoboImage("src/test/snapshots/agent_model_recovery_sends_light.png")
+        composeRule.onNodeWithText("Send with fast-model").performClick()
+        composeRule.runOnIdle { assertTrue(used) }
+    }
+
+    /** Shows the sending recovery in the dark theme. */
+    @Test
+    fun heldDraftRecoveryInDarkTheme() {
+        showHeldDraftRecovery("fast-model") { ShotsTheme(darkTheme = true, content = it) }
+        composeRule.onNodeWithText("Send with fast-model").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(AGENT_MODEL_NOTICE_TAG)
+            .captureRoboImage("src/test/snapshots/agent_model_recovery_sends_dark.png")
+    }
+
+    /** Wraps a long model id in the sending recovery at the largest font scale in right-to-left AMOLED. */
+    @Test
+    fun heldDraftRecoveryWrapsALongModelAtLargeRightToLeftTextInAmoled() {
+        showHeldDraftRecovery("claude-sonnet-4-5-20250929") {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true, content = it)
+        }
+        composeRule.onNodeWithText("Send with claude-sonnet-4-5-20250929").assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(AGENT_MODEL_NOTICE_TAG)
+            .captureRoboImage("src/test/snapshots/agent_model_recovery_sends_amoled_rtl_large.png")
+    }
+
+    /** A blank reported model names nothing to use or send with, so only Retry and Dismiss remain. */
+    @Test
+    fun aBlankReportedModelOffersNoUseOrSendAction() {
+        showHeldDraftRecovery(" ", onDismiss = {}) { ShotsTheme(content = it) }
+        composeRule.onNode(hasText("Send with", substring = true)).assertDoesNotExist()
+        composeRule.onNode(hasText("Use", substring = true)).assertDoesNotExist()
+        composeRule.onNodeWithText("Dismiss").assertIsDisplayed()
+    }
+
+    /** Shows an unconfirmed choice whose recovery would send a held draft with [currentModel]. */
+    private fun showHeldDraftRecovery(
+        currentModel: String,
+        onUseCurrent: () -> Unit = {},
+        onDismiss: (() -> Unit)? = null,
+        theme: @Composable (@Composable () -> Unit) -> Unit,
+    ) {
+        composeRule.setContent {
+            theme {
+                Surface {
+                    AgentModelComposerNotice(
+                        name = "Atlas",
+                        model = "reasoning-standard",
+                        status = AgentModelChangeStatus.Unconfirmed,
+                        freshTurnRequired = false,
+                        followUpSelected = false,
+                        onToggleFollowUp = null,
+                        currentModel = currentModel,
+                        onUseCurrent = onUseCurrent,
+                        onRetry = {},
+                        onDismiss = onDismiss,
+                        sendsHeldDraft = true,
+                    )
+                }
+            }
+        }
     }
 
     /** Gives the user a way out when the session can retry but has no confirmed model. */

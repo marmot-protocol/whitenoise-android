@@ -50,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.common.nativePageHeader
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChrome
 import dev.ipf.whitenoise.android.ui.conversation.media.AttachmentViewerChromeDefaults
+import dev.ipf.whitenoise.android.ui.conversation.media.ScreenAwakePlayerView
 import dev.ipf.whitenoise.android.ui.conversation.media.localVideoPlayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -195,7 +196,7 @@ private fun NostrVideoPlayerSurface(
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { viewContext ->
-                    PlayerView(viewContext).apply {
+                    ScreenAwakePlayerView(viewContext).apply {
                         this.player = player
                         useController = true
                         setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)

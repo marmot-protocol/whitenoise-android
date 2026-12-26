@@ -110,6 +110,26 @@ internal fun parsedOpenableMarkdownLink(dest: String): ParsedOpenableMarkdownLin
 
 internal fun isOpenableMarkdownLink(dest: String): Boolean = parsedOpenableMarkdownLink(dest) != null
 
+/**
+ * A `ws://` or `wss://` relay address that MDK's parser labels `Web`, checked and canonicalized like an http link, or
+ * null for anything else. MDK's verdict keeps such a link from opening, so the app only ever copies it: it never
+ * opens it, fetches a preview of it or connects to it.
+ */
+internal fun markdownRelayAddress(
+    dest: String,
+    classification: MarkdownLinkDestinationKindFfi,
+): String? {
+    if (classification != MarkdownLinkDestinationKindFfi.WEB) return null
+    val trimmed = dest.trim()
+    if (trimmed.isEmpty() || ProfileSanitizer.stripUnsafe(trimmed) != trimmed) return null
+    val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+    if (uri.scheme?.lowercase(Locale.ROOT) !in RELAY_LINK_SCHEMES) return null
+    return parsedHttpMarkdownLink(uri)?.destination
+}
+
+/** The WebSocket schemes relays use, which a message can name but never open. */
+private val RELAY_LINK_SCHEMES = setOf("ws", "wss")
+
 /** Security-relevant authority shown separately from the truncated full URL. */
 internal fun markdownLinkEffectiveAuthority(dest: String) = parsedOpenableMarkdownLink(dest)?.effectiveAuthority
 

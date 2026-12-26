@@ -12,8 +12,10 @@ import android.speech.SpeechRecognizer
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,14 +31,20 @@ internal enum class AttachmentSpeechFailure {
     PROVIDER_MISSING,
     PROVIDER_OUTDATED,
     PROVIDER_UNAVAILABLE,
+    PROVIDER_BUSY,
+    MODEL_NEEDED,
+    MODEL_DOWNLOADING,
+    LANGUAGE_UNSUPPORTED,
     PERMISSION_DENIED,
     AUDIO_REJECTED,
     RECOGNITION_FAILED,
     TIMEOUT,
 }
 
+/** [recognizerError] is Android's own code when the provider ended the request, and null for every other cause. */
 internal class AttachmentSpeechException(
     val failure: AttachmentSpeechFailure,
+    val recognizerError: Int? = null,
 ) : Exception()
 
 private const val PREPARATION_TIMEOUT_MS = 5L * 60L * 1_000L
@@ -45,10 +53,16 @@ private const val PROVIDER_READY_TIMEOUT_MS = 10_000L
 // OSTT 0.21.0 documents caller-audio ingestion through EOF without microphone endpointing.
 internal const val MIN_FILE_AUDIO_VERSION = 58L
 
-/** Uses only OSTT's explicit service and the supplied PCM; never requests microphone capture. */
+/**
+ * Uses only OSTT's explicit service and the supplied PCM; never requests microphone capture.
+ *
+ * The provider is asked about its speech model first, so a recording is not decoded for a model that is missing.
+ * [preferredWords] may help it spell names, and reach it only when the verified build says it accepts them.
+ */
 internal suspend fun transcribeAttachment(
     context: Context,
     file: File,
+    preferredWords: () -> Sequence<String> = { emptySequence() },
 ): String {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         throw AttachmentSpeechException(AttachmentSpeechFailure.ANDROID_VERSION)
@@ -58,9 +72,32 @@ internal suspend fun transcribeAttachment(
             ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
     // The whole lifetime, including finally after cancellation, belongs to the main looper.
     return withContext(Dispatchers.Main.immediate) {
-        recognizeAttachment(context.applicationContext, provider, file)
+        val recognizer = createAttachmentRecognizer(context.applicationContext)
+        try {
+            recognizer.requireSpeechModel(context)
+            recognizeAttachment(context.applicationContext, recognizer, provider, file, preferredWords)
+        } finally {
+            runCatching { recognizer.destroy() }
+        }
     }
 }
+
+/** Ends the request before its recording is decoded when the provider says its model cannot take it. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private suspend fun SpeechRecognizer.requireSpeechModel(context: Context) {
+    offlineSpeechModelReadiness(context).attachmentFailure?.let { throw AttachmentSpeechException(it) }
+}
+
+/** Connects to the verified service only, reporting a refusal as this request's own failure. */
+@Suppress("ThrowsCount") // A refused permission and an unusable service need different guidance.
+private fun createAttachmentRecognizer(context: Context): SpeechRecognizer =
+    try {
+        SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
+    } catch (_: SecurityException) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
+    } catch (_: RuntimeException) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+    }
 
 @Suppress("ThrowsCount") // Distinguish missing, outdated and unusable providers before decoding.
 private fun findAttachmentProvider(context: Context): SpeechProviderInstallation {
@@ -82,12 +119,14 @@ private fun findAttachmentProvider(context: Context): SpeechProviderInstallation
     return checkNotNull(choice.offlineInstallation)
 }
 
-/** Transcribes [file] through [provider] over a pipe and returns the recognized text. */
+/** Transcribes [file] through [provider]'s [recognizer] over a pipe and returns the recognized text. */
 @Suppress("ThrowsCount") // Every preparation or Binder failure terminates the complete descriptor lifetime.
 private suspend fun recognizeAttachment(
     context: Context,
+    recognizer: SpeechRecognizer,
     provider: SpeechProviderInstallation,
     file: File,
+    preferredWords: () -> Sequence<String>,
 ): String {
     val pipe =
         try {
@@ -99,7 +138,6 @@ private suspend fun recognizeAttachment(
     val format = CompletableDeferred<AttachmentPcmFormat>()
     val terminal = CompletableDeferred<String>()
     val listener = AttachmentResultListener(feed, terminal)
-    var recognizer: SpeechRecognizer? = null
     try {
         return coroutineScope {
             val writer =
@@ -115,20 +153,23 @@ private suspend fun recognizeAttachment(
                 val pcmFormat =
                     withTimeoutOrNull(PREPARATION_TIMEOUT_MS) { format.await() }
                         ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
-                withTimeoutOrNull(attachmentRecognitionTimeoutMs(pcmFormat.durationUs)) {
-                    withContext(Dispatchers.IO) { requireCurrentAttachmentProvider(context, provider) }
-                    try {
-                        val created = SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService)
-                        recognizer = created
-                        created.setRecognitionListener(listener)
-                        created.startListening(attachmentSpeechIntent(pipe[0], pcmFormat))
-                    } catch (_: SecurityException) {
-                        throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
-                    } catch (_: RuntimeException) {
-                        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
-                    }
-                    terminal.await()
-                } ?: throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+                awaitAttachmentResult(
+                    context = context,
+                    limitMs = attachmentRecognitionTimeoutMs(pcmFormat.durationUs),
+                    terminal = terminal,
+                    prepare = {
+                        val wordsLimit =
+                            withContext(Dispatchers.IO) {
+                                requireCurrentAttachmentProvider(context, provider)
+                                context.packageManager.preferredWordsLimit(offlineSpeechRecognitionService)
+                            }
+                        attachmentSpeechIntent(pipe[0], pcmFormat)
+                            .withPreferredWords(preferredSpeechWords(preferredWords(), wordsLimit))
+                    },
+                ) { intent ->
+                    recognizer.setRecognitionListener(listener)
+                    recognizer.startListening(intent)
+                }
             } finally {
                 writer.cancel()
             }
@@ -136,14 +177,71 @@ private suspend fun recognizeAttachment(
     } finally {
         // coroutineScope has joined the nonblocking writer before either FD can be reused.
         listener.retire()
-        runCatching { recognizer?.cancel() }
-        runCatching { recognizer?.destroy() }
+        runCatching { recognizer.cancel() }
+        runCatching { recognizer.destroy() }
         feed.close()
         // startListening queues Binder marshalling; the original read FD must survive until here.
         runCatching { pipe[0].close() }
     }
 }
 
+/**
+ * Sends the request [prepare] builds with [start] and waits for its text, or for the most specific reason it failed.
+ *
+ * [limitMs] bounds the wait for an outcome only. An outcome that arrived in time stands, and asking why it failed has
+ * its own limit, so a known failure never turns into a timeout.
+ */
+internal suspend fun awaitAttachmentResult(
+    context: Context,
+    limitMs: Long,
+    terminal: Deferred<String>,
+    prepare: suspend () -> Intent,
+    start: (Intent) -> Unit,
+): String {
+    var request: OfflineSpeechRequest? = null
+    try {
+        withTimeoutOrNull(limitMs) {
+            val intent = prepare()
+            request = OfflineSpeechRequests.process.begin()
+            sendAttachmentRequest(intent, start)
+            terminal.join()
+        }
+        // The outcome can arrive with the limit, before this resumes, so only a missing one is a timeout.
+        if (!terminal.isCompleted) throw AttachmentSpeechException(AttachmentSpeechFailure.TIMEOUT)
+        return terminal.await()
+    } catch (failure: AttachmentSpeechException) {
+        // The provider keeps only the latest failure, so ask before this request is torn down.
+        throw failure.explained(context, request)
+    } finally {
+        request?.let(OfflineSpeechRequests.process::end)
+    }
+}
+
+/** Hands [intent] to the recognizer with [start], reporting a refusal as this request's own failure. */
+private fun sendAttachmentRequest(
+    intent: Intent,
+    start: (Intent) -> Unit,
+) {
+    try {
+        start(intent)
+    } catch (_: SecurityException) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PERMISSION_DENIED)
+    } catch (_: RuntimeException) {
+        throw AttachmentSpeechException(AttachmentSpeechFailure.PROVIDER_UNAVAILABLE)
+    }
+}
+
+/** The provider's own cause of this failure when it names one within the lookup's limit, or this failure again. */
+private suspend fun AttachmentSpeechException.explained(
+    context: Context,
+    request: OfflineSpeechRequest?,
+): AttachmentSpeechException {
+    if (request == null || recognizerError == null) return this
+    val reason = awaitOfflineSpeechFailureReason(context, request, recognizerError)
+    return reason?.let { AttachmentSpeechException(it.attachmentFailure) } ?: this
+}
+
+/** Fails when the installed provider is no longer the one this transcription verified. */
 private fun requireCurrentAttachmentProvider(
     context: Context,
     expected: SpeechProviderInstallation,
@@ -326,6 +424,7 @@ private class AttachmentResultListener(
         if (text == null) fail(AttachmentSpeechFailure.RECOGNITION_FAILED) else terminal.complete(text.trim())
     }
 
+    /** Ends the request with what can be done about [error], asking the provider why when it may know more. */
     override fun onError(error: Int) {
         if (retired) return
         val failure =
@@ -343,16 +442,19 @@ private class AttachmentResultListener(
                 SpeechRecognizer.ERROR_CLIENT,
                 -> AttachmentSpeechFailure.AUDIO_REJECTED
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> AttachmentSpeechFailure.PERMISSION_DENIED
-                SpeechRecognizer.ERROR_RECOGNIZER_BUSY,
-                SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
-                -> AttachmentSpeechFailure.PROVIDER_UNAVAILABLE
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> AttachmentSpeechFailure.PROVIDER_BUSY
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED -> AttachmentSpeechFailure.LANGUAGE_UNSUPPORTED
+                SpeechRecognizer.ERROR_SERVER_DISCONNECTED -> AttachmentSpeechFailure.PROVIDER_UNAVAILABLE
                 else -> AttachmentSpeechFailure.RECOGNITION_FAILED
             }
-        fail(failure)
+        fail(failure, recognizerError = error)
     }
 
     /** Fails the transcription with [failure] unless this reader has retired. */
-    private fun fail(failure: AttachmentSpeechFailure) {
-        if (!retired) terminal.completeExceptionally(AttachmentSpeechException(failure))
+    private fun fail(
+        failure: AttachmentSpeechFailure,
+        recognizerError: Int? = null,
+    ) {
+        if (!retired) terminal.completeExceptionally(AttachmentSpeechException(failure, recognizerError))
     }
 }

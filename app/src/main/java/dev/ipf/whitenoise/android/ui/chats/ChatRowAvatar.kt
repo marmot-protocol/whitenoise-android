@@ -24,7 +24,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
 import dev.ipf.whitenoise.android.state.isPeerSourced
-import dev.ipf.whitenoise.android.state.openAccountProfileWith
+import dev.ipf.whitenoise.android.state.openChatRowProfile
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonBadge
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
@@ -59,7 +59,7 @@ internal fun ChatRowAvatar(
                         .clip(CircleShape)
                         .clearAndSetSemantics {}
                         .clickable(enabled = interactionsEnabled, role = Role.Button) {
-                            appState.openAccountProfileWith(openableDmAvatarAccount, onOpenProfile)
+                            appState.openChatRowProfile(item, accountRef, openableDmAvatarAccount, onOpenProfile)
                         }
                 } else {
                     Modifier
@@ -138,7 +138,7 @@ internal fun ChatListItemAvatar(
         appState = appState,
         group = item.group,
         title = title,
-        seed = item.selectedAvatarSeed ?: avatarAccount ?: item.group.groupIdHex,
+        seed = item.avatarColorSeed,
         size = size,
         // A group without its own image shows its monogram, never a
         // member's photo; only direct chats borrow the peer's picture.

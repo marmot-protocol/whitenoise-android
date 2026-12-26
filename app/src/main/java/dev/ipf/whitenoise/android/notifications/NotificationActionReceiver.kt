@@ -18,11 +18,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -147,9 +150,10 @@ class NotificationActionReceiver : BroadcastReceiver() {
                             action,
                             R.string.notification_action_device_unlock_required,
                         )
-                    NotificationActionKind.REACT,
-                    NotificationActionKind.MARK_READ,
-                    -> showNotificationActionToast(appContext, R.string.notification_action_device_unlock_required)
+                    NotificationActionKind.REACT ->
+                        showNotificationActionToast(appContext, R.string.notification_action_device_unlock_required)
+                    NotificationActionKind.MARK_READ ->
+                        surfaceMarkReadNotice(appContext, action, NotificationMarkReadNotice.DEVICE_LOCK)
                 }
             action.kind == NotificationActionKind.REPLY -> enqueueReplyAction(appContext, action, intent)
             action.kind == NotificationActionKind.REACT -> enqueueReactionAction(appContext, action, intent)
@@ -181,7 +185,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
 
     /**
      * Queues a typed reply. While App Lock refuses it, the queued work only saves the text to the chat's draft
-     * (#5977), and that work shows the notice, so the refusal shows one here only when there is no such work.
+     * (#5977), and that work shows the notice. This shows one only when nothing was queued.
      */
     private suspend fun enqueueReplyAction(
         appContext: Context,
@@ -215,10 +219,30 @@ class NotificationActionReceiver : BroadcastReceiver() {
             withContext(Dispatchers.IO) {
                 NotificationReplyWorker.enqueue(appContext, action, reply, draftOnly = !sendAllowed)
             }
-        when {
-            enqueued -> Unit
-            sendAllowed -> showNotificationActionToast(appContext, R.string.toast_send_failed)
-            else -> surfaceNotificationReplyFailure(appContext, action, R.string.notification_action_unlock_required)
+        if (!enqueued) keepUnqueuedReply(application, action, reply, sendAllowed)
+    }
+
+    /**
+     * Keeps a reply that could not be queued. No work runs for it, so this broadcast puts the text in the chat's
+     * draft and restores the card, which otherwise looks sent. The save belongs to the app: only the wait for it is
+     * bounded, so a slow start can still finish it after the card is restored or the broadcast has ended.
+     */
+    private suspend fun keepUnqueuedReply(
+        application: WhiteNoiseApplication,
+        action: NotificationAction,
+        reply: String,
+        sendAllowed: Boolean,
+    ) {
+        var notice = if (sendAllowed) R.string.toast_send_failed else R.string.notification_action_unlock_required
+        val save =
+            application.appState.mutationsScope.async {
+                saveUnsentReplyAsDraft(application, action.target, UUID.randomUUID().toString(), reply)
+            }
+        try {
+            val saved = withTimeoutOrNull(UNQUEUED_REPLY_SAVE_WAIT_MS) { save.await() } == true
+            if (saved) notice = R.string.notification_reply_saved_as_draft
+        } finally {
+            withContext(NonCancellable) { surfaceNotificationReplyFailure(application, action, notice) }
         }
     }
 
@@ -289,7 +313,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             }
         when (outcome) {
             NotificationMarkReadSubmissionOutcome.BlockedByAppLock ->
-                showNotificationActionToast(appContext, R.string.notification_mark_read_app_unlock_required)
+                surfaceMarkReadNotice(appContext, action, NotificationMarkReadNotice.APP_LOCK)
             NotificationMarkReadSubmissionOutcome.PersistenceFailed ->
                 notificationWarning("DMNotifyAction", "failed to persist notification mark-read") {
                     "group=${action.target.groupIdHex.take(LOGGED_GROUP_ID_PREFIX)}"
@@ -512,6 +536,7 @@ internal fun notificationReplySendPhaseBudgetMs(
 // Keep under the manifest receiver's ~10s goAsync() deadline, leaving margin for
 // pending.finish() so a slow/cold send can't get the process killed mid-reply.
 private const val GO_ASYNC_BUDGET_MS = 8_000L
+private const val UNQUEUED_REPLY_SAVE_WAIT_MS = 5_000L
 private const val GO_ASYNC_FINISH_MARGIN_MS = 300L
 private const val LOGGED_GROUP_ID_PREFIX = 8
 internal const val REPLY_DISMISS_RETRIES = 6

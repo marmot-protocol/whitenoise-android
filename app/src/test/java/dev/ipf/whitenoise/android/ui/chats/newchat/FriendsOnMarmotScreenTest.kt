@@ -189,16 +189,16 @@ class FriendsOnMarmotScreenTest {
         assertEquals(FriendsOnMarmotEntry(readyCount = null), entry)
     }
 
+    /** The New message entry shows how many friends are ready and opens their screen. */
     @Test fun entryRowShowsTheCountAndOpensTheScreen() {
         var opened = 0
         val actions =
-            NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}, friends = { opened++ })
+            messageActions(friends = { opened++ })
         rule.setUiOtherContent {
             NewMessageContent(
                 TextFieldState(""),
                 emptyList(),
-                RecipientUserSearchState(),
-                resolvingIdentifier = false,
+                RecipientLookupFeedback(),
                 connectQrEnabled = true,
                 creatingHex = null,
                 error = null,
@@ -212,17 +212,17 @@ class FriendsOnMarmotScreenTest {
         assertEquals(1, opened)
     }
 
+    /** Without an entry, New message shows no friends row. */
     @Test fun entryRowIsAbsentWithoutAnEntry() {
         rule.setUiOtherContent {
             NewMessageContent(
                 TextFieldState(""),
                 emptyList(),
-                RecipientUserSearchState(),
-                resolvingIdentifier = false,
+                RecipientLookupFeedback(),
                 connectQrEnabled = true,
                 creatingHex = null,
                 error = null,
-                actions = NewMessageActions({}, {}, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}),
+                actions = messageActions(),
                 isValidNpub = { true },
             )
         }
@@ -496,5 +496,11 @@ class FriendsOnMarmotScreenTest {
         fun handle(event: Lifecycle.Event) {
             registry.handleLifecycleEvent(event)
         }
+    }
+
+    /** New message actions where only the Friends on Marmot entry matters. */
+    private fun messageActions(friends: () -> Unit = {}): NewMessageActions {
+        val lookup = recipientLookupActions()
+        return NewMessageActions({}, {}, {}, {}, lookup, {}, {}, { _, _ -> }, { _, _ -> }, {}, friends = friends)
     }
 }

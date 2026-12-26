@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -16,6 +20,8 @@ import dev.ipf.marmotkit.MissingRelayListKindFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.navigation.ShellNavDisplay
+import dev.ipf.whitenoise.android.ui.navigation.ShellRoute
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -94,6 +100,89 @@ class ChatsNewMessageFabTest {
         configured = true
         composeRule.mainClock.advanceTimeBy(10_000)
         composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+    }
+
+    /** Search and selection remove the button; it comes back with the same warning, not with another quiet minute. */
+    @Test fun theWarningSurvivesTheButtonLeavingTheScreen() {
+        var visible by mutableStateOf(true)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                ChatsNewMessageFabSlot(
+                    app,
+                    visible,
+                    { opens++ },
+                    loadRelays = { chatOrganizationRelays(configured = false) },
+                    isPublishingSetup = { true },
+                )
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(70_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        visible = false
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertDoesNotExist()
+        visible = true
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertDoesNotExist()
+    }
+
+    /** A read that fails after the warning keeps it, and a usable list that arrives later clears it. */
+    @Test fun failedReadsAfterTheWarningKeepItUntilTheListArrives() {
+        var lists: AccountRelayListsFfi? = chatOrganizationRelays(configured = false)
+        show(publishingSetup = { true }) { lists }
+        composeRule.mainClock.advanceTimeBy(70_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        lists = null
+        composeRule.mainClock.advanceTimeBy(20_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        lists = chatOrganizationRelays(configured = true)
+        composeRule.mainClock.advanceTimeBy(10_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+    }
+
+    /** Settings replaces Chats in the shell. Coming back shows the account's own warning, not another quiet minute. */
+    @Test fun theWarningSurvivesAnotherRouteAndBelongsToItsAccount() {
+        val notices = ChatRelayNoticesOwner()
+        var stack by mutableStateOf(listOf<ShellRoute>(ShellRoute.Chats))
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(LocalChatRelayNotices provides notices) {
+                    ShellNavDisplay(stack) { route ->
+                        if (route == ShellRoute.Chats) {
+                            ChatsNewMessageFabSlot(
+                                app,
+                                visible = true,
+                                { opens++ },
+                                loadRelays = { chatOrganizationRelays(configured = false) },
+                                isPublishingSetup = { true },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        /** Leaves Chats for Settings and returns. */
+        fun visitSettings() {
+            composeRule.runOnIdle { stack = listOf(ShellRoute.Chats, ShellRoute.Settings(null)) }
+            composeRule.mainClock.advanceTimeBy(2_000)
+            fab().assertDoesNotExist()
+            composeRule.runOnIdle { stack = listOf(ShellRoute.Chats) }
+            composeRule.mainClock.advanceTimeBy(2_000)
+        }
+        composeRule.mainClock.advanceTimeBy(70_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        visitSettings()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
+        composeRule.runOnIdle { replaceChatOrganizationAccount(app, "bob") }
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        visitSettings()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.new_message)).assertIsDisplayed()
+        composeRule.runOnIdle { replaceChatOrganizationAccount(app, "alice") }
+        composeRule.mainClock.advanceTimeBy(2_000)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.chats_check_relays)).assertIsDisplayed()
     }
 
     /** Setup that ends without a receiving list, or whose state needs recovery, still offers the relays. */

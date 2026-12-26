@@ -33,8 +33,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import dev.ipf.marmotkit.AccountDevicesBlockFfi
-import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
@@ -72,7 +70,6 @@ internal data class GroupDetailsMembersInputs(
     val queryState: MutableState<String>,
     val searchRetryState: MutableIntState,
     val resolution: GroupMemberSearchResolution,
-    val accountDevicesReadiness: AccountDevicesReadinessFfi?,
     val clipboard: ClipboardCopier,
     val groupFeedback: @Composable () -> Unit,
     val rosterLoadStatus: @Composable () -> Unit,
@@ -105,27 +102,26 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
     val rosterReady = inputs.sheets.addMember.rosterReady
     val activeAccountIdHex = inputs.sheets.addMember.activeAccountIdHex
     val clipboard = inputs.clipboard
-    val accountDevicesReadiness = inputs.accountDevicesReadiness
     var membersExpanded by inputs.expandedState
     var membersAutoOpened by inputs.autoOpenedState
     val memberQuery by inputs.queryState
     val detailsMorph = inputs.sheets.detailsMorph
     val rosterLoadStatus = inputs.rosterLoadStatus
-    // #612 order with the Members page's sort, role filter and ranked search (GroupMemberListControls.kt).
+    val deviceStatus = rememberGroupMemberDeviceStatus(controller, isDm)
+    // #612 order with the Members page's sort, filters and ranked search (GroupMemberListControls.kt).
     val memberViewState =
-        rememberGroupMemberListViewState(controller.group.groupIdHex, appState.activeAccountRef, membersExpanded)
+        rememberGroupMemberListViewState(controller, membersExpanded, deviceStatus.canSeePeerStatus)
     val memberRoster: @Composable () -> GroupMemberRosterLists = {
-        rememberGroupMemberRosterLists(inputs, membersExpanded, memberViewState.value)
+        rememberGroupMemberRosterLists(inputs, membersExpanded, memberViewState.value, deviceStatus)
     }
     val memberHeader: @Composable (List<AppGroupMemberRecordFfi>) -> Unit = { visibleMembers ->
-        GroupMemberListHeader(inputs, memberViewState, membersExpanded, visibleMembers)
+        GroupMemberListHeader(inputs, memberViewState, membersExpanded, visibleMembers, deviceStatus)
     }
     val invites = rememberGroupInviteTracking(appState, controller, isDm)
     val inviteNotices = if (isDm) null else rememberGroupInviteNotices(appState, controller)
     // Screen-level scope: scrolling a row out of the lazy list never cancels its dismissal.
     val dismissExpired = rememberExpiredInviteDismisser(inviteNotices)
-    val accountDeviceBlockers = rememberGroupAccountDeviceBlockers(accountDevicesReadiness, controller.isSelfAdmin)
-    val memberRow = memberRowSection(inputs, invites.deliveries, inviteNotices, accountDeviceBlockers, dismissExpired)
+    val memberRow = memberRowSection(inputs, invites.deliveries, inviteNotices, deviceStatus, dismissExpired)
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
         GroupPendingInviteRow(
             appState = appState,
@@ -173,7 +169,7 @@ private fun memberRowSection(
     inputs: GroupDetailsMembersInputs,
     inviteDeliveries: GroupInviteDeliveries?,
     inviteNotices: GroupInviteNotices?,
-    accountDeviceBlockers: Map<String, AccountDevicesBlockFfi>,
+    deviceStatus: GroupMemberDeviceStatus,
     onDismissExpired: (String) -> Unit,
 ): @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit {
     val appState = inputs.sheets.appState
@@ -195,7 +191,7 @@ private fun memberRowSection(
             nativeGroup = roster.token,
             suppressChrome = roster.suppressChrome,
             inviteDeliveries = inviteDeliveries,
-            accountDeviceBlock = accountDeviceBlockers[member.memberIdHex.lowercase()],
+            accountDeviceBlock = deviceStatus.blockerFor(member.memberIdHex),
             onCopy = { clipboard.copy(it) },
             inviteNotices = inviteNotices,
             onDismissExpired = onDismissExpired,
@@ -302,11 +298,11 @@ internal fun GroupDetailsMembersPage(
         val appState = inputs.sheets.appState
         val visibleMembers = lists?.visible
         val memberKeys = remember(visibleMembers) { visibleMembers?.let(::groupMemberRowKeys).orEmpty() }
-        val pendingInvites = rememberGroupPendingInvites(lists != null, controller, sections.inviteDeliveries)
-        val (localInvites, waitingInvites) = remember(pendingInvites) { pendingInvites.partition { !it.queued } }
+        val pending = rememberGroupPendingInvites(lists?.withInvites == true, controller, sections.inviteDeliveries)
+        val (localInvites, waitingInvites) = remember(pending) { pending.partition { !it.queued } }
         val localInviteCount = localInvites.size
         val roster = rememberMembersPageRoster(detailsMorph, membersExpanded, listState, memberCount, localInviteCount)
-        val expiredInvites = if (lists != null) sections.expiredInvites().belowRoster else emptyList()
+        val expiredInvites = if (lists?.withInvites == true) sections.expiredInvites().belowRoster else emptyList()
         ProvideLookalikeRows(appState, controller.boundAccountRef ?: appState.activeAccountRef) {
             GroupMembersScreen(
                 onBack = closeMembers,
@@ -345,22 +341,22 @@ internal fun GroupDetailsMembersPage(
     }
 }
 
-/** Memoizes pending invite rows when the members roster is loaded. */
+/** Memoizes the people [controller]'s group still waits on while [shown], for every surface that lists them. */
 @Composable
-private fun rememberGroupPendingInvites(
-    loaded: Boolean,
+internal fun rememberGroupPendingInvites(
+    shown: Boolean,
     controller: dev.ipf.whitenoise.android.state.ConversationController,
     inviteDeliveries: GroupInviteDeliveries?,
 ): List<GroupPendingInvite> =
     remember(
-        loaded,
+        shown,
         controller.members,
         controller.pendingInviteMemberRefs,
         inviteDeliveries,
         inviteDeliveries?.deliveries,
         inviteDeliveries?.rosterAtRead,
     ) {
-        if (loaded) groupPendingInvites(controller, inviteDeliveries) else emptyList()
+        if (shown) groupPendingInvites(controller, inviteDeliveries) else emptyList()
     }
 
 /**

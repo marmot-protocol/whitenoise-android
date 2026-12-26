@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import kotlinx.coroutines.CoroutineScope
 import org.junit.Assert.assertTrue
 
@@ -75,6 +76,7 @@ open class ConversationDictationControllerHarness {
         allowDraftWrite: () -> Boolean = { true },
         appLocked: () -> Boolean = { false },
         appUnlockEvaluationPending: () -> Boolean = { false },
+        mountedEdits: () -> ConversationUnsavedEdits? = { null },
     ): Fixture {
         val scheduler = FakeTimeoutScheduler()
         val drafts = mutableMapOf(key() to draft)
@@ -109,6 +111,7 @@ open class ConversationDictationControllerHarness {
                             ?: ConversationDictationDraftWrite.Refused
                     }
                 },
+                mountedEdits = { _, _ -> mountedEdits() },
                 targetAvailable = { _, _ -> targetAvailable() },
                 targetReplyAvailable = { _, _, replyToMessageIdHex -> targetReplyAvailable(replyToMessageIdHex) },
                 targetValidator = targetValidator,
@@ -331,6 +334,20 @@ open class ConversationDictationControllerHarness {
             activityReadinessCallback = callback
             if (!deferActivityReadiness) callback(activityAvailable)
             return ConversationDictationTimeoutHandle { readinessCancelled = true }
+        }
+
+        /** Answers the readiness question at once, or leaves it open when null. */
+        var speechModel: OfflineSpeechModelReadiness? = OfflineSpeechModelReadiness.Unknown
+        val speechModelQuestions = mutableListOf<(OfflineSpeechModelReadiness) -> Unit>()
+        var speechModelQuestionsCancelled = 0
+            private set
+
+        /** Records the question so a test can answer it later, twice or never. */
+        @Suppress("MaxLineLength")
+        override fun checkSpeechModel(onAnswer: (OfflineSpeechModelReadiness) -> Unit): ConversationDictationTimeoutHandle {
+            speechModelQuestions += onAnswer
+            speechModel?.let(onAnswer)
+            return ConversationDictationTimeoutHandle { speechModelQuestionsCancelled += 1 }
         }
 
         override fun callerAudioRequirement(): ConversationDictationCallerAudioRequirement = callerAudio

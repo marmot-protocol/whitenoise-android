@@ -115,9 +115,9 @@ class ProfileInviteReviewScreenshotTest : ShotsComposeV2Test() {
     private companion object {
         val groups =
             listOf(
-                MemberReviewGroup("garden", "Garden club"),
-                MemberReviewGroup("walks", "Weekend walks"),
-                MemberReviewGroup("books", "Book exchange"),
+                MemberReviewGroup("garden", "Garden club", colorSeed = "garden"),
+                MemberReviewGroup("walks", "Weekend walks", colorSeed = "walks"),
+                MemberReviewGroup("books", "Book exchange", colorSeed = "books"),
             )
     }
 }

@@ -245,7 +245,7 @@ internal fun GroupReviewDestinationIdentity(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Avatar(
             group.name,
-            group.id,
+            group.colorSeed,
             48.dp,
             pictureUrl = group.pictureUrl,
             picture = group.image,

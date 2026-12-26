@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.annotation.StringRes
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.MessageProjector
+import dev.ipf.whitenoise.android.core.ReplyNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -12,9 +14,31 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.isDerivedStateKind
 import dev.ipf.whitenoise.android.state.loadConversationEntryUnreadMessageAvailable
 import dev.ipf.whitenoise.android.state.loadMessageAvailability
+import dev.ipf.whitenoise.android.state.loadUntilMessageAvailable
+import dev.ipf.whitenoise.android.state.lookupMessageRecord
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.merge
 
 /** Frames a hidden landing may spend retrying an unmeasurable row before the ordinary entry takes over. */
 private const val MAX_LANDING_COMMIT_ATTEMPTS = 24
+
+/**
+ * Runs [enter] until it ends, which gives false, or until [stopped] holds, which gives true. Stopping also ends a load
+ * in flight, whose window would otherwise replace the messages under a reader who scrolled or jumped.
+ */
+private suspend fun enterUntil(
+    stopped: () -> Boolean,
+    enter: suspend () -> Unit,
+): Boolean {
+    val entered =
+        flow {
+            enter()
+            emit(false)
+        }
+    return merge(entered, snapshotFlow(stopped).filter { it }).first()
+}
 
 /**
  * A notification card's captured destination, paired with the account and group it was issued for so
@@ -93,20 +117,29 @@ internal sealed interface NotificationLandingResolution {
 /**
  * Resolves the card's message by identity through the exact MDK window jump and its bounded page
  * fallback, never through the unbounded first-unread loader. A reaction card carries the kind-7
- * event id, so a missing source is retried as the reacted message before it is called unavailable.
+ * event id, so a missing source is retried as the reacted message before it is called unavailable. No further
+ * window is asked for once [isCurrent] turns false.
  */
 @Suppress("ReturnCount") // Guard clauses keep the ordered availability, reaction and classification steps explicit.
-internal suspend fun ConversationController.resolveLandingTarget(sourceId: String): NotificationLandingResolution {
+internal suspend fun ConversationController.resolveLandingTarget(
+    sourceId: String,
+    isCurrent: () -> Boolean = { true },
+): NotificationLandingResolution {
     if (sourceId in unpublishedLocalHideIds()) {
         return NotificationLandingResolution.Unavailable(MessageAvailability.MISSING)
     }
-    var availability = loadMessageAvailability(sourceId)
+    var availability = loadMessageAvailability(sourceId, isCurrent = isCurrent)
     var targetId = sourceId
-    if (availability == MessageAvailability.MISSING) {
-        loadScrollNavigationTarget(sourceId)?.let { reactedId ->
-            targetId = reactedId
-            availability = MessageAvailability.AVAILABLE
-        }
+    if (availability == MessageAvailability.MISSING && isCurrent()) {
+        ReplyNavigation
+            .loadScrollNavigationTarget(
+                sourceMessageIdHex = sourceId,
+                lookupSourceRecord = { lookupMessageRecord(sourceId) },
+                loadUntilMessageAvailable = { id, pages -> loadUntilMessageAvailable(id, pages, isCurrent) },
+            )?.let { reactedId ->
+                targetId = reactedId
+                availability = MessageAvailability.AVAILABLE
+            }
     }
     if (availability != MessageAvailability.AVAILABLE) return NotificationLandingResolution.Unavailable(availability)
     if (targetId in unpublishedLocalHideIds()) {
@@ -176,16 +209,35 @@ internal class ConversationEntryPositioning(
     }
 
     /**
+     * Leaves the transcript at a message sent while this entry loaded, whose reveal places the newest edge. When that
+     * reveal cannot reach the newest messages, [enterAgain] runs instead, until the reader scrolls or jumps. Without
+     * such a message it returns false.
+     */
+    suspend fun keepAcceptedSend(enterAgain: suspend () -> Unit): Boolean {
+        if (!inputs.acceptedSendOwnsEntry()) return false
+        snapshotFlow { inputs.acceptedSendReturning() }.first { !it }
+        val transcriptKeepsItsPlace = { inputs.acceptedSendOwnsEntry() && !inputs.acceptedSendReturning() }
+        val keeps = !owner.isActive || transcriptKeepsItsPlace() || enterUntil(transcriptKeepsItsPlace, enterAgain)
+        if (keeps && owner.isActive) yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
+        return true
+    }
+
+    /**
      * Resolves the card's message under a latest-wins navigation request and lands on it if still current. A
      * request that a newer navigation replaced while the target loaded yields without a write, because the unread
      * entry would position over whatever that navigation is doing.
      */
     private suspend fun land(sourceId: String): NotificationLandingOutcome {
         val request = callbacks.notification.beginNavigation()
-        val resolution = controller.resolveLandingTarget(sourceId)
+        val resolution = controller.resolveLandingTarget(sourceId, request::isCurrent)
         return when {
             !owner.isActive -> NotificationLandingOutcome.ABANDONED
-            !request.isCurrent() -> yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
+            !request.isCurrent() ->
+                if (keepAcceptedSend(::run)) {
+                    NotificationLandingOutcome.SUPERSEDED
+                } else {
+                    yieldLanding(controller.conversationTimelineStructure(), renderedTimeline())
+                }
             resolution is NotificationLandingResolution.Resolved -> landOn(resolution.messageIdHex, request)
             else -> {
                 if (resolution is NotificationLandingResolution.Unavailable) {
@@ -218,13 +270,15 @@ internal class ConversationEntryPositioning(
                 } else {
                     NotificationLandingOutcome.ABANDONED
                 }
-            NotificationLandingOutcome.SUPERSEDED -> yieldLanding(structure, rendered)
+            NotificationLandingOutcome.SUPERSEDED ->
+                if (keepAcceptedSend(::run)) committed else yieldLanding(structure, rendered)
             else -> committed
         }
     }
 
     /**
-     * Reveals the transcript where the superseding drag or navigation left it, without writing another position.
+     * Reveals the transcript where the superseding drag, navigation or sent message left it, without writing another
+     * position.
      */
     private fun yieldLanding(
         structure: ConversationTimelineStructure,
@@ -251,7 +305,7 @@ internal class ConversationEntryPositioning(
     /**
      * Places the reading start of [position]'s row, its beginning rather than its newest edge, at the top of the
      * clear viewport. Shared by the notification landing and the unread entry, so a row taller than the viewport
-     * opens where it starts instead of at its end.
+     * opens where it starts instead of at its end. Every attempt starts only while [isCurrent] holds.
      */
     private suspend fun commitReadingStart(
         position: ConversationViewportInitialPosition,
@@ -270,7 +324,7 @@ internal class ConversationEntryPositioning(
             )
         val captureLayout = { viewport.initialAnchorLayout(position.index) }
         var attempts = 0
-        var stopped: NotificationLandingOutcome? = null
+        var stopped = NotificationLandingOutcome.SUPERSEDED.takeUnless { isCurrent() }
         while (stopped == null && !owner.commitInitialPosition(position, captureLayout, readingStartProbe = probe)) {
             stopped =
                 when {
@@ -279,7 +333,10 @@ internal class ConversationEntryPositioning(
                     ++attempts >= MAX_LANDING_COMMIT_ATTEMPTS -> NotificationLandingOutcome.FALLBACK
                     else -> null
                 }
-            if (stopped == null) withFrameNanos { }
+            if (stopped == null) {
+                withFrameNanos { }
+                stopped = NotificationLandingOutcome.SUPERSEDED.takeUnless { isCurrent() }
+            }
         }
         return stopped ?: NotificationLandingOutcome.LANDED
     }
@@ -291,28 +348,33 @@ internal class ConversationEntryPositioning(
      */
     @Suppress("ReturnCount") // Guard clauses keep the entry's ordered cancellation checks explicit.
     private suspend fun enterAtUnreadBoundary() {
+        val isCurrent = { !inputs.acceptedSendOwnsEntry() }
         val unreadId =
             resolveConversationEntryUnreadMessageId(
                 snapshot = inputs.entryUnread,
                 timeline = { controller.timeline },
                 loadUntilMessageAvailable = { id ->
-                    controller.loadConversationEntryUnreadMessageAvailable(id, inputs.entryUnread.readAnchorMessageId)
+                    controller.loadConversationEntryUnreadMessageAvailable(
+                        id,
+                        inputs.entryUnread.readAnchorMessageId,
+                        isCurrent,
+                    )
                 },
             )
-        if (!owner.isActive) return
+        if (!owner.isActive || keepAcceptedSend(::enterAtUnreadBoundary)) return
         var rendered = renderedTimeline()
         var structure = controller.conversationTimelineStructure()
 
         var entry = controller.ordinaryEntryPosition(rendered, unreadId) ?: return
         if (hasSentMessageAfterUnreadBoundary(rendered, unreadId)) callbacks.retireUnreadDivider()
         if (entry.position.readingStart) {
-            when (commitReadingStart(entry.position) { true }) {
+            when (commitReadingStart(entry.position, isCurrent)) {
                 NotificationLandingOutcome.LANDED -> {
                     complete(entry.position, structure, rendered)
                     return
                 }
                 NotificationLandingOutcome.SUPERSEDED -> {
-                    yieldLanding(structure, rendered)
+                    if (!keepAcceptedSend(::enterAtUnreadBoundary)) yieldLanding(structure, rendered)
                     return
                 }
                 NotificationLandingOutcome.ABANDONED -> return
@@ -326,10 +388,13 @@ internal class ConversationEntryPositioning(
             }
         }
         val position =
-            owner.commitOrdinaryEntry(viewport, entry) {
+            owner.commitOrdinaryEntry(viewport, entry, isCurrent) {
                 controller.ordinaryEntryPosition(rendered, unreadId)
-            } ?: return
-        complete(position, structure, rendered)
+            }
+        when {
+            position != null -> complete(position, structure, rendered)
+            owner.isActive -> keepAcceptedSend(::enterAtUnreadBoundary)
+        }
     }
 
     /** Settles the committed position and publishes the anchored timeline, false once the owner is gone. */
@@ -375,11 +440,13 @@ private fun ConversationController.ordinaryEntryPosition(
 private suspend fun ConversationViewportRestorationOwner.commitOrdinaryEntry(
     viewport: ConversationTimelineViewport,
     initial: OrdinaryEntryPosition,
+    isCurrent: () -> Boolean,
     resolveEntry: () -> OrdinaryEntryPosition?,
 ): ConversationViewportInitialPosition? {
+    val canPlace = { isActive && isCurrent() }
     var entry: OrdinaryEntryPosition? = initial
     var placed: ConversationViewportInitialPosition? = null
-    while (isActive && entry != null && placed == null) {
+    while (canPlace() && entry != null && placed == null) {
         val position = entry.position
         val committed = commitInitialPosition(position, { viewport.initialAnchorLayout(position.index) })
         // A paused operation can be restored while the initial measure waits for a frame.
@@ -389,4 +456,27 @@ private suspend fun ConversationViewportRestorationOwner.commitOrdinaryEntry(
         if (!committed && current != null && isActive) withFrameNanos { }
     }
     return placed?.takeIf { isActive }
+}
+
+/** Loads the saved message and enough history around it, then places it, stopping once [isCurrent] turns false. */
+internal suspend fun ConversationController.restoreSavedViewport(
+    restore: ConversationScrollSnapshot,
+    viewport: ConversationTimelineViewport,
+    owner: ConversationViewportRestorationOwner,
+    callbacks: ConversationViewportRestorationCallbacks,
+    isCurrent: () -> Boolean,
+) {
+    restore.anchorMessageIdHex?.takeIf { it.isNotBlank() }?.let { loadUntilMessageAvailable(it, isCurrent = isCurrent) }
+    val result = backfillSavedViewport(this, isCurrent)
+    if (!isCurrent()) return
+    val exhausted = result == ConversationInitialTimelineBackfillResult.Exhausted
+    when {
+        exhausted && timeline.none(::isVisibleConversationRow) -> {
+            if (owner.completeEmptyPosition(conversationTimelineStructure(), viewport.height())) {
+                callbacks.onAnchored(null)
+            }
+        }
+        result == ConversationInitialTimelineBackfillResult.Superseded -> Unit
+        else -> commitSavedViewport(restore, viewport, owner, callbacks, isCurrent)
+    }
 }

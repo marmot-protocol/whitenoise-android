@@ -33,16 +33,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
@@ -53,6 +52,7 @@ import dev.ipf.whitenoise.android.audio.canContinueDictation
 import dev.ipf.whitenoise.android.audio.continueDictation
 import dev.ipf.whitenoise.android.audio.followUpAwaitingPrevious
 import dev.ipf.whitenoise.android.audio.requiresCompletionControls
+import dev.ipf.whitenoise.android.audio.sendOffered
 import dev.ipf.whitenoise.android.audio.supportsFollowUpCapture
 import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
@@ -88,6 +88,8 @@ internal data class DictationControlFacts(
     /** A follow-up owns these commands while the previous dictation is still being transcribed. */
     val previousPending: Boolean = false,
     val keepsLeadingSlot: Boolean = false,
+    /** False while the text goes into a message edit, which is saved on its own. */
+    val sendOffered: Boolean = true,
 ) {
     val reservesLeadingSlot: Boolean get() = captureInProgress || continueAvailable || keepsLeadingSlot
 }
@@ -104,11 +106,8 @@ internal val ConversationDictationController.controlFacts: DictationControlFacts
             continueAvailable = canContinueDictation,
             previousPending = followUpAwaitingPrevious,
             keepsLeadingSlot = supportsFollowUpCapture,
+            sendOffered = sendOffered,
         )
-
-/** The composer reserves the same width as the compact controls. */
-internal val ConversationDictationController.reservesLeadingSlot: Boolean
-    get() = controlFacts.reservesLeadingSlot
 
 /** Floating app-root control used while the immutable dictation origin is not visible. */
 @Composable
@@ -178,7 +177,11 @@ internal fun ConversationDictationPersistentControl(
     }
 }
 
-/** Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule. */
+/**
+ * Compact Cancel/Paste/Send controls shared by the origin composer and floating capsule.
+ * The shell always renders [ConversationDictationPersistentControl] beside them, and only that control announces the
+ * status, so TalkBack speaks a change once.
+ */
 @Composable
 internal fun ConversationDictationCompactActions(
     state: ConversationDictationState,
@@ -199,7 +202,7 @@ internal fun ConversationDictationCompactActions(
     val motion = rememberSystemAnimationsEnabled()
     val widthState =
         animateDpAsState(
-            targetValue = state.compactActionsWidth(facts.reservesLeadingSlot),
+            targetValue = state.compactActionsWidth(facts),
             animationSpec = if (motion) tween(DICTATION_ACTIONS_RESIZE_MILLIS) else snap(),
             label = "dictation actions width",
         )
@@ -211,10 +214,7 @@ internal fun ConversationDictationCompactActions(
                     val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
                     layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
                 }.testTag(COMPOSER_DICTATION_COMPACT_ACTIONS_TAG)
-                .semantics {
-                    if (state.announcesStatusChanges) liveRegion = LiveRegionMode.Polite
-                    stateDescription = status
-                },
+                .semantics { stateDescription = status },
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -241,16 +241,16 @@ private val ConversationDictationState.hasActiveRecognitionActions: Boolean
             this is ConversationDictationState.Listening ||
             this is ConversationDictationState.Processing
 
-/** Reserves one full target per shown command, including the optional Continue slot. */
-internal fun ConversationDictationState.compactActionsWidth(reservesLeadingSlot: Boolean) =
-    when {
-        !hasActiveRecognitionActions -> 96.dp
-        reservesLeadingSlot -> DICTATION_ACTIVE_ACTIONS_WIDTH
-        else -> DICTATION_ACTIVE_ACTIONS_WIDTH - ComposerShortcutPitch
-    }
+/** Reserves one full target per shown command, including the optional Continue slot. The composer reserves the same. */
+internal fun ConversationDictationState.compactActionsWidth(facts: DictationControlFacts?): Dp {
+    if (!hasActiveRecognitionActions) return 96.dp
+    val leading = if (facts?.reservesLeadingSlot == true) ComposerShortcutPitch else 0.dp
+    val send = if (facts?.sendOffered == false) 0.dp else ComposerShortcutPitch
+    return ComposerShortcutPitch * 2 + leading + send
+}
 
 /**
- * Keeps all three explicit outcomes visible for the lifetime of app-owned recognition.
+ * Keeps every explicit outcome visible for the lifetime of app-owned recognition.
  */
 @Composable
 private fun ConversationDictationActiveActions(
@@ -276,7 +276,7 @@ private fun ConversationDictationActiveActions(
         Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
     }
     ConversationDictationPasteAction(controller, facts)
-    ConversationDictationSendAction(controller, facts, actionColors)
+    if (facts.sendOffered) ConversationDictationSendAction(controller, facts, actionColors)
 }
 
 /** Sends the dictated transcript and renders a reduced-motion-aware ring while sending. */

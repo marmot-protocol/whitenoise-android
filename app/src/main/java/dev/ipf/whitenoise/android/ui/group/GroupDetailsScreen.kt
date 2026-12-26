@@ -50,7 +50,6 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.ui.chats.newchat.DangerActionRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupActingAccountIdentity
 import dev.ipf.whitenoise.android.ui.chats.newchat.GroupMemberReviewPair
-import dev.ipf.whitenoise.android.ui.chats.newchat.MemberReviewGroup
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
@@ -62,7 +61,6 @@ import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentCategory
 import dev.ipf.whitenoise.android.ui.medialibrary.SharedContentDestination
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedAttachmentCategories
 import dev.ipf.whitenoise.android.ui.medialibrary.rememberSharedMediaTiles
-import dev.ipf.whitenoise.android.ui.profile.ProfileAddToGroupsScreen
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileGroupPickerState
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsCardMorph
@@ -314,19 +312,10 @@ internal fun GroupDetailsScreen(
         val groupTitleCopy = rememberGroupTitleCopy()
         val actingMemberHex = controller.boundAccountIdHex?.takeIf(String::isNotBlank)
         val reviewIdentity: @Composable (String) -> Unit = { memberHex ->
-            val avatar = rememberConversationGroupAvatar(appState, controller)
-            val reviewTitle = rememberLiveConversationTitle(appState, controller, groupTitleCopy)
             GroupActingAccountIdentity(appState, controller.boundAccountRef)
             GroupMemberReviewPair(
                 appState = appState,
-                group =
-                    MemberReviewGroup(
-                        controller.group.groupIdHex,
-                        reviewTitle,
-                        avatar.pictureUrl,
-                        avatar.image,
-                        groupAnimation = avatar.groupAnimation,
-                    ),
+                group = rememberConversationReviewGroup(appState, controller, groupTitleCopy),
                 member = RecipientSearch.Candidate(memberHex, "", appState.npubForDisplay(memberHex)),
             )
         }
@@ -431,11 +420,10 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 val targetTitle =
                     rememberLiveConversationTitle(appState, controller, groupTitleCopy, dmPeerAccountIdHex)
-                ProfileAddToGroupsScreen(
-                    appState = appState,
+                DmAddToGroupsScreen(
+                    controller = controller,
                     target = RecipientSearch.Candidate(dmPeerAccountIdHex, targetTitle, dmPeerNpub.orEmpty()),
                     state = dmAddableGroupsState,
-                    busy = false,
                     onClose = { showDmAddToGroups = false },
                     onRetry = {
                         dmAccountWideGroups.requestMembers(dmAddableGroupsState.pendingGroupIds, retry = true)
@@ -679,7 +667,6 @@ internal fun GroupDetailsScreen(
                 queryState = memberQueryState,
                 searchRetryState = memberSearchRetryState,
                 resolution = memberResolution,
-                accountDevicesReadiness = accountDevicesReadiness,
                 clipboard = clipboard,
                 groupFeedback = groupFeedback,
                 rosterLoadStatus = rosterLoadStatus,

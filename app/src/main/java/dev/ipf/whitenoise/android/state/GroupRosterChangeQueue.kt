@@ -58,6 +58,10 @@ internal class GroupRosterChangeQueue {
     /** Returns the optimistic roster projection for the current account and group. */
     fun pending(owner: GroupRosterQueueOwner): List<OptimisticGroupRosterMutation> = lanes[owner]?.projected.orEmpty()
 
+    /** Every group's pending changes by owner, for a lookup that spans groups. */
+    val pendingByOwner: Map<GroupRosterQueueOwner, List<OptimisticGroupRosterMutation>>
+        get() = lanes.mapValues { (_, lane) -> lane.projected }
+
     /** Bounds retained local work for one account activation and group. */
     fun canAdmit(owner: GroupRosterQueueOwner): Boolean {
         val pendingCount = lanes[owner]?.tickets?.size ?: 0
@@ -202,3 +206,19 @@ internal class GroupRosterChangeQueue {
         }
     }
 }
+
+/** Lowercase ids of the groups where this account activation is still inviting [memberIdHex]. */
+internal fun GroupRosterChangeQueue.groupsInviting(
+    accountRef: String,
+    runtimeGeneration: Int,
+    activationGeneration: Long,
+    memberIdHex: String,
+): Set<String> =
+    pendingByOwner
+        .filter { (owner, mutations) ->
+            owner.accountRef == accountRef &&
+                owner.runtimeGeneration == runtimeGeneration &&
+                owner.activationGeneration == activationGeneration &&
+                pendingGroupInviteRefs(emptyList(), mutations).any { it.equals(memberIdHex, ignoreCase = true) }
+        }.keys
+        .mapTo(mutableSetOf()) { it.groupIdHex.lowercase() }

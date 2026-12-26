@@ -60,7 +60,7 @@ class ConversationAttachmentReaderFileBackedTest {
     @After
     fun tearDown() {
         ScriptedPickProvider.picks.clear()
-        ScriptedPickProvider.failFirstOpen.clear()
+        ScriptedPickProvider.failingOpens.clear()
         File(context.cacheDir, MediaCacheDirs.UPLOAD_SOURCES).deleteRecursively()
     }
 
@@ -314,7 +314,8 @@ class ConversationAttachmentReaderFileBackedTest {
                 byteArrayOf(0, 0, 0, 24) + "ftypheic".encodeToByteArray() + ByteArray(4) +
                     "mif1heic".encodeToByteArray() + ByteArray(64)
             val uri = pick("IMG_0003.heic", "application/octet-stream", heic, declaredSize = null)
-            ScriptedPickProvider.failFirstOpen += "IMG_0003.heic"
+            // The stall-bounded inspection read opens twice under Robolectric: the descriptor, then the stream.
+            ScriptedPickProvider.failingOpens["IMG_0003.heic"] = 2
 
             val outcome = reader().readPickedDocuments(listOf(uri))
 
@@ -407,7 +408,12 @@ class ScriptedPickProvider : ContentProvider() {
         mode: String,
     ): ParcelFileDescriptor? {
         val pick = picks[uri.lastPathSegment] ?: return null
-        if (failFirstOpen.remove(uri.lastPathSegment)) throw java.io.FileNotFoundException("transient failure")
+        val name = uri.lastPathSegment
+        val failures = failingOpens[name] ?: 0
+        if (failures > 0) {
+            failingOpens[name.orEmpty()] = failures - 1
+            throw java.io.FileNotFoundException("transient failure")
+        }
         return ParcelFileDescriptor.open(pick.file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
 
@@ -435,8 +441,8 @@ class ScriptedPickProvider : ContentProvider() {
     companion object {
         val picks = mutableMapOf<String, ScriptedPick>()
 
-        /** Names whose next open fails, as a provider hiccup would. */
-        val failFirstOpen = mutableSetOf<String>()
+        /** How many of each name's next opens fail, as a provider hiccup would. */
+        val failingOpens = mutableMapOf<String, Int>()
     }
 }
 

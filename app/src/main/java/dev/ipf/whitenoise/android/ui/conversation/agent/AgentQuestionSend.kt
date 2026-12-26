@@ -44,7 +44,7 @@ private fun sendQuestionAnswers(
 }
 
 /** Ids asked as secret, whose answers are never kept outside the card. */
-private fun AgentItemBody.Question.secretIds(): Set<String> = questions.filter { it.secret }.mapTo(HashSet()) { it.id }
+internal fun AgentItemBody.Question.secretIds(): Set<String> = questions.filter { it.secret }.mapTo(HashSet()) { it.id }
 
 /**
  * One field per question; a later version may add questions. An ordinary field belongs to [draft], which outlives the
@@ -201,8 +201,8 @@ internal fun sendAnswers(
     typing: Map<String, TextFieldState>,
 ): Boolean {
     if (!validQuestionAnswers(question.questions, given)) return false
-    val secret = question.questions.any { it.secret }
-    val request = AgentRequest.Questions(given, words = words(question, given), secret = secret)
+    val secretIds = question.secretIds()
+    val request = AgentRequest.Questions(given, words(question, given), secretIds.isNotEmpty(), secretIds)
     return sendQuestionAnswers(question, request, actions, typing)
 }
 

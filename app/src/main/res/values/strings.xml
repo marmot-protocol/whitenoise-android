@@ -896,11 +896,10 @@
     <string name="notification_scope_custom_chat">Custom for this chat</string>
     <string name="notification_custom_for_chat_control">Custom %1$s for this chat</string>
     <string name="open_notification_category_settings">Open %1$s Android settings</string>
-    <string name="notification_notify_restore">Direct mentions can still notify while muted. Your Notify for choice resumes when mute ends.</string>
-    <string name="notification_mute_detail">Silence ordinary messages. Direct mentions can still notify.</string>
+    <string name="notification_mute_detail">Silences every alert from this chat, including mentions.</string>
     <string name="notification_scope_switch_detail">Turn off to use the global default again.</string>
     <string name="notification_chat_categories_detail">Message notifications use this chat’s settings. Other categories can use global defaults or custom settings for this chat.</string>
-    <string name="notify_nothing_while_muted">Only direct mentions while muted.</string>
+    <string name="notify_nothing_while_muted">Muted, including mentions.</string>
     <string name="notification_categories_loading">Loading notification categories…</string>
     <string name="toast_notification_scope_update_failed">Couldn\'t update this notification setting</string>
     <string name="toast_notification_settings_unavailable">Couldn\'t open notification settings</string>
@@ -1042,6 +1041,10 @@
     <string name="relay_list_refreshing">Refreshing…</string>
     <string name="relay_list_publishing">Publishing…</string>
     <string name="relay_list_refresh_failed">Couldn’t refresh relay lists. Showing last known status.</string>
+    <string name="relay_list_read_failed_kept">Couldn’t read your published relay lists, so nothing was published. Your settings were kept.</string>
+    <string name="relay_list_not_found_kept">No published list was found, so nothing was published. To start a new list, use Add relay.</string>
+    <string name="relay_new_list_title">Publish a new relay list?</string>
+    <string name="relay_new_list_detail">No published list was found. Adding the relay publishes a new one, which replaces any list on relays this device couldn’t reach.</string>
     <string name="relay_lists_published_help">Your relay lists are published.</string>
     <string name="relay_lists_missing_help">Refresh to look for published lists.</string>
     <string name="relay_lists_unavailable_help">Relay list status unavailable. Showing your saved settings.</string>
@@ -1226,7 +1229,9 @@
     <string name="notification_action_unlock_required">Unlock White Noise and try again.</string>
     <string name="notification_reply_saved_as_draft">Not sent. Your reply is saved as a draft in the chat.</string>
     <string name="notification_action_device_unlock_required">Unlock your device and try again.</string>
+    <string name="notification_mark_read_device_unlock_short">Unlock your device</string>
     <string name="notification_mark_read_app_unlock_required">Open and unlock White Noise to mark this chat as read.</string>
+    <string name="notification_mark_read_app_unlock_short">Unlock White Noise</string>
     <string name="toast_send_failed">Send failed</string>
     <string name="toast_message_too_long">Message too long. Shorten your message, then send again.</string>
     <string name="toast_send_storage_full">Not enough storage to send. Free up space and try again.</string>
@@ -1925,9 +1930,14 @@
     <string name="no_matches">No matches</string>
     <string name="new_message">New message</string>
     <string name="search_people_hint">Name, Nostr address, or npub</string>
-    <string name="user_search_searching">Searching the network…</string>
+    <string name="user_search_directory_name" translatable="false">Vertex</string>
+    <string name="user_search_device_empty">No matches on this device</string>
+    <string name="user_search_directory_action">Search public directory (%1$s)</string>
+    <string name="user_search_directory_searching">Searching %1$s…</string>
+    <string name="user_search_address_searching">Asking %1$s…</string>
+    <string name="user_search_directory_failed">Couldn’t search %1$s. Check your connection.</string>
+    <string name="user_search_device_failed">Couldn’t search this device.</string>
     <string name="user_search_incomplete">Some network results may be missing.</string>
-    <string name="user_search_failed">Couldn’t search the network. Check your connection and try again.</string>
     <string name="user_search_you_follow">You follow</string>
     <string name="user_search_result">Search result</string>
     <string name="user_search_address_unverified">Couldn’t verify this address.</string>
@@ -1951,7 +1961,7 @@
     <string name="notify_all_messages">All messages</string>
     <string name="notify_only_mentions">Only mentions</string>
     <string name="notify_nothing">Nothing</string>
-    <string name="notify_muted_until">Muted until %1$s; direct mentions can notify.</string>
+    <string name="notify_muted_until">Muted until %1$s, including mentions.</string>
     <string name="vibration_pattern">Vibration pattern</string>
     <string name="vibration_pattern_description">Choose a pattern for new messages in this chat. Preview plays once.</string>
     <string name="vibration_pattern_system_default">System default</string>
@@ -3242,6 +3252,15 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Download once</string>
     <string name="media_download_untrusted_sender">Sender not in trusted people. Download once.</string>
+    <!-- Automatic attachment download blocked by host or size policy (#5642) -->
+    <!-- Compact visible caption on an attachment tile or file card when automatic download is blocked because the file is hosted outside trusted media servers. -->
+    <string name="media_download_external_server">External server</string>
+    <!-- Spoken TalkBack description for an attachment blocked from automatic download because it is hosted on an external server; tapping downloads it explicitly. -->
+    <string name="media_download_untrusted_host">Hosted on an external server. Tap to download.</string>
+    <!-- Compact visible caption on an attachment tile or file card when automatic download is blocked because the file exceeds the automatic download size limit. -->
+    <string name="media_download_large_file">Large file</string>
+    <!-- Spoken TalkBack description for an attachment blocked from automatic download because it exceeds the automatic download size limit; tapping downloads it explicitly. -->
+    <string name="media_download_size_limit">File exceeds automatic download limit. Tap to download.</string>
     <string name="download_sender_audience">Automatic downloads from</string>
     <string name="download_sender_audience_all">All senders</string>
     <string name="download_sender_audience_all_subtitle">Follow your network and media rules for everyone who is not blocked</string>
@@ -3278,6 +3297,7 @@
     <string name="trusted_people_add_cd">Add %1$s (%2$s) to trusted people</string>
     <string name="trusted_people_suggestions_section">Suggestions from chats and follows</string>
     <string name="trusted_people_suggestions_help">Chats and follows are never trusted automatically. Confirm a person to add them.</string>
+    <string name="trusted_people_suggestions_failed">Couldn’t load all suggestions.</string>
     <string name="trusted_people_clear_all">Clear all trusted people</string>
     <string name="trusted_people_clear_all_confirm">Remove all trusted people for %1$s? With Trusted people only selected, pending automatic downloads from them stop; already downloaded files stay on your device.</string>
     <string name="trusted_people_save_failed">Could not update trusted people</string>

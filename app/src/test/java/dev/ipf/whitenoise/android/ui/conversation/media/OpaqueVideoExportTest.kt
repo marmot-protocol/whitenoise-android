@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.mediaCacheKey
 import dev.ipf.whitenoise.android.state.verifiedTestPhoto
 import dev.ipf.whitenoise.android.state.verifiedTestText
@@ -250,8 +251,8 @@ class OpaqueVideoExportTest {
                     videoDir.listFiles().orEmpty().isEmpty(),
                 )
             } finally {
+                finishMediaFixture(controller, appState)
                 Dispatchers.resetMain()
-                controller.onCleared()
                 cacheDir.deleteRecursively()
             }
         }

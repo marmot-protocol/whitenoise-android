@@ -65,7 +65,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.collapseLongMessagesInGroup
 import dev.ipf.whitenoise.android.state.createPoll
-import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.headerShortcutsForChat
 import dev.ipf.whitenoise.android.state.isLoadingOlder
 import dev.ipf.whitenoise.android.state.isLoadingPage
@@ -255,16 +254,7 @@ internal fun ConversationScreen(
     val entryProjectionAvailable = entryRow != null
     val projectedUnreadCount = (entryRow?.unreadCount ?: 0uL).coerceAtMost(Int.MAX_VALUE.toULong()).toInt()
     val entryUnreadSnapshot =
-        rememberConversationEntryUnreadSnapshot(
-            controllerIdentity = entryUnreadSessionIdentity,
-            projectionUnread = projectedUnreadCount,
-            projectionFirstUnreadMessageId = entryRow?.firstUnreadMessageIdHex,
-            projectionAvailable = entryProjectionAvailable,
-            // A one-row chat-list seed cannot establish the authoritative unread
-            // boundary. Freeze only after MDK's first real page replaces it.
-            timeline = if (controller.initialTimelineSeedActive) emptyList() else controller.timeline,
-            readAnchorMessageId = entryRow?.lastReadMessageIdHex,
-        )
+        rememberControllerEntryUnreadSnapshot(controller, entryUnreadSessionIdentity, entryRow, projectedUnreadCount)
     val entryUnreadCount = entryUnreadSnapshot.count
     val entryFirstUnreadMessageId = entryUnreadSnapshot.firstUnreadMessageId
 
@@ -489,15 +479,12 @@ internal fun ConversationScreen(
     var acceptedSendRevealedTranscript by acceptedSendRevealedTranscriptState
     val authoritativeEmptyPresentationReady =
         initialEntry.authoritativeEmptyReady(controller, renderedTimeline.isNotEmpty())
-    val transcriptRevealReady = {
-        conversationTranscriptReadyToReveal(
-            initialPresentationCommitted =
-                transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady,
+    val transcriptRevealReady =
+        rememberTranscriptRevealGate(
+            controller = controller,
             notificationOpenRequestId = notificationOpenRequestId,
-            transcriptPresentationKnown = controller.hasKnownTranscriptPresentation,
-            initialSearchRevealPending = navigationState.initialSearchRevealPending,
-        )
-    }
+            initialSearchRevealPending = { navigationState.initialSearchRevealPending },
+        ) { transcriptVisibilityCommitted || acceptedSendRevealedTranscript || authoritativeEmptyPresentationReady }
     val transcriptReadyToReveal = transcriptRevealReady()
     val transcriptPresentationNeedsRetry =
         notificationOpenRequestId != 0L && controller.transcriptPresentationNeedsRetry
@@ -853,7 +840,6 @@ internal fun ConversationScreen(
     // ConversationUnreadTracking, never read while composing this screen: a send moves all three in turn, and
     // each read here recomposed the whole conversation once more.
     val readAnchor = remember(entryUnreadSessionIdentity) { mutableStateOf(controller.lastReadMessageId) }
-    var readAnchorMessageId by readAnchor
 
     /** Saves the reading position when the conversation leaves composition or its controller changes. */
     @Composable
@@ -911,6 +897,7 @@ internal fun ConversationScreen(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
+        readable = { navigationState.restingRowsAreReadable(timelineViewport, controller.timeline) },
         projectionUnread = projectionUnread,
         readAnchor = readAnchor,
         badge = unreadBadge,
@@ -986,7 +973,10 @@ internal fun ConversationScreen(
     val eventCardResolver =
         rememberConversationEventCardResolver(controller, appState, conversationAccountRef, scope)
 
-    fun revealSentMessage() = launchSendReveal(controller, navigationState, scope, scrollCoordinator, timelineViewport)
+    fun revealSentMessage() {
+        acceptedSendRevealedTranscript = true
+        launchSendReveal(controller, navigationState, scope, scrollCoordinator, timelineViewport)
+    }
 
     val context = LocalContext.current
     val documentSaveFallback = rememberDocumentSaveFallback(appState, controller.group.groupIdHex)
@@ -1043,10 +1033,7 @@ internal fun ConversationScreen(
     // Selected-but-not-yet-sent attachments live in `staged`: an image album or documents that ship as one
     // message via `mediaSender.sendStagedAttachments`, persisted across process death (issue #531).
     val staged =
-        rememberConversationStagedAttachments(appState, controller, chat, mediaSender) {
-            acceptedSendRevealedTranscript = true
-            revealSentMessage()
-        }
+        rememberConversationStagedAttachments(appState, controller, chat, mediaSender) { revealSentMessage() }
     val exits =
         rememberExits(chat.id, { imeIsOpen }, onBack, onReturnToChats, presentationState, scrollCoordinator, staged) {
             composerDismissInProgressState.value = true
@@ -1539,6 +1526,8 @@ internal fun ConversationScreen(
                     entryProjectionAvailable = entryProjectionAvailable,
                     notificationOpenRequestId = notificationOpenRequestId,
                     seedTailAwaitingAuthoritative = initialEntry.awaitsAuthoritativeTail,
+                    acceptedSendOwnsEntry = { acceptedSendRevealedTranscript && !navigationState.sentReturn.failed },
+                    acceptedSendReturning = { navigationState.sentReturn.pending },
                     savedBackfillRetryGeneration = initialEntry.backfillRetryGeneration,
                     notificationTargetMessageId =
                         notificationLandingTarget?.messageIdFor(
@@ -1836,7 +1825,7 @@ internal fun ConversationScreen(
     // so MDK can clear manual attention. The controller deduplicates later reads;
     // MDK keeps the durable pointer monotonic. Settling avoids per-frame FFI hops.
     observeConversationVisibleReads(appState, controller, resumeLifecycleOwner) {
-        readAnchorMessageId.takeIf { initialTimelineAnchored && !listState.isScrollInProgress }
+        readAnchor.value.takeIf { initialTimelineAnchored && !listState.isScrollInProgress }
     }
 
     ConversationStagedAttachmentEffects(staged, imageDropImport)
@@ -2011,7 +2000,6 @@ internal fun ConversationScreen(
                 return@LaunchedEffect
             }
             observedDictatedPendingSendRevision = dictatedPendingSendRevision
-            acceptedSendRevealedTranscript = true
             revealSentMessage()
         }
     }
@@ -2290,7 +2278,7 @@ internal fun ConversationScreen(
         )
     ComposerSendMotionMediaGate(composerSendMotion, mediaViewerSessionState, sendMotionEnabled)
 
-    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner) {
+    CompositionLocalProvider(LocalRecentEmojiRecentsOwner provides recentEmojiRecentsOwner, emojiArtFor(controller)) {
         ConversationMotionHost(composerSendMotion, controller, surfaceMotionEnabled, settingsMotion, chrome) {
             FocusedMessageScaffold(
                 modifier =
@@ -2400,9 +2388,7 @@ internal fun ConversationScreen(
                 // Confirm waits, visibly disabled, while another change runs or the invitation is still resolving.
                 busy = controller.mutationInFlight || controller.inviteAcceptanceResolutionPending,
                 onConfirm = {
-                    appState.launchMutation {
-                        if (controller.confirmInviteDeclineStepDown()) exitConversation()
-                    }
+                    appState.launchMutation { controller.confirmInviteDeclineStepDown(close = exitConversation) }
                 },
                 onDismiss = controller::cancelInviteDeclineStepDown,
             )

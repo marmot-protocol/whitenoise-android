@@ -189,7 +189,7 @@ class ProfileGroupInviteWaitTest {
             val inFlight = CompletableDeferred<ProfileGroupInviteResult>()
             val accepted = ProfileGroupInviteResult.Accepted(InviteAcceptance.SENDING)
             assertTrue(
-                owner.start("account", "Alex", REVIEWED_TARGETS.take(1), stillOwned = { true }) { _, _ ->
+                owner.start("account", INVITEE, "Alex", REVIEWED_TARGETS.take(1), stillOwned = { true }) { _, _ ->
                     inFlight.await()
                 },
             )
@@ -311,7 +311,7 @@ class ProfileGroupInviteWaitTest {
             val inFlight = CompletableDeferred<ProfileGroupInviteResult>()
             val failed = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
             assertTrue(
-                owner.start("account", "Alex", REVIEWED_TARGETS.take(1), stillOwned = { true }) { _, _ ->
+                owner.start("account", INVITEE, "Alex", REVIEWED_TARGETS.take(1), stillOwned = { true }) { _, _ ->
                     inFlight.await()
                 },
             )
@@ -370,7 +370,7 @@ class ProfileGroupInviteWaitTest {
         stillOwned: () -> Boolean = { true },
     ): ProfileGroupInviteSnapshot {
         val failed = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
-        assertTrue(owner.start("account", "Alex", REVIEWED_TARGETS.take(1), stillOwned) { _, _ -> failed })
+        assertTrue(owner.start("account", INVITEE, "Alex", REVIEWED_TARGETS.take(1), stillOwned) { _, _ -> failed })
         awaitWithMainLooper { owner.state.value?.isTerminal == true }
         return checkNotNull(owner.state.value)
     }
@@ -382,7 +382,7 @@ class ProfileGroupInviteWaitTest {
             val owner = appState().profileGroupInvites
             val failed = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
             assertTrue(
-                owner.start("account", "Alex", REVIEWED_TARGETS.take(1), stillOwned = { true }) { _, _ -> failed },
+                owner.start("account", INVITEE, "Alex", REVIEWED_TARGETS.take(1), { true }) { _, _ -> failed },
             )
             awaitWithMainLooper { owner.state.value?.isTerminal == true }
             val first = checkNotNull(owner.state.value)

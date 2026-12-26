@@ -26,6 +26,7 @@ import dev.ipf.whitenoise.android.state.reconcilePendingAcceptedReplyCleanups
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.sendOwnedDraftIds
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
+import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.FILE_BACKED_DISK_RESERVE_BYTES
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
@@ -86,7 +87,8 @@ internal enum class CollectionAdmissionResult {
 /**
  * Journals [operation] on IO while keeping Main-confined [canQueue] rechecks on the caller's thread.
  * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
- * settlement so no stale-route send begins and no Compose state is read off-Main.
+ * settlement so no stale-route send begins and no Compose state is read off-Main. [claimHandover] is asked last,
+ * so a send taken back during the journal write is discarded the same way.
  */
 @Suppress("LongParameterList") // Account, upload epoch, operation, admission fence, and Main route guard.
 internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
@@ -95,6 +97,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     operation: AttachmentCollectionOperation,
     admission: CollectionAdmission,
     canQueue: () -> Boolean,
+    claimHandover: () -> Boolean = { true },
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     val canStart = {
@@ -104,7 +107,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
     return when {
         !started -> CollectionAdmissionResult.STORAGE_FAILED
-        canQueue() -> CollectionAdmissionResult.ADMITTED
+        canQueue() && claimHandover() -> CollectionAdmissionResult.ADMITTED
         else -> {
             attachmentCollections.discard(operation.id)
             CollectionAdmissionResult.ROUTE_CHANGED
@@ -116,11 +119,17 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
 internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
     account: String,
     controller: ConversationController,
+    providerReadTimeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
 ) {
     val group = controller.group
     if (!group.isRetired && !group.unrecoverable) {
         reconcilePendingAcceptedReplyCleanups(account, group.groupIdHex)
-        restoreCollectionOperations(account, group.groupIdHex, readable = { canReadCollectionUri(appContext, it) })
+        restoreCollectionOperations(
+            account,
+            group.groupIdHex,
+            readable = { canReadCollectionUri(appContext, it) },
+            providerReadTimeoutMs = providerReadTimeoutMs,
+        )
         dropEarlySendRows(account, group.groupIdHex)
     }
 }
@@ -239,3 +248,19 @@ private suspend fun copyStoredCollectionItem(
     }
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target, name).toString()
 }
+
+/** Journals [operation] for [request], whose owner can take the send back until this admission succeeds. */
+internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
+    request: CollectionSendRequest,
+    operation: AttachmentCollectionOperation,
+    sessionEpoch: Long,
+    admission: CollectionAdmission,
+): CollectionAdmissionResult =
+    admitCollectionOperation(
+        operation.accountRef,
+        sessionEpoch,
+        operation,
+        admission,
+        request.sendAdmission.canQueue,
+        request.sendAdmission.handover::claim,
+    )

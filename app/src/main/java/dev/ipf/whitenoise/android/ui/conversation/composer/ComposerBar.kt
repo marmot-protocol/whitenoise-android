@@ -439,25 +439,22 @@ internal fun ComposerBar(
     val groupForDictation = dictationGroupIdHex
     val startAppOwnedDictation: (() -> Unit)? =
         if (controllerForDictation != null && accountForDictation != null && groupForDictation != null) {
-            if (editingMessageId != null) {
-                null
-            } else {
-                rememberComposerDictationAction(
-                    controller = controllerForDictation,
-                    accountRef = accountForDictation,
-                    groupIdHex = groupForDictation,
-                    draft = { textState.valueState.value },
-                    replyToMessageIdHex = replyingTo?.messageIdHex,
-                    translation = {
-                        composerTranslation?.dictationTranslation {
-                            appState?.isConversationDictationOriginVisible(
-                                accountForDictation,
-                                groupForDictation,
-                            ) != false
-                        }
-                    },
-                )
-            }
+            rememberComposerDictationAction(
+                controller = controllerForDictation,
+                accountRef = accountForDictation,
+                groupIdHex = groupForDictation,
+                draft = { textState.valueState.value },
+                replyToMessageIdHex = replyingTo?.messageIdHex,
+                editingMessageId = editingMessageId,
+                translation = {
+                    composerTranslation?.dictationTranslation {
+                        appState?.isConversationDictationOriginVisible(
+                            accountForDictation,
+                            groupForDictation,
+                        ) != false
+                    }
+                },
+            )
         } else {
             null
         }
@@ -651,7 +648,7 @@ internal fun ComposerBar(
     // onAccepted, so the pre-edit composer is restored instead.
     val sendMotion = dev.ipf.whitenoise.android.ui.conversation.LocalComposerSendMotion.current
     var attachmentSendInFlight by remember(draftKey) { mutableStateOf(false) }
-    val attachmentSendEnabled = !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null
+    val attachmentSendEnabled = { !attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null }
 
     /** Rechecks dictation ownership and pending completion before ordinary Send. */
     fun dictationMustFinish() = dictationController.requiresComposerCompletion(dictationAccountRef, dictationGroupIdHex)
@@ -672,29 +669,29 @@ internal fun ComposerBar(
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
+        val sendsAttachments = hasPendingAttachments && editingMessageId == null
+        if (!composerSendGoesOut(acceptanceToken.text, sendsAttachments, attachmentSendEnabled())) return@submit
         val recipientPreview = modelCheck.recipientPreview
-        if (!recipientPreview.allowsSubmission(outgoing)) return@submit
+        if (!modelCheck.admitsTap(outgoing, textState)) return@submit
         val prompt =
             modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
                 ?: return@submit
-        if (hasPendingAttachments && editingMessageId == null) {
-            if (!attachmentsPreparing && !attachmentSendInFlight && onSendAttachments != null) {
-                attachmentSendInFlight = true
-                var dispatched = false
-                try {
-                    onSendAttachments(prompt) { accepted ->
-                        attachmentSendInFlight = false
-                        if (accepted) {
-                            textState.clearAccepted(acceptanceToken)
-                            onAfterSend()
-                        }
+        if (sendsAttachments && onSendAttachments != null) {
+            attachmentSendInFlight = true
+            var dispatched = false
+            try {
+                onSendAttachments(prompt) { accepted ->
+                    attachmentSendInFlight = false
+                    if (accepted) {
+                        textState.clearAccepted(acceptanceToken)
+                        onAfterSend()
                     }
-                    dispatched = true
-                } finally {
-                    if (!dispatched) attachmentSendInFlight = false
                 }
+                dispatched = true
+            } finally {
+                if (!dispatched) attachmentSendInFlight = false
             }
-        } else if (acceptanceToken.text.isNotBlank()) {
+        } else if (!sendsAttachments) {
             val sendingEdit = editingMessageId != null
             val visual = if (!sendingEdit && replyingTo == null) sendMotion?.capture(outgoing) else null
             val accepted: (String?) -> Unit = { presentationId ->
@@ -1318,14 +1315,14 @@ internal fun ComposerBar(
                     modelCheck.allowed &&
                         !sendPaused &&
                         (!showMicButton || !draftBlank || hasPendingAttachments) &&
-                        (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled) &&
+                        (!hasPendingAttachments || editingMessageId != null || attachmentSendEnabled()) &&
                         translationReady
                 // Send renders in the action row, or in its own row when the mic overlays a toolbar slot.
                 val sendAction: @Composable () -> Unit = {
                     ComposerSendSlot(
                         stop = agentStopShown,
-                        translationHidden = translationSendHidden,
-                        translationPending = translation?.pending == true,
+                        translationPending = translation?.pending?.takeIf { translationSendHidden },
+                        waiting = rememberSendWaiting(attachmentSendInFlight || modelCheck.waitingTap != null),
                         enabled = primaryActionEnabled,
                         width = actionTargetWidth,
                         actionColors = actionColors,
@@ -1498,9 +1495,7 @@ internal fun ComposerBar(
                                     }
                                 },
                             dictationControlsWidth =
-                                dictationState.compactActionsWidth(
-                                    activeDictationController?.reservesLeadingSlot == true,
-                                ),
+                                dictationState.compactActionsWidth(activeDictationController?.controlFacts),
                             highlightMentionChips = mentionPickerEnabled,
                             mentionCandidates = mentionCandidates,
                             enterKeyBehavior = enterKeyBehavior,

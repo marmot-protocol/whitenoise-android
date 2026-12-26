@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.Application
+import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -10,6 +11,8 @@ import android.os.Looper
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.onAppLanguageApplied
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -111,6 +114,25 @@ class BackgroundConnectionResumeCoverageTest {
         assertTrue("a language change must not call startForeground", publishedTypes.isEmpty())
         assertNull(shadowOf(context).nextStartedService)
         assertTrue(service.foreground.connectionPublished)
+    }
+
+    /** Android 11 and 12 report no in-app language change, so the app redraws the published card itself. */
+    @Config(sdk = [30])
+    @Test
+    fun appLanguageChangeBelowAndroid13RedrawsThePublishedCard() {
+        publishedConnectionHost()
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        publishedTypes.clear()
+        try {
+            applyApplicationLanguageTag("de")
+            context.onAppLanguageApplied()
+
+            val card = shadowOf(notifications).getNotification(BackgroundConnectionNotification.NOTIFICATION_ID)
+            assertEquals("White Noise ist verbunden", card.extras.getString(Notification.EXTRA_TITLE))
+            assertTrue("redraw must not call startForeground", publishedTypes.isEmpty())
+        } finally {
+            applyApplicationLanguageTag("")
+        }
     }
 
     @Test

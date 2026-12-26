@@ -281,6 +281,7 @@ class ProfileAddToGroupsBackgroundFlowTest {
             attachEligibleGroups(state, chats, listOf(plainGroup))
             state.profileGroupInvites.start(
                 account = ACTIVE_ACCOUNT_REF,
+                recipientIdHex = "existing",
                 recipientName = "Existing person",
                 targets = listOf(ProfileGroupInviteTarget("other", "Other group")),
                 stillOwned = { true },
@@ -484,7 +485,6 @@ private class BackgroundInviteRuntimeFixture(
                 "listGroupChats",
                 "listChats",
                 "timelineMessages",
-                "backupHistoryAvailability",
                 -> emptyList<Any>()
                 "sharedMediaCounts",
                 "groupDisappearingTimer",

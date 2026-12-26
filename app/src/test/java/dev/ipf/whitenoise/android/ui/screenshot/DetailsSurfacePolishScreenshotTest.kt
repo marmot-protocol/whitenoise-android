@@ -223,7 +223,7 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 app,
                 profileHex = PEER_HEX,
                 profile = wiseBeeProfile(),
-                runtime = upgradedChatRuntime(group.groupIdHex),
+                runtime = quantumSafeChatRuntime(group.groupIdHex),
             )
         renderGroupDetails(group, members, darkTheme = true, amoled = true, state = state)
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -255,8 +255,8 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
         }
     }
 
-    /** Supplies a deterministic upgraded-chat status to the real overview. */
-    private fun upgradedChatRuntime(groupId: String): AppMarmotRuntime {
+    /** Supplies a chat that MDK reports as created post-quantum, with no ReInit component, to the real overview. */
+    private fun quantumSafeChatRuntime(groupId: String): AppMarmotRuntime {
         val mlsState =
             AppGroupMlsStateFfi(
                 groupIdHex = groupId,
@@ -265,13 +265,13 @@ class DetailsSurfacePolishScreenshotTest : ShotsComposeV2Test() {
                 epoch = 1uL,
                 memberCount = 2u,
                 unrecoverable = false,
-                requiredAppComponents = listOf(0x8010u),
+                requiredAppComponents = listOf(0x8011u),
                 disbandingEnabled = false,
                 disbanding = false,
                 disbandingBlockers = emptyList(),
                 disbandRequest = null,
                 convergenceParked = false,
-                encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
+                encryptionStatus = GroupEncryptionStatusFfi.POST_QUANTUM,
             )
         val marmot =
             Proxy.newProxyInstance(

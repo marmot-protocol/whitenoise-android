@@ -1,0 +1,25 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileFollows.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Follow change failed, with the profile open or closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileFollows.kt",
+        "anchor": "R.string.profile_follow_failed",
+        "test_ids": [
+          "ACC-001"
+        ]
+      },
+      {
+        "surface": "Waiting follow change ends when its own account is left signed out or is wiped",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileFollows.kt",
+        "anchor": "private suspend fun canSend(",
+        "test_ids": [
+          "ACC-001"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

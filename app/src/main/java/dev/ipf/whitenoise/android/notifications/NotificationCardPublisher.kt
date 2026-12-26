@@ -44,7 +44,10 @@ internal class NotificationCardPublisher
                     .extractMessagingStyleFromNotification(notification)
                     ?.messages
                     ?.takeUnless { redacted || it.isEmpty() }
-            if (messages != null) return notificationLogicalMessageGroups(messages)
+            if (messages != null) {
+                val original = messages.map { NotificationMarkReadNotice.originalMessage(it) }
+                return notificationLogicalMessageGroups(original)
+            }
             val single =
                 cardContent.expandedSingleMessage(notification.extras)?.firstOrNull()
                     ?: NotificationCompat.MessagingStyle.Message(
@@ -77,6 +80,32 @@ internal class NotificationCardPublisher
             } catch (_: Throwable) {
                 null
             }
+
+        /**
+         * Waits for a slot to update a card, and only counts the write when the card is new. Android sheds updates
+         * above its rate limit, never a first card.
+         */
+        suspend fun takePostSlot(
+            pacer: NotificationPostPacer,
+            tag: String,
+            id: Int,
+        ) {
+            if (isFirstCard(tag, id)) pacer.recordUnpaced() else pacer.awaitSlot()
+        }
+
+        /**
+         * True only when the tray was read without this card and the app holds no accepted write for it. An accepted
+         * write may not be visible yet, and Android 16 can still treat a card the user swiped away as an update.
+         */
+        private fun isFirstCard(
+            tag: String,
+            id: Int,
+        ): Boolean {
+            if (ConversationCardPostedRegistry.hasPostedAfter(tag, id, cutoffMs = Long.MIN_VALUE)) return false
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val active = manager?.let(::readActiveNotifications) ?: return false
+            return active.none { it.tag == tag && it.id == id }
+        }
 
         /**
          * Writes one card and reports success without allowing observer failures to alter delivery.
@@ -221,7 +250,7 @@ internal class NotificationCardPublisher
                     !NotificationPreviewPreferences.hasCurrentProvenance(context, notification)
             val current = if (needsLiveProof) activeConversationCard(tag, id) else null
             return if (NotificationPreviewPreferences.canExpose(context, notification, current)) {
-                notification
+                NotificationMarkReadNotice.render(context, notification, NotificationMarkReadNotice.read(notification))
             } else {
                 // A hidden card leaves its conversation shortcut generic, so the next rich post must publish it again.
                 notification.shortcutId?.let(conversationShortcuts::forgetShortcutSnapshot)
@@ -291,6 +320,7 @@ internal class NotificationCardPublisher
                     ?.notification
             }.getOrNull()
 
+        /** Returns the live card's retained messages with their original text, or null when none may be carried. */
         fun existingConversationMessages(
             tag: String,
             id: Int,
@@ -305,6 +335,7 @@ internal class NotificationCardPublisher
                 NotificationCompat.MessagingStyle
                     .extractMessagingStyleFromNotification(existing)
                     ?.messages
+                    ?.map { NotificationMarkReadNotice.originalMessage(it) }
                     ?: cardContent.expandedSingleMessage(existing.extras)
             val retained =
                 messages

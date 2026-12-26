@@ -1,12 +1,14 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,16 +20,21 @@ import dev.ipf.marmotkit.AutoFetchHostPolicyFfi
 import dev.ipf.marmotkit.AutoFetchNetworkRuleFfi
 import dev.ipf.marmotkit.AutoFetchSenderAudienceFfi
 import dev.ipf.marmotkit.AutomaticFetchPolicyFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.TrustedFetchLoadStatus
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.ProfileTrustedSenderRowState
 import dev.ipf.whitenoise.android.ui.profile.profileTrustedSenderRow
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileTrustedSenderRowState
+import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -63,6 +70,8 @@ class TrustedPeopleScreenBehaviorTest {
     @Volatile private var failRead = false
 
     @Volatile private var failWrite = false
+
+    @Volatile private var failFollows = false
     private lateinit var appState: WhiteNoiseAppState
 
     private fun awaitCondition(condition: () -> Boolean) {
@@ -250,6 +259,7 @@ class TrustedPeopleScreenBehaviorTest {
             trustedSuggestionHexes(
                 appState = appState,
                 followIds = listOf(BOB_HEX, CHARLIE_HEX, SELF_A_HEX),
+                chats = emptyList(),
                 selfHex = SELF_A_HEX,
                 alreadyTrusted = setOf(ALICE_1_HEX),
             )
@@ -280,6 +290,40 @@ class TrustedPeopleScreenBehaviorTest {
             appState.runtimeMirrors.trustedFetch.snapshot.status == TrustedFetchLoadStatus.Ready
         }
         composeRule.onNodeWithText(context.getString(R.string.trusted_people_empty)).assertExists()
+    }
+
+    /** Failed follows read says suggestions are missing, and Retry brings them in without leaving the screen. */
+    @Test
+    fun failedFollowsReadOffersRetryAndRecovers() {
+        failFollows = true
+        composeRule.setContent {
+            WhiteNoiseTheme(darkTheme = false) { TrustedPeopleScreen(appState = appState, onBack = {}) }
+        }
+        awaitCondition { hasTag("trusted_people.suggestions_retry") }
+        assertFalse(hasTag("trusted_people.suggestion.$BOB_HEX"))
+
+        failFollows = false
+        composeRule.onNodeWithTag("trusted_people.suggestions_retry").performClick()
+        awaitCondition { hasTag("trusted_people.suggestion.$BOB_HEX") }
+        assertFalse(hasTag("trusted_people.suggestions_error"))
+    }
+
+    /** The screen suggests the other member of a direct chat that the loaded chat list does not hold. */
+    @Test
+    fun anOlderDirectChatIsSuggestedOnTheScreen() {
+        val chats = attachOlderDirectChatWith(CHARLIE_HEX)
+        try {
+            composeRule.setContent {
+                WhiteNoiseTheme(darkTheme = false) { TrustedPeopleScreen(appState = appState, onBack = {}) }
+            }
+            awaitCondition {
+                Snapshot.sendApplyNotifications() // The reads write state outside composition.
+                hasTag("trusted_people.suggestion.$CHARLIE_HEX")
+            }
+            assertFalse(hasTag("trusted_people.suggestions_error"))
+        } finally {
+            chats.onCleared()
+        }
     }
 
     /** Profile Contact settings toggle shares MDK state, hides for self, and disables while loading or failed. */
@@ -322,6 +366,22 @@ class TrustedPeopleScreenBehaviorTest {
         }
         toggle.assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(R.string.profile_trusted_auto_download_unavailable)).assertExists()
+    }
+
+    private fun hasTag(tag: String) = composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    /** Attaches an empty loaded chat list whose complete list holds one direct chat with [peerHex]. */
+    private fun attachOlderDirectChatWith(peerHex: String): ChatsController {
+        val older = presentedRow(OLDER_CHAT)
+        val direct = older.copy(row = older.row.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+        appState.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("no live window") },
+                openChats = { _, _ -> error("no live feed") },
+                presentedChatList = { _, _ -> listOf(direct) },
+            )
+        val members = listOf(member(SELF_A_HEX, local = true), member(peerHex, local = false))
+        return ChatsController(appState, ACCOUNT_A) { _, _ -> members }.also(appState::attachChatsController)
     }
 
     private fun buildAppState(): WhiteNoiseAppState {
@@ -390,7 +450,10 @@ class TrustedPeopleScreenBehaviorTest {
                     trusted.getValue(args!![0] as String).clear()
                     Unit
                 }
-                "accountFollows" -> follows[args!![0] as String].orEmpty()
+                "accountFollows" -> {
+                    if (failFollows) error("follows read failed")
+                    follows[args!![0] as String].orEmpty()
+                }
                 "toString" -> "TrustedPeopleUiProxy"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === args?.firstOrNull()
@@ -407,6 +470,7 @@ class TrustedPeopleScreenBehaviorTest {
         val ALICE_2_HEX = "bb".repeat(32)
         val BOB_HEX = "cc".repeat(32)
         val CHARLIE_HEX = "dd".repeat(32)
+        val OLDER_CHAT = "c3".repeat(32)
 
         fun policy(audience: AutoFetchSenderAudienceFfi) =
             AutomaticFetchPolicyFfi(

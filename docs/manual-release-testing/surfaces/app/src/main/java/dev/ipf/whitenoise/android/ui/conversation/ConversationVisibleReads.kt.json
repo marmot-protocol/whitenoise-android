@@ -17,6 +17,14 @@
         "test_ids": [
           "CON-077"
         ]
+      },
+      {
+        "surface": "The observer submits a newly seen message while earlier reads and window anchors are still settling, so Back keeps it read",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationVisibleReads.kt",
+        "anchor": "controller.enqueueVisibleReadUpTo(messageId)",
+        "test_ids": [
+          "CHL-008"
+        ]
       }
     ]
   },

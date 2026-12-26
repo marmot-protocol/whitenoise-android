@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import java.text.Normalizer
 import java.util.Locale
 
@@ -9,6 +10,8 @@ private const val MAX_OPTIONS = 10
 
 /** Specific draft rule to explain beside the creator's input. */
 internal enum class PollDraftIssue {
+    QUESTION_HAS_PRIVATE_KEY,
+    OPTION_HAS_PRIVATE_KEY,
     MISSING_QUESTION,
     QUESTION_TOO_LONG,
     TOO_FEW_OPTIONS,
@@ -39,7 +42,10 @@ internal fun normalizePollText(value: String): String =
 private fun Char.isPollBidiControl(): Boolean =
     this == '\u061c' || this == '\u200e' || this == '\u200f' || this in '\u202a'..'\u202e' || this in '\u2066'..'\u2069'
 
-/** Validates the question, option count, byte limits and duplicate choices before publication. */
+/**
+ * Validates the question, option count, byte limits and duplicate choices before publication. A private key is
+ * reported first, whatever else is wrong with the draft.
+ */
 internal fun validatePollDraft(
     question: String,
     options: List<String>,
@@ -48,6 +54,8 @@ internal fun validatePollDraft(
     val cleanOptions = options.map(::normalizePollText).filter(String::isNotEmpty)
     val issue =
         when {
+            OutgoingSecretDetector.detect(cleanQuestion) != null -> PollDraftIssue.QUESTION_HAS_PRIVATE_KEY
+            cleanOptions.any { OutgoingSecretDetector.detect(it) != null } -> PollDraftIssue.OPTION_HAS_PRIVATE_KEY
             cleanQuestion.isEmpty() -> PollDraftIssue.MISSING_QUESTION
             cleanQuestion.toByteArray(Charsets.UTF_8).size > MAX_QUESTION_BYTES -> PollDraftIssue.QUESTION_TOO_LONG
             cleanOptions.size !in 2..MAX_OPTIONS -> PollDraftIssue.TOO_FEW_OPTIONS

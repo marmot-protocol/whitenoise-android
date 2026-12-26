@@ -8,8 +8,16 @@ import dev.ipf.whitenoise.android.R
 
 internal const val RELAY_COUNT_GUIDANCE_TAG = "relays.count.guidance"
 
-/** Shows the number of relay rows presented below, or the plain heading while the lists are unavailable. */
-internal fun LazyListScope.accountRelaysHeading(count: Int?) {
+/**
+ * Shows the number of relay rows presented below, or the plain heading while the lists are unavailable. MDK's
+ * warnings about the account's relays as a whole follow it, such as too many relays with the count MDK observed,
+ * kept apart from invitation delivery. Fix setup follows them unless it already leads the screen.
+ */
+internal fun LazyListScope.accountRelaysHeading(
+    count: Int?,
+    health: RelayHealthView? = null,
+    busy: Boolean = false,
+) {
     item(key = "search.Relays.5") {
         val title =
             if (count == null) {
@@ -18,6 +26,11 @@ internal fun LazyListScope.accountRelaysHeading(count: Int?) {
                 stringResource(R.string.relay_count_heading_with_total, count)
             }
         SettingsSection(title)
+    }
+    health?.let { view ->
+        val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
+        relayWarningCallouts(accountWide, view, busy)
+        if (delivery.isEmpty() && accountWide.isNotEmpty()) relayRepairAction(view, enabled = !busy && count != null)
     }
 }
 

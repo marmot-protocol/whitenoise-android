@@ -324,7 +324,10 @@ internal fun PackRow(
     }
 }
 
-/** Shows one pack: its stickers to send, its author, and controls to share or add it. */
+/**
+ * Shows one pack: its stickers to send, its author, and controls to share or add it. [launchChange] runs an add or
+ * remove beyond this page, so leaving it doesn't cancel the change.
+ */
 @Suppress("FunctionNaming")
 @Composable
 internal fun StickerPackDetailPage(
@@ -334,6 +337,7 @@ internal fun StickerPackDetailPage(
     authorName: String,
     onOpenAuthor: () -> Unit,
     onSend: (StickerFfi) -> Unit,
+    launchChange: (suspend () -> Unit) -> Unit,
     onFailure: StickerFailureReporter,
     onBack: () -> Unit,
     onClose: () -> Unit,
@@ -363,9 +367,8 @@ internal fun StickerPackDetailPage(
         ) {
             Icon(painterResource(R.drawable.ic_share), stringResource(R.string.share))
         }
-        StickerPackToggle(pack, library, onFailure)
+        StickerPackToggle(pack, library, launchChange, onFailure)
     }
-    val description = StickerPresentation.description(pack)
     StickerGrid(
         stickers = pack.stickers,
         cache = cache,
@@ -384,7 +387,7 @@ internal fun StickerPackDetailPage(
                                 .wrapContentHeight()
                                 .testTag("sticker.pack.author"),
                     )
-                    if (description != null) Text(description, style = MaterialTheme.typography.bodyMedium)
+                    StickerPresentation.description(pack)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     StickerDisclosure(stringResource(R.string.sticker_pack_tap_to_send))
                 }
             }
@@ -394,30 +397,30 @@ internal fun StickerPackDetailPage(
     )
 }
 
-/** Adds or removes [pack] from the account's packs. */
+/** Adds or removes [pack] from the account's packs through [launchChange], showing progress until it is done. */
 @Suppress("FunctionNaming")
 @Composable
 private fun StickerPackToggle(
     pack: StickerPackFfi,
     library: StickerLibrary,
+    launchChange: (suspend () -> Unit) -> Unit,
     onFailure: StickerFailureReporter,
 ) {
-    val scope = rememberCoroutineScope()
-    var working by remember(pack.coordinate) { mutableStateOf(false) }
+    val working = library.changes.isChanging(pack.coordinate)
     val installed = library.isInstalled(pack.coordinate)
     TextButton(
         enabled = !working,
         onClick = {
-            scope.launch {
-                working = true
-                attemptSticker { if (installed) library.uninstall(pack) else library.install(pack) }?.let {
-                    onFailure(
-                        if (installed) R.string.sticker_pack_remove_failed else R.string.sticker_pack_add_failed,
-                        if (installed) "STICKER_PACK_REMOVE" else "STICKER_PACK_ADD",
-                        it,
-                    )
+            launchChange {
+                library.changes.changeOnce(pack.coordinate) {
+                    attemptSticker { if (installed) library.uninstall(pack) else library.install(pack) }?.let {
+                        onFailure(
+                            if (installed) R.string.sticker_pack_remove_failed else R.string.sticker_pack_add_failed,
+                            if (installed) "STICKER_PACK_REMOVE" else "STICKER_PACK_ADD",
+                            it,
+                        )
+                    }
                 }
-                working = false
             }
         },
         modifier = Modifier.testTag("sticker.pack.toggle"),

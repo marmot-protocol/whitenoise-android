@@ -58,13 +58,16 @@ internal const val DEVICE_LINK_REQUEST_NOTICE_DISMISS_TAG = "device_link.request
  * The chat list's notice for a link request, the only way a request reaches the screen: Review opens it over the app
  * and Not now puts it off, answering nothing. However many requests arrive there is one notice; a profile with
  * repeated requests turns it into a warning. A request on another profile names that profile, and Review starts its
- * usual profile switch. The shell's lock or another protected flow keeps Review from opening anything.
+ * usual profile switch. The shell's lock or another protected flow keeps Review from opening anything. A blocked
+ * request has its own notice, which only says why.
  */
 @Composable
 internal fun DeviceLinkRequestNotice(appState: WhiteNoiseAppState) {
     if (!linkedDevicesAvailable()) return
     val watcher = appState.deviceLinkRequests
-    val request = watcher.queue.notice ?: return
+    val notice = watcher.queue.notice
+    BlockedLinkRequestNotice(appState, notice?.takeIf { it.blockedSlot != null })
+    val request = notice?.takeIf { it.open } ?: return
     val profileName = request.accountRef.takeUnless { it == appState.activeAccountRef }?.let(appState::profileName)
     DeviceLinkRequestBanner(
         repeated = request.repeated,

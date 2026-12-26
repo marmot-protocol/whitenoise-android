@@ -8,11 +8,16 @@ import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
+import dev.ipf.whitenoise.android.state.AttachmentSaveSettlement
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
+import dev.ipf.whitenoise.android.state.SignOutCompletion
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.holdAttachmentSaves
+import dev.ipf.whitenoise.android.state.installSignOutRuntime
+import dev.ipf.whitenoise.android.state.runMainLooperTest
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.attachmentReference
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -23,19 +28,24 @@ import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,6 +62,8 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AttachmentExportOwnerCoverageTest {
+    @get:Rule
+    val pushTokenKey = PushTokenKeyRule()
     private lateinit var outputFile: File
     private lateinit var provider: RecordingMediaProvider
     private var references: List<MediaAttachmentReferenceFfi> = emptyList()
@@ -115,12 +127,161 @@ class AttachmentExportOwnerCoverageTest {
         }
     }
 
+    /** The library and viewer save through the app-scoped launcher, never in a scope that closes with the screen. */
+    @Test
+    fun screenSavesOutliveTheirScreen() {
+        SCREEN_SAVES.forEach { path ->
+            val source = appModuleSource("$MAIN_ROOT/$path")
+            assertTrue("$path must save through the app-scoped launcher", "controller.launchAttachmentSave(" in source)
+            SCREEN_SCOPES.forEach { scope -> assertTrue("$path must not save in $scope", scope !in source) }
+        }
+        val launcher = appModuleSource(SAVE_LAUNCHER).substringAfter("fun ConversationController.launchAttachmentSave(")
+        LAUNCHER_STEPS.forEach { step -> assertTrue("a screen's Save must use $step", step in launcher) }
+    }
+
     @Test
     fun signOutAndWipeHoldsSavesForTheWholeWipe() {
         val appState = appModuleSource("$MAIN_ROOT/state/AppState.kt")
         val wipe = appState.substringAfter("fun signOutAndWipeActiveAccountLocked(")
         assertTrue(WIPE_HOLD in wipe.substringBefore("\n    }\n"))
     }
+
+    /** Sign out stops saves only once it owns its cleanup, so a refused or cancelled one leaves them running. */
+    @Test
+    fun signOutHoldsSavesFromItsAdmissionToItsEnd() {
+        val appState = appModuleSource("$MAIN_ROOT/state/AppState.kt")
+        val signOut = appState.substringAfter("fun finishRevokedAccountSignOut(").substringBefore("\n    }\n")
+        assertTrue(SIGN_OUT_ADMISSION in signOut.substringBefore(SIGN_OUT_HOLD, missingDelimiterValue = ""))
+    }
+
+    @Test
+    fun signOutWhileWritingDeletesThePendingEntryBeforeTheNativeSignOut() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage()
+            val appState = controller.appState
+            var deletedAtSignOut = -1
+            appState.installSignOutRuntime { deletedAtSignOut = provider.deleteCount }
+            val signOut = async(Dispatchers.Main, CoroutineStart.LAZY) { appState.signOutActiveAccount() }
+
+            val failure =
+                saveWhileWriting(controller) {
+                    signOut.start()
+                    while (!signOut.isCompleted && !AttachmentSaveSettlement.isSettling(ACCOUNT_REF)) delay(1)
+                }
+
+            assertEquals(SignOutCompletion.Complete, signOut.await())
+            assertTrue("Sign out must cancel the Save still writing", failure is CancellationException)
+            assertNull("the entry must never be published", provider.updatedValues)
+            assertEquals("the pending entry is gone before the native sign-out", 1, deletedAtSignOut)
+        }
+
+    /** Sign out waits for the chunk being written, not for the rest of a large copy. */
+    @Test
+    fun signOutDuringALargeCopyWritesNoFurtherChunk() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage(payload = LARGE_PAYLOAD)
+            val appState = controller.appState
+            var deletedAtSignOut = -1
+            appState.installSignOutRuntime { deletedAtSignOut = provider.deleteCount }
+            val signOut = async(Dispatchers.Main, CoroutineStart.LAZY) { appState.signOutActiveAccount() }
+
+            val failure =
+                saveWhileWriting(controller) {
+                    signOut.start()
+                    while (!signOut.isCompleted && !AttachmentSaveSettlement.isSettling(ACCOUNT_REF)) delay(1)
+                }
+
+            assertEquals(SignOutCompletion.Complete, signOut.await())
+            assertTrue("Sign out must cancel the Save still writing", failure is CancellationException)
+            assertStoppedAfterOneChunk()
+            assertEquals("the pending entry is gone before the native sign-out", 1, deletedAtSignOut)
+        }
+
+    /** Files, videos and images all stop between chunks, whether they come from a private file or from memory. */
+    @Test
+    fun everyLargeCopyStopsAtTheNextChunkOnceItsOwnerCheckFails() {
+        val context = RuntimeEnvironment.getApplication()
+        val source = File.createTempFile("large-export", ".bin").apply { writeBytes(LARGE_PAYLOAD) }
+        val bytes = AttachmentPlaintext.Bytes(LARGE_PAYLOAD)
+        val stop = { throw CancellationException("the save was stopped") }
+        val copies =
+            mapOf<String, () -> Boolean>(
+                "file" to { saveDocumentToDownloads(context, source, "large.bin", "application/pdf", stop) },
+                "video" to { saveVideoToGallery(context, source, "large.mp4", "video/mp4", stop) },
+                "image" to { saveAttachmentToMediaStore(context, bytes, "large.png", "image/png", stop) },
+            )
+        try {
+            copies.entries.forEachIndexed { index, (kind, copy) ->
+                val failure = runCatching { copy() }.exceptionOrNull()
+                assertTrue("a stopped $kind copy ends as cancelled: $failure", failure is CancellationException)
+                assertStoppedAfterOneChunk(copies = index + 1)
+            }
+        } finally {
+            source.delete()
+        }
+    }
+
+    /** The account stays listed after Sign out, so the list alone must retire a Save that nothing cancelled. */
+    @Test
+    fun anAccountListedAsSignedOutWhileWritingDeletesThePendingEntry() =
+        runTest {
+            val controller = controllerWithOwnImage()
+
+            val failure =
+                saveWhileWriting(controller) {
+                    val signedOut = testAccount(ACCOUNT_REF, ACCOUNT_HEX).copy(signedOut = true)
+                    controller.appState.publishRefreshedAccountList(Result.success(listOf(signedOut)))
+                }
+
+            assertTrue(failure is CancellationException)
+            assertNull("the entry must never be published", provider.updatedValues)
+            assertEquals(1, provider.deleteCount)
+        }
+
+    /** A Sign out cancelled while it still waits for its locks has changed nothing, so the Save finishes. */
+    @Test
+    fun signOutCancelledBeforeItIsAdmittedLeavesTheSaveRunning() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage()
+            val appState = controller.appState
+            val delivery = appState.notificationDelivery
+            var nativeSignOuts = 0
+            appState.installSignOutRuntime { nativeSignOuts++ }
+
+            val failure =
+                saveWhileWriting(controller) {
+                    delivery.nativePushSyncMutex.withLock {
+                        val signOut = async(Dispatchers.Main) { appState.signOutActiveAccount() }
+                        while (!delivery.notificationDeliveryModeMutex.isLocked) delay(1)
+                        signOut.cancelAndJoin()
+                    }
+                }
+
+            assertNull(failure)
+            assertEquals(0, nativeSignOuts)
+            assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+        }
+
+    /** A Sign out that fails releases its hold, so the account that is still signed in can save again. */
+    @Test
+    fun aFailedSignOutAllowsSavingAgain() =
+        runMainLooperTest {
+            val controller = controllerWithOwnImage()
+            val appState = controller.appState
+            var heldDuringSignOut = false
+            appState.installSignOutRuntime {
+                heldDuringSignOut = AttachmentSaveSettlement.isSettling(ACCOUNT_REF)
+                error("native sign-out failed")
+            }
+
+            val completion = withContext(Dispatchers.Main) { appState.signOutActiveAccount() }
+            val failure = saveWhileWriting(controller) {}
+
+            assertEquals(SignOutCompletion.AccountCleanupIncomplete, completion)
+            assertTrue("no Save may start during Sign out", heldDuringSignOut)
+            assertNull(failure)
+            assertEquals(0, provider.updatedValues?.getAsInteger(MediaStore.MediaColumns.IS_PENDING))
+        }
 
     @Test
     fun accountTeardownWhileWritingDeletesThePendingEntry() =
@@ -296,8 +457,17 @@ class AttachmentExportOwnerCoverageTest {
         return failure
     }
 
+    /** Checks that the last of [copies] stopped after its first chunk and that each left no entry behind. */
+    private fun assertStoppedAfterOneChunk(copies: Int = 1) {
+        assertEquals("no later chunk is written", DEFAULT_BUFFER_SIZE.toLong(), outputFile.length())
+        assertNull("the entry must never be published", provider.updatedValues)
+        assertEquals("the partial entry is deleted", copies, provider.deleteCount)
+    }
+
+    /** Opens a chat whose own message holds [count] images of [payload] that need no download. */
     private fun controllerWithOwnImage(
         count: Int = 1,
+        payload: ByteArray = PAYLOAD,
         appState: WhiteNoiseAppState = emptyAppState(),
         accountRef: String? = null,
     ): ConversationController {
@@ -307,7 +477,7 @@ class AttachmentExportOwnerCoverageTest {
         controller.retainedMediaUploads.put(
             "msg:$MESSAGE_ID",
             RetainedMediaUpload(
-                references.map { PendingAttachment(PAYLOAD, "image/png", it.fileName) },
+                references.map { PendingAttachment(payload, "image/png", it.fileName) },
                 caption = null,
             ),
         )
@@ -347,15 +517,37 @@ class AttachmentExportOwnerCoverageTest {
         const val MAIN_ROOT = "src/main/java/dev/ipf/whitenoise/android"
         const val MEDIA_STORE_SAVE = "$MAIN_ROOT/ui/conversation/media/MediaStoreSave.kt"
         const val LAUNCHERS = "$MAIN_ROOT/ui/conversation/media/AttachmentPlatformLaunchers.kt"
+        const val SAVE_LAUNCHER = "$MAIN_ROOT/ui/conversation/media/AttachmentSaveLaunch.kt"
         const val EXPECTED_OWNER_CHECKED_DECLARATIONS = 7
         const val EMPTY_OWNER_CHECK = "beforePublish = {}"
         val SETTLED_SAVES = listOf("trackAttachmentSave(", "launchAttachmentSave(")
+
+        /** Explicit Saves started from a screen that can close before they finish. */
+        val SCREEN_SAVES =
+            listOf(
+                "ui/medialibrary/MediaLibraryFileSave.kt",
+                "ui/conversation/media/MediaViewerSave.kt",
+                "ui/conversation/media/TextAttachmentNativeActions.kt",
+            )
+        val SCREEN_SCOPES = listOf("rememberCoroutineScope", "CoroutineScope")
+        val LAUNCHER_STEPS =
+            listOf(
+                "in RunningAttachmentSaves.keys) return",
+                "attachmentExportOwnerCheck()",
+                "appState.launchMutation {",
+                "trackAttachmentSave(",
+                "account = conversationAccountRef",
+                "attachments = setOf(savedAttachmentKey(",
+            )
         const val SETTLE_HOLD_MS = 200L
         const val WIPE_HOLD = "holdAttachmentSaves(wipedRef) { finishRevokedAccountWipe("
+        const val SIGN_OUT_ADMISSION = "accountSession.retireSelectionsForSignOut()"
+        const val SIGN_OUT_HOLD = "return holdAttachmentSavesForSignOut(account) {"
         const val MESSAGE_ID = "msg-own-image"
         const val OTHER_ACCOUNT_REF = "bob"
         val OTHER_ACCOUNT_HEX = "b0".repeat(32)
         val PAYLOAD = "own image bytes".toByteArray()
+        val LARGE_PAYLOAD = ByteArray(3 * DEFAULT_BUFFER_SIZE) { it.toByte() }
 
         val EXPORT_ENTRY_POINTS =
             listOf(
@@ -375,13 +567,13 @@ class AttachmentExportOwnerCoverageTest {
         val OWNER_CHECKS =
             mapOf(
                 "ui/conversation/media/MessageAttachmentSave.kt" to "controller.attachmentExportOwnerCheck()",
-                "ui/medialibrary/MediaLibraryFileSave.kt" to "controller.attachmentExportOwnerCheck()",
+                "ui/medialibrary/MediaLibraryFileSave.kt" to "beforePublish = beforePublish",
                 "ui/conversation/media/TextAttachmentNativeActions.kt" to "beforePublish = beforePublish",
-                "ui/conversation/media/MediaViewer.kt" to "requireExportPageOwner(selected, controller)",
-                "ui/conversation/share/ReceivedContactActions.kt" to "if (!ownerCurrent()) throw CancellationException",
+                "ui/conversation/media/MediaViewerSave.kt" to "beforePublish)",
+                "ui/conversation/share/ReceivedContactActions.kt" to "beforePublish = beforePublish",
             )
 
         /** Public profile pictures and QR cards the user is viewing, with no attachment source or account owner. */
-        val PROFILE_IMAGE_CALLERS = setOf("ui/profile/AvatarViewer.kt", "ui/profile/ProfileQrGallerySave.kt")
+        val PROFILE_IMAGE_CALLERS = setOf("ui/profile/AvatarViewerSave.kt", "ui/profile/ProfileQrGallerySave.kt")
     }
 }

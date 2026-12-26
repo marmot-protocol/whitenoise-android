@@ -23,11 +23,14 @@ internal fun ConversationDictationController.noteMountedOriginDetaching(
     if (target == null || sessionId == null || accountRef == null) return
     val activeOrigin =
         inActiveRecognitionState &&
-            !deliveryInProgress &&
+            !sendHoldsDraft &&
             target.matchesConversation(accountRef, groupIdHex)
     val mismatched =
-        editingMessageId != null ||
+        if (target.editingMessageId != null || editingMessageId != null) {
+            target.editingMessageId != editingMessageId
+        } else {
             !target.replyToMessageIdHex.equals(replyToMessageIdHex, ignoreCase = true)
+        }
     if (activeOrigin && mismatched) originReplyInvalidatedSessionId = sessionId
 }
 
@@ -61,6 +64,7 @@ internal fun ConversationDictationController.targetAvailable(
         state.target == target && state.sessionId != null && originReplyInvalidatedSessionId == state.sessionId
     return when {
         replyInvalidated || !targetAvailable(target.accountRef, target.groupIdHex) -> false
+        target.editingMessageId != null -> messageEditOpen(target) ?: allowDetachedReply
         else ->
             when (targetReplyAvailable(target.accountRef, target.groupIdHex, target.replyToMessageIdHex)) {
                 true -> true

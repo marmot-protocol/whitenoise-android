@@ -41,7 +41,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -76,6 +75,7 @@ import kotlin.coroutines.CoroutineContext
 @OptIn(ExperimentalCoroutinesApi::class)
 class MarmotTransferDispatcherIsolationCoverageTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val createdStates = mutableListOf<WhiteNoiseAppState>()
 
     /** Binds Main to Robolectric's Looper and resets shared group avatar state before each test. */
     @Before
@@ -85,11 +85,11 @@ class MarmotTransferDispatcherIsolationCoverageTest {
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
     }
 
-    /** Restores Main dispatcher and clears avatar caches after each test. */
+    /** Joins each state's scopes while the looper still runs, then restores Main and clears avatar caches. */
     @After
     fun tearDown() {
         GroupAvatarImageLoader.clear()
-        Dispatchers.resetMain()
+        runBlocking { completeWithMainLooper { joinScopesAndResetMain(*createdStates.toTypedArray()) } }
     }
 
     /**
@@ -471,7 +471,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
             marmotIoDispatcher = marmotIoDispatcher,
             marmotTransferDispatcher = marmotTransferDispatcher,
             preferences = prefs,
-        )
+        ).also { createdStates += it }
     }
 
     /** Runs [block] off `runBlocking`'s children and idles Robolectric's Main looper until it finishes. */

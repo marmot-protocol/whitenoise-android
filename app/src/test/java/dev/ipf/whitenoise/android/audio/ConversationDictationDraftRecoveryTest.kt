@@ -462,13 +462,13 @@ internal class ConversationDictationDraftRecoveryTest {
         var rejectRead = false
         val recovery =
             ConversationDictationDraftRecovery(
-                read = { account, group ->
+                read = { origin ->
                     check(!rejectRead)
-                    assertEquals("account", account)
-                    assertEquals("group", group)
+                    assertEquals("account", origin.accountRef)
+                    assertEquals("group", origin.groupIdHex)
                     draft
                 },
-                write = { _, _, expected, value ->
+                write = { _, expected, value ->
                     if (reject || expected != draft.revision) {
                         null
                     } else {

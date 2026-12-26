@@ -9,7 +9,8 @@
         "anchor": "fun ConversationDictationActiveActions(",
         "test_ids": [
           "DIC-001",
-          "DIC-002"
+          "DIC-002",
+          "DIC-030"
         ]
       },
       {
@@ -169,6 +170,14 @@
         "surface": "One live announcement for a blocked send while recovery status stays accessible",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
         "anchor": "announceStatusChanges = state.announcesStatusChanges",
+        "test_ids": [
+          "CON-034"
+        ]
+      },
+      {
+        "surface": "One live announcement of a dictation status, made by the shell control",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
+        "anchor": ".persistentDictationChrome(",
         "test_ids": [
           "CON-034"
         ]

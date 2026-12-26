@@ -24,6 +24,7 @@
     <string name="chat_encryption_loading">Carregando…</string>
     <string name="chat_encryption_status_unavailable">Status indisponível</string>
     <string name="chat_encryption_quantum_safe_title">Criptografia com segurança quântica</string>
+    <string name="chat_encryption_standard">Criptografia de ponta a ponta padrão</string>
     <string name="chat_encryption_upgrading_title">Atualizando para segurança quântica…</string>
     <string name="chat_encryption_upgrading_subtitle">Aguardando a chegada da nova versão desta conversa.</string>
     <string name="chat_encryption_unavailable_title">Atualização não concluída</string>

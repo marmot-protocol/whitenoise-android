@@ -174,6 +174,14 @@
         "test_ids": [
           "FIND-017"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatsScreen.kt",
+        "surface": "First chats on an empty Chats screen accept taps",
+        "anchor": "rowPlacement = rowPlacement,",
+        "test_ids": [
+          "CHL-005"
+        ]
       }
     ]
   },

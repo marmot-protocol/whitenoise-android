@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
+import dev.ipf.whitenoise.android.ui.devices.DeviceManagement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -18,6 +19,7 @@ import kotlinx.coroutines.sync.withLock
  * A link request on one of this installation's profiles, named by MDK's opaque prompt id. [open] says whether it
  * still needs this user or is still in progress; a settled request only reports its outcome. [repeated] says Link is
  * no longer offered for it, because its profile had more requests lately than one person linking would make.
+ * [blockedSlot] names the sign-in of a request that was refused for it, until the user dismisses that notice.
  */
 internal data class DeviceLinkRequest(
     val accountRef: String,
@@ -26,6 +28,7 @@ internal data class DeviceLinkRequest(
     val open: Boolean = true,
     val comparing: Boolean = false,
     val repeated: Boolean = false,
+    val blockedSlot: String? = null,
 ) {
     val id: Pair<String, String> get() = accountRef to promptId
 }
@@ -71,6 +74,7 @@ internal fun deviceLinkRequests(
                     open = prompt.state.isOpen(),
                     comparing = prompt.state is DeviceLinkPromptStateFfi.Comparing,
                     repeated = accountRef in repeatedAccounts && prompt.state.isWaiting(),
+                    blockedSlot = prompt.blockedSlot(),
                 )
             }
         }.sortedWith(
@@ -93,14 +97,15 @@ internal data class DeviceLinkRequestQueue(
 ) {
     /**
      * The one request the chat list announces: an open request that is neither on screen nor put off, a repeated one
-     * first and otherwise the oldest, so a burst of requests still makes one notice.
+     * first and otherwise the oldest, so a burst of requests still makes one notice. Without one, it is the newest
+     * request that was blocked, which can't be opened and only says why.
      */
     val notice: DeviceLinkRequest?
-        get() =
-            requests
-                .filter { it.open && it.id != presented?.id && it.id !in dismissed }
-                .sortedByDescending(DeviceLinkRequest::repeated)
-                .firstOrNull()
+        get() {
+            val announced = requests.filter { it.id != presented?.id && it.id !in dismissed }
+            val open = announced.filter(DeviceLinkRequest::open).sortedByDescending(DeviceLinkRequest::repeated)
+            return open.firstOrNull() ?: announced.lastOrNull { it.blockedSlot != null }
+        }
 
     /** The queue after MDK's latest [requests]. Requests MDK no longer lists are forgotten. */
     fun offer(requests: List<DeviceLinkRequest>): DeviceLinkRequestQueue {
@@ -154,6 +159,7 @@ internal class DeviceLinkRequestWatcher(
     private val nowMs: () -> Long = ::monotonicNowMs,
     private val historyNowMs: () -> Long = nowMs,
     private val records: DeviceLinkRequestRecords? = null,
+    private val blockedNotices: BlockedLinkNotices? = null,
 ) {
     var snapshots by mutableStateOf<Map<String, DeviceLinkSnapshotFfi>>(emptyMap())
         private set
@@ -176,6 +182,9 @@ internal class DeviceLinkRequestWatcher(
     private var refused = records?.refused?.read().orEmpty()
 
     val attempts: DeviceLinkAttemptHistory? get() = records?.attempts
+
+    /** Device management whose page closed during an action, kept so a reopened page shows that action. */
+    var unfinishedManagement: DeviceManagement? = null
 
     private var watchedAccounts: Set<String>? = null
 
@@ -358,7 +367,10 @@ internal class DeviceLinkRequestWatcher(
         opened?.let { attempts?.reviewed(it) }
     }
 
-    /** Puts the notice for [request] off until MDK drops it, without answering it. */
+    /**
+     * Puts the notice for [request] off until MDK drops it, without answering it. A blocked request's notice also stays
+     * away for later requests of the same sign-in.
+     */
     fun dismiss(request: DeviceLinkRequest) {
         val shouldMarkReviewed =
             synchronized(stateLock) {
@@ -367,6 +379,10 @@ internal class DeviceLinkRequestWatcher(
                 open
             }
         if (shouldMarkReviewed) attempts?.reviewed(request)
+        request.blockedSlot?.takeIf(String::isNotEmpty)?.let { slot ->
+            blockedNotices?.dismiss(request.accountRef, slot)
+            reoffer()
+        }
     }
 
     /** Closes the presented request without answering it; the chat list announces it again. */
@@ -394,8 +410,19 @@ internal class DeviceLinkRequestWatcher(
         }
         snapshots = next
         val repeated = repeatedLinkRequestAccounts(refused, next)
-        val visible = deviceLinkRequests(next, repeated).filter { it.open || canPresentOutcome(it.accountRef) }
+        val visible =
+            deviceLinkRequests(next, repeated).map(::withoutDismissedBlock).filter { request ->
+                val blocked = request.blockedSlot != null && request.id != queue.presented?.id
+                request.open || blocked || canPresentOutcome(request.accountRef)
+            }
         queue = queue.offer(visible)
+    }
+
+    /** [request], no longer announced as blocked once the user dismissed that notice for its sign-in. */
+    private fun withoutDismissedBlock(request: DeviceLinkRequest): DeviceLinkRequest {
+        val slot = request.blockedSlot ?: return request
+        val dismissed = blockedNotices?.isDismissed(request.accountRef, slot) == true
+        return if (dismissed) request.copy(blockedSlot = null) else request
     }
 
     @Suppress("TooGenericExceptionCaught") // Every non-cancellation native failure keeps the prior snapshot.
@@ -463,5 +490,6 @@ internal fun WhiteNoiseAppState.runtimeLinkRequests() =
             canPresentOutcome = { account -> activeAccountRef == account },
             historyNowMs = System::currentTimeMillis,
             records = DeviceLinkRequestRecords(appContext),
+            blockedNotices = AppBlockedLinkNotices(this),
         )
     }

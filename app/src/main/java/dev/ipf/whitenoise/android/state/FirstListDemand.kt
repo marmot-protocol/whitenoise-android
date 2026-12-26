@@ -13,6 +13,10 @@ internal class FirstListDemand {
     @Volatile
     var hasScreen: () -> Boolean = { true }
 
+    /** How long the first list may wait for its stored pictures, in milliseconds. */
+    @Volatile
+    var avatarBudgetMillis: Long = FIRST_FRAME_DURABLE_AVATAR_BUDGET_MS
+
     private val outdated = ConcurrentHashMap<String, Long>()
     private val keptForScreen = ConcurrentHashMap.newKeySet<String>()
 

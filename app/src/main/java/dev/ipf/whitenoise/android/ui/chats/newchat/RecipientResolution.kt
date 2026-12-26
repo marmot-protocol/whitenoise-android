@@ -14,9 +14,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
-import dev.ipf.whitenoise.android.ui.chats.CHAT_LIST_SEARCH_DEBOUNCE_MS
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -26,25 +24,33 @@ import kotlinx.coroutines.flow.map
  * pubkey, reporting the same [RecipientResolution] contract the old preview
  * card exposed (issue #631). Plain-text names and empty input stay Empty so
  * the local name search renders instead; callers present the resolved person
- * as an ordinary contact row.
+ * as an ordinary contact row. A NIP-05 address also stays Empty until
+ * [addressAttempt] says the person asked its domain; a key or profile link
+ * decodes on the device and needs no request.
  */
 @Composable
 internal fun rememberRecipientResolution(
     input: String,
     appState: WhiteNoiseAppState,
-    retryKey: Int = 0,
+    addressAttempt: Int = 0,
     onStage: (RecipientResolutionStage) -> Unit = {},
 ): RecipientResolution {
     val trimmed = input.trim()
     val accountRef = appState.activeAccountRef
     val runtimeGeneration = appState.runtimeGeneration
-    var resolving by remember(trimmed, accountRef, runtimeGeneration, retryKey) {
-        mutableStateOf(trimmed.isNotEmpty() && !isPlainNameQuery(trimmed, appState::accountIdHexForMention))
+    val source = rememberRecipientSearchSource(appState)
+    val awaitsRequest = addressAttempt == 0 && recipientAddressDomain(trimmed) != null
+    var resolving by remember(trimmed, accountRef, runtimeGeneration, addressAttempt) {
+        mutableStateOf(
+            trimmed.isNotEmpty() && !awaitsRequest && !isPlainNameQuery(trimmed, appState::accountIdHexForMention),
+        )
     }
-    var resolvedHex by remember(trimmed, accountRef, runtimeGeneration, retryKey) { mutableStateOf<String?>(null) }
+    var resolvedHex by remember(trimmed, accountRef, runtimeGeneration, addressAttempt) {
+        mutableStateOf<String?>(null)
+    }
 
-    LaunchedEffect(trimmed, accountRef, runtimeGeneration, retryKey) {
-        if (trimmed.isEmpty() || isPlainNameQuery(trimmed, appState::accountIdHexForMention)) {
+    LaunchedEffect(trimmed, accountRef, runtimeGeneration, addressAttempt) {
+        if (trimmed.isEmpty() || awaitsRequest || isPlainNameQuery(trimmed, appState::accountIdHexForMention)) {
             resolving = false
             resolvedHex = null
             onStage(RecipientResolutionStage.Cleared)
@@ -57,13 +63,7 @@ internal fun rememberRecipientResolution(
             appState.accountIdHexForMention(trimmed)
                 ?: when (val id = ChatListIdentifierSearch.classify(trimmed)) {
                     is ChatListIdentifierSearch.Identifier.Npub -> appState.resolveNostrEntityAccountIdHex(id.npub)
-                    is ChatListIdentifierSearch.Identifier.Nip05 -> {
-                        // Debounce so a mid-typed domain doesn't fire a lookup on
-                        // every keystroke; the effect re-keys and cancels the prior
-                        // attempt as typing continues.
-                        delay(CHAT_LIST_SEARCH_DEBOUNCE_MS)
-                        Nip05Resolver.resolve(id.identifier)
-                    }
+                    is ChatListIdentifierSearch.Identifier.Nip05 -> source.resolveAddress(id.identifier)
                     null -> appState.resolveNostrEntityAccountIdHex(trimmed)
                 }
         currentCoroutineContext().ensureActive()
@@ -88,6 +88,7 @@ internal fun rememberRecipientResolution(
         }
     }
 
+    if (awaitsRequest) return RecipientResolution.Empty
     return resolvedRecipientResolution(trimmed, resolving, resolvedHex, appState)
 }
 

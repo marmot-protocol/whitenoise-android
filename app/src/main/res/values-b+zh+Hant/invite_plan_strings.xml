@@ -25,6 +25,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — 邀請對其中繼站過大</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — 群組變更對中繼站過大</string>
     <string name="group_invite_plan_failed_upload">%1$s — 無法上傳邀請資料</string>
+    <string name="error_invite_upload_failed">無法上傳邀請資料，因此未傳送邀請。請稍後再試。</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — 沒有可用的中繼站</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — 需要管理員權限</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — 群組已無法使用</string>

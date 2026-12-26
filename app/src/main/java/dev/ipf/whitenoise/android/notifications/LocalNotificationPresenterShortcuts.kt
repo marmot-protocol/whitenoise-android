@@ -74,7 +74,7 @@ internal suspend fun LocalNotificationPresenter.publishReactionShortcutBeforePos
 /**
  * Resolves the post's target channel and its quietness off-main while rechecking [isWriteAllowed]
  * inside the channel creation lock so a locally deleted conversation or departed account cannot
- * materialize a named child channel.
+ * materialize a named child channel. A redacted card uses the chat's own channel only when it already exists.
  */
 @Suppress("LongParameterList") // Post-routing parameters shared with LocalNotificationPresenter.show().
 internal suspend fun LocalNotificationPresenter.resolvePostChannel(
@@ -104,6 +104,9 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                 } else {
                     null
                 }
+            } ?: conversationShortcutId(update.accountRef, update.groupIdHex)?.takeIf { redactContent }?.let { id ->
+                val category = NotificationChannelSpec.forUpdate(update)
+                conversationNotificationRouting.existingChildId(category, id, vibrationPattern)
             } ?: conversationNotificationRouting
                 .resolveForPost(
                     channel = NotificationChannelSpec.forUpdate(update),

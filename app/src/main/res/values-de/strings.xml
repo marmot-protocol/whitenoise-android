@@ -654,11 +654,10 @@
     <string name="notification_scope_custom_chat">Benutzerdefiniert für diesen Chat</string>
     <string name="notification_custom_for_chat_control">%1$s für diesen Chat anpassen</string>
     <string name="open_notification_category_settings">Android-Einstellungen für %1$s öffnen</string>
-    <string name="notification_notify_restore">Direkte Erwähnungen können auch während der Stummschaltung benachrichtigen. Deine Auswahl unter „Benachrichtigen bei“ gilt danach wieder.</string>
-    <string name="notification_mute_detail">Normale Nachrichten stummschalten. Direkte Erwähnungen können weiterhin benachrichtigen.</string>
+    <string name="notification_mute_detail">Schaltet alle Hinweise aus diesem Chat stumm, auch Erwähnungen.</string>
     <string name="notification_scope_switch_detail">Ausschalten, um wieder die globale Standardeinstellung zu verwenden.</string>
     <string name="notification_chat_categories_detail">Nachrichtenbenachrichtigungen verwenden die Einstellungen dieses Chats. Andere Kategorien können globale Standards oder eigene Einstellungen für diesen Chat verwenden.</string>
-    <string name="notify_nothing_while_muted">Nur direkte Erwähnungen während der Stummschaltung.</string>
+    <string name="notify_nothing_while_muted">Stummgeschaltet, auch Erwähnungen.</string>
     <string name="notification_categories_loading">Benachrichtigungskategorien werden geladen…</string>
     <string name="toast_notification_scope_update_failed">Diese Benachrichtigungseinstellung konnte nicht aktualisiert werden</string>
     <string name="toast_notification_settings_unavailable">Benachrichtigungseinstellungen konnten nicht geöffnet werden</string>
@@ -716,6 +715,10 @@
     <string name="relay_list_refreshing">Wird aktualisiert…</string>
     <string name="relay_list_publishing">Wird veröffentlicht…</string>
     <string name="relay_list_refresh_failed">Relay-Listen konnten nicht aktualisiert werden. Letzter bekannter Status wird angezeigt.</string>
+    <string name="relay_list_read_failed_kept">Deine veröffentlichten Relay-Listen konnten nicht gelesen werden, daher wurde nichts veröffentlicht. Deine Einstellungen wurden beibehalten.</string>
+    <string name="relay_list_not_found_kept">Es wurde keine veröffentlichte Liste gefunden, daher wurde nichts veröffentlicht. Um eine neue Liste zu beginnen, nutze „Relay hinzufügen“.</string>
+    <string name="relay_new_list_title">Neue Relay-Liste veröffentlichen?</string>
+    <string name="relay_new_list_detail">Es wurde keine veröffentlichte Liste gefunden. Wenn du das Relay hinzufügst, wird eine neue Liste veröffentlicht. Sie ersetzt jede Liste auf Relays, die dieses Gerät nicht erreichen konnte.</string>
     <string name="relay_lists_published_help">Deine Relay-Listen sind veröffentlicht.</string>
     <string name="relay_lists_missing_help">Aktualisiere den Status, um veröffentlichte Listen zu suchen.</string>
     <string name="relay_lists_unavailable_help">Status der Relay-Listen nicht verfügbar. Deine gespeicherten Einstellungen werden angezeigt.</string>
@@ -904,7 +907,9 @@
     <string name="notification_action_unlock_required">Entsperre White Noise und versuche es erneut.</string>
     <string name="notification_reply_saved_as_draft">Nicht gesendet. Deine Antwort ist als Entwurf im Chat gespeichert.</string>
     <string name="notification_action_device_unlock_required">Entsperre dein Gerät und versuche es erneut.</string>
+    <string name="notification_mark_read_device_unlock_short">Entsperre dein Gerät</string>
     <string name="notification_mark_read_app_unlock_required">Öffne und entsperre White Noise, um diesen Chat als gelesen zu markieren.</string>
+    <string name="notification_mark_read_app_unlock_short">Entsperre White Noise</string>
     <string name="toast_reaction_failed">Reaktion fehlgeschlagen</string>
     <string name="toast_couldnt_delete_message">Nachricht konnte nicht gelöscht werden. Bitte erneut versuchen.</string>
     <string name="toast_couldnt_edit_message">Nachricht konnte nicht bearbeitet werden</string>
@@ -1637,9 +1642,13 @@
     <string name="no_matches">Keine Treffer</string>
     <string name="new_message">Neue Nachricht</string>
     <string name="search_people_hint">Name, Nostr-Adresse oder npub</string>
-    <string name="user_search_searching">Netzwerk wird durchsucht…</string>
+    <string name="user_search_device_empty">Keine Treffer auf diesem Gerät</string>
+    <string name="user_search_directory_action">Öffentliches Verzeichnis durchsuchen (%1$s)</string>
+    <string name="user_search_directory_searching">%1$s wird durchsucht…</string>
+    <string name="user_search_address_searching">%1$s wird abgefragt…</string>
+    <string name="user_search_directory_failed">%1$s konnte nicht durchsucht werden. Prüfe deine Verbindung.</string>
+    <string name="user_search_device_failed">Dieses Gerät konnte nicht durchsucht werden.</string>
     <string name="user_search_incomplete">Einige Netzwerkergebnisse fehlen möglicherweise.</string>
-    <string name="user_search_failed">Das Netzwerk konnte nicht durchsucht werden. Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="user_search_you_follow">Du folgst</string>
     <string name="user_search_result">Suchergebnis</string>
     <string name="start_chat">Chat starten</string>
@@ -1659,7 +1668,7 @@
     <string name="notify_all_messages">Alle Nachrichten</string>
     <string name="notify_only_mentions">Nur Erwähnungen</string>
     <string name="notify_nothing">Nichts</string>
-    <string name="notify_muted_until">Stummgeschaltet bis %1$s; direkte Erwähnungen können benachrichtigen.</string>
+    <string name="notify_muted_until">Stummgeschaltet bis %1$s, auch Erwähnungen.</string>
     <string name="vibration_pattern">Vibrationsmuster</string>
     <string name="vibration_pattern_description">Wähle ein Muster für neue Nachrichten in diesem Chat. Die Vorschau wird einmal abgespielt.</string>
     <string name="vibration_pattern_system_default">Systemstandard</string>
@@ -3045,6 +3054,10 @@
     <!-- Trusted people for automatic attachment downloads (#3375) -->
     <string name="media_download_once">Einmal herunterladen</string>
     <string name="media_download_untrusted_sender">Absender nicht in vertrauenswürdigen Personen. Einmal herunterladen.</string>
+    <string name="media_download_external_server">Externer Server</string>
+    <string name="media_download_untrusted_host">Auf einem externen Server gehostet. Zum Herunterladen tippen.</string>
+    <string name="media_download_large_file">Große Datei</string>
+    <string name="media_download_size_limit">Datei überschreitet das Limit für automatische Downloads. Zum Herunterladen tippen.</string>
     <string name="download_sender_audience">Automatische Downloads von</string>
     <string name="download_sender_audience_all">Allen Absendern</string>
     <string name="download_sender_audience_all_subtitle">Netzwerk- und Medienregeln für alle nicht blockierten Personen anwenden</string>
@@ -3081,6 +3094,7 @@
     <string name="trusted_people_add_cd">%1$s (%2$s) zu vertrauenswürdigen Personen hinzufügen</string>
     <string name="trusted_people_suggestions_section">Vorschläge aus Chats und Kontakten</string>
     <string name="trusted_people_suggestions_help">Chats und gefolgte Konten werden nie automatisch vertraut. Bestätige eine Person, um sie hinzuzufügen.</string>
+    <string name="trusted_people_suggestions_failed">Es konnten nicht alle Vorschläge geladen werden.</string>
     <string name="trusted_people_clear_all">Alle vertrauenswürdigen Personen löschen</string>
     <string name="trusted_people_clear_all_confirm">Alle vertrauenswürdigen Personen für %1$s entfernen? Wenn Nur vertrauenswürdige Personen ausgewählt ist, werden ausstehende automatische Downloads von ihnen gestoppt; bereits heruntergeladene Dateien bleiben auf deinem Gerät.</string>
     <string name="trusted_people_save_failed">Vertrauenswürdige Personen konnten nicht aktualisiert werden</string>

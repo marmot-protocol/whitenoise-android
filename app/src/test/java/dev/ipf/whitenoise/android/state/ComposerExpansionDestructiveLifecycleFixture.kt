@@ -32,6 +32,7 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
+import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.EditorStringStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGateway
@@ -52,7 +53,7 @@ import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
 
 /** Shared native proxy and seeded-controller fixture for the destructive composer lifecycle tests. */
-internal abstract class ComposerExpansionDestructiveLifecycleFixture {
+internal abstract class ComposerExpansionDestructiveLifecycleFixture : LifecycleMainLoopFixture() {
     protected fun dictationRequest(
         appState: WhiteNoiseAppState,
         text: String = "",
@@ -166,7 +167,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 activeAccountRef = ACCOUNT_REF,
                 messageDraftRepository = draftRepository(failDraftDelete),
                 appLockPersistenceDispatcher = Dispatchers.Unconfined,
-            )
+            ).joinedByMainLoop()
         val calls = LifecycleCalls()
         val marmot =
             lifecycleMarmot(
@@ -281,7 +282,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                 "toString" -> "ComposerExpansionLifecycleMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
                 "equals" -> proxy === arguments?.firstOrNull()
-                else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                else -> scriptedMarkdown(method.name, calls)
             }
         } as MarmotInterface
     }
@@ -362,6 +363,18 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
                     leaveBlocked = projection.group.leaveBlocked,
                 )
         }
+    }
+
+    /** Reads a prompt without any mentions once a test scripts it, and refuses every other native call. */
+    private fun scriptedMarkdown(
+        method: String,
+        calls: LifecycleCalls,
+    ): Any {
+        val onParse =
+            calls.onParseMarkdown?.takeIf { method.startsWith("parseMarkdown") }
+                ?: throw UnsupportedOperationException("Unexpected Marmot call: $method")
+        onParse()
+        return EMPTY_MARKDOWN_DOCUMENT
     }
 
     protected fun acceptedTextSend(
@@ -580,6 +593,7 @@ internal abstract class ComposerExpansionDestructiveLifecycleFixture {
         var onChatListRow: () -> Unit = {}
         var onDeleteAttempt: () -> Unit = {}
         var onTokenSendAttempt: () -> Unit = {}
+        var onParseMarkdown: (() -> Unit)? = null
         var localSendStatus: (String?) -> LocalSendStatusFfi? = { null }
         val order = mutableListOf<String>()
         val send = AtomicInteger()

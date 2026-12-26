@@ -129,6 +129,7 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/shared_content_documents_empty_rtl_200.png")
     }
 
+    /** Go to message in the real month list returns the message of its own row. */
     @Test fun sourceActionsInTheRealMonthListReturnEachExactMessage() {
         val jumped = mutableListOf<String>()
         val entries =
@@ -151,7 +152,7 @@ class SharedContentScreensScreenshotTest : ShotsComposeTest() {
                     keyOf = { it.messageIdHex },
                     messageIdOf = { it.messageIdHex },
                     onJumpToMessage = { jumped += it },
-                ) { Text(it.url) }
+                ) { link, _ -> Text(link.url) }
             }
         }
         composeRule.onNodeWithTag("shared.message.first-message").performClick()

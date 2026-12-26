@@ -16,7 +16,7 @@
       {
         "surface": "Group-change notice waits until the app is on screen and unlocked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/RootToastSnackbar.kt",
-        "anchor": "private fun rememberAppOnScreen(",
+        "anchor": "internal fun rememberOnScreen(",
         "test_ids": [
           "GRP-045"
         ]

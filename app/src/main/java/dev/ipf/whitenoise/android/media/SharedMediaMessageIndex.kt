@@ -106,7 +106,7 @@ internal fun recordSharedMediaMessageFile(
         }
     if (!published) {
         rejectStagedSharedMedia(context, file, entry, messageFenceGeneration)
-        throw IOException("shared attachment body was removed")
+        throw AttachmentBodyRetiredException("shared attachment body was removed")
     }
 }
 

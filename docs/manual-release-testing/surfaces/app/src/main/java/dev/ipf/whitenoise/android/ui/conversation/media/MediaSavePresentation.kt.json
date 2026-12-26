@@ -26,6 +26,14 @@
         "test_ids": [
           "MED-080"
         ]
+      },
+      {
+        "surface": "Message save result shown over the screen in front",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaSavePresentation.kt",
+        "anchor": "fun WhiteNoiseAppState.presentAttachmentSaveOutcome(",
+        "test_ids": [
+          "MED-106"
+        ]
       }
     ]
   },

@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -13,6 +14,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.AgentAnswerWrites
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
+import dev.ipf.whitenoise.android.state.MessageRevisionEditor
 import dev.ipf.whitenoise.android.state.agentAnswerWrites
 import dev.ipf.whitenoise.android.state.captureAnswerDraft
 
@@ -30,9 +32,10 @@ internal class ComposerTextState(
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
     private val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
-) {
-    private var contentRevision = 0L
-    internal val contentGeneration: Long get() = contentRevision
+) : MessageRevisionEditor {
+    // Snapshot state, so a held Send's owner sees an edit even when the text returns to the same value in one frame.
+    private var contentRevision by mutableLongStateOf(0L)
+    override val contentGeneration: Long get() = contentRevision
 
     /** Keep both composer surfaces in step with dictation while a tapped option is being addressed. */
     internal val agentAnswerPending: Boolean get() = answerWrites.inProgress
@@ -41,9 +44,10 @@ internal class ComposerTextState(
     var userTextEditRevision by mutableStateOf(0L)
         private set
     val valueState: MutableState<TextFieldValue> = mutableStateOf(initial)
+    override val currentValue: TextFieldValue get() = valueState.value
     val preEditState: MutableState<TextFieldValue?> = mutableStateOf(null)
 
-    var editOwnerId by mutableStateOf<String?>(null)
+    override var editOwnerId by mutableStateOf<String?>(null)
         private set
     var focusRequestedForEdit = false
 
@@ -124,7 +128,7 @@ internal class ComposerTextState(
     }
 
     /** Applies field state while advancing acceptance ownership only for content edits. */
-    fun updateValue(value: TextFieldValue) {
+    override fun updateValue(value: TextFieldValue) {
         if (value.text != valueState.value.text) {
             contentRevision += 1L
             collapsedBySend = false
