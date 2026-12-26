@@ -553,6 +553,7 @@ private fun nearestRenderedSpan(
 private const val TTS_SENTENCE_EXCERPT_LENGTH = 160
 private val OMITTED_LINK_PATTERN = Regex("https?://\\S+")
 
+/** Whether [hit] lands on visible content or a link that none of the spoken [candidates] maps. */
 private fun isOmittedHit(
     hit: RenderedTextHit,
     candidates: List<RenderedProjectionSpan>,

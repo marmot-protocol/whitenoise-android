@@ -30,6 +30,7 @@ object PreparedSeekResolver {
         }
     }
 
+    /** Whether [hit] lands inside [leaf]'s rendered text and outside a link that prose speech omits. */
     private fun isSeekable(
         leaf: SpeechSourceRun,
         hit: PreparedRenderedHit,

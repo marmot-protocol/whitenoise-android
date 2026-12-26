@@ -51,6 +51,7 @@ object DiagramSpeech {
             else -> fallback(source, leafId, languageTag, context)
         }
 
+    /** Reads an arrow chain as one "points to" relation per arrow, each mapped to both of its labels. */
     private fun arrows(
         source: String,
         leafId: String,
@@ -118,6 +119,7 @@ object DiagramSpeech {
         return DiagramNarration(true, builder.build(), emptyList())
     }
 
+    /** Reads an unrecognized diagram line by line as code, with each run of dashes counted instead of spelled. */
     private fun fallback(
         source: String,
         leafId: String,

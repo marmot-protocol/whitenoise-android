@@ -174,6 +174,7 @@ internal fun MappedText.withoutSpeakableUrls(): MappedText {
     return builder.build().trimWhitespace(endOnly = true).trimEnd(':', ';', ',')
 }
 
+/** Replaces each match of [regex] with what [replacement] makes of it, keeping the source mapping of the rest. */
 private fun MappedText.replaceMatches(
     regex: Regex,
     replacement: (MappedText) -> MappedText,

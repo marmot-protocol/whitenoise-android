@@ -19,6 +19,7 @@ internal data class SpeakableUrlOmission(
 /** URL-safe last-resort projection when legacy content has no usable Markdown AST. */
 internal fun legacyTextToSpeakableText(text: String): String = legacyTextToSpeakableProjection(text).text
 
+/** Every URL in [text] that speech omits, keeping an unmatched closing parenthesis after it as text to read. */
 internal fun speakableUrlOmissions(text: String): List<SpeakableUrlOmission> =
     speakableUrl
         .scanAll(text)
