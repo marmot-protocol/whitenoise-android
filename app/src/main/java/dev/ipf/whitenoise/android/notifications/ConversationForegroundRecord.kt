@@ -49,8 +49,10 @@ internal class ConversationForegroundRecord(
             ?: dictation.notificationOrNull()
             ?: connectionNotification
 
+    private var connectionStalled = false
+
     private val connectionNotification: Notification
-        get() = BackgroundConnectionNotification.build(service)
+        get() = BackgroundConnectionNotification.build(service, connectionStalled)
 
     fun promoteConnection(trigger: ForegroundStartTrigger) {
         // Automatic nudges cannot change an already authorized connection's type. Dictation
@@ -81,6 +83,13 @@ internal class ConversationForegroundRecord(
                 connectionServiceType != 0 &&
                 publishedServiceType == connectionServiceType &&
                 publishedNotificationId == BackgroundConnectionNotification.NOTIFICATION_ID
+
+    /** Says on the connection card whether the kept connection is down and waiting to retry (#6352). */
+    fun showConnectionStalled(stalled: Boolean) {
+        if (connectionStalled == stalled) return
+        connectionStalled = stalled
+        refreshConnectionPresentation()
+    }
 
     /** Redraws a published connection card, for example in a new language, without a foreground start (#3780). */
     fun refreshConnectionPresentation() {
@@ -264,6 +273,7 @@ internal class ConversationForegroundRecord(
             return
         }
         connectionServiceType = 0
+        connectionStalled = false
         try {
             if (voice.notification != null) {
                 publishForeground(foregroundNotification(), microphoneServiceType)

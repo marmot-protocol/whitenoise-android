@@ -858,6 +858,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Vous n’êtes plus admin d’un groupe</string>
     <string name="background_connection_notification_title">White Noise est connecté</string>
     <string name="background_connection_notification_text">Écoute des messages</string>
+    <string name="background_connection_stalled_title">White Noise n\'est pas connecté</string>
+    <string name="background_connection_stalled_text">Les nouveaux messages peuvent ne pas arriver. Nouvelle tentative en cours.</string>
     <string name="background_connection_notification_hint">Appuyez longuement pour masquer cette notification</string>
     <string name="notification_channel_background_connection">Connexion en arrière-plan</string>
     <string name="notification_channel_background_connection_description">Maintient White Noise connecté pour les notifications locales</string>
@@ -1058,6 +1060,7 @@
     <string name="notification_delivery_push">Notifications push</string>
     <string name="notification_delivery_push_detail">Utilise les serveurs de Google (Firebase Cloud Messaging) pour réveiller brièvement White Noise, qui vérifie alors les messages en toute sécurité.</string>
     <string name="notification_delivery_local_detail">Maintient une connexion permanente tant que les notifications sont activées.</string>
+    <string name="notification_delivery_local_stalled">Non connecté pour le moment. White Noise continue d\'essayer.</string>
     <string name="notification_device_policy">État de l’appareil</string>
     <string name="notification_device_policy_detail">L’autorisation détermine si les alertes s’affichent. La politique de batterie peut retarder la réception dans les deux modes. Actualisé à votre retour ici.</string>
     <string name="notification_permission_status">Autorisation des notifications</string>
