@@ -8,10 +8,8 @@ import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.clearPendingFcmTokenDelete
-import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
 import dev.ipf.whitenoise.android.notifications.syncOutcomeBeforeRegistration
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -42,28 +40,9 @@ internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
     }
 
 /**
- * Whether Android shows the app's notifications: the permission, and the app's notification switch in system settings,
- * which below Android 13 is the only refusal. Delivery reconciliation pauses while it is false (#6381).
- */
-internal suspend fun NotificationDeliveryController.notificationsShown(): Boolean =
-    localNotificationPermissionGranted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
-
-/**
- * Answers for delivery reconciliation once it has read [notificationsShown]: the paused result while Android does not
- * show the app's notifications, false when an account switch began during that read, and null when reconciliation may
- * go on. The caller reads account settings only after this, so a switch cannot apply one account's settings to another.
- */
-internal suspend fun NotificationDeliveryController.pauseOrDropStaleReconciliation(): Boolean? {
-    val accountSwitch = accountSwitchHandoff.capture()
-    if (!notificationsShown()) return pauseNotificationDeliveryReconciliation()
-    return if (accountSwitchHandoff.isCurrent(accountSwitch)) null else false
-}
-
-/**
- * Retains required sign-out cleanup while refused notifications pause registration and fallback mutation. A running
- * Keep connected stops, since it may not run without notifications, but the choice stays so it returns with them
- * (#6381). Only delivery reconciliation reaches this, which a background service start skips, so a push wake cannot
- * stop itself.
+ * Retains required sign-out cleanup while permission loss pauses registration and fallback mutation. A running Keep
+ * connected stops, since it may not run without notifications, but the choice stays so it returns with them (#6381).
+ * Only delivery reconciliation reaches this, which a background service start skips, so a push wake cannot stop itself.
  */
 internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryReconciliation(): Boolean {
     nativePushFallback.invalidateAll()
