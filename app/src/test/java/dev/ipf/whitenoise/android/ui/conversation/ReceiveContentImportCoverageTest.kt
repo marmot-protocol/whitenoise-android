@@ -10,6 +10,7 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerImageOffer
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
 import dev.ipf.whitenoise.android.ui.conversation.media.safeGetType
 import kotlinx.coroutines.CoroutineScope
@@ -140,7 +141,7 @@ class ReceiveContentImportCoverageTest {
     fun accessIsHandedBackOnceAfterTheCopy() {
         val copying = holdOpens()
         var finished = 0
-        dropImport.import(listOf(dropUri(1)), 10, { 0 }, { true }, { finished++ }) { delivered += it }
+        dropImport.import(imageOffer(listOf(dropUri(1))) { finished++ }, 10, { 0 }, { true }) { delivered += it }
         awaitMain("the copy to start") { copying.entered.count == 0L }
         assertEquals("the copy still needs the access", 0, finished)
         copying.release.countDown()
@@ -154,20 +155,51 @@ class ReceiveContentImportCoverageTest {
     @Test
     fun accessIsHandedBackWhenNothingIsStaged() {
         var finished = 0
-        dropImport.import(listOf(dropUri(1)), 1, { 1 }, { true }, { finished++ }) { delivered += it }
+        dropImport.import(imageOffer(listOf(dropUri(1))) { finished++ }, 1, { 1 }, { true }) { delivered += it }
         finish()
         assertEquals("a full shelf", 1, finished)
 
         val stalling = newImport(STALL_TIMEOUT_MS)
         provider.onType = { stuck.await(WAIT_MS, TimeUnit.MILLISECONDS) }
-        stalling.import(listOf(dropUri(2)), 10, { 0 }, { true }, { finished++ }) { delivered += it }
+        stalling.import(imageOffer(listOf(dropUri(2))) { finished++ }, 10, { 0 }, { true }) { delivered += it }
         finish(stalling)
         assertEquals("a stalled provider", 2, finished)
 
         provider.onType = { dropImport.cancel() }
-        dropImport.import(listOf(dropUri(3)), 10, { 0 }, { true }, { finished++ }) { delivered += it }
+        dropImport.import(imageOffer(listOf(dropUri(3))) { finished++ }, 10, { 0 }, { true }) { delivered += it }
         finish()
         assertEquals("a closed screen", 3, finished)
+    }
+
+    /** A release that fails still frees the reserved places and Send, and the images stay staged. */
+    @Test
+    fun aFailingReleaseLeavesNothingBehind() {
+        dropImport.import(imageOffer(listOf(dropUri(1))) { throw SecurityException("gone") }, 10, { 0 }, { true }) {
+            delivered += it
+        }
+        finish()
+        assertEquals(1, delivered.single().localUris.size)
+
+        importDrop(listOf(dropUri(2)), maxItems = 1)
+        finish()
+        assertEquals("the first import holds no place", 1, delivered.last().localUris.size)
+    }
+
+    /** A keyboard names its GIF's type, which stands in when its provider only knows unnamed bytes or nothing. */
+    @Test
+    fun theDeclaredTypeStandsInForAProviderThatDoesNotKnowIt() {
+        listOf("application/octet-stream", null).forEach { type ->
+            provider.type = type
+            importDrop(listOf(dropUri(1)), declaredMime = "image/gif")
+            finish()
+            val copy = delivered.last().localUris.single()
+            assertTrue("$type: $copy", copy.toString().endsWith(".gif"))
+        }
+
+        provider.type = "video/mp4"
+        importDrop(listOf(dropUri(1)), declaredMime = "image/gif")
+        finish()
+        assertEquals("another type named by the provider is kept", 2, delivered.size)
     }
 
     /** A drop takes only as many images as the combined attachment limit still allows. */
@@ -275,7 +307,7 @@ class ReceiveContentImportCoverageTest {
         val drop = newImport(STALL_TIMEOUT_MS)
         provider.onType = { stuck.await(WAIT_MS, TimeUnit.MILLISECONDS) }
 
-        drop.import(listOf(dropUri(1), dropUri(2)), 10, { 0 }, { true }) { delivered += it }
+        drop.import(imageOffer(listOf(dropUri(1), dropUri(2))), 10, { 0 }, { true }) { delivered += it }
         finish(drop)
 
         val result = delivered.single()
@@ -295,7 +327,7 @@ class ReceiveContentImportCoverageTest {
         val stalled = Uri.parse("content://$STUCK_AUTHORITY/images/mixed")
         provider.onType = { uri -> if (uri == stalled) stuck.await(WAIT_MS, TimeUnit.MILLISECONDS) }
 
-        drop.import(listOf(stalled, dropUri(1), dropUri(2)), 2, { 0 }, { true }) { delivered += it }
+        drop.import(imageOffer(listOf(stalled, dropUri(1), dropUri(2))), 2, { 0 }, { true }) { delivered += it }
         finish(drop)
 
         val result = delivered.single()
@@ -324,7 +356,7 @@ class ReceiveContentImportCoverageTest {
             }
         }
 
-        drop.import(listOf(dropUri(1)), 10, { 0 }, { true }) { delivered += it }
+        drop.import(imageOffer(listOf(dropUri(1))), 10, { 0 }, { true }) { delivered += it }
         finish(drop)
 
         val result = delivered.single()
@@ -354,7 +386,7 @@ class ReceiveContentImportCoverageTest {
                 providerReadTimeoutMs = STALL_TIMEOUT_MS,
             )
 
-        drop.import(listOf(dropUri(1)), 10, { 0 }, { true }) { delivered += it }
+        drop.import(imageOffer(listOf(dropUri(1))), 10, { 0 }, { true }) { delivered += it }
         finish(drop)
         assertEquals(1, delivered.single().unreadableCount)
         stuck.countDown()
@@ -369,7 +401,7 @@ class ReceiveContentImportCoverageTest {
         val drop = newImport(TRICKLE_TIMEOUT_MS)
         provider.streamFactory = { TrickleStream(IMAGE_BYTES, delayMs = TRICKLE_TIMEOUT_MS / 4) }
 
-        drop.import(listOf(dropUri(1)), 10, { 0 }, { true }) { delivered += it }
+        drop.import(imageOffer(listOf(dropUri(1))), 10, { 0 }, { true }) { delivered += it }
         finish(drop)
 
         val result = delivered.single()
@@ -388,12 +420,12 @@ class ReceiveContentImportCoverageTest {
         provider.onType = { stuck.awaitUninterruptibly(WAIT_SECONDS) }
         val stuckUris = (1..STUCK_READS).map { Uri.parse("content://$STUCK_AUTHORITY/images/$it") }
 
-        stuckUris.forEach { uri -> drop.import(listOf(uri), 10, { 0 }, { true }) { delivered += it } }
+        stuckUris.forEach { uri -> drop.import(imageOffer(listOf(uri)), 10, { 0 }, { true }) { delivered += it } }
         finish(drop)
         assertEquals(STUCK_READS, provider.typeCalls.get())
 
         delivered.clear()
-        drop.import(listOf(Uri.parse("content://$STUCK_AUTHORITY/images/next")), 10, { 0 }, { true }) {
+        drop.import(imageOffer(listOf(Uri.parse("content://$STUCK_AUTHORITY/images/next"))), 10, { 0 }, { true }) {
             delivered += it
         }
 
@@ -451,13 +483,20 @@ class ReceiveContentImportCoverageTest {
             providerReadTimeoutMs = timeoutMs,
         )
 
+    /** An offer of [uris] that names no type of its own. */
+    private fun imageOffer(
+        uris: List<Uri>,
+        release: () -> Unit = {},
+    ) = ComposerImageOffer(uris, release = release)
+
     /** Imports [uris] through the shared importer, collecting each delivered result. */
     private fun importDrop(
         uris: List<Uri>,
         maxItems: Int = 10,
         stagedCount: () -> Int = { 0 },
         isCurrent: () -> Boolean = { true },
-    ) = dropImport.import(uris, maxItems, stagedCount, isCurrent) { delivered += it }
+        declaredMime: String? = null,
+    ) = dropImport.import(ComposerImageOffer(uris, declaredMime), maxItems, stagedCount, isCurrent) { delivered += it }
 
     /** Holds every stream open until the returned gate's release; its entered latch drops at the first open. */
     private fun holdOpens(): Gate {
@@ -557,6 +596,9 @@ class ReceiveContentImportCoverageTest {
 
         @Volatile var onType: (Uri) -> Unit = {}
 
+        /** What the provider says its files are, or null when it does not know. */
+        @Volatile var type: String? = "image/png"
+
         @Volatile var onOpen: () -> Unit = {}
 
         @Volatile var streamFactory: () -> InputStream = { ByteArrayInputStream(IMAGE_BYTES) }
@@ -564,12 +606,12 @@ class ReceiveContentImportCoverageTest {
         /** Nothing to set up. */
         override fun onCreate() = true
 
-        /** Answers every image as PNG after running [onType]. */
-        override fun getType(uri: Uri): String {
+        /** Answers [type] for every image after running [onType]. */
+        override fun getType(uri: Uri): String? {
             typeCalls.incrementAndGet()
             threads += Thread.currentThread()
             onType(uri)
-            return "image/png"
+            return type
         }
 
         /** Opens the next stream from [streamFactory] after running [onOpen]. */

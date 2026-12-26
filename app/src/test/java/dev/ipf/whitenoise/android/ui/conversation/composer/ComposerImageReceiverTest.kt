@@ -42,6 +42,7 @@ class ComposerImageReceiverTest {
     private var draft by mutableStateOf(TextFieldValue("Look at this"))
     private var takesImages by mutableStateOf(true)
     private var canReceive = true
+    private var keyboardGone = false
     private lateinit var connection: InputConnection
 
     /** The keyboard sees that the message field takes images, and an inserted GIF is offered with its access held. */
@@ -88,6 +89,18 @@ class ComposerImageReceiverTest {
         composeRule.runOnIdle { connection.closeConnection() }
         assertFalse(insert(gif, "image/gif"))
         assertTrue(offers.isEmpty())
+    }
+
+    /** The exact type goes with the offer and a wildcard does not. A keyboard that is gone cannot fail the release. */
+    @Test
+    fun theOfferNamesTheExactTypeAndSurvivesAFailedRelease() {
+        showComposer()
+        assertTrue(insert(gif, "image/gif"))
+        assertTrue(insert(gif, "image/*"))
+        assertEquals(listOf("image/gif", null), offers.map { it.declaredMime })
+        keyboardGone = true
+        offers.first().release()
+        assertEquals(listOf("take", "take"), access)
     }
 
     /** An insert without a grant, such as a public image, is taken without asking for or handing back any access. */
@@ -147,7 +160,7 @@ class ComposerImageReceiverTest {
         val token = Class.forName("$name.IInputContentUriToken")
         val recorder =
             Proxy.newProxyInstance(token.classLoader, arrayOf(token)) { _, method, _ ->
-                if (withdrawn) throw SecurityException("withdrawn")
+                if (withdrawn || keyboardGone) throw SecurityException("withdrawn")
                 access += method.name
                 null
             }

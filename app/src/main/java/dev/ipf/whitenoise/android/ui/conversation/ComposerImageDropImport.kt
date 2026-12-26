@@ -51,9 +51,9 @@ internal data class ComposerImageDropResult(
  *
  * A paste's or drop's read grant is requested by Compose for the hosting activity and is never released by it, so it
  * outlives the callback; a grant lost with the activity surfaces as an unreadable image. A keyboard's grant is held
- * by the composer and given back through `onFinished`, once nothing is read any more. A result is staged only while
- * the import is still the conversation's owner. A [cancel], an owner change or a failed delivery deletes its copies,
- * and a copy that finishes after its read was given up is deleted when it arrives.
+ * by the composer and given back through the offer's release, once nothing is read any more. A result is staged only
+ * while the import is still the conversation's owner. A [cancel], an owner change or a failed delivery deletes its
+ * copies, and a copy that finishes after its read was given up is deleted when it arrives.
  */
 @Stable
 internal class ComposerImageDropImport(
@@ -75,16 +75,17 @@ internal class ComposerImageDropImport(
      * image whose lookup got no answer has a null type: it still counts, is never opened and is reported unreadable.
      */
     private suspend fun classifyImages(
-        uris: List<Uri>,
+        offer: ComposerImageOffer,
         capacity: Int,
         stalled: MutableSet<String?>,
     ): Pair<List<Pair<Uri, String?>>, Int> {
+        val uris = offer.uris
         val found = mutableListOf<Pair<Uri, String?>>()
         var examined = 0
         while (examined < uris.size && found.size < capacity) {
             currentCoroutineContext().ensureActive()
             val uri = uris[examined++]
-            val mime = readBounded(uri, stalled) { resolveMime(uri) }
+            val mime = readBounded(uri, stalled) { resolveMime(uri) }?.orDeclared(offer.declaredMime)
             // The drop's clip declared an image type, so a silent or stalled resolver still counts as an image.
             if (mime == null || receiveContentMimeIsImage(mime, clipDeclaresImage = true)) found += uri to mime
         }
@@ -115,34 +116,27 @@ internal class ComposerImageDropImport(
         }
     }
 
+    /** Uses [declared] when the provider only knows its file as unnamed bytes. Any other type it names is kept. */
+    private fun String.orDeclared(declared: String?): String =
+        if (declared != null && (isBlank() || equals("application/octet-stream", ignoreCase = true))) declared else this
+
     /** Deletes a copy that finished after its read was given up, so nothing is left in the paste cache. */
     private fun discardLate(copy: Uri?) {
         if (copy != null) runCatching { discard(copy) }
     }
 
-    /** Imports one [offer] and releases it when the import ends. The other parameters are those of the import below. */
+    /**
+     * Imports the images of an [offer] that the composer already claimed. Call on the main thread. [stagedCount] is the
+     * shelf's current media and document count, [isCurrent] whether this conversation still owns the composer and
+     * [deliver] stages a result; all three run on the main thread. The offer is released once, however the import ends.
+     */
     fun import(
         offer: ComposerImageOffer,
         maxItems: Int,
         stagedCount: () -> Int,
         isCurrent: () -> Boolean,
         deliver: (ComposerImageDropResult) -> Unit,
-    ) = import(offer.uris, maxItems, stagedCount, isCurrent, offer.release, deliver)
-
-    /**
-     * Imports [uris] that the drop callback already claimed. Call on the main thread. [stagedCount] is the shelf's
-     * current media and document count, [isCurrent] whether this conversation still owns the composer and [deliver]
-     * stages a result; all three run on the main thread. [onFinished] runs once, however the import ends.
-     */
-    fun import(
-        uris: List<Uri>,
-        maxItems: Int,
-        stagedCount: () -> Int,
-        isCurrent: () -> Boolean,
-        onFinished: () -> Unit = {},
-        deliver: (ComposerImageDropResult) -> Unit,
     ) {
-        if (uris.isEmpty()) return onFinished()
         activeImports += 1
         // Undispatched, so the finally block runs even when the screen scope is already cancelled.
         importScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -154,7 +148,7 @@ internal class ComposerImageDropImport(
                 val stalled = mutableSetOf<String?>()
                 // Only ask the provider about as many items as could still fit; the rest are reported over the limit.
                 val capacity = (maxItems - stagedCount() - reservedSlots).coerceAtLeast(0)
-                val (images, unexamined) = classifyImages(uris, capacity, stalled)
+                val (images, unexamined) = classifyImages(offer, capacity, stalled)
                 if ((images.isEmpty() && unexamined == 0) || !isCurrent()) return@launch
                 val admitted = admitComposerAttachments(images, stagedCount() + reservedSlots, 0, maxItems)
                 val admission = admitted.copy(droppedCount = admitted.droppedCount + unexamined)
@@ -184,7 +178,8 @@ internal class ComposerImageDropImport(
                 deliver(result)
                 staged = fit.toSet()
             } finally {
-                onFinished()
+                // A failing release must not skip the cleanup below, which frees Send.
+                runCatching(offer.release)
                 reservedSlots -= reservation
                 // The import stays active until its unstaged copies are gone, so nothing observes it half-cleaned.
                 try {
