@@ -1122,7 +1122,7 @@
             "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Restore offer from Fixture inviter"
+            "text": "Review restore from Fixture inviter"
           }
         },
         {
@@ -1135,7 +1135,7 @@
             "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Restore offer from Fixture inviter"
+            "text": "Review restore from Fixture inviter"
           }
         },
         {
@@ -1148,7 +1148,7 @@
             "text": "Restore this group\\?"
           },
           "opened_by": {
-            "text": "Restore offer from Fixture inviter"
+            "text": "Review restore from Fixture inviter"
           }
         }
       ]
@@ -8052,7 +8052,7 @@
           },
           "scope": "Open the real header triangle, read what the named contact needs to do, close and reopen it, then hide it once through a disposable presentation callback.",
           "entry_assertion": {
-            "text": ".*Ada.* needs to upgrade a device.*"
+            "text": ".*Check .*Ada.*s devices.*"
           },
           "opened_by": {
             "id": "peer.key.header.warning"
@@ -8062,26 +8062,67 @@
       "remaining": "The Android device flow covers the header presentation. Mounted JVM fixtures cover profile and held invitation entry and Continue anyway. SEC-025 covers the real device and accessibility checks."
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyWarning.kt",
-      "symbol": "PeerKeyChangedDialog",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+      "symbol": "PeerKeyChangedConfirmDialog",
       "bindings": [
         {
           "case": "presentation-modal-trust-peer",
           "selector": {
             "id": "confirmation.confirm",
             "containsChild": {
-              "text": "^It matches$"
+              "text": "^Yes, they confirmed$"
             }
           },
-          "scope": "Compare a changed contact key, cancel without granting trust, reopen and confirm only the observed key in a disposable callback.",
+          "scope": "Open the held changed-key confirmation dialog, decline without granting trust, reopen and confirm only the observed key in a disposable callback.",
           "entry_assertion": {
             "id": "confirmation.confirm",
             "containsChild": {
-              "text": "^It matches$"
+              "text": "^Yes, they confirmed$"
             }
           },
           "opened_by": {
-            "text": "Compare keys"
+            "text": "Details"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/PeerKeyChangedReview.kt",
+      "symbol": "PeerKeyChangedInfoDialog",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-peer-hide",
+          "selector": {
+            "id": "confirmation.confirm",
+            "containsChild": {
+              "text": "^Hide$"
+            }
+          },
+          "scope": "Tap the quiet inline changed-key notice, close its info dialog without dismissing, reopen and hide it through a disposable callback.",
+          "entry_assertion": {
+            "text": "^Encryption key changed$"
+          },
+          "opened_by": {
+            "id": "peer.key.warning"
+          }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/KeyPackageSlotCards.kt",
+      "symbol": "KeyPackageSlotOverflowMenu",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-key-package-menu",
+          "selector": {
+            "text": "^Delete key package$"
+          },
+          "scope": "Open the current-device KeyPackage slot overflow menu and select Delete key package through a disposable callback.",
+          "entry_assertion": {
+            "text": "^Delete key package$"
+          },
+          "opened_by": {
+            "id": "key_packages.slot.0020.more"
           }
         }
       ]

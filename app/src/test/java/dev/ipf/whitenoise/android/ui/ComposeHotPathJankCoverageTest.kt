@@ -60,7 +60,6 @@ import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.repositoryFile
 import dev.ipf.whitenoise.android.state.AgentModelChange
-import dev.ipf.whitenoise.android.state.AgentModelHeldSend
 import dev.ipf.whitenoise.android.state.AgentRequestTarget
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NotificationAskMoment
@@ -186,8 +185,6 @@ class ComposeHotPathJankCoverageTest {
     @Test
     fun composerModelGateBlockedDraftDisablesSendOnFirstFrameAndStaysFlatOnTyping() {
         var outerAccessoryCompositions = 0
-        val held = AgentModelHeldSend()
-        val composerOwner = Any()
         val attachmentSlot: @Composable () -> Unit = {
             SideEffect { outerAccessoryCompositions += 1 }
             Text("Staged")
@@ -203,9 +200,7 @@ class ComposeHotPathJankCoverageTest {
                     onSend = { _, onAccepted -> onAccepted() },
                     textState = textState,
                     attachmentContent = attachmentSlot,
-                    agentModelGate = { outgoing ->
-                        ComposerModelSendCheck(outgoing, allowed = false, held, composerOwner, { null }, { null })
-                    },
+                    agentModelGate = { outgoing -> ComposerModelSendCheck(outgoing, allowed = false) },
                     agentRecipientPreview = { draft ->
                         ComposerAgentRecipientPreview(draft, listOf(draft)) { true }
                     },

@@ -21,11 +21,13 @@ private val DELIBERATE_RECOVERY_STATES =
  * engine has not projected the attachment's reference yet, [onReferenceNotReady] re-arms the download instead of
  * reporting a failure; by default that is the durable in-place download, which never opens the attachment.
  */
+@Suppress("LongParameterList") // Carries attachment identity, acceptance/failure callbacks, and fencing scope.
 internal fun ConversationController.retryAttachmentTransfer(
     messageIdHex: String,
     attachmentIndex: Int,
     onAccepted: () -> Unit,
     onReferenceNotReady: () -> Boolean = { requestAttachmentDownload(messageIdHex, attachmentIndex) },
+    fenceAcrossAttachments: Boolean = false,
     onFailure: (Throwable) -> Unit,
 ): Boolean {
     val request =
@@ -44,7 +46,16 @@ internal fun ConversationController.retryAttachmentTransfer(
         acceptsConversationActionOwner(request.accountRef, request.groupIdHex) &&
             (destination == null || appState.attachmentOpens.isVisible(destination))
     }
-    val token = appState.attachmentOpens.beginUserAction()
+    val isCurrent: () -> Boolean =
+        if (fenceAcrossAttachments) {
+            val token = appState.attachmentOpens.beginUserAction()
+            val check: () -> Boolean = { appState.attachmentOpens.isCurrentUserAction(token) }
+            check
+        } else {
+            val action = appState.attachmentOpens.beginRetryAction(request.cacheKey())
+            val check: () -> Boolean = { appState.attachmentOpens.isCurrentRetryAction(action) }
+            check
+        }
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
     attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
@@ -52,12 +63,10 @@ internal fun ConversationController.retryAttachmentTransfer(
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
-            val current = appState.attachmentOpens.isCurrentUserAction(token)
-            if (current && canDeliver()) onAccepted()
+            if (isCurrent() && canDeliver()) onAccepted()
         },
         onFailure = { failure ->
-            val current = appState.attachmentOpens.isCurrentUserAction(token)
-            if (current && canDeliver()) {
+            if (isCurrent() && canDeliver()) {
                 deliverAttachmentRetryFailure(
                     failure,
                     rearmDownload = { destination != null && onReferenceNotReady() },
@@ -166,6 +175,7 @@ internal fun ConversationController.performAttachmentUserAction(
                 onAccepted()
                 true
             },
+            fenceAcrossAttachments = true,
         ) { failure ->
             attachmentTransfers.recordExplicitRetryFailure(
                 attachmentTransferKey(messageIdHex, attachmentIndex),

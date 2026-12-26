@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -67,6 +69,32 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
     private val detailOpens = AtomicInteger()
     private lateinit var inputModeManager: InputModeManager
 
+    /** An unpinned missing key uses the calmer amber header warning and update prompt on AMOLED. */
+    @Test
+    fun unpinnedMissingKeyUsesAmberHeaderAndUpdateCopy() {
+        val fixture = WarningFixture(context)
+        fixture.alert = fixture.alert.copy(pinnedPqKeyHashHex = null)
+        val controller = fixture.controller(direct = true)
+        mount(fixture, controller = { controller })
+        awaitTag("peer.key.header.warning")
+        captureScreenRoboImage("src/test/snapshots/peer_key_unpinned_header_dm_amoled.png")
+
+        warning().performClick()
+        composeRule
+            .onNode(
+                hasAnyAncestor(isDialog()) and
+                    hasText(copy(R.string.peer_key_missing_named, "\u2068Ada\u2069"), substring = true),
+            ).assertIsDisplayed()
+        composeRule
+            .onNode(
+                hasAnyAncestor(isDialog()) and
+                    hasText(copy(R.string.peer_key_upgrade_state_named, "\u2068Ada\u2069")),
+            ).assertIsDisplayed()
+        captureScreenRoboImage("src/test/snapshots/peer_key_unpinned_header_review_amoled.png")
+        composeRule.onNodeWithTag("confirmation.cancel").performClick()
+        assertEquals(0, fixture.decisions.get())
+    }
+
     /** A normal-width DM retains Search and can close either warning dialog without changing trust. */
     @Test
     fun directMessageHasOneWarningAndReviewNamesThePeer() {
@@ -78,7 +106,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_header_dm_amoled.png")
 
         warning().performClick()
-        assertExplains(R.string.peer_key_upgrade_ask_named)
+        assertExplainsPinned()
         composeRule.onNodeWithText(copy(R.string.peer_key_hide_notice)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithText(copy(R.string.peer_key_retry)).assertDoesNotExist()
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_header_review_amoled.png")
@@ -154,7 +182,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         mount(fixture, largeRtl = true, controller = { controller })
         awaitTag("peer.key.header.warning")
         warning().performClick()
-        composeRule.onNodeWithText(copy(R.string.peer_key_missing)).assertIsDisplayed()
+        composeRule.onNodeWithText(copy(R.string.peer_key_pinned_missing)).assertIsDisplayed()
         assertFullyVisible(composeRule.onNodeWithText(shortId(fixture)).performScrollTo())
         composeRule.onNodeWithTag("confirmation.confirm").assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").assertIsDisplayed().performClick()
@@ -174,23 +202,18 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         accept.assertIsNotEnabled()
         captureScreenRoboImage("src/test/snapshots/peer_key_held_short_large_rtl.png")
         composeRule.onNodeWithText(copy(R.string.peer_key_details)).performClick()
-        assertExplains(R.string.peer_key_upgrade_ask_or_continue_named)
+        assertExplainsPinned()
         composeRule.onNodeWithText(copy(R.string.peer_key_continue)).assertIsDisplayed()
         composeRule.onNodeWithText(copy(R.string.link_request_not_now)).assertIsDisplayed().performClick()
         accept.assertIsNotEnabled()
         assertEquals(0, fixture.decisions.get())
     }
 
-    /** The dialog says what is missing, that messages stay encrypted, and the [step] that fixes it. */
-    private fun assertExplains(step: Int) {
-        val name = "\u2068Ada\u2069"
-        val message =
-            listOf(
-                copy(R.string.peer_key_upgrade_state_named, name),
-                copy(step, name),
-                copy(R.string.peer_key_upgrade_check),
-            ).joinToString("\n\n")
-        composeRule.onNodeWithText(message).assertExists()
+    /** The dialog states why a missing key on a pinned contact needs a device check. */
+    private fun assertExplainsPinned() {
+        composeRule
+            .onNode(hasAnyAncestor(isDialog()) and hasText(copy(R.string.peer_key_pinned_missing_body)))
+            .assertExists()
     }
 
     private fun shortId(fixture: WarningFixture) = IdentityFormatter.short(fixture.peerIdentity)
@@ -249,7 +272,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         assertEquals(reads, fixture.reads.get())
     }
 
-    /** Only joined chats use the missing-key triangle. Held invites and changed fingerprints keep their review. */
+    /** Only joined chats use the missing-key triangle. Held invites and changed keys keep their review. */
     @Test
     fun heldWelcomeKeepsSeparateCardAndChangedKeyKeepsFingerprintReview() {
         val fixture = WarningFixture(context)
@@ -258,8 +281,8 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         mount(fixture, controller = { current.value })
         awaitTag("peer.key.warning")
         warning().assertDoesNotExist()
-        composeRule.onNodeWithText(copy(R.string.peer_key_compare)).performClick()
-        composeRule.onNodeWithText("b".repeat(64), substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("peer.key.warning").performClick()
+        composeRule.onNodeWithText(copy(R.string.peer_key_changed_dialog_title)).assertIsDisplayed()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
 
         composeRule.runOnIdle {
@@ -267,7 +290,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
             current.value = fixture.controller(held = true, resolvingInvite = true)
             fixture.appState.peerKeyChanges.invalidate()
         }
-        awaitText(copy(R.string.peer_key_missing_named, "\u2068Ada\u2069"), substring = true)
+        awaitText(copy(R.string.peer_key_pinned_missing_named, "\u2068Ada\u2069"), substring = true)
         warning().assertDoesNotExist()
         composeRule.runOnIdle { current.value = fixture.controller(held = true) }
         warning().assertDoesNotExist()
@@ -276,7 +299,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(copy(R.string.accept)).assertIsNotEnabled()
         composeRule.onNodeWithText(copy(R.string.decline)).assertIsEnabled()
         composeRule.onNodeWithText(copy(R.string.peer_key_details)).performClick()
-        assertExplains(R.string.peer_key_upgrade_ask_or_continue_named)
+        assertExplainsPinned()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         composeRule.onNodeWithText(copy(R.string.accept)).assertIsNotEnabled()
         composeRule.onNodeWithText(copy(R.string.decline)).assertIsEnabled()
@@ -288,7 +311,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
     fun profileReviewUsesTheSameMissingKeyExplanation() {
         val fixture = WarningFixture(context)
         composeRule.setContent {
-            ShotsTheme {
+            ShotsTheme(darkTheme = true, amoled = true) {
                 ProvideWindowLayout {
                     Surface {
                         ProfileSheetStatusBanners(
@@ -310,7 +333,7 @@ class ConversationPeerKeyWarningScreenshotTest : ShotsComposeTest() {
         captureScreenRoboImage("src/test/snapshots/peer_key_missing_profile_amoled.png")
         composeRule.onNodeWithText(copy(R.string.peer_key_hide_notice)).assertIsEnabled()
         composeRule.onNodeWithText(copy(R.string.peer_key_details)).performClick()
-        assertExplains(R.string.peer_key_upgrade_ask_named)
+        assertExplainsPinned()
         composeRule.onNodeWithText(shortId(fixture)).assertExists()
         composeRule.onNodeWithTag("confirmation.cancel").performClick()
         assertEquals(0, fixture.decisions.get())

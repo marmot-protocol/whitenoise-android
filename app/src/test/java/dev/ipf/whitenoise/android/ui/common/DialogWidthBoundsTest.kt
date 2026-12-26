@@ -1,26 +1,41 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 /** The shared dialog surface stays off the window edges and inside Material's widest dialog, whatever its content. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,13 +44,13 @@ import org.robolectric.annotation.GraphicsMode
 class DialogWidthBoundsTest {
     @get:Rule val rule = createComposeRule()
 
-    /** Content that fills its width stops 24 dp short of each edge of a 360 dp phone. */
-    @Test fun fillingContentKeepsSideMarginsOnAPhone() = assertSurfaceWidth(fill = true, expected = 312.dp)
+    /** Content that fills its width stops 16 dp short of each edge of a 360 dp phone. */
+    @Test fun fillingContentKeepsSideMarginsOnAPhone() = assertSurfaceWidth(fill = true, expected = 328.dp)
 
-    /** On a 320 dp window the side margins win over Material's 280 dp minimum width. */
+    /** On a 320 dp window the side margins leave a 288 dp surface. */
     @Test
     @Config(qualifiers = "w320dp-h640dp-mdpi")
-    fun marginsWinOverTheMinimumOnTheNarrowestWindow() = assertSurfaceWidth(fill = true, expected = 272.dp)
+    fun marginsWinOverTheMinimumOnTheNarrowestWindow() = assertSurfaceWidth(fill = true, expected = 288.dp)
 
     /** A wide window still caps a filling dialog at Material's 560 dp maximum. */
     @Test
@@ -63,6 +78,54 @@ class DialogWidthBoundsTest {
         }
         val bounds = rule.onNodeWithTag(DIALOG_TAG).getBoundsInRoot()
         assertEquals(320f, (bounds.right - bounds.left).value, WIDTH_TOLERANCE_DP)
+    }
+
+    /**
+     * A 328 dp dialog wider than Android's 320 dp `config_prefDialogWidth` settles without relayout oscillation when
+     * its content height grows (for example when a protected-dialog snackbar appears inside a scrolling dialog).
+     */
+    @Test(timeout = 10_000L)
+    fun dynamicHeightDialogWiderThanPlatformPrefWidthSettlesPromptly() {
+        var showSnackbar by mutableStateOf(false)
+        rule.setUiOtherContent {
+            val snackbar = remember { SnackbarHostState() }
+            LaunchedEffect(showSnackbar) {
+                if (showSnackbar) snackbar.showSnackbar("Overlay blocked")
+            }
+            WhiteNoiseAlertDialog(
+                onDismissRequest = {},
+                modifier = Modifier.testTag(DIALOG_TAG),
+                title = {
+                    Column {
+                        Text("Title")
+                        WhiteNoiseSnackbarHost(snackbar)
+                    }
+                },
+                text = {
+                    Column(Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState())) {
+                        Text("Body copy inside a scrollable dialog wider than 320 dp.")
+                    }
+                },
+                confirmButton = { TextButton(onClick = {}) { Text("OK") } },
+            )
+        }
+        val dialogWindow = checkNotNull(ShadowDialog.getLatestDialog()?.window)
+        var layoutPasses = 0
+        val listener =
+            ViewTreeObserver.OnPreDrawListener {
+                layoutPasses++
+                true
+            }
+        dialogWindow.decorView.viewTreeObserver.addOnPreDrawListener(listener)
+        try {
+            showSnackbar = true
+            rule.onNode(hasText("Overlay blocked") and hasAnyAncestor(isDialog())).assertIsDisplayed()
+        } finally {
+            dialogWindow.decorView.viewTreeObserver.removeOnPreDrawListener(listener)
+        }
+        val bounds = rule.onNodeWithTag(DIALOG_TAG).getBoundsInRoot()
+        assertEquals(328f, (bounds.right - bounds.left).value, WIDTH_TOLERANCE_DP)
+        assertTrue("Dialog layout must settle in bounded passes (saw $layoutPasses)", layoutPasses < 50)
     }
 
     /** Renders one shared dialog and compares its surface width with [expected]. */

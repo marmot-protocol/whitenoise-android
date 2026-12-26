@@ -102,7 +102,7 @@ internal class ConversationMediaDraftState(
 
     private var restoredDraftRevision: DraftRestorationVersion? = null
     internal val hasRestoredDraft: Boolean get() = restoredDraftRevision != null
-    private var inputsRevision by mutableStateOf(0L) // Snapshot state, so a held Send's owner sees new picks
+    private var inputsRevision by mutableStateOf(0L) // Snapshot state, so a waiting Send sees new picks
     private var editsRevision by mutableStateOf(0L) // and a saved crop, quality change or removal at once.
     private val visualRemovals = ConversationVisualDraftRemovals(appState, groupIdHex, stager, preparationMutex)
     internal val documentOwnerFence = DraftDocumentOwnerFence()

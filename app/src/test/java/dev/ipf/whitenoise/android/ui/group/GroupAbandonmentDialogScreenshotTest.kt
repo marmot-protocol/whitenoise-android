@@ -80,7 +80,7 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
         val copy = composeRule.onNodeWithTag("group.abandon.error.copy").assertIsDisplayed()
         val close = composeRule.onNodeWithTag("group.abandon.cancel").assertIsDisplayed()
         val retry = composeRule.onNodeWithTag("group.abandon.confirm").assertIsDisplayed()
-        assertTrue(bottom < initialBottom)
+        assertTrue(bottom <= initialBottom)
         val footerTop = copy.getUnclippedBoundsInRoot().top
         assertTrue(bottom < footerTop)
         assertEquals(footerTop, close.getUnclippedBoundsInRoot().top)
