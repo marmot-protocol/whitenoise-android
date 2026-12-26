@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -136,9 +138,28 @@ class PollCreateHostTest : PollMessageTestFixtures(Dispatchers.Unconfined) {
         held.complete(Unit)
     }
 
+    /** After a restore, a poll refused meanwhile opens as itself, and the one being written comes next. */
+    @Test
+    fun aRestoredDialogShowsThePollThatCancelForgets() {
+        val restoration = StateRestorationTester(composeRule)
+        showChat(restoration::setContent)
+        composeRule.onNodeWithText("Question").performTextInput("Being written?")
+        val polls = pollController.retainedPollVotes().unsentPolls
+        polls += PollDraft("Refused?")
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Refused?").assertExists()
+        composeRule.onNodeWithText("Being written?").assertDoesNotExist()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<PollDraft>(), polls)
+
+        composeRule.runOnIdle { open = true }
+        composeRule.onNodeWithText("Being written?").assertExists()
+    }
+
     /** Shows the chat's rows with the poll dialog over them while [open]. */
-    private fun showChat() {
-        composeRule.setContent {
+    private fun showChat(setContent: (@Composable () -> Unit) -> Unit = composeRule::setContent) {
+        setContent {
             WhiteNoiseTheme(darkTheme = false) {
                 Column {
                     pollController.timeline.forEach { RealPollMessage(it, menuOpen) { open -> menuOpen = open } }

@@ -162,6 +162,23 @@ class PollSendTest {
             assertEquals(1, engine.submissions.size)
         }
 
+    /** A chat reopened while its poll waited for the lock drops the row too when the poll is refused. */
+    @Test
+    fun aRefusedPollLeavesTheChatReopenedWhileItWaited() =
+        runTest {
+            val state = appState(PollEngine(MarmotKitException.Runtime("refused")).marmot)
+            val controller = controller(state)
+            withHeldCommitLock(state, controller) { release, send ->
+                val reopened = controller(state)
+                state.attachConversationController(reopened)
+                reopened.publishTimelineFromIndexes()
+                assertEquals(MessageStatus.Pending, reopened.timeline.single().status)
+                release()
+                assertFalse(send.await())
+                assertEquals(emptyList<TimelineMessage>(), reopened.timeline)
+            }
+        }
+
     /** When MDK has the poll or can't say whether it took it, posting again could create a second one. */
     @Test
     fun aPollOfUnknownDeliveryStaysPendingAndIsNotOfferedAgain() =

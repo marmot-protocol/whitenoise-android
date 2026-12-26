@@ -85,12 +85,19 @@ internal suspend fun ConversationController.submitTaggedSend(
             publishTimelineFromIndexes()
         } else {
             discardOptimisticSend(send.key, send.token, OptimisticSendDiscard.ABANDONED)
+            republishReopenedChat(send)
             send.restoreReply()
             onNotSent(failure)
         }
         if (failure is CancellationException) throw failure
         mayBeDelivered
     }
+
+/** The pending rows are shared, but a chat reopened while [send] waited publishes its own list of them. */
+private fun ConversationController.republishReopenedChat(send: TaggedPendingSend) {
+    val newest = appState.conversationControllers.newestMatching(send.account, group.groupIdHex)
+    if (newest !== this) newest?.publishTimelineFromIndexes()
+}
 
 /**
  * Hands [send] to MDK once the group's commit lock is free, unless the user deleted it while it waited. When that

@@ -88,22 +88,25 @@ internal fun PollCreateHost(
         // By identity, because another unsent poll may read the same, and closing after a post forgets twice.
         polls.unsentPolls.removeIf { it === unsent }
     }
-    PollCreateDialog(
-        draft = unsent ?: PollDraft(),
-        onDismiss = {
-            forgetOpened()
-            onClose()
-        },
-        onSubmit = { draft ->
-            // The reply is captured at submit, so a later selection is neither sent nor cleared.
-            val send = controller.startPoll(draft, controller.snapshotReply())
-            if (send != null) {
+    // Fields saved for another poll must not fill in this one, which would then be forgotten without being shown.
+    key(unsent) {
+        PollCreateDialog(
+            draft = unsent ?: PollDraft(),
+            onDismiss = {
                 forgetOpened()
-                controller.appState.launchMutation { send() }
-            }
-            send != null
-        },
-    )
+                onClose()
+            },
+            onSubmit = { draft ->
+                // The reply is captured at submit, so a later selection is neither sent nor cleared.
+                val send = controller.startPoll(draft, controller.snapshotReply())
+                if (send != null) {
+                    forgetOpened()
+                    controller.appState.launchMutation { send() }
+                }
+                send != null
+            },
+        )
+    }
 }
 
 /**
