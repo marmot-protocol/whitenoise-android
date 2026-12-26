@@ -1,9 +1,12 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.state.picturesOfPeopleIn
 import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
@@ -65,6 +68,20 @@ class DefaultPicturePermissionTest {
         checks.await(OTHER_PICTURE_URL)
     }
 
+    /** A row made from chats waits while the app has no chat list, and loads once the next one knows the person. */
+    @Test
+    fun aRowMadeFromChatsHearsOfTheNextChatList() {
+        val joined = stage.open(direct = false, otherMemberKnown = true) { accepted() }.group
+        val state = stage.fixture.state
+        drawHana { WithPicturePermission(remember { state.picturesOfPeopleIn(emptyList()) }, it) }
+        checks.assertNone("without a chat list")
+        composeRule.runOnIdle {
+            stage.attachChatList(joined)
+            stage.knownFrom(joined, OTHER_MEMBER)
+        }
+        checks.await(OTHER_PICTURE_URL)
+    }
+
     /** Draws Hana's picture on a bare screen of the app, whose chat list holds [group] with [people]. */
     private fun drawSomeoneKnownFrom(
         vararg people: String = arrayOf(INVITER, OTHER_MEMBER),
@@ -73,10 +90,15 @@ class DefaultPicturePermissionTest {
         val chat = stage.open(direct = false, otherMemberKnown = true, group = group)
         stage.attachChatList(chat.group)
         composeRule.runOnIdle { stage.knownFrom(chat.group, *people) }
+        drawHana { it() }
+    }
+
+    /** Draws Hana's picture inside [place] on a bare screen of the app. */
+    private fun drawHana(place: @Composable (@Composable () -> Unit) -> Unit) {
         composeRule.setContent {
             ShotsTheme(darkTheme = false) {
                 CompositionLocalProvider(*peopleRelationshipsFor(stage.fixture.state)) {
-                    PersonAvatar("Hana", OTHER_MEMBER, 48.dp, OTHER_PICTURE_URL)
+                    place { PersonAvatar("Hana", OTHER_MEMBER, 48.dp, OTHER_PICTURE_URL) }
                 }
             }
         }
