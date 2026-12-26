@@ -175,6 +175,19 @@ class SettingsSearchCatalogTest {
         assertFalse(entry.developerRequired)
     }
 
+    /** Someone who wonders why the phone is so quiet during a dictation finds the switch by what it silences. */
+    @Test fun pauseOtherAudioIsFoundByWhatItSilences() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val signedOut = SettingsSearchEligibility(false, false, false, true)
+        val documents = prepareSettingsSearch(catalog, signedOut) { context.getString(it) }
+        listOf("pause other audio", "music", "dictation notifications", "silent").forEach { query ->
+            val found = searchSettings(documents, query).map { it.entry }
+            val entry = found.single { it.id == "Dictation.pause_other_audio" }
+            assertEquals(query, SettingsDetail.Dictation, entry.destination)
+            assertEquals(query, "pause_other_audio", entry.rowKey)
+        }
+    }
+
     /** The Devices row is still found by the words of its earlier name, which the rest of the app keeps using. */
     @Test fun devicesRowIsFoundByItsEarlierName() {
         val context = ApplicationProvider.getApplicationContext<Context>()

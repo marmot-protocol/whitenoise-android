@@ -2565,7 +2565,7 @@
     <string name="toast_couldnt_export_audit_logs">Impossibile preparare i log diagnostici per l’esportazione</string>
     <string name="toast_no_audit_logs_to_export">Nessun log diagnostico da esportare</string>
     <string name="dictation_pause_other_audio_title">Metti in pausa gli altri audio</string>
-    <string name="dictation_pause_other_audio_subtitle">Mette in pausa musica e podcast mentre detti, poi riprende. La voce di White Noise e i messaggi vocali si fermano sempre.</string>
+    <string name="dictation_pause_other_audio_subtitle">Mette in pausa musica e podcast mentre detti, poi riprende. Le notifiche restano silenziose e, su alcuni telefoni, anche le chiamate. La voce di White Noise e i messaggi vocali si fermano sempre.</string>
     <string name="dictation_audio_focus_unavailable">Impossibile mettere in pausa gli altri audio. Riprova oppure disattiva questa opzione nelle impostazioni della dettatura.</string>
     <string name="checking_invitation">Verifica dell’invito…</string>
     <string name="couldnt_check_invitation">Impossibile verificare l’invito</string>

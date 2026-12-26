@@ -2557,7 +2557,7 @@
     <string name="toast_couldnt_export_audit_logs">Tanılama günlükleri dışa aktarmaya hazırlanamadı</string>
     <string name="toast_no_audit_logs_to_export">Dışa aktarılacak tanılama günlüğü yok</string>
     <string name="dictation_pause_other_audio_title">Diğer sesleri duraklat</string>
-    <string name="dictation_pause_other_audio_subtitle">Dikte ederken müzik ve podcast’leri duraklatır, sonra devam ettirir. White Noise sesli okuması ve sesli mesajlar her zaman duraklar.</string>
+    <string name="dictation_pause_other_audio_subtitle">Dikte ederken müzik ve podcast’leri duraklatır, sonra devam ettirir. Bildirimler sessiz kalır, bazı telefonlarda aramalar da. White Noise sesli okuması ve sesli mesajlar her zaman duraklar.</string>
     <string name="dictation_audio_focus_unavailable">Diğer sesler duraklatılamadı. Tekrar deneyin veya Dikte ayarlarında bu seçeneği kapatın.</string>
     <string name="checking_invitation">Davet kontrol ediliyor…</string>
     <string name="couldnt_check_invitation">Davet kontrol edilemedi</string>
