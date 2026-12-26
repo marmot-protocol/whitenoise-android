@@ -24,6 +24,9 @@ class LinkedDevicesScreenshotTest : ShotsComposeTest() {
     /** This device, two siblings and a pending removal in the light theme. */
     @Test fun rosterLight() = capture("linked_devices_roster_light", fixtureRosterState())
 
+    /** This device, two siblings and a pending removal on pure-black AMOLED. */
+    @Test fun rosterAmoled() = capture("linked_devices_roster_amoled", fixtureRosterState(), dark = true, amoled = true)
+
     /** The roster wraps without clipping in RTL at double font scale. */
     @Test
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h1600dp-mdpi")
@@ -50,6 +53,7 @@ class LinkedDevicesScreenshotTest : ShotsComposeTest() {
         name: String,
         state: LinkedDeviceRosterState,
         dark: Boolean = false,
+        amoled: Boolean = false,
         rtl: Boolean = false,
     ) {
         composeRule.setContent {
@@ -58,7 +62,7 @@ class LinkedDevicesScreenshotTest : ShotsComposeTest() {
                 LocalDensity provides Density(density.density, if (rtl) 2f else density.fontScale),
                 LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
             ) {
-                WhiteNoiseTheme(darkTheme = dark) {
+                WhiteNoiseTheme(darkTheme = dark, amoled = amoled) {
                     LinkedDevicesContent(state, onBack = {})
                 }
             }

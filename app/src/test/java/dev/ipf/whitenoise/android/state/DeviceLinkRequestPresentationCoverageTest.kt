@@ -74,6 +74,25 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
     }
 
+    /** Failed profile switch closes watcher only on the false branch, and both Not now actions run immediately. */
+    @Test
+    fun failedProfileSwitchClosesWatcherAndDoesNotPreCloseDialog() {
+        val otherDialog = appModuleSource(HOST).functionBody("DeviceLinkOtherProfileDialog")
+        assertTrue("closeNow(onReview)" !in otherDialog)
+        assertTrue("closeNow(onNotNow)" in otherDialog)
+        val pendingDialog = appModuleSource(HOST).functionBody("DeviceLinkReviewPendingDialog")
+        assertTrue("closeNow(onNotNow)" in pendingDialog)
+        val host = appModuleSource(HOST).functionBody("DeviceLinkRequestHost")
+        assertTrue("reviewLinkRequestOnOtherProfile(" in host)
+        assertTrue("appState::setActiveAccount" in host)
+        val helper = appModuleSource(NOTICE).functionBody("reviewLinkRequestOnOtherProfile")
+        val elseBranch = helper.substringAfter("} else {", missingDelimiterValue = "")
+        val trueBranch = helper.substringBefore("} else {", missingDelimiterValue = "")
+        assertTrue("watcher.refresh(" in trueBranch)
+        assertTrue("watcher.close" !in trueBranch)
+        assertTrue("watcher.closeIfPresented(request)" in elseBranch)
+    }
+
     /** The main source files whose text matches [call], relative to the app module. */
     private fun mainSourcesCalling(call: Regex): Set<String> {
         val root = appModuleFile("src/main/java")

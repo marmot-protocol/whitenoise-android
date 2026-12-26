@@ -4,19 +4,12 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "Linked devices: R.string.compromise_warning_dismiss",
+        "surface": "SignInReviewPage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
-        "anchor": "R.string.compromise_warning_dismiss",
+        "anchor": "fun SignInReviewPage(",
         "test_ids": [
-          "SET-065"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.compromise_warning_dismiss_detail",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
-        "anchor": "R.string.compromise_warning_dismiss_detail",
-        "test_ids": [
-          "SET-065"
+          "SET-065",
+          "SET-077"
         ]
       },
       {
@@ -31,14 +24,6 @@
         "surface": "Linked devices: R.string.compromise_warning_rejected",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
         "anchor": "R.string.compromise_warning_rejected",
-        "test_ids": [
-          "SET-065"
-        ]
-      },
-      {
-        "surface": "Linked devices: R.string.compromise_warning_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
-        "anchor": "R.string.compromise_warning_title",
         "test_ids": [
           "SET-065"
         ]
@@ -103,6 +88,30 @@
         "surface": "Linked devices: R.string.sign_ins_section",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
         "anchor": "R.string.sign_ins_section",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.sign_ins_status_check_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+        "anchor": "R.string.sign_ins_status_check_failed",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.sign_ins_status_checking",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+        "anchor": "R.string.sign_ins_status_checking",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.sign_ins_status_none",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInReviewSection.kt",
+        "anchor": "R.string.sign_ins_status_none",
         "test_ids": [
           "SET-065"
         ]
