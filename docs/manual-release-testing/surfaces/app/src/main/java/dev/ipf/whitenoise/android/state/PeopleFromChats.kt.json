@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "People known only from chats that withhold their pictures",
+        "surface": "People without a reason to load their picture",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/PeopleFromChats.kt",
-        "anchor": "fun WhiteNoiseAppState.peopleKnownFrom(",
+        "anchor": "class PeoplePictures(",
         "test_ids": [
           "PRO-022",
           "PRO-024"
