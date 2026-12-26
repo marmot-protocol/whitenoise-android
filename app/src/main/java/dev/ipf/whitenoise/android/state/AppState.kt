@@ -1462,7 +1462,7 @@ class WhiteNoiseAppState private constructor(
                     override val wipeInProgress get() = this@WhiteNoiseAppState.wipeInProgress
                     override val pushWakeServiceOwned get() = pushWakeRecovery.pushWakeServiceOwned
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
-                    override val onLocalNotificationsAllowed = { newly: Boolean -> retryHeldBackSignInAlerts(newly) }
+                    override val onNotificationsRead = { read: LocalNotificationRead -> applyNotificationsRead(read) }
 
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
@@ -4037,7 +4037,7 @@ class WhiteNoiseAppState private constructor(
 
     /** Restarts a retained persistent mode only while the app can render its notifications. */
     private fun shouldStartBackgroundConnectionForForeground(foreground: Boolean): Boolean =
-        foreground && backgroundConnectionEnabled && localNotificationPermissionGranted
+        foreground && backgroundConnectionEnabled && notificationDelivery.localNotificationsShown
 
     private fun dismissVisibleConversationNotifications() {
         val target =

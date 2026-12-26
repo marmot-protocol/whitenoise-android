@@ -289,22 +289,31 @@ internal fun decideNotificationRuntimeBootstrap(
 ): NotificationRuntimeBootstrapDecision =
     when (outcome) {
         is NotificationRuntimeSupervisionOutcome.Started -> snapshot.decideStarted()
-        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged ->
-            NotificationRuntimeBootstrapDecision(
-                // Removing one account must not end the retries that the others still rely on.
-                action =
-                    if (snapshot.backgroundConnectionEnabled) {
-                        NotificationRuntimeBootstrapAction.RetryLater
-                    } else {
-                        NotificationRuntimeBootstrapAction.Finish
-                    },
-                completedPushWakeGeneration = snapshot.completedPushWakeGeneration,
-                pendingUserOwnedStart = false,
-            )
+        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged -> snapshot.decideBoundaryChanged()
         is NotificationRuntimeSupervisionOutcome.Deferred,
         is NotificationRuntimeSupervisionOutcome.Exhausted,
         -> snapshot.decideIncomplete()
     }
+
+/**
+ * Ends the round after a wipe or sign-out changed the recovery boundary. A start that came after the round gets a
+ * round of its own, which the boundary ends before any runtime start while it stays closed, so the final release names
+ * the newest start, the only one the service accepts (#6381). Removing one account must not end the retries that the
+ * others still rely on.
+ */
+private fun NotificationRuntimeBootstrapSnapshot.decideBoundaryChanged(): NotificationRuntimeBootstrapDecision {
+    val newerStart = latestStartId > attemptedStartId
+    return NotificationRuntimeBootstrapDecision(
+        action =
+            when {
+                newerStart -> NotificationRuntimeBootstrapAction.Continue
+                backgroundConnectionEnabled -> NotificationRuntimeBootstrapAction.RetryLater
+                else -> NotificationRuntimeBootstrapAction.Finish
+            },
+        completedPushWakeGeneration = completedPushWakeGeneration,
+        pendingUserOwnedStart = newerStart && pendingUserOwnedStart,
+    )
+}
 
 /** Computes the next loop transition after a verified runtime start. */
 private fun NotificationRuntimeBootstrapSnapshot.decideStarted(): NotificationRuntimeBootstrapDecision {

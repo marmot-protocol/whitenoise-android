@@ -28,7 +28,9 @@ internal suspend fun NotificationDeliveryController.applyMode(
         notificationDeliveryModeMutex.withLock {
             if (!notificationDeliveryModeIntent.isCurrent(intentGeneration)) return@withLock false
             refreshLocalNotificationPermission()
-            if (!localNotificationPermissionGranted) {
+            // Local also needs the app's switch on, which below Android 13 is the only refusal (#6381).
+            val local = mode == NotificationDeliveryMode.Local
+            if (!localNotificationPermissionGranted || local && !localNotificationsShown) {
                 host.present(R.string.toast_notification_permission_needed)
                 return@withLock false
             }
