@@ -865,6 +865,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Du bist nicht mehr Admin einer Gruppe</string>
     <string name="background_connection_notification_title">White Noise ist verbunden</string>
     <string name="background_connection_notification_text">Wartet auf Nachrichten</string>
+    <string name="background_connection_stalled_title">White Noise ist nicht verbunden</string>
+    <string name="background_connection_stalled_text">Neue Nachrichten kommen möglicherweise nicht an. Neuer Versuch läuft.</string>
     <string name="background_connection_notification_hint">Lange drücken, um diese Benachrichtigung auszublenden</string>
     <string name="notification_channel_background_connection">Hintergrundverbindung</string>
     <string name="notification_channel_background_connection_description">Hält White Noise für lokale Benachrichtigungen verbunden</string>
@@ -1068,6 +1070,7 @@
     <string name="notification_delivery_push">Push-Benachrichtigungen</string>
     <string name="notification_delivery_push_detail">Nutzt Google-Server (Firebase Cloud Messaging), um White Noise kurz zu wecken, das dann sicher nach Nachrichten sucht.</string>
     <string name="notification_delivery_local_detail">Hält eine dauerhafte Verbindung, solange Benachrichtigungen aktiv sind.</string>
+    <string name="notification_delivery_local_stalled">Derzeit nicht verbunden. White Noise versucht es weiter.</string>
     <string name="notification_device_policy">Gerätestatus</string>
     <string name="notification_device_policy_detail">Die Berechtigung steuert, ob Hinweise erscheinen. Die Akkurichtlinie kann die Zustellung in beiden Modi verzögern. Aktualisiert sich bei deiner Rückkehr.</string>
     <string name="notification_permission_status">Benachrichtigungsberechtigung</string>

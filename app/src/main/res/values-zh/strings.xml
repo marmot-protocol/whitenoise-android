@@ -844,6 +844,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">你不再是群组管理员</string>
     <string name="background_connection_notification_title">White Noise 已连接</string>
     <string name="background_connection_notification_text">正在监听消息</string>
+    <string name="background_connection_stalled_title">White Noise 未连接</string>
+    <string name="background_connection_stalled_text">可能收不到新消息。正在重试。</string>
     <string name="background_connection_notification_hint">长按以隐藏此通知</string>
     <string name="notification_channel_background_connection">后台连接</string>
     <string name="notification_channel_background_connection_description">保持 White Noise 连接以获取本地通知</string>
@@ -1043,6 +1045,7 @@
     <string name="notification_delivery_push">推送通知</string>
     <string name="notification_delivery_push_detail">使用 Google 服务器（Firebase Cloud Messaging）短暂唤醒 White Noise，随后它会安全地检查消息。</string>
     <string name="notification_delivery_local_detail">通知开启时保持持久连接。</string>
+    <string name="notification_delivery_local_stalled">目前未连接。White Noise 会继续尝试。</string>
     <string name="notification_device_policy">设备状态</string>
     <string name="notification_device_policy_detail">权限决定提醒是否显示。电池策略可能在两种模式下延迟送达。返回时会刷新。</string>
     <string name="notification_permission_status">通知权限</string>

@@ -165,7 +165,8 @@ class ComposeHotPathCoverageTest {
         )
         assertTrue(
             "batch selection must refresh cache eligibility outside composition",
-            "observeBatchSelectionCache(" in conversation,
+            "ConversationSelectionEffect(" in conversation &&
+                "observeBatchSelectionCache(" in source("conversation/ConversationSelectionEffect.kt").readText(),
         )
         val messageList = source("conversation/ConversationMessageList.kt").readText()
         assertTrue(
