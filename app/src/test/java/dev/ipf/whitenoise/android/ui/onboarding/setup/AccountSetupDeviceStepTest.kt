@@ -1,10 +1,12 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import dev.ipf.marmotkit.OnboardingActionFfi
@@ -70,6 +72,45 @@ class AccountSetupDeviceStepTest {
         show(AccountSetupState(snapshot = foundSignInsSnapshot(), busy = true))
         composeRule.onNodeWithText("Connecting your account…").assertIsDisplayed()
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(0)
+    }
+
+    /**
+     * Idle completed Stage 5 stays on Progress before auto-ack launches so the manual continue button cannot flash
+     * or bypass durable offer persistence, while error, unknown, or incomplete states fall back to Decision.
+     */
+    @Test fun idleCompleteDeviceStepShowsProgressAndFallsBackToDecisionOnFailureOrUnknown() {
+        val complete = foundSignInsSnapshot(discoveryComplete = true)
+        val unknown =
+            setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(OnboardingDeviceDiscoveryFfi.UNKNOWN, discoveryComplete = true)
+            }
+        val incomplete = foundSignInsSnapshot(discoveryComplete = false)
+        val state = mutableStateOf(AccountSetupState(snapshot = complete, busy = false))
+        composeRule.setUiOtherContent {
+            AccountSetupContent(state.value, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "" })
+        }
+
+        assertEquals(SetupSurface.Progress, state.value.setupSurface())
+        composeRule.onNodeWithText("Connecting your account…").assertIsDisplayed()
+        composeRule.onAllNodesWithText(CONTINUE_ANYWAY_BUTTON).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Chats on this device").assertCountEquals(0)
+
+        state.value = AccountSetupState(snapshot = complete, busy = false, error = true)
+        composeRule.waitForIdle()
+        assertEquals(SetupSurface.Decision, state.value.setupSurface())
+        composeRule.onNodeWithText("Chats on this device").assertIsDisplayed()
+        composeRule.onNodeWithTag("setup-resume-checks").assertIsDisplayed()
+
+        state.value = AccountSetupState(snapshot = unknown, busy = false)
+        composeRule.waitForIdle()
+        assertEquals(SetupSurface.Decision, state.value.setupSurface())
+        composeRule.onNodeWithText(CONTINUE_ANYWAY_BUTTON).assertIsDisplayed()
+
+        state.value = AccountSetupState(snapshot = incomplete, busy = false)
+        composeRule.waitForIdle()
+        assertEquals(SetupSurface.Decision, state.value.setupSurface())
+        composeRule.onNodeWithText(CONTINUE_ANYWAY_BUTTON).assertIsDisplayed()
     }
 
     /** Stage progress stays at 5 during CHECKING & auto-ack, and at 6 for manual/unknown Stage 5 even while busy. */
@@ -161,6 +202,7 @@ class AccountSetupDeviceStepTest {
         }
 
     private companion object {
+        const val CONTINUE_ANYWAY_BUTTON = "I understand — continue"
         const val NONE_FOUND_NOTE =
             "We didn’t find signs you’ve signed in on another device or in another app."
         const val UNCHECKED_NOTE =
