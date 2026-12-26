@@ -1,17 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,18 +27,18 @@ class ComposerLongDraftMeasurementCoverageTest {
     val composeRule = createComposeRule()
 
     private val style = TextStyle(fontSize = 16.sp, lineHeight = 24.sp)
-    private var draft by mutableStateOf(Triple(AnnotatedString(""), false, 300.dp))
-    private var latest: Pair<ComposerDraftMeasurement, Int>? = null
+    private val windowHeightPx = 900
+    private val measurer by lazy { realMeasurer() }
     private val words = AnnotatedString("some ordinary words ".repeat(REPORTED_DRAFT_CHARS / 20))
 
     /** The reported draft is sized from its beginning, in both the editing and the compact layout. */
     @Test
     fun reportedDraftIsSizedFromItsBeginning() {
         for (startsEditing in listOf(true, false)) {
-            val (measurement, windowHeight) = measuredDraft(words, startsEditing)
+            val measurement = measuredDraft(words, startsEditing)
             val measured = measurement.layout.layoutInput.text.length
             assertTrue("laid out $measured characters", measured <= COMPOSER_MEASURED_PREFIX_CHARS * 2)
-            assertTrue(measurement.layout.size.height >= windowHeight)
+            assertTrue(measurement.layout.size.height >= windowHeightPx)
             assertTrue(measurement.crossoverLineCount >= COMPOSER_MULTILINE_CONTROL_LINES)
         }
     }
@@ -53,9 +47,9 @@ class ComposerLongDraftMeasurementCoverageTest {
     @Test
     fun unbrokenAndLineHeavyDraftsAreBoundedToo() {
         for (text in listOf("x".repeat(REPORTED_DRAFT_CHARS), "a\n".repeat(REPORTED_DRAFT_CHARS / 2))) {
-            val (measurement, windowHeight) = measuredDraft(AnnotatedString(text), startsEditing = true)
+            val measurement = measuredDraft(AnnotatedString(text), startsEditing = true)
             assertTrue(measurement.layout.layoutInput.text.length <= COMPOSER_MEASURED_PREFIX_CHARS * 2)
-            assertTrue(measurement.layout.size.height >= windowHeight)
+            assertTrue(measurement.layout.size.height >= windowHeightPx)
         }
     }
 
@@ -63,7 +57,7 @@ class ComposerLongDraftMeasurementCoverageTest {
     @Test
     fun ordinaryDraftIsLaidOutWhole() {
         val draft = words.subSequence(0, COMPOSER_MEASURED_PREFIX_CHARS)
-        val (measurement, _) = measuredDraft(draft, startsEditing = true)
+        val measurement = measuredDraft(draft, startsEditing = true)
         assertEquals(draft, measurement.layout.layoutInput.text)
     }
 
@@ -71,7 +65,9 @@ class ComposerLongDraftMeasurementCoverageTest {
     @Test
     fun beginningGrowsUntilItFillsTheHeight() {
         val lengths = mutableListOf<Int>()
-        val measure = realMeasure(widthPx = 2_000)
+        val measure = { shown: AnnotatedString ->
+            measurer.measure(shown, style, constraints = Constraints(maxWidth = 2_000))
+        }
         val whole = measure(words)
         val result =
             composerBoundedTextLayout(words, enoughHeightPx = whole.size.height + 1) { shown ->
@@ -81,29 +77,27 @@ class ComposerLongDraftMeasurementCoverageTest {
         assertEquals(whole.size, result.size)
     }
 
-    /** Composes the production measurement on a phone-width composer and returns it with the window height. */
+    /** Runs the production measurement for a phone-width composer in a window [windowHeightPx] tall. */
     private fun measuredDraft(
         text: AnnotatedString,
         startsEditing: Boolean,
-    ): Pair<ComposerDraftMeasurement, Int> {
-        draft = Triple(text, startsEditing, 300.dp)
-        if (latest == null) {
-            composeRule.setContent {
-                val (shown, editing, width) = draft
-                latest =
-                    rememberComposerDraftMeasurement(shown, style, width, width - 80.dp, editing, false) to
-                    LocalWindowInfo.current.containerSize.height
-            }
-        }
-        composeRule.waitForIdle()
-        return checkNotNull(latest)
-    }
+    ): ComposerDraftMeasurement =
+        composerDestinationTextLayout(
+            measurer = measurer,
+            text = text,
+            style = style,
+            editingWidthPx = 300,
+            compactWidthPx = 220,
+            startsEditing = startsEditing,
+            multilineControlsSuppressed = false,
+            enoughHeightPx = windowHeightPx,
+        )
 
-    /** Returns a layout function backed by the platform text engine at [widthPx]. */
-    private fun realMeasure(widthPx: Int): (AnnotatedString) -> TextLayoutResult {
+    /** Returns a measurer backed by the platform text engine. */
+    private fun realMeasurer(): TextMeasurer {
         lateinit var measurer: TextMeasurer
         composeRule.setContent { measurer = rememberTextMeasurer(cacheSize = 0) }
         composeRule.waitForIdle()
-        return { measurer.measure(it, style, constraints = Constraints(maxWidth = widthPx)) }
+        return measurer
     }
 }

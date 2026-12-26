@@ -8,4 +8,4 @@ Sizing the composer lays out only as much of a draft as fills the window, so a 7
 
 ## Owning primitive or boundary
 
-`rememberComposerDraftMeasurement`, `composerDestinationTextLayout`, `composerBoundedTextLayout`
+`composerDestinationTextLayout`, `composerBoundedTextLayout`

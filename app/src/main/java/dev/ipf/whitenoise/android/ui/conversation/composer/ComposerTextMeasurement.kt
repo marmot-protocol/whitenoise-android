@@ -1,15 +1,11 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -112,41 +108,5 @@ internal fun composerBoundedTextLayout(
     return layout(text)
 }
 
-/** Remembers the draft's [composerDestinationTextLayout], measured up to the height of the window. */
-@Composable
-@Suppress("LongParameterList") // One measurement decision; its inputs belong together.
-internal fun rememberComposerDraftMeasurement(
-    text: AnnotatedString,
-    style: TextStyle,
-    editingWidth: Dp,
-    compactWidth: Dp,
-    startsEditing: Boolean,
-    multilineControlsSuppressed: Boolean,
-): ComposerDraftMeasurement {
-    val density = LocalDensity.current
-    val measurer = rememberTextMeasurer()
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height
-    val editingWidthPx = with(density) { editingWidth.coerceAtLeast(1.dp).roundToPx() }
-    val compactWidthPx = with(density) { compactWidth.coerceAtLeast(1.dp).roundToPx() }
-    return remember(
-        text,
-        style,
-        editingWidthPx,
-        compactWidthPx,
-        startsEditing,
-        multilineControlsSuppressed,
-        windowHeightPx,
-        measurer,
-    ) {
-        composerDestinationTextLayout(
-            measurer = measurer,
-            text = text,
-            style = style,
-            editingWidthPx = editingWidthPx,
-            compactWidthPx = compactWidthPx,
-            startsEditing = startsEditing,
-            multilineControlsSuppressed = multilineControlsSuppressed,
-            enoughHeightPx = windowHeightPx,
-        )
-    }
-}
+/** The width in pixels a draft is measured at, never less than one. */
+internal fun Density.composerMeasuredWidthPx(width: Dp): Int = width.coerceAtLeast(1.dp).roundToPx()
