@@ -1,9 +1,25 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ConversationCapabilitiesFfi
 import dev.ipf.marmotkit.ConversationParticipationFfi
+import dev.ipf.marmotkit.ConversationWindowRevisionFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+
+/** Why the members were read, which decides what the answer can prove about a blocked leave. */
+internal enum class MemberRead {
+    /** Part of another change. It never ends a blocked leave. */
+    OTHER,
+
+    /** A refresh of the details. */
+    REFRESH,
+
+    /** The read after this account asked MDK to cancel the leave, whether MDK accepted that or returned an error. */
+    AFTER_CANCEL,
+}
 
 /**
  * What MDK last reported about a leave it blocked because this account is the group's last admin. The reports come
@@ -39,20 +55,46 @@ internal enum class BlockedLeave {
         }
 
     /**
-     * Whether a details read that lists the account as a member proves that it stayed. While MDK still reports the
-     * leave, that alone proves nothing: a leave that was never published keeps the account a member, and the details
-     * do not mention it. A return from [previous] LEFT does prove it, unless the window still says leaving.
+     * Whether a details read that lists the account as a member proves that it stayed. While MDK last reported the
+     * leave as outstanding, that alone proves nothing: a leave that was never published keeps the account a member, and
+     * the details do not mention it. A return from [previous] LEFT does prove it, because MDK makes a departed account
+     * a member again only when no leave is pending. That holds even if a cancellation returned an error.
+     *
+     * A window that still says leaving is older than a read after a cancellation. It may be newer than an ordinary
+     * refresh, which therefore leaves the answer to the next window or group update.
      */
     fun endsWithMemberRead(
+        read: MemberRead,
         participation: ConversationParticipationFfi?,
         previous: SelfMembershipFfi,
     ): Boolean =
-        when (this) {
-            NONE -> false
-            OVER, CANCELLED -> true
-            BLOCKED, GOING_ON ->
-                previous == SelfMembershipFfi.LEFT && participation != ConversationParticipationFfi.LEAVING
+        when {
+            read == MemberRead.OTHER || this == NONE -> false
+            !isOutstanding -> true
+            previous != SelfMembershipFfi.LEFT -> false
+            else -> read == MemberRead.AFTER_CANCEL || participation != ConversationParticipationFfi.LEAVING
         }
+
+    /** MDK last reported the leave as not over yet. */
+    val isOutstanding: Boolean get() = this == BLOCKED || this == GOING_ON
+}
+
+/**
+ * Remembers the window that still said leaving when a member read proved that the leave is over. Its permissions are
+ * outdated, so they count for nothing until MDK's next window, as before the first window arrived.
+ */
+internal class EndedLeaveWindow {
+    private var revision by mutableStateOf<ConversationWindowRevisionFfi?>(null)
+
+    /** Whether [frame] is the window from before the end of the leave. */
+    fun outdates(frame: ConversationWindowFrame): Boolean = frame.revision == revision
+
+    /** Marks [frame] if it still says leaving. */
+    fun mark(frame: ConversationWindowFrame?) {
+        if (frame?.header?.capabilities?.participation == ConversationParticipationFfi.LEAVING) {
+            revision = frame.revision
+        }
+    }
 }
 
 /** What the chat and Chat Info show about a blocked leave. */

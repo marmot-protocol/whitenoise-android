@@ -17,6 +17,8 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,16 +101,122 @@ class BlockedLeaveCancellationCoverageTest {
         assertCancelLeaveRestoresTheGroup(controller, engine)
     }
 
-    /** While the leave is outstanding, only a return from LEFT proves that the account stayed. */
+    /** MarmotKit cancelled the leave and only its answer got lost. The old window must not keep the chat blocked. */
     @Test
-    fun memberReadEndsAnOutstandingLeaveOnlyAfterAReturn() {
-        for (leave in listOf(BlockedLeave.BLOCKED, BlockedLeave.GOING_ON)) {
-            assertTrue(leave.endsWithMemberRead(participation = null, previous = SelfMembershipFfi.LEFT))
-            assertTrue(leave.endsWithMemberRead(participation = ACTIVE, previous = SelfMembershipFfi.LEFT))
-            assertFalse(leave.endsWithMemberRead(participation = LEAVING, previous = SelfMembershipFfi.LEFT))
-            assertFalse(leave.endsWithMemberRead(participation = ACTIVE, previous = SelfMembershipFfi.MEMBER))
-            assertFalse(leave.endsWithMemberRead(participation = null, previous = SelfMembershipFfi.MEMBER))
+    fun cancellationWhoseAnswerIsLostFreesTheChat() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        engine.cancelBreaksOff = CancelBreak.BEFORE_THE_ANSWER_ARRIVES
+        assertCancelLeaveRestoresTheGroup(controller, engine)
+        assertNull("the cancellation did not fail", controller.lastMutationError)
+        assertEquals("the old window is still up", engine.frame.revision, controller.window.frame?.revision)
+        assertTrue("its permissions are outdated", controller.canSendMessages)
+        engine.block()
+        assertOffersCancelLeave(controller)
+        assertFalse("the next window counts again", controller.canSendMessages)
+    }
+
+    /** The same error before anything was saved. The member list looks the same, so it must not free the chat. */
+    @Test
+    fun cancellationThatFailsKeepsTheLeaveAndCanBeRepeated() {
+        for (published in listOf(true, false)) {
+            val engine = BlockedLeaveEngine(blocked = true, leavePublished = published)
+            val controller = openChat(engine)
+            assertOffersCancelLeave(controller)
+            engine.cancelBreaksOff = CancelBreak.BEFORE_THE_LEAVE_IS_CLEARED
+            assertFalse(onMain { controller.cancelBlockedLeave() })
+            assertNotNull("the failure must be shown", controller.lastMutationError)
+            assertFalse(controller.canSendMessages)
+            assertOffersCancelLeave(controller)
+            engine.cancelBreaksOff = null
+            assertTrue(onMain { controller.cancelBlockedLeave() })
+            assertNull(controller.lastMutationError)
+            assertFalse(controller.showsBlockedLeave)
+            assertTrue(controller.isSelfMember)
+            assertEquals(2, engine.cancellations.size)
         }
+    }
+
+    /**
+     * The leave is cleared, but the membership write failed. MarmotKit still reads as left then, and refuses a second
+     * cancellation. Nothing proves the outcome until MarmotKit repairs the membership, so the chat waits for that.
+     */
+    @Test
+    fun cancellationWithoutItsMembershipWriteWaitsForMarmotKit() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        engine.cancelBreaksOff = CancelBreak.BEFORE_THE_MEMBERSHIP_IS_WRITTEN
+        repeat(2) {
+            assertFalse(onMain { controller.cancelBlockedLeave() })
+            assertNotNull("the failure must be shown", controller.lastMutationError)
+            assertFalse(controller.canSendMessages)
+        }
+        engine.reopenAccount()
+        settles { controller.canSendMessages && !controller.showsBlockedLeave }
+        assertTrue(controller.isSelfMember)
+    }
+
+    /** MarmotKit reports the leave as over while the answer is lost. Then nothing may claim that Cancel failed. */
+    @Test
+    fun lostAnswerAfterTheGroupUpdateShowsNoFailure() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        engine.cancelBreaksOff = CancelBreak.BEFORE_THE_ANSWER_ARRIVES
+        engine.beforeDetails = {
+            engine.beforeDetails = {}
+            controller.applyGroupStateForTest(engine.group())
+        }
+        assertFalse("the group update overtook the read", onMain { controller.cancelBlockedLeave() })
+        assertEquals(BlockedLeave.OVER, controller.blockedLeave)
+        assertNull("nothing failed", controller.lastMutationError)
+        assertTrue(onMain { controller.refreshManagementState() })
+        assertTrue(controller.canSendMessages)
+    }
+
+    /** An ordinary refresh under a window that says leaving changes nothing, whatever membership it returns. */
+    @Test
+    fun ordinaryRefreshUnderALeavingWindowChangesNothing() {
+        val engine = BlockedLeaveEngine(blocked = true)
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        assertTrue(onMain { controller.refreshManagementState() })
+        assertOffersCancelLeave(controller)
+        engine.endLeave()
+        assertFalse("a member that still reads as left is not settled", onMain { controller.refreshManagementState() })
+        assertOffersCancelLeave(controller)
+        assertFalse(controller.canSendMessages)
+        engine.goLive()
+        settles { controller.canSendMessages && !controller.showsBlockedLeave }
+        assertEquals(emptyList<Pair<String, String>>(), engine.cancellations)
+    }
+
+    /**
+     * When a read that lists the account as a member ends the notice, in every state. A row is the leave and the
+     * membership before the read. A column is the reason for the read and what the window says.
+     */
+    @Test
+    fun memberReadEndsTheLeaveOnlyWithProof() {
+        val columns =
+            listOf(
+                MemberRead.OTHER to ACTIVE,
+                MemberRead.REFRESH to null,
+                MemberRead.REFRESH to LEAVING,
+                MemberRead.REFRESH to ACTIVE,
+                MemberRead.AFTER_CANCEL to null,
+                MemberRead.AFTER_CANCEL to LEAVING,
+                MemberRead.AFTER_CANCEL to ACTIVE,
+            )
+        val rows =
+            BlockedLeave.entries.flatMap { leave ->
+                listOf(SelfMembershipFfi.LEFT, SelfMembershipFfi.MEMBER).map { previous ->
+                    val cells = columns.map { (read, window) -> leave.endsWithMemberRead(read, window, previous) }
+                    (listOf("$leave, was $previous") + cells.map { if (it) "ends" else "-" }).joinToString(" | ")
+                }
+            }
+        assertEquals(MEMBER_READ_TABLE.trimIndent(), (listOf(MEMBER_READ_COLUMNS) + rows).joinToString("\n"))
     }
 
     /**
@@ -216,6 +324,10 @@ class BlockedLeaveCancellationCoverageTest {
         listOf(
             "blocked" to { _, _ -> },
             "blocked, then a details read" to { controller, _ -> assertTrue(controller.refreshManagementState()) },
+            "blocked, then a cancel that failed" to { controller, engine ->
+                engine.cancelBreaksOff = CancelBreak.BEFORE_THE_LEAVE_IS_CLEARED
+                assertFalse(controller.cancelBlockedLeave())
+            },
             "goes on" to { controller, engine ->
                 controller.applyGroupStateForTest(engine.group().copy(leaveBlocked = false))
             },
@@ -239,6 +351,11 @@ class BlockedLeaveCancellationCoverageTest {
                 engine.detailsFailure = IllegalStateException("details unavailable")
                 assertFalse(controller.cancelBlockedLeave())
                 assertEquals(1, engine.cancellations.size)
+            },
+            "cancelled, answer lost, members read" to { controller, engine ->
+                engine.announcesCancellation = false
+                engine.cancelBreaksOff = CancelBreak.BEFORE_THE_ANSWER_ARRIVES
+                assertTrue(controller.cancelBlockedLeave())
             },
             "removed from the group" to { controller, engine ->
                 controller.applyGroupStateForTest(engine.group().copy(selfMembership = SelfMembershipFfi.REMOVED))
@@ -309,17 +426,35 @@ class BlockedLeaveCancellationCoverageTest {
                 BlockedLeaveNotice.CANCEL to "cancel",
                 BlockedLeaveNotice.REFRESH to "refresh",
             )
+        const val MEMBER_READ_COLUMNS =
+            "leave | other | refresh, no window | refresh, leaving | refresh, member | " +
+                "cancel, no window | cancel, leaving | cancel, member"
+        const val MEMBER_READ_TABLE = """
+            leave | other | refresh, no window | refresh, leaving | refresh, member | cancel, no window | cancel, leaving | cancel, member
+            NONE, was LEFT | - | - | - | - | - | - | -
+            NONE, was MEMBER | - | - | - | - | - | - | -
+            BLOCKED, was LEFT | - | ends | - | ends | ends | ends | ends
+            BLOCKED, was MEMBER | - | - | - | - | - | - | -
+            GOING_ON, was LEFT | - | ends | - | ends | ends | ends | ends
+            GOING_ON, was MEMBER | - | - | - | - | - | - | -
+            OVER, was LEFT | - | ends | ends | ends | ends | ends | ends
+            OVER, was MEMBER | - | ends | ends | ends | ends | ends | ends
+            CANCELLED, was LEFT | - | ends | ends | ends | ends | ends | ends
+            CANCELLED, was MEMBER | - | ends | ends | ends | ends | ends | ends
+        """
         const val NOTICE_COLUMNS =
             "leave | no window | opening | live, blocked | live, goes on | member | left | removed"
         const val NOTICE_TABLE = """
             leave | no window | opening | live, blocked | live, goes on | member | left | removed
             blocked | cancel, grey | cancel, grey | cancel | cancel, grey | cancel, grey | - | -
             blocked, then a details read | cancel, grey | cancel, grey | cancel | cancel, grey | cancel, grey | - | -
+            blocked, then a cancel that failed | cancel, grey | cancel, grey | cancel | cancel, grey | cancel, grey | - | -
             goes on | - | - | cancel | - | - | - | -
             goes on, then a details read | - | - | cancel | - | - | - | -
             over, members unread | refresh | cancel, grey | cancel | cancel, grey | refresh | - | -
             over, members read | - | - | - | - | - | - | -
             cancelled, members unread | refresh | refresh | refresh | refresh | refresh | refresh | refresh
+            cancelled, answer lost, members read | - | - | - | - | - | - | -
             removed from the group | - | - | - | - | - | - | -
         """
     }

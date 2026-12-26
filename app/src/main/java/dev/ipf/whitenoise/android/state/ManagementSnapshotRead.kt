@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.state.MemberRead.REFRESH
 
 internal enum class ManagementSnapshotRead {
     APPLIED,
@@ -10,7 +11,7 @@ internal enum class ManagementSnapshotRead {
 }
 
 /** Distinguishes a superseded successful read from a failed read or a changed owner. */
-internal suspend fun ConversationController.readManagementSnapshot(): ManagementSnapshotRead {
+internal suspend fun ConversationController.readManagementSnapshot(read: MemberRead = REFRESH): ManagementSnapshotRead {
     val account = conversationAccountRef ?: return ManagementSnapshotRead.UNAVAILABLE
     val requestToken = managementStateLifetime.advance()
     val authorityEpoch = mutationPresentation.groupAuthorityEpoch
@@ -39,7 +40,7 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
                     ManagementSnapshotRead.UNAVAILABLE
                 superseded || !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ->
                     ManagementSnapshotRead.SUPERSEDED
-                applyManagementSnapshot(account, refreshed.details, refreshed.managementState) ->
+                applyManagementSnapshot(account, refreshed.details, refreshed.managementState, read) ->
                     ManagementSnapshotRead.APPLIED
                 else -> ManagementSnapshotRead.UNAVAILABLE
             }

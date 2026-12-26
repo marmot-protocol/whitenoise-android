@@ -14,11 +14,23 @@ import kotlinx.coroutines.channels.Channel
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** The step of a native cancellation that fails. Everything before it is already saved. */
+internal enum class CancelBreak {
+    /** Nothing was saved, so the leave is still there. */
+    BEFORE_THE_LEAVE_IS_CLEARED,
+
+    /** The leave is gone, but the account still reads as LEFT until MarmotKit opens the account again. */
+    BEFORE_THE_MEMBERSHIP_IS_WRITTEN,
+
+    /** The cancellation is complete, only its answer is lost. */
+    BEFORE_THE_ANSWER_ARRIVES,
+}
+
 /**
  * One group of three as the pinned MarmotKit reports it while this account's leave is blocked. The group stream and
  * the conversation window carry the leave. The details snapshot carries only the membership, so it reads like a
- * finished departure although the account is still among the members. A leave that never went out ([leavePublished] is
- * false) is recorded all the same, and leaves the account a member.
+ * finished departure: a published leave already reads as LEFT although the account is still among the members. A leave
+ * that never went out ([leavePublished] is false) is recorded all the same, and leaves the account a member.
  */
 internal class BlockedLeaveEngine(
     @Volatile private var blocked: Boolean,
@@ -31,6 +43,10 @@ internal class BlockedLeaveEngine(
     /** False models the first window of an opening chat, which withholds every permission until MDK is live. */
     @Volatile private var windowIsLive = true
 
+    /** The membership that MarmotKit wrote down, which is what every read returns. */
+    @Volatile private var membership =
+        if (blocked && leavePublished) SelfMembershipFfi.LEFT else SelfMembershipFfi.MEMBER
+
     @Volatile private var installed = window()
 
     /** The sidecar of the newest window. */
@@ -42,7 +58,13 @@ internal class BlockedLeaveEngine(
     /** False keeps the streams silent after a cancellation, so the last window still offers one. */
     @Volatile var announcesCancellation = true
 
-    /** The account and group of every native cancellation. */
+    /** Runs before every details read. */
+    @Volatile var beforeDetails: () -> Unit = {}
+
+    /** Where the next cancellations break off with an error. Null lets them succeed. */
+    @Volatile var cancelBreaksOff: CancelBreak? = null
+
+    /** The account and group of every native cancellation, also of those that return an error. */
     val cancellations = CopyOnWriteArrayList<Pair<String, String>>()
 
     /** The streams an open conversation reads. */
@@ -70,12 +92,20 @@ internal class BlockedLeaveEngine(
     /** The other admin steps down first, which blocks this account's leave. */
     fun block() {
         blocked = true
+        if (leavePublished) membership = SelfMembershipFfi.LEFT
         announce()
     }
 
     /** The leave is cancelled on MarmotKit's side, without a word on the streams. */
     fun endLeave() {
         blocked = false
+        membership = SelfMembershipFfi.MEMBER
+    }
+
+    /** Opening the account again repairs a membership whose write failed, and tells the streams. */
+    fun reopenAccount() {
+        if (!blocked) membership = SelfMembershipFfi.MEMBER
+        announce()
     }
 
     /** Opens the conversation the way the app does, and waits for its first window. */
@@ -108,7 +138,7 @@ internal class BlockedLeaveEngine(
     /** The group record as the stream delivers it, with the leave. */
     fun group(): AppGroupRecordFfi =
         conversationTimelineTestGroup().copy(
-            selfMembership = membership(),
+            selfMembership = membership,
             leaveRequestPending = blocked,
             leaveRequestedAtMs = if (blocked) 1uL else null,
             leaveBlocked = blocked,
@@ -116,12 +146,13 @@ internal class BlockedLeaveEngine(
 
     /** The details snapshot, whose record and capabilities say nothing about the leave. */
     fun details(): GroupConversationSnapshotFfi {
+        beforeDetails()
         detailsFailure?.let { throw it }
         val snapshot = groupConversationSnapshotFixture("Timeline group", admin = true)
         return snapshot.copy(
             details =
                 snapshot.details.copy(
-                    group = snapshot.details.group.copy(selfMembership = membership()),
+                    group = snapshot.details.group.copy(selfMembership = membership),
                     members = members(),
                     mlsState = snapshot.details.mlsState.copy(memberCount = MEMBER_COUNT),
                 ),
@@ -133,17 +164,25 @@ internal class BlockedLeaveEngine(
         conversationTimelineGroupRoster().copy(
             members = members(),
             memberCount = MEMBER_COUNT,
-            selfMembership = membership(),
+            selfMembership = membership,
         )
 
-    /** Records the call and makes the account a member again. */
+    /**
+     * Records the call, clears the leave, makes the account a member again and tells the streams, in MarmotKit's order.
+     * An error after a step keeps what the steps before it wrote. A leave that is not blocked is refused.
+     */
     private fun cancel(
         account: String,
         groupIdHex: String,
     ) {
         cancellations += account to groupIdHex
+        check(blocked) { "LeaveNotBlocked" }
+        check(cancelBreaksOff != CancelBreak.BEFORE_THE_LEAVE_IS_CLEARED) { "native storage unavailable" }
         blocked = false
+        check(cancelBreaksOff != CancelBreak.BEFORE_THE_MEMBERSHIP_IS_WRITTEN) { "native storage unavailable" }
+        membership = SelfMembershipFfi.MEMBER
         if (announcesCancellation) announce()
+        check(cancelBreaksOff != CancelBreak.BEFORE_THE_ANSWER_ARRIVES) { "native response lost" }
     }
 
     /** Delivers the current state on both streams, the group record first. */
@@ -153,9 +192,6 @@ internal class BlockedLeaveEngine(
         groupUpdates.trySend(group())
         windowUpdates.trySend(installed.page)
     }
-
-    /** A blocked leave already reads as LEFT once it was published, although the account is still among the members. */
-    private fun membership() = if (blocked && leavePublished) SelfMembershipFfi.LEFT else SelfMembershipFfi.MEMBER
 
     /** This account, the former admin and one more member. */
     private fun members(): List<GroupMemberDetailsFfi> {
