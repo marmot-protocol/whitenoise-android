@@ -5,9 +5,10 @@ import dev.ipf.whitenoise.android.core.withholdsPictures
 
 /**
  * Whether the pictures of one chat may be requested right now (#6279). Every download of such a picture can wait
- * behind others, so it asks here when its turn comes. The answer is the chat's own rule over MDK's records, the one the
- * chat list holds and the one of the open [page], and it is no while the user is leaving the chat. The user's own
- * pictures never wait. Whether someone is blocked is decided by the place that shows them.
+ * behind others, so it asks here when its turn comes. The answer is the chat's own rule over MDK's records, which are
+ * the row and the group record in the chat list and the record of the open [page]. It is no while the user is leaving
+ * the chat, and for a chat that none of them knows, because it was deleted or its membership is still being read. The
+ * user's own pictures never wait. Whether someone is blocked is decided by the place that shows them.
  */
 internal data class ChatPictures(
     val appState: WhiteNoiseAppState,
@@ -21,44 +22,59 @@ internal data class ChatPictures(
         group: String,
     ): Boolean = accountRef == account && groupIdHex.equals(group, ignoreCase = true)
 
-    /** The user's own picture always, and everything else while no record of this chat withholds it. */
-    override fun allows(owner: String?): Boolean = ownsProfile(owner) || !withheld()
-
-    /** Whether [owner] is one of the accounts on this device. */
-    private fun ownsProfile(owner: String?): Boolean =
-        appState.accounts.any { account ->
-            account.accountIdHex.equals(owner, ignoreCase = true)
-        }
+    /** The user's own picture always, and everything else while the user is known to be in this chat. */
+    override fun allows(owner: String?): Boolean =
+        appState.ownsProfile(owner) || (!isWithheld() && (openPage != null || listed == false))
 
     /**
-     * The rule over every record of this chat, because MDK reports a leave to each of them on its own. A join that
-     * MDK has not confirmed is the [page]'s to judge while it is open, and the chat list's otherwise.
+     * Whether any record of this chat withholds its pictures, because MDK reports a departure to each of them on its
+     * own. A join that MDK has not confirmed is the [page]'s to judge while it is open, and the chat list's otherwise.
      */
-    private fun withheld(): Boolean {
-        val list = appState.attachedChatList
-        val withheldHere = page?.withholdsPictures ?: list.unconfirmedInviteJoins.isUnconfirmed(accountRef, groupIdHex)
-        return withheldHere ||
-            list.leavingChats.contains(accountRef, groupIdHex) ||
-            list
-                .forAccount(accountRef)
-                ?.groupRecordsById
-                ?.get(groupIdHex)
-                ?.withholdsPictures == true
+    fun isWithheld(): Boolean {
+        val lists = appState.attachedChatList
+        val unconfirmed = openPage == null && lists.unconfirmedInviteJoins.isUnconfirmed(accountRef, groupIdHex)
+        return unconfirmed ||
+            page?.withholdsPictures == true ||
+            lists.leavingChats.contains(accountRef, groupIdHex) ||
+            listed == true
     }
+
+    /** The [page] while it is open. A closed page hears of no change any more, so the chat list decides. */
+    private val openPage: ConversationController?
+        get() = page?.takeUnless { it.controllerCleared }
+
+    /** What the chat list says, or null when it does not know this chat. */
+    private val listed: Boolean?
+        get() = appState.attachedChatList.answeringFor(accountRef)?.withholdsPicturesOf(groupIdHex)
 }
 
+/** Whether [groupIdHex] withholds its pictures by its row or its group record, or null when neither knows it. */
+private fun ChatsController.withholdsPicturesOf(groupIdHex: String): Boolean? {
+    val row = chatRowsByGroup.withholdsPictures(chatRowKey(groupIdHex))
+    val record = groupRecordsById[groupIdHex]?.withholdsPictures
+    return if (row == true || record == true) true else row ?: record
+}
+
+/** Whether [owner] is one of the accounts on this device. */
+internal fun WhiteNoiseAppState.ownsProfile(owner: String?): Boolean =
+    accounts.any { account ->
+        account.accountIdHex.equals(owner, ignoreCase = true)
+    }
+
 /**
- * The permission for a profile opened from [chat]. [personHex]'s pictures belong to that chat, and so do everyone's
- * while that person's key is still being read. Other people on the profile are not part of it.
+ * The permission for a profile. [personHex]'s pictures belong to the [chat] it was opened from, and so do everyone's
+ * while that person's key is still being read. A profile of no chat was looked up, so its person always loads. Other
+ * people on the profile follow [others].
  */
 internal data class ProfilePictures(
-    val chat: ChatPictures,
+    val chat: ChatPictures?,
     val personHex: String?,
+    val others: PicturePermission,
 ) : PicturePermission {
-    /** Another person's picture at once, and [personHex]'s while [chat] allows it. */
+    /** Whether the chat of this profile lets [owner]'s picture load, or [others] for anyone but its person. */
     override fun allows(owner: String?): Boolean {
         val someoneElse = personHex != null && !personHex.equals(owner, ignoreCase = true)
-        return someoneElse || chat.allows(owner)
+        return if (someoneElse) others.allows(owner) else chat?.allows(owner) != false
     }
 }
 

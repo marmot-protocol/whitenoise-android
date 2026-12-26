@@ -44,7 +44,6 @@ import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -54,8 +53,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * A chat the user left, or an invitation they declined, shows initials everywhere and asks nobody for a picture
- * (#6279). Draws every place of the chat and records the real requests, with a joined chat as the control.
+ * A chat the user left or was removed from, or an invitation they declined, shows initials everywhere and asks nobody
+ * for a picture (#6279). Draws every place of the chat and records the real requests, with a joined chat as the control.
  * [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -79,7 +78,25 @@ class LeftChatPicturesTest {
         assertEquals(groupPicturePlaces.associate { it.name to NONE }, stage.requestsOf(groupPicturePlaces, chat))
     }
 
-    /** The same places of a joined group ask for exactly the pictures the test above withholds. */
+    /** The same for a group another member removed the user from. */
+    @Test
+    fun aGroupTheUserWasRemovedFromRequestsNoPictureAnywhere() {
+        val chat = stage.open(direct = false) { removed().copy(avatarUrl = GROUP_PICTURE_URL) }
+        assertEquals(groupPicturePlaces.associate { it.name to NONE }, stage.requestsOf(groupPicturePlaces, chat))
+    }
+
+    /** Somebody whose device was removed is still in the chat with another one, so nothing is withheld. */
+    @Test
+    fun aGroupThatOnlyThisDeviceIsGoneFromRequestsItsPictures() {
+        val chat =
+            stage.open(direct = false) {
+                accepted().copy(avatarUrl = GROUP_PICTURE_URL, selfMembership = SelfMembershipFfi.DEVICE_REMOVED)
+            }
+        stage.show(chat) { stage.HeaderAndSender(it) }
+        checks.await(GROUP_PICTURE_URL, PICTURE_URL)
+    }
+
+    /** The same places of a joined group ask for exactly the pictures the tests above withhold. */
     @Test
     fun aJoinedGroupRequestsItsPictures() {
         val chat = stage.open(direct = false) { accepted().copy(avatarUrl = GROUP_PICTURE_URL) }
@@ -90,6 +107,13 @@ class LeftChatPicturesTest {
     @Test
     fun aLeftDirectChatRequestsNoPicture() {
         val chat = stage.open { left() }.also { it.window.install(inviterHeader()) }
+        assertEquals(directPicturePlaces.associate { it.name to NONE }, stage.requestsOf(directPicturePlaces, chat))
+    }
+
+    /** The same for a direct chat whose other person removed the user. */
+    @Test
+    fun aDirectChatTheUserWasRemovedFromRequestsNoPicture() {
+        val chat = stage.open { removed() }.also { it.window.install(inviterHeader()) }
         assertEquals(directPicturePlaces.associate { it.name to NONE }, stage.requestsOf(directPicturePlaces, chat))
     }
 
@@ -116,6 +140,7 @@ class LeftChatPicturesTest {
     @Test
     fun aLeftChatAsksMdkForNoPicture() {
         val chat = stage.open(direct = false) { left() }
+        val chats = stage.attachChatList(chat.group)
         var joined by mutableStateOf(false)
         stage.show(chat) {
             val group = if (joined) fixture.accepted() else fixture.left()
@@ -127,7 +152,8 @@ class LeftChatPicturesTest {
         checks.assertNone()
 
         composeRule.runOnIdle {
-            chat.group = fixture.accepted()
+            chats.applyChatListRow(fixture.chatListRow(fixture.accepted()))
+            chats.applyLocalGroupUpdate(fixture.accepted())
             joined = true
         }
         checks.await(STORED_PICTURE_REQUEST, GROUP_IMAGE_REQUEST)
@@ -138,10 +164,17 @@ class LeftChatPicturesTest {
      * nothing asks for them again.
      */
     @Test
-    fun leavingAnOpenChatShowsInitialsAtOnceAndStopsRequests() {
+    fun leavingAnOpenChatShowsInitialsAtOnceAndStopsRequests() = assertInitialsAtOnce { left() }
+
+    /** The same when another member removes the user while the chat is open. */
+    @Test
+    fun aRemovalShowsInitialsInTheOpenChatAtOnceAndStopsRequests() = assertInitialsAtOnce { removed() }
+
+    /** Checks the open chat's first frame that knows the user is [gone], and what the chat asks for afterwards. */
+    private fun assertInitialsAtOnce(gone: InvitedProfileFixture.() -> AppGroupRecordFfi) {
         val chat = stage.open(direct = false) { accepted().copy(avatarUrl = GROUP_PICTURE_URL) }
         stage.show(chat) {
-            val left = it.group.selfMembership == SelfMembershipFfi.LEFT
+            val left = it.group.selfMembership != SelfMembershipFfi.MEMBER
             Column {
                 Box(Modifier.size(8.dp).background(if (left) Color(LEFT_COLOR) else Color.Transparent))
                 stage.HeaderAndSender(it)
@@ -151,10 +184,10 @@ class LeftChatPicturesTest {
         assertTrue("both pictures are on the screen", stage.pixels(PICTURE_COLOR) > 0)
 
         composeRule.mainClock.autoAdvance = false
-        composeRule.runOnUiThread { chat.applyGroupState(fixture.left().copy(avatarUrl = GROUP_PICTURE_URL)) }
+        composeRule.runOnUiThread { chat.applyGroupState(fixture.gone().copy(avatarUrl = GROUP_PICTURE_URL)) }
         repeat(10) { if (stage.pixels(LEFT_COLOR) == 0) composeRule.mainClock.advanceTimeByFrame() }
-        assertTrue("the screen knows that the user left", stage.pixels(LEFT_COLOR) > 0)
-        assertEquals("the first frame after leaving", 0, stage.pixels(PICTURE_COLOR))
+        assertTrue("the screen knows that the user is gone", stage.pixels(LEFT_COLOR) > 0)
+        assertEquals("the first frame after that", 0, stage.pixels(PICTURE_COLOR))
 
         composeRule.mainClock.autoAdvance = true
         checks.startOver()
@@ -179,9 +212,16 @@ class LeftChatPicturesTest {
 
     /** A new invitation to a chat the user left still waits for the answer, and joining again loads the pictures. */
     @Test
-    fun aNewInvitationWaitsAndJoiningAgainLoads() {
+    fun aNewInvitationWaitsAndJoiningAgainLoads() = assertJoiningAgainLoads { left() }
+
+    /** Somebody who was removed gets their pictures back the same way, with the chat still open. */
+    @Test
+    fun beingAddedBackWaitsAndJoiningAgainLoads() = assertJoiningAgainLoads { removed() }
+
+    /** Invites the user who is [gone] again with the chat open, and lets them join. */
+    private fun assertJoiningAgainLoads(gone: InvitedProfileFixture.() -> AppGroupRecordFfi) {
         lateinit var invited: InvitedProfileFixture
-        val group: InvitedProfileFixture.() -> AppGroupRecordFfi = { left().copy(avatarUrl = GROUP_PICTURE_URL) }
+        val group: InvitedProfileFixture.() -> AppGroupRecordFfi = { gone().copy(avatarUrl = GROUP_PICTURE_URL) }
         val chat =
             stage.open(
                 direct = false,
@@ -190,6 +230,7 @@ class LeftChatPicturesTest {
             )
         invited = fixture
         stage.show(chat) { stage.HeaderAndSender(it) }
+        checks.assertNone("before the invitation")
         composeRule.runOnIdle { chat.applyGroupState(invited.reinvited().copy(avatarUrl = GROUP_PICTURE_URL)) }
         assertTrue("the new invitation is open", chat.group.pendingConfirmation)
         checks.assertNone("an unanswered invitation")
@@ -212,33 +253,41 @@ class LeftChatPicturesTest {
                 stage.Sender(it)
             }
         }
-        repeat(20) { if (AvatarImageLoader.peek(photo) == null) checks.settle() }
-        assertNotNull(AvatarImageLoader.peek(photo))
+        checks.settleUntil("the photo is shown") { AvatarImageLoader.peek(photo) != null }
         checks.assertNone()
+    }
+
+    /** The row in the chat list follows MDK without a restart: removed, invited again and joined again. */
+    @Test
+    fun theRowLoadsAgainOnceTheUserIsBack() {
+        val chat = stage.open(direct = false) { removed().copy(avatarUrl = GROUP_PICTURE_URL) }
+        val chats = stage.attachChatList(chat.group)
+        stage.show(chat) { (chats.items + chats.archivedItems).forEach { stage.RowPicture(it) } }
+        checks.assertNone("removed")
+        val invitation = fixture.reinvited().copy(avatarUrl = GROUP_PICTURE_URL)
+        composeRule.runOnIdle { stage.knownFrom(invitation) }
+        checks.assertNone("invited again")
+        composeRule.runOnIdle { stage.knownFrom(invitation.copy(pendingConfirmation = false)) }
+        checks.await(GROUP_PICTURE_URL)
     }
 
     /** The same person in another chat that is still joined loads as before, beside the chat the user left. */
     @Test
     fun theSamePersonInAJoinedChatStillLoads() {
         val chat = stage.open { left() }
+        val joined = stage.otherGroup()
+        stage.attachChatList(chat.group)
+        composeRule.runOnIdle { stage.knownFrom(joined) }
         var other by mutableStateOf(false)
         stage.show(chat) {
             Column {
                 stage.RowPicture(fixture.row(fixture.left()))
-                if (other) stage.RowPicture(fixture.row(fixture.accepted().copy(groupIdHex = "88".repeat(32))))
+                if (other) stage.RowPicture(fixture.row(joined))
             }
         }
         checks.assertNone()
 
         composeRule.runOnIdle { other = true }
-        checks.await(PICTURE_URL)
-    }
-
-    /** A chat another member removed the user from is not part of this rule and loads as before. */
-    @Test
-    fun aChatTheUserWasRemovedFromIsUnchanged() {
-        val chat = stage.open(direct = false) { removed() }
-        stage.show(chat) { stage.Sender(it) }
         checks.await(PICTURE_URL)
     }
 

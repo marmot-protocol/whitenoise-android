@@ -253,6 +253,7 @@ internal suspend fun ChatsController.departWithoutChatRow(
     val details = chatDepartureGroupDetails(attempt.account, attempt.groupId)
     if (!attempt.isCurrent()) return false
     return if (details == null) {
+        appState.withholdDeletedChatPictures(attempt.account, attempt.groupId)
         attempt.cleanupOnly = true
         true
     } else {

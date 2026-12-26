@@ -60,8 +60,11 @@ internal suspend fun <T> WhiteNoiseAppState.whileLeaving(
     try {
         return leave()
     } finally {
-        withContext(NonCancellable) { adoptRecordedLeave(accountRef, groupIdHex, page) }
-        leaving.count(accountRef, groupIdHex, -1)
+        try {
+            withContext(NonCancellable) { adoptRecordedLeave(accountRef, groupIdHex, page) }
+        } finally {
+            leaving.count(accountRef, groupIdHex, -1)
+        }
     }
 }
 
@@ -75,7 +78,10 @@ internal suspend fun <T> ChatsController.whileLeaving(
 internal suspend fun ConversationController.leavingThisChat(leave: suspend () -> Boolean): Boolean =
     withMutationLockResult(false) { appState.whileLeaving(boundAccountRef, group.groupIdHex, this, leave) }
 
-/** Shows a leave MDK has recorded in the chat list and on the open [page]. An unreadable row changes nothing. */
+/**
+ * Shows a leave MDK has recorded in the chat list and on the open [page]. An unreadable row changes nothing. A chat
+ * outside the loaded list only has its group record changed, because its row belongs to another part of the list.
+ */
 private suspend fun WhiteNoiseAppState.adoptRecordedLeave(
     accountRef: String?,
     groupIdHex: String,
@@ -83,21 +89,38 @@ private suspend fun WhiteNoiseAppState.adoptRecordedLeave(
 ) {
     val account = accountRef ?: return
     val row =
-        runCatching { marmotIoIfAvailable { chatListRow(account, groupIdHex) } }
+        runCatchingCancellable { marmotIoIfAvailable { chatListRow(account, groupIdHex) } }
             .getOrNull()
             ?.takeIf { it.withholdsPictures } ?: return
     attachedChatList.forAccount(account)?.let { chats ->
-        if (chats.containsGroup(groupIdHex)) chats.foldDeparture(row)
+        if (chats.containsGroup(groupIdHex)) chats.foldDeparture(row) else chats.foldRecordedLeave(row)
     }
     page?.adoptLeave(account, row)
 }
 
 /**
- * Folds MDK's [row] of a chat the user leaves into the list, and its leave into the group record, which reports it on a
- * stream of its own. The record outlives a chat that is deleted next, and still answers for its waiting downloads.
+ * Withholds the pictures of a chat that MDK has deleted on this device or does not know (#6279). No row or record is
+ * left that could report it, and what the list and an open page still hold would let a waiting download through.
  */
+internal fun WhiteNoiseAppState.withholdDeletedChatPictures(
+    account: String,
+    groupIdHex: String,
+) {
+    attachedChatList.answeringFor(account)?.let { it.chatRowsByGroup.withholdDeleted(it.chatRowKey(groupIdHex)) }
+    conversationControllers
+        .snapshot()
+        .filter { it.matchesConversation(account, groupIdHex) }
+        .forEach { it.selfMembership.chatDeleted = true }
+}
+
+/** Folds MDK's [row] of a chat the user leaves into the list and into the group record. */
 internal fun ChatsController.foldDeparture(row: ChatListRowFfi) {
     foldChatRow(row)
+    foldRecordedLeave(row)
+}
+
+/** Folds the leave of [row] into the group record, which reports it on a stream of its own. */
+private fun ChatsController.foldRecordedLeave(row: ChatListRowFfi) {
     val record = groupRecordsById[row.groupIdHex]?.takeIf { row.withholdsPictures } ?: return
     foldGroup(record.withLeaveOf(row), invalidateMembers = false, fromSubscription = false)
 }
@@ -110,6 +133,7 @@ private fun ConversationController.adoptLeave(
     val previous = group
     group = previous.withLeaveOf(row)
     selfMembership.stays = false
+    appState.releaseEvictedCapture(account, previous, group)
     if (groupStateUpdateRemovesSelf(previous, group)) markActiveAccountRemovedFromMembers(account)
 }
 

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOU
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.conversation.TopBarUnderTest
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageSenderAvatarSlot
@@ -104,6 +106,7 @@ internal class ChatPictureStage(
 
     /** Attaches the account's chat list, which holds [group] as both of MDK's streams delivered it. */
     fun attachChatList(group: AppGroupRecordFfi): ChatsController {
+        chatList?.onCleared()
         val chats = ChatsController(fixture.state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
         chatList = chats
         fixture.state.attachChatsController(chats)
@@ -122,6 +125,15 @@ internal class ChatPictureStage(
         chats.foldGroupRecordForTest(group)
         if (people.isNotEmpty()) chats.applyLocalGroupDetails(group, people.map(::member) + member(ACCOUNT))
         chats.recompute(scheduleBackgroundEnrichment = false)
+    }
+
+    /** Lets MDK know [group] and answer for its chat with [row], as a way out of the chat reads them. */
+    fun storeInMdk(
+        group: AppGroupRecordFfi,
+        row: AppGroupRecordFfi = group,
+    ) {
+        native.group = group
+        native.row = { fixture.chatListRow(row) }
     }
 
     /** A second group the user joined, which nobody of the first one invited them to. */
@@ -203,11 +215,13 @@ internal class ChatPictureStage(
             ConversationMessageSenderAvatarSlot(true, INVITER, chat, chat.appState, true, false, false, onClick = {})
         }
 
-    /** The picture of [item]'s row wherever chats are listed. */
+    /** The picture of [item]'s row wherever chats are listed, which is outside every open chat. */
     @Composable
     @Suppress("FunctionNaming")
     fun RowPicture(item: ChatListItem) {
-        ChatListItemAvatar(item, fixture.state, ACCOUNT_REF, title = "Alice", size = 48.dp)
+        CompositionLocalProvider(LocalPicturePermission provides null) {
+            ChatListItemAvatar(item, fixture.state, ACCOUNT_REF, title = "Alice", size = 48.dp)
+        }
     }
 
     /** How many pixels on the screen have exactly [color]. */

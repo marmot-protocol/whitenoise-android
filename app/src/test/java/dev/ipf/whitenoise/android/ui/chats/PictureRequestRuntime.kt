@@ -6,12 +6,15 @@ import dev.ipf.marmotkit.AvatarBytesFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.GroupInviteDeclineResultFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PollVoteFfi
 import dev.ipf.marmotkit.PollVotePageFfi
 import dev.ipf.marmotkit.TimelineUserReactionFfi
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.failSuspendedNativeCall
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import kotlinx.coroutines.runBlocking
 import java.lang.reflect.Proxy
@@ -28,8 +31,11 @@ internal class PictureRequestRuntime {
     /** The picture downloads MDK was asked for. */
     val requests = CopyOnWriteArrayList<String>()
 
-    /** The group as MDK stores it, for a decline that asks whether the invitation still stands. */
+    /** The group as MDK stores it, which a decline and every leave read. MDK knows no such group while it is null. */
     var group: AppGroupRecordFfi? = null
+
+    /** Whether the user is the only one left in the group, so leaving it is a local deletion. */
+    var soleMember = false
 
     /** The chat as MDK's list reports it, which every way of leaving reads before or after the change. */
     var row: suspend () -> ChatListRowFfi? = { null }
@@ -78,10 +84,13 @@ internal class PictureRequestRuntime {
                 val message = checkNotNull(args)[2] as String
                 listOf(TimelineUserReactionFfi("66".repeat(32), message, INVITER, "👍", 1uL))
             },
-            "groupDetails" to { _ ->
-                testGroupMutationResult(listOf(INVITER), emptyList()).details.copy(group = checkNotNull(group))
+            "groupDetails" to { args ->
+                group?.let { testGroupMutationResult(members, emptyList(), ACCOUNT, ACCOUNT_REF).details.copy(group = it) }
+                    ?: failSuspendedNativeCall(args, MarmotKitException.UnknownGroup(checkNotNull(args)[1] as String))
             },
-            "groupMembers" to { _ -> members },
+            "groupMembers" to { _ ->
+                members.map { AppGroupMemberRecordFfi(it, account = null, local = it == ACCOUNT) }
+            },
             "listMedia" to { _ -> emptyList<Any>() },
             "chatListRow" to { args -> answered(args) { row() } },
         )
@@ -91,13 +100,23 @@ internal class PictureRequestRuntime {
         mapOf(
             "leaveGroup" to { args -> answered(args) { leave().let { settled.summary } } },
             "cancelLeave" to { args -> answered(args) { cancelLeave() } },
-            "deleteGroupLocal" to { args -> answered(args) { row = { null } } },
+            "deleteGroupLocal" to { args -> answered(args) { forget() } },
+            "forgetGroupLocal" to { args -> answered(args) { forget().let { true } } },
             "declineGroupInvite" to { _ ->
                 testGroupMutationResult(listOf(INVITER), emptyList()).let {
                     GroupInviteDeclineResultFfi(it.details.group, it.summary)
                 }
             },
         )
+
+    /** Someone else is still in the group, unless the user is its [soleMember]. */
+    private val members get() = listOfNotNull(ACCOUNT, INVITER.takeUnless { soleMember })
+
+    /** MDK deletes the group on this device, so it has neither a record nor a row any more. */
+    private fun forget() {
+        group = null
+        row = { null }
+    }
 
     /**
      * Runs [answer] as the body of a proxied call, so it may wait or fail like the native one. A native call that does
@@ -115,10 +134,6 @@ internal class PictureRequestRuntime {
     companion object {
         /** A change MDK made and published. */
         private val settled = testGroupMutationResult(emptyList(), emptyList())
-
-        /** Someone else is still in the group, so leaving it is a request to MDK and not a local deletion. */
-        private val members =
-            listOf(ACCOUNT, INVITER).map { AppGroupMemberRecordFfi(it, account = null, local = it == ACCOUNT) }
 
         /** MDK was asked to download the picture it selected for a chat or person. */
         const val STORED_PICTURE_REQUEST = "requestAvatarAssets"

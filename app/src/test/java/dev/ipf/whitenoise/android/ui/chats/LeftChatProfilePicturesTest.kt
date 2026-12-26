@@ -37,8 +37,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The profile of a person opened from a chat the user left asks for neither their picture nor their banner (#6279),
- * and follows that chat while it is open. [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
+ * The profile of a person opened from a chat the user left or was removed from asks for neither their picture nor their
+ * banner (#6279), and follows that chat while it is open. [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -149,11 +149,26 @@ class LeftChatProfilePicturesTest {
         checks.await(PICTURE_URL, BANNER_URL)
     }
 
-    /** A chat another member removed the user from is not part of this rule. */
+    /** Another member removes the user while the profile is open, invites them again, and they join. */
     @Test
-    fun profileOpenedFromAChatTheUserWasRemovedFromStillLoads() {
-        openFromChat(invited.removed())
+    fun aRemovalHoldsTheOpenProfileUntilTheUserIsBack() {
+        val chat = openFromChat(invited.accepted())
         checks.await(PICTURE_URL, BANNER_URL)
+        composeRule.runOnIdle { chat.applyGroupState(invited.removed()) }
+        checks.startOver()
+        assertHeld()
+        composeRule.runOnIdle { chat.applyGroupState(invited.reinvited()) }
+        assertHeld()
+
+        composeRule.runOnIdle { scope.launch { chat.acceptInvite(notify = false) } }
+        checks.await(PICTURE_URL, BANNER_URL)
+    }
+
+    /** Opened from a message in a chat the user was removed from, the profile asks for nothing. */
+    @Test
+    fun profileOpenedFromAChatTheUserWasRemovedFromRequestsNothing() {
+        openFromChat(invited.removed())
+        assertHeld()
     }
 
     /** The chat after the user joined it a second time. */

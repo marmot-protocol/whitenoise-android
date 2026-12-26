@@ -169,7 +169,13 @@ private fun rememberDestinationAccountController(
             null
         }
     DisposableEffect(accountController) {
-        onDispose { accountController?.onCleared() }
+        accountController?.let { appState.attachedChatList.showInPicker(it, shown = true) }
+        onDispose {
+            accountController?.let {
+                appState.attachedChatList.showInPicker(it, shown = false)
+                it.onCleared()
+            }
+        }
     }
     LaunchedEffect(accountController, selectedAccountRef) {
         if (accountController != null && selectedAccountRef != null) {

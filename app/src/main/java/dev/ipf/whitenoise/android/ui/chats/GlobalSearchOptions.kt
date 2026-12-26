@@ -17,6 +17,9 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ProfilePresentationRevision
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.chatListAvatarFetchEligibility
+import dev.ipf.whitenoise.android.ui.common.FollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -37,6 +40,10 @@ private class GlobalSearchOptionsRequest
 
 private class GlobalSearchOptionsBoundaryOwner
 
+/**
+ * What the pickers of one search offer. [followed] and [withheldChats], the chats of [senderChats] that withhold their
+ * pictures, decide which senders show initials (#6279). [rememberGlobalSearchFilterOptions] reads both.
+ */
 internal data class GlobalSearchFilterScope(
     val folders: List<GlobalSearchFolderOption>,
     val chatChoices: List<ChatListItem>,
@@ -46,6 +53,8 @@ internal data class GlobalSearchFilterScope(
     val selfLabel: String,
     val accountRef: String?,
     val accountScope: String,
+    val followed: FollowedPeople = FollowedPeople.None,
+    val withheldChats: Set<String> = emptySet(),
 )
 
 private data class GlobalSearchOptionsResult(
@@ -153,7 +162,15 @@ internal fun rememberGlobalSearchFilterOptions(
     val active = state?.needsChatOrSenderOptions() ?: enabled
     // Read only while chat/sender options are active so closed or plain-text search skips profile invalidations.
     val profileRevision = if (active) appState.profileRevisionForCompose else null
-    return rememberProjectedGlobalSearchFilterOptions(scope, profileRevision, active) {
+    val withPeople =
+        if (active) {
+            val withheld =
+                scope.senderChats.filter { appState.chatListAvatarFetchEligibility(it, scope.accountRef).picturesWithheld }
+            scope.copy(followed = LocalFollowedPeople.current, withheldChats = withheld.mapTo(HashSet()) { it.id })
+        } else {
+            scope
+        }
+    return rememberProjectedGlobalSearchFilterOptions(withPeople, profileRevision, active) {
         globalSearchFilterOptions(appState, it)
     }
 }
@@ -193,8 +210,10 @@ internal fun rememberProjectedGlobalSearchFilterOptions(
             scope.senderChats.associate { canonicalChatListGroupId(it.id) to it.memberSnapshot }
         }
     val boundaryOwner = remember(boundary) { GlobalSearchOptionsBoundaryOwner() }
+    val people = scope.followed to scope.withheldChats
+    val texts = scope.titleCopy to scope.selfLabel
     val request =
-        remember(boundaryOwner, choices, rosters, scope.folders, scope.titleCopy, scope.selfLabel, profileRevision) {
+        remember(boundaryOwner, choices, rosters, scope.folders, texts, profileRevision, people) {
             GlobalSearchOptionsRequest()
         }
     var result by remember { mutableStateOf<GlobalSearchOptionsResult?>(null) }

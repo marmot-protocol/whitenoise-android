@@ -5,7 +5,7 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 
 /**
  * The chat a profile was opened from (#6279): its account, its group, and whether the chat withheld its pictures then,
- * as an unanswered invitation or a chat the user has left. It travels with that presentation like
+ * as an unanswered invitation or a chat the user left or was removed from. It travels with that presentation like
  * [ProfileGroupContext], so a profile opened from a search, a link or a code carries none.
  */
 internal data class ProfileInviteContext(
@@ -40,7 +40,7 @@ internal fun WhiteNoiseAppState.openChatRowProfile(
 }
 
 /**
- * Whether the people of [invite] show initials now. Leaving the chat starts that at once. Once pictures were withheld,
+ * Whether the people of [invite] show initials now. A departure starts that at once. Once pictures were withheld,
  * only a joined chat ends it, and a group that is not loaded right now keeps what it had when the profile opened.
  * [conversation] is the open page.
  */

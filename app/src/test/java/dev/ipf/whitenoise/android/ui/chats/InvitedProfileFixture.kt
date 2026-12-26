@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -23,6 +24,8 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.warmNpubsBlocking
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
+import dev.ipf.whitenoise.android.ui.common.rememberPeoplePictures
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsDetailsFixture
@@ -156,7 +159,8 @@ internal class InvitedProfileFixture(
         )
 
     /**
-     * The profile layer the shell draws over [content] in [look], for the open [conversation] or for the chat list.
+     * The profile layer the shell draws over [content] in [look], for the open [conversation] or for the chat list, with
+     * the picture permission every screen of the app starts from.
      */
     @Composable
     @Suppress("FunctionNaming")
@@ -166,17 +170,19 @@ internal class InvitedProfileFixture(
         content: @Composable () -> Unit,
     ) {
         ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
-            ProfileGroupForegroundCoordinator(
-                appState = state,
-                conversationController = conversation,
-                profileGroupForegroundState = foreground,
-                secureWindowEnabled = null,
-                profileSecurePolicy = SecureFlagPolicy.Inherit,
-                onOpenConversation = { _, _, _ -> },
-                onDismissProfile = state::clearPresentedProfile,
-                onClosePicker = {},
-                content = content,
-            )
+            CompositionLocalProvider(LocalPicturePermission provides rememberPeoplePictures(state)) {
+                ProfileGroupForegroundCoordinator(
+                    appState = state,
+                    conversationController = conversation,
+                    profileGroupForegroundState = foreground,
+                    secureWindowEnabled = null,
+                    profileSecurePolicy = SecureFlagPolicy.Inherit,
+                    onOpenConversation = { _, _, _ -> },
+                    onDismissProfile = state::clearPresentedProfile,
+                    onClosePicker = {},
+                    content = content,
+                )
+            }
         }
     }
 

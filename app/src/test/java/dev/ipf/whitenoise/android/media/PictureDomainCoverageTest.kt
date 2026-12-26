@@ -45,6 +45,58 @@ class PictureDomainCoverageTest {
         assertEquals("downloads without a permission", emptyList<String>(), undeclared.map { it.location })
     }
 
+    /** The same for the pictures MDK downloads itself. A caller that only reads what MDK stores needs none. */
+    @Test
+    fun picturesThatMdkDownloadsNameTheirPermission() {
+        val declared = """(?<!fun WhiteNoiseAppState\.)(?<![A-Za-z0-9_])"""
+        val patterns = listOf("durableAvatar", "requestAvatars").associateWith { Regex("$declared$it\\(") }
+        val calls =
+            mainSources.flatMap { file -> patterns.flatMap { (literal, pattern) -> calls(file, pattern, literal) } }
+        assertTrue("the scan found the callers", calls.size > 5)
+        val undeclared =
+            calls.filter { call ->
+                call.arguments.none { it.value == "mayRequest" || it.name == "mayRequest" } &&
+                    call.arguments.none { it.name == "acquireMissing" && it.value == "false" }
+            }
+        assertEquals("downloads by MDK without a permission", emptyList<String>(), undeclared.map { it.location })
+    }
+
+    /**
+     * The chats decide about every person's picture unless a place opts out (#6279), so each opt-out is named here with
+     * its reason. A new one fails until somebody has checked that no chat has a say there.
+     */
+    @Test
+    fun onlyReviewedPlacesLoadPicturesWhateverTheChatsSay() {
+        val optOut =
+            Regex(
+                """allowRemoteFetch\s*=\s*null\b|LocalPicturePermission\s+provides\s+null\b|""" +
+                    """(?<![\[A-Za-z0-9_.])LookedUpPictures\b|(?<!Applied)\bpermission\s*=\s*null\b""",
+            )
+        val found =
+            mainSources
+                .filter { file ->
+                    val code = file.text.lineSequence().filterNot { it.startsWith("import ") }
+                    ("Picture" in file.text || "Avatar" in file.text) && code.any(optOut::containsMatchIn)
+                }.map { it.name }
+        assertEquals("places that ask no chat", reviewedOptOuts.keys.sorted(), found.sorted())
+    }
+
+    /**
+     * Each picker row for a person that is given a picture also names whose permission it follows. The surface a picker
+     * opens over can be a joined chat, which says nothing about the people of other chats.
+     */
+    @Test
+    fun personPickerRowsNameTheirPermission() {
+        val row = Regex("""(?<![A-Za-z0-9_])WhiteNoisePickerItem\s*\.\s*person\(""")
+        val rows =
+            mainSources
+                .flatMap { file -> calls(file, row, "WhiteNoisePickerItem") }
+                .filter { call -> call.arguments.any { it.name == "avatarUrl" } }
+        assertTrue("the scan found the picker rows with a picture", rows.size > 1)
+        val undeclared = rows.filter { call -> call.arguments.none { it.name == "pictures" } }
+        assertEquals("picker rows without a permission", emptyList<String>(), undeclared.map { it.location })
+    }
+
     /**
      * Each production photo-editor inspection, preview and render names its worker domain: its draft's shared outgoing
      * domain, or single-use for an identity or contact picture. The renderer's single-use default is never relied on.
@@ -286,6 +338,19 @@ class PictureDomainCoverageTest {
         val mainSources: List<SourceFile> by lazy {
             mainKotlinFiles().map { SourceFile(it.name, it.readText()) }
         }
+
+        /** Every file that may load a picture without asking a chat, with the reason. */
+        val reviewedOptOuts =
+            mapOf(
+                "AvatarImageLoader.kt" to "loads a linked image again after the user tapped Retry",
+                "ChatListIdentifierResult.kt" to "shows the person whose key or address the user typed",
+                "EditedProfileImages.kt" to "shows the user's own profile while they edit it",
+                "GroupAvatarImageLoader.kt" to "has a short form that only tests use",
+                "PeopleFromChats.kt" to "defines the permission of people found by a lookup",
+                "ProfileEditContent.kt" to "shows the user's own profile while they edit it",
+                "ProfileImageFetch.kt" to "runs after the loader has asked everyone who waits",
+                "WebImageLoader.kt" to "shows the results of an image search the user started",
+            )
 
         /** The file whose registry maps a pick to its draft's outgoing domain. */
         const val OUTGOING_POLICY = "OutgoingDraftRegistry.kt"

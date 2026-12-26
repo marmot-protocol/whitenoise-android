@@ -54,6 +54,7 @@ internal fun ChatsController.foldGroup(
         if (fromSubscription) upgrades.changed(folded, previous)
     }
     if (fromSubscription) {
+        chatRowsByGroup.yieldToRecords(listOf(chatRowKey(record.groupIdHex)))
         if (!folded.pendingConfirmation) {
             appState.attachedChatList.unconfirmedInviteJoins.setUnconfirmed(
                 accountRef,
@@ -79,6 +80,7 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
             appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
             withRetainedName(retained)
         }
+    chatRowsByGroup.yieldToRecords(groups.keys.mapTo(HashSet(), ::chatRowKey))
     recomputeScope.launch { restoreChatUpgrades(previous) }
     groupRecordsById.values.forEach { record ->
         if (record.reinitialized || previous.isNotEmpty()) upgrades.changed(record, previous[record.groupIdHex])

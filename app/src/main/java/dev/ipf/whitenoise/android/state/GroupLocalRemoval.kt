@@ -132,10 +132,7 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
             )
         withContext(NonCancellable) {
             withContext(Dispatchers.Main.immediate) {
-                if (runtimeGeneration == runtime) {
-                    runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
-                    receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
-                }
+                if (runtimeGeneration == runtime) forgetDeletedGroup(account, groupIdHex)
             }
             onNativeCommitted()
             if (pending != null) {
@@ -145,6 +142,16 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
             }
         }
     }
+
+/** Ends what the running app still knows and does for a group that MDK has deleted on this device. */
+private fun WhiteNoiseAppState.forgetDeletedGroup(
+    account: String,
+    groupIdHex: String,
+) {
+    runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
+    receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
+    withholdDeletedChatPictures(account, groupIdHex)
+}
 
 /**
  * Finishes immediate native commits under the same capture guard used by journal replay. Callers run this under
@@ -207,10 +214,7 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLocalGroupDeleteCleanups
                     cleanup = {
                         withContext(NonCancellable) {
                             withContext(Dispatchers.Main.immediate) {
-                                if (runtimeGeneration == runtime) {
-                                    runtimeMirrors.groupSync.forgetGroupProgress(it.account, it.groupIdHex)
-                                    receivedVoiceTranscripts.forgetGroup(it.account, it.groupIdHex)
-                                }
+                                if (runtimeGeneration == runtime) forgetDeletedGroup(it.account, it.groupIdHex)
                                 dismissLocalDeleteFailure(it.account, it.groupIdHex)
                             }
                             finishLocalGroupDeleteCleanup(it, captureIsCurrent)

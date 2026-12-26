@@ -30,17 +30,23 @@ internal fun rememberKnownFromChats(
 
 /**
  * The fields a selection keeps of [person] when its screen is recreated: public references, a name to show until the
- * profile is read, and whether chats decide about the picture. Nothing a search found is kept.
+ * profile is read, and whether chats decide about the picture or a lookup did. Nothing a search found is kept.
  */
-internal fun savedRecipient(person: RecipientSearch.Candidate): List<String> =
-    listOf(person.accountIdHex, person.displayName, person.npub, person.knownFromChats?.toSaved().orEmpty())
+internal fun savedRecipient(person: RecipientSearch.Candidate): List<String> {
+    val picture = person.knownFromChats?.toSaved() ?: LOOKED_UP.takeIf { person.isLookedUp }
+    return listOf(person.accountIdHex, person.displayName, person.npub, picture.orEmpty())
+}
 
 /** The people [savedRecipient] kept in [saved]. An incomplete last person is dropped. */
 internal fun restoredRecipients(saved: List<String>): List<RecipientSearch.Candidate> =
     saved.chunked(SAVED_RECIPIENT_FIELDS).filter { it.size == SAVED_RECIPIENT_FIELDS }.map { fields ->
         val (hex, name, npub) = fields
-        val mark = RecipientSearch.KnownFromChats.fromSaved(fields.last())
-        RecipientSearch.Candidate(hex, name, npub, knownFromChats = mark)
+        val lookedUp = fields.last() == LOOKED_UP
+        val mark = RecipientSearch.KnownFromChats.fromSaved(fields.last()).takeUnless { lookedUp }
+        RecipientSearch.Candidate(hex, name, npub, isLookedUp = lookedUp, knownFromChats = mark)
     }
 
 private const val SAVED_RECIPIENT_FIELDS = 4
+
+/** Says that a saved person was looked up. No group ID looks like this. */
+private const val LOOKED_UP = "looked-up"

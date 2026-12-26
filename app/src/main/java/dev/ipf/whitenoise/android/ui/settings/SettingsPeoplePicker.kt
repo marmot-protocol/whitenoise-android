@@ -35,8 +35,11 @@ internal fun rememberSettingsPeople(
         remember(appState, owner, chats, appState.chatListItems, appState.archivedChatListItems) {
             appState.peopleKnownFrom(chats + appState.loadedChats(owner))
         }
-    val pictures = remember(appState, owner, chats) { appState.picturesOfPeopleIn(chats) }
     val followed = LocalFollowedPeople.current
+    val pictures =
+        remember(appState, owner, chats, followed) {
+            appState.picturesOfPeopleIn(chats, isFollowed = followed::contains)
+        }
     val people =
         remember(appState, candidates, known, followed, revision) {
             candidates.markedWith(known, appState, followed::contains)

@@ -106,9 +106,16 @@ class NotificationStoredSenderPictureTest {
      * initials and contacts no picture host, for the sender or the chat (#6279).
      */
     @Test
-    fun aLeftChatContactsNoPictureHost() =
+    fun aLeftChatContactsNoPictureHost() = assertNoPictureHost(SelfMembershipFfi.LEFT)
+
+    /** A late message of a chat the user was removed from gets the same card. */
+    @Test
+    fun aChatTheUserWasRemovedFromContactsNoPictureHost() = assertNoPictureHost(SelfMembershipFfi.REMOVED)
+
+    /** Checks the card of a message that arrives while the account's membership of the chat is [membership]. */
+    private fun assertNoPictureHost(membership: SelfMembershipFfi) =
         runBlocking {
-            withNotification(held(), storedBytes = null, membership = SelfMembershipFfi.LEFT) {
+            withNotification(held(), storedBytes = null, membership = membership) {
                 settle()
                 assertEquals(emptyList<String>(), downloads.toList())
                 assertNotEquals(Color.MAGENTA, senderPixel(checkNotNull(liveCard())))

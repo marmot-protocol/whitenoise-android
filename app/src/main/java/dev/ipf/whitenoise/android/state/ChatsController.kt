@@ -456,7 +456,7 @@ class ChatsController private constructor(
         return nextActivitySequence
     }
 
-    internal val chatRowsByGroup = LinkedHashMap<String, ChatListRowFfi>()
+    internal val chatRowsByGroup = RetainedChatRows()
     internal var selectedAvatarAssetsByGroup: Map<String, AvatarAssetFfi> = emptyMap()
 
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
@@ -1552,11 +1552,7 @@ class ChatsController private constructor(
     }
 
     private fun resetBackingState() {
-        selectedAvatarAssetsByGroup = emptyMap()
-        replaceChatRows(emptyList())
-        selectedPresentationsByGroup = emptyMap()
-        selectedPreviewsByGroup = emptyMap()
-        selectedActionsByGroup = emptyMap()
+        resetChatRows()
         groupRecordsById = emptyMap()
         groupRecordsLoaded = false
         invitationReads.clear()

@@ -98,6 +98,9 @@ internal class ConversationSelfLeftState(
      */
     var stays by mutableStateOf(false)
 
+    /** Whether the chat was deleted on this device while the page was open, so no record of it can change any more. */
+    var chatDeleted by mutableStateOf(false)
+
     /** Whether the roster drops this account: it left, and no other device of it keeps it in the group. */
     private val hidesAccount: Boolean
         get() = selfLeft && !accountStaysOnRoster
@@ -111,6 +114,7 @@ internal class ConversationSelfLeftState(
     /** Clears the departure latch, as a fresh reinvite does. */
     fun clearSelfLeft() {
         selfLeft = false
+        chatDeleted = false
         accountStaysOnRoster = false
     }
 

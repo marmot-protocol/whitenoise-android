@@ -12,11 +12,14 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
+import dev.ipf.whitenoise.android.core.withholdsPictures
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
+import dev.ipf.whitenoise.android.state.installGroupRecordSnapshot
 import dev.ipf.whitenoise.android.state.leaveGroup
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
@@ -113,17 +116,41 @@ class QueuedChatPicturesTest {
         assertTrue("the user is still a member", PICTURE_URL in checks.all())
     }
 
-    /** The row of a chat the user leaves while its picture waits. */
+    /** The row of a chat the user leaves, or is removed from, while its picture waits. */
     @Test
     fun aRowsWaitingPictureFollowsItsChat() {
         val chat = open()
+        listOf(fixture.left(), fixture.removed()).forEach { gone ->
+            val chats = stage.attachChatList(chat.group)
+            val asked =
+                waitingRequests({ PictureOf(chats) }, GROUP_PICTURE_URL) {
+                    chats.foldGroupRecordForTest(gone.withPicture())
+                }
+            assertEquals(gone.selfMembership.name, NONE, asked)
+        }
+    }
+
+    /** Somebody removes the user while pictures of the open chat wait. The page hears of it, and then the list. */
+    @Test
+    fun aRemovalStopsTheWaitingPicturesOfTheOpenChat() {
+        val chat = open()
         val chats = stage.attachChatList(chat.group)
-        assertEquals(
-            NONE,
-            waitingRequests({ chats.items.forEach { stage.RowPicture(it) } }, GROUP_PICTURE_URL) {
-                chats.foldGroupRecordForTest(fixture.left().withPicture())
-            },
-        )
+        val removed = fixture.removed().withPicture()
+        val reports =
+            mapOf(
+                "the page" to { chat.applyGroupState(removed) },
+                "the record in the list" to { chats.foldGroupRecordForTest(removed) },
+                "the row alone" to { chats.applyChatListRow(fixture.chatListRow(removed)) },
+            )
+        reports.forEach { (source, report) ->
+            composeRule.runOnIdle {
+                chat.group = chat.group.copy(selfMembership = fixture.accepted().selfMembership)
+                chats.applyChatListRow(fixture.chatListRow(fixture.accepted().withPicture()))
+                chats.foldGroupRecordForTest(fixture.accepted().withPicture())
+            }
+            val asked = waitingRequests({ stage.HeaderAndSender(chat) }, PICTURE_URL, GROUP_PICTURE_URL) { report() }
+            assertEquals(source, NONE, asked)
+        }
     }
 
     /**
@@ -134,15 +161,121 @@ class QueuedChatPicturesTest {
     fun aDeletedChatsWaitingPictureIsNotRequested() {
         val chat = open()
         val chats = stage.attachChatList(chat.group)
-        native.group = chat.group
-        native.row = { fixture.chatListRow(fixture.left().withPicture()) }
+        stage.storeInMdk(chat.group, row = fixture.left().withPicture())
         assertEquals(
             NONE,
-            waitingRequests({ chats.items.forEach { stage.RowPicture(it) } }, GROUP_PICTURE_URL) {
+            waitingRequests({ PictureOf(chats) }, GROUP_PICTURE_URL) {
                 stage.scope.launch { chats.leaveAndDeleteFromChatList(GROUP) }
             },
         )
         assertEquals("the chat is gone", emptyList<String>(), chats.items.map { it.group.groupIdHex })
+    }
+
+    /** MDK can report the departure with the chat's row alone, while its record of the group still says member. */
+    @Test
+    fun aDepartureThatOnlyTheRowReportsStopsAWaitingPicture() {
+        val chat = open()
+        val chats = stage.attachChatList(chat.group)
+        listOf(fixture.leaving(), fixture.left(), fixture.removed()).forEach { gone ->
+            composeRule.runOnIdle { chats.applyChatListRow(fixture.chatListRow(chat.group)) }
+            val asked =
+                waitingRequests({ PictureOf(chats) }, GROUP_PICTURE_URL) {
+                    chats.applyChatListRow(fixture.chatListRow(gone.withPicture()))
+                }
+            assertEquals(gone.selfMembership.name, NONE, asked)
+        }
+        assertEquals("the record", false, chats.groupRecordsById.getValue(GROUP).withholdsPictures)
+    }
+
+    /** The user leaves a chat the loaded list does not hold. Only the page, which then closes, asks MDK for the row. */
+    @Test
+    fun aLeaveOfAChatOutsideTheLoadedListStopsAWaitingPicture() {
+        val chat = open()
+        val chats = stage.attachChatList(stage.otherGroup())
+        composeRule.runOnIdle { chats.foldGroupRecordForTest(chat.group) }
+        native.row = { fixture.chatListRow(fixture.left().withPicture()) }
+        val found = fixture.row(chat.group)
+        assertEquals(NONE, requestsAfterLeaving({ stage.RowPicture(found) }) { chat.leaveGroup() })
+        assertEquals("the list still does not hold it", false, chats.containsGroup(GROUP))
+    }
+
+    /** The list shows the chats before MDK's records of their groups have arrived. */
+    @Test
+    fun aLeaveBeforeTheRecordsArriveStopsAWaitingPicture() {
+        val chat = open()
+        val chats = stage.attachChatList(chat.group)
+        composeRule.runOnIdle {
+            chats.installGroupRecordSnapshot(emptyMap())
+            chats.recompute()
+        }
+        stage.storeInMdk(chat.group, row = fixture.left().withPicture())
+        assertEquals(NONE, requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP) })
+    }
+
+    /** Leaving a group nobody else is in deletes it on this device, so MDK has no row that could report the leave. */
+    @Test
+    fun aGroupOnlyTheUserWasInRequestsNothingOnceItIsDeleted() {
+        val chat = open()
+        native.soleMember = true
+        listOf(true, false).forEach { delete ->
+            val chats = stage.attachChatList(chat.group)
+            stage.storeInMdk(chat.group)
+            val asked = requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP, deleteAfterLeave = delete) }
+            assertEquals("delete $delete", NONE, asked)
+        }
+    }
+
+    /** The same from the open chat, which is closed by the time its pictures would load. */
+    @Test
+    fun theOpenChatOfAGroupOnlyTheUserWasInRequestsNothingOnceItIsDeleted() {
+        val chat = open()
+        stage.attachChatList(chat.group)
+        fixture.state.attachConversationController(chat)
+        native.soleMember = true
+        stage.storeInMdk(chat.group)
+        val draw: @Composable () -> Unit = { stage.HeaderAndSender(chat) }
+        assertEquals(NONE, requestsAfterLeaving(draw, PICTURE_URL, GROUP_PICTURE_URL) { chat.leaveGroup() })
+    }
+
+    /** MDK no longer knows the group, so there is nothing to leave and the list only removes what is left of it. */
+    @Test
+    fun aGroupMdkNoLongerKnowsRequestsNothingOnceItIsRemoved() {
+        val chat = open()
+        listOf(true, false).forEach { delete ->
+            val chats = stage.attachChatList(chat.group)
+            native.group = null
+            native.row = { null }
+            val asked = requestsAfterLeaving({ PictureOf(chats) }) { chats.leaveGroup(GROUP, deleteAfterLeave = delete) }
+            assertEquals("delete $delete", NONE, asked)
+        }
+    }
+
+    /** The list connects again after leave and delete, and the group is in none of MDK's new records. */
+    @Test
+    fun aDeletedChatStaysSilentAfterTheListConnectsAgain() {
+        val chat = open()
+        val chats = stage.attachChatList(chat.group)
+        stage.storeInMdk(chat.group, row = fixture.left().withPicture())
+        val asked =
+            requestsAfterLeaving({ PictureOf(chats) }) {
+                chats.leaveAndDeleteFromChatList(GROUP)
+                chats.installGroupRecordSnapshot(emptyMap())
+            }
+        assertEquals(NONE, asked)
+    }
+
+    /** The user changes to another account, whose list replaces the one that knew about the leave. */
+    @Test
+    fun aLeaveFollowedByAnotherAccountsListStopsAWaitingPicture() {
+        val chat = open()
+        val chats = stage.attachChatList(chat.group)
+        stage.storeInMdk(chat.group, row = fixture.left().withPicture())
+        val asked =
+            requestsAfterLeaving({ PictureOf(chats) }) {
+                chats.leaveGroup(GROUP)
+                fixture.state.attachChatsController(ChatsController(fixture.state, "account-b") { _, _ -> emptyList() })
+            }
+        assertEquals(NONE, asked)
     }
 
     /** One group image downloads at a time, so the image MDK would decrypt for the header waits longest. */
@@ -195,7 +328,7 @@ class QueuedChatPicturesTest {
         meanwhile: () -> Unit,
     ): Set<String> {
         checks.startOver()
-        elsewhere.hold()
+        checks.takeEverySlot(elsewhere)
         composeRule.runOnIdle { fixture.state.openSenderProfile(chat, INVITER) }
         checks.settleUntil("the profile picture waits") { AvatarImageLoader.isInFlightForTest(PICTURE_URL) }
         checks.settle()
@@ -204,6 +337,27 @@ class QueuedChatPicturesTest {
         composeRule.runOnIdle { fixture.state.clearPresentedProfile() }
         releaseAndWait(PICTURE_URL)
         return asked()
+    }
+
+    /** The pictures of the chats [chats] shows. */
+    @Composable
+    @Suppress("FunctionNaming")
+    private fun PictureOf(chats: ChatsController) = chats.items.forEach { stage.RowPicture(it) }
+
+    /** What [draw] asked for when its turn came after [leave] was over. */
+    private fun requestsAfterLeaving(
+        draw: @Composable () -> Unit,
+        vararg pictures: String = arrayOf(GROUP_PICTURE_URL),
+        leave: suspend () -> Unit,
+    ): Set<String> {
+        var over = false
+        return waitingRequests(draw, *pictures) {
+            stage.scope.launch {
+                leave()
+                over = true
+            }
+            checks.settleUntil("the leave is over") { over }
+        }
     }
 
     /** What [queuedPlaces] of [chat] asked their hosts for after [meanwhile] ran while they waited. */
@@ -235,7 +389,7 @@ class QueuedChatPicturesTest {
         composeRule.runOnIdle { place = null }
         checks.settle()
         checks.startOver()
-        elsewhere.hold()
+        checks.takeEverySlot(elsewhere)
         composeRule.runOnIdle {
             drawn++
             place = draw
@@ -246,7 +400,7 @@ class QueuedChatPicturesTest {
         if (closes) composeRule.runOnIdle { place = null }
         checks.settle()
         assertEquals("nothing is requested before its turn", NONE, asked())
-        composeRule.runOnIdle { meanwhile() }
+        meanwhile()
         checks.settle()
         releaseAndWait(*pictures)
         return asked()

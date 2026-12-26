@@ -41,6 +41,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
 import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
 import dev.ipf.whitenoise.android.ui.settings.rememberSettingsPeople
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -81,6 +82,13 @@ class PeopleKnownFromChatsPicturesTest {
     @Test
     fun peopleOfALeftChatAreNotRequested() {
         open { left() }
+        assertEquals(lists.keys.associateWith { NONE }, requestsOfEveryList())
+    }
+
+    /** The same for a group another member removed the user from. */
+    @Test
+    fun peopleOfAChatTheUserWasRemovedFromAreNotRequested() {
+        open { removed() }
         assertEquals(lists.keys.associateWith { NONE }, requestsOfEveryList())
     }
 
@@ -226,17 +234,61 @@ class PeopleKnownFromChatsPicturesTest {
     @Test
     fun aListsWaitingPicturesFollowTheChat() {
         open { accepted() }
-        elsewhere.hold()
-        composeRule.runOnIdle { list = "New group" }
+        lists.keys.forEach { name ->
+            assertEquals(name, NONE, waitingRequestsOf(name) { chats.foldGroupRecordForTest(fixture.leaving()) })
+        }
+    }
+
+    /** MDK can report the leave with the chat's row alone, while its record of the group still says member. */
+    @Test
+    fun aListsWaitingPicturesFollowTheRowAlone() {
+        open { accepted() }
+        lists.keys.forEach { name ->
+            val asked = waitingRequestsOf(name) { chats.applyChatListRow(fixture.chatListRow(fixture.leaving())) }
+            assertEquals(name, NONE, asked)
+        }
+    }
+
+    /** Leaving a group nobody else is in, or one that is deleted at once, takes it off the list and out of MDK. */
+    @Test
+    fun aListsWaitingPicturesStopWhenTheChatIsDeleted() {
+        open { accepted() }
+        listOf(true, false).forEach { soleMember ->
+            stage.native.soleMember = soleMember
+            lists.keys.forEach { name ->
+                val row = if (soleMember) fixture.accepted() else fixture.left()
+                stage.storeInMdk(fixture.accepted(), row)
+                val asked =
+                    waitingRequestsOf(name) {
+                        val leave = stage.scope.launch { chats.leaveAndDeleteFromChatList(InvitedProfileFixture.GROUP) }
+                        checks.settleUntil("the leave is over") { leave.isCompleted }
+                        assertEquals("MDK deleted the group", null, stage.native.group)
+                    }
+                assertEquals("$name, alone $soleMember", NONE, asked)
+            }
+        }
+    }
+
+    /** What the closed list [name] of a joined chat asked for when its turn came after [change] ran. */
+    private fun waitingRequestsOf(
+        name: String,
+        change: () -> Unit,
+    ): Set<String> {
+        composeRule.runOnIdle { list = null }
+        knownFrom(fixture.accepted(), INVITER, OTHER_MEMBER)
+        checks.settle()
+        checks.startOver()
+        checks.takeEverySlot(elsewhere)
+        composeRule.runOnIdle { list = name }
         val pictures = listOf(PICTURE_URL, OTHER_PICTURE_URL)
         checks.settleUntil("both people's pictures wait") { pictures.all(AvatarImageLoader::isInFlightForTest) }
         composeRule.runOnIdle { list = null }
         checks.settle()
-        composeRule.runOnIdle { chats.foldGroupRecordForTest(fixture.leaving()) }
+        change()
         elsewhere.release()
         checks.settleUntil("both downloads had their turn") { pictures.none(AvatarImageLoader::isInFlightForTest) }
         checks.settle()
-        assertEquals(NONE, checks.all() - HeldPictureDownloads.urls)
+        return checks.all() - HeldPictureDownloads.urls
     }
 
     /** What each of [lists] asked for. */
