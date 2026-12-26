@@ -188,6 +188,9 @@ internal class MediaDownloadIntegrationFixture(
     /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
     @Volatile var onExplicitDemand: () -> Unit = {}
 
+    /** Runs on the IO thread as a Retry demand reaches MDK, before MDK acknowledges it. */
+    @Volatile var onRetryDemand: (String) -> Unit = {}
+
     /** Automatic requests still to refuse as policy-blocked, as MDK does before the host's approval lands. */
     val automaticPolicyBlocks = AtomicInteger()
 
@@ -457,6 +460,7 @@ internal class MediaDownloadIntegrationFixture(
                         nativePolicyBlockReasons.remove(key)
                     } else if (retry) {
                         retryDemands.incrementAndGet()
+                        onRetryDemand(key)
                         nativePhases.remove(key)
                         nativePolicyBlockReasons.remove(key)
                     } else {

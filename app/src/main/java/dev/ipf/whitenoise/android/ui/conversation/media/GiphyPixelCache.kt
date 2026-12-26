@@ -1,8 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
+import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.state.ConversationController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Room for the stills of about thirty GIF messages, so one that scrolls back needs no new decoder process (#5953). */
 private const val GIPHY_STILL_CACHE_MAX_BYTES = 16L * 1024 * 1024
@@ -38,9 +49,87 @@ internal fun giphyNeedsTap(
     shown: DecodedAttachmentPresentation?,
     url: String?,
 ): Boolean {
-    if (failed || !source.enabled || !source.keepsStill(shown)) return failed
+    if (shown == null) return failed
+    if (!source.keepsStill(shown) || !source.motionAllowed) return false
+    if (failed) return true
+    if (!source.enabled) return false
     val held = !loadsByItself && (source.fileMissing || url?.let(giphyByteCache::get) == null)
     return held || source.lostAgain
+}
+
+/** True when a GIPHY row should fetch or decode its bytes on this effect pass. */
+internal fun shouldStartGiphyLoad(
+    shouldLoad: Boolean,
+    presentation: DecodedAttachmentPresentation?,
+    animationSource: InlineAnimationSource,
+    failed: Boolean,
+    tappedRetry: Boolean,
+): Boolean =
+    !animationSource.lostAgain &&
+        (!failed || tappedRetry) &&
+        shouldLoad &&
+        (presentation == null || animationSource.fileMissing)
+
+/** Fetches and decodes one GIPHY card presentation, returning null on non-cancellation failure. */
+internal suspend fun fetchRemoteGiphyPresentation(
+    controller: ConversationController,
+    request: RemoteGiphyMedia.ImageRequest,
+    mayDownload: () -> Boolean,
+): DecodedAttachmentPresentation? =
+    try {
+        val decoded =
+            giphyAcquisition.useBytes(controller, request, mayDownload = mayDownload) { bytes ->
+                decodeOwnedGiphyPresentation(controller, request, bytes)
+            }
+        currentCoroutineContext().ensureActive()
+        decoded
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (
+        @Suppress("TooGenericExceptionCaught") _: Throwable,
+    ) {
+        null
+    }
+
+/** Wraps [giphyViewerLoader] so a successful full-screen viewer load clears stale Retry state on the card. */
+internal fun giphyViewerLoaderClearingRetry(
+    controller: ConversationController,
+    request: RemoteGiphyMedia.ImageRequest,
+    onLoaded: () -> Unit,
+): suspend (Boolean) -> DecodedAttachmentPresentation? {
+    val loader = giphyViewerLoader(controller, request)
+    return { animate -> loader(animate)?.also { onLoaded() } }
+}
+
+/**
+ * Clears a missing-file Retry over a retained GIPHY still when focus returns after bytes were freshly restored in the
+ * cache (such as from the full-screen viewer), even while another GIF holds the inline animation slot.
+ */
+@Composable
+@Suppress("LongParameterList")
+internal fun clearGiphyRetryOnViewerReturnEffect(
+    identity: Any,
+    presentation: DecodedAttachmentPresentation?,
+    animationSource: InlineAnimationSource,
+    failedRevision: Int,
+    url: String?,
+    onRestored: () -> Unit,
+) {
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    var wasWindowFocused by remember(identity) { mutableStateOf(windowFocused) }
+    LaunchedEffect(identity, windowFocused) {
+        val returnedToWindow = windowFocused && !wasWindowFocused
+        wasWindowFocused = windowFocused
+        val needsClear = failedRevision >= 0 || animationSource.lostAgain
+        val restored =
+            returnedToWindow &&
+                presentation != null &&
+                animationSource.keepsStill(presentation) &&
+                needsClear &&
+                giphyByteCache.writeRevision > failedRevision &&
+                url?.let(giphyByteCache::get) != null
+        if (restored) onRestored()
+    }
 }
 
 /**

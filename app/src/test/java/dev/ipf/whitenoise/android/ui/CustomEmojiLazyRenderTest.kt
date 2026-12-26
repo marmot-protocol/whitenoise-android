@@ -26,11 +26,20 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.InstalledCustomEmojiAssetFfi
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.ProductRecordResultFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.emojiArtworkIn
 import dev.ipf.whitenoise.android.state.installedEmojiFixture
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberComposerEmojiPainters
 import dev.ipf.whitenoise.android.ui.conversation.messages.LoneCustomEmoji
@@ -41,6 +50,7 @@ import dev.ipf.whitenoise.android.ui.settings.CustomEmojiNameDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -59,6 +69,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.lang.reflect.Proxy
+import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -234,6 +247,186 @@ class CustomEmojiLazyRenderTest {
         awaitFailure(store)
         awaitRendered({ "picked=$picked" }) { picked === installedArt }
         assertTrue(library.usesInstalledArtwork(WAVE))
+    }
+
+    /** When a device-local emoji fails to decode and falls back to an installed set, send uses the installed image. */
+    @Test
+    fun selectingAnInstalledFallbackEmojiUploadsTheInstalledImage() {
+        val app = RuntimeEnvironment.getApplication() as WhiteNoiseApplication
+        val installedBytes = samplePng(Color.BLUE)
+        val state = installedWaveEmojiState(app, installedBytes)
+        var failDecode = true
+        val dir = File(app.filesDir, CustomEmojiStore.DIRECTORY).apply { mkdirs() }
+        val file = File(dir, "wave.png").apply { writeBytes(samplePng(Color.RED)) }
+        try {
+            IsolatedMediaDecoder.installTestTransport(
+                object : MediaDecodeTransport by TestMediaDecodeTransport {
+                    /** Fails decode while [failDecode] is set so local artwork falls back to installed artwork. */
+                    override fun decode(
+                        bytes: ByteArray,
+                        edge: Int,
+                        oriented: Boolean,
+                        operation: Int,
+                    ): Bitmap? {
+                        if (failDecode) return null
+                        return TestMediaDecodeTransport.decode(bytes, edge, oriented, operation)
+                    }
+                },
+            )
+            val store = app.customEmojiStore
+            runBlocking { store.load() }
+            composeRule.setContent { WaveCopies(store) }
+            awaitFailure(store)
+
+            val whileFailed = runBlocking { state.emojiArtworkIn("alice", WAVE) }.single()
+            assertArrayEquals(
+                "send must upload the installed image shown in the picker",
+                installedBytes,
+                whileFailed.bytes,
+            )
+
+            failDecode = false
+            composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+            awaitArtwork(store)
+            val afterRecovery = runBlocking { state.emojiArtworkIn("alice", WAVE) }.single()
+            assertFalse(
+                "recovered local emoji resumes send precedence",
+                afterRecovery.bytes.contentEquals(installedBytes),
+            )
+        } finally {
+            IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+            file.delete()
+            runBlocking { app.customEmojiStore.remove(WAVE) }
+        }
+    }
+
+    /** Builds a [WhiteNoiseAppState] whose installed emoji set exposes [WAVE] with [installedBytes]. */
+    private fun installedWaveEmojiState(
+        app: WhiteNoiseApplication,
+        installedBytes: ByteArray,
+    ): WhiteNoiseAppState {
+        val sha = MessageDigest.getInstance("SHA-256").digest(installedBytes).joinToString("") { "%02x".format(it) }
+        val entry = installedEmojiFixture("wave", "set").copy(sha256 = sha, byteLen = installedBytes.size.toULong())
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, args ->
+                when (method.name.substringBefore('-')) {
+                    "installedCustomEmoji" -> listOf(entry)
+                    "readInstalledCustomEmoji" -> InstalledCustomEmojiAssetFfi(entry, installedBytes)
+                    "recordHostTiming", "recordHostPerformance" -> ProductRecordResultFfi.IGNORED_DISABLED
+                    "toString" -> "InstalledEmojiSend"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    else -> throw IllegalArgumentException(method.name)
+                }
+            } as MarmotInterface
+        return WhiteNoiseAppState(
+            context = app,
+            draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+            accountIdHexResolver = { null },
+            accounts = listOf(UiOtherFixtures.account("alice", "11".repeat(32))),
+            activeAccountRef = "alice",
+            initialMarmotRuntime = AppMarmotRuntime("installed-emoji-send-test", marmot),
+        )
+    }
+
+    /** Settings re-decodes a visible emoji at its retry deadline while keeping shortcode and remove action shown. */
+    @Test
+    fun settingsRedecodesVisibleEmojiAtRetryDeadline() {
+        val decodes = AtomicInteger()
+        val store = waveStore { _, _ -> if (decodes.incrementAndGet() == 1) null else solidBitmap() }
+        composeRule.setContent {
+            LaunchedEffect(store) { store.retryFailedDecodes() }
+            WhiteNoiseTheme {
+                Box(Modifier.requiredSize(360.dp, 900.dp)) {
+                    CustomEmojiContent(store.emoji, onBack = {}, onChoosePhoto = {}, onChooseFile = {}, onRemove = {})
+                }
+            }
+        }
+
+        awaitFailure(store)
+        composeRule.onNodeWithText(WAVE).assertExists()
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        awaitRendered({ "decodes=${decodes.get()} cached=${store.cachedArtworkCount}" }) {
+            store.cachedArtworkCount == 1 && decodes.get() == 2
+        }
+    }
+
+    /** Reopening Settings does not bypass the retry limit for an emoji that already spent its timed retry. */
+    @Test
+    fun reopeningSettingsDoesNotBypassTheRetryLimit() {
+        val decodes = AtomicInteger()
+        val store = waveStore { _, _ -> null.also { decodes.incrementAndGet() } }
+        composeRule.setContent {
+            LaunchedEffect(store) { store.retryFailedDecodes() }
+            if (shown) {
+                WhiteNoiseTheme {
+                    Box(Modifier.requiredSize(360.dp, 900.dp)) {
+                        CustomEmojiContent(
+                            store.emoji,
+                            onBack = {},
+                            onChoosePhoto = {},
+                            onChooseFile = {},
+                            onRemove = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        awaitFailure(store)
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        awaitRendered({ "decodes=${decodes.get()}" }) { decodes.get() == 2 }
+        awaitFailure(store)
+
+        drawAgain()
+        advanceFrames()
+        assertEquals("reopening Settings must not decode past the retry limit", 2, decodes.get())
+    }
+
+    /** A later failure on another emoji must not postpone the first emoji's already scheduled retry deadline. */
+    @Test
+    fun aLaterEmojiFailureDoesNotPostponeAnEarlierRetryDeadline() {
+        val directory = folder.newFolder("emoji")
+        val waveBytes = samplePng(Color.RED)
+        val starBytes = samplePng(Color.BLUE)
+        directory.resolve("wave.png").writeBytes(waveBytes)
+        directory.resolve("star.png").writeBytes(starBytes)
+        val waveDecodes = AtomicInteger()
+        val starDecodes = AtomicInteger()
+        val store =
+            CustomEmojiStore(directory, decodeImage = { bytes, _ ->
+                if (bytes.contentEquals(waveBytes)) {
+                    if (waveDecodes.incrementAndGet() == 1) null else solidBitmap()
+                } else {
+                    if (starDecodes.incrementAndGet() == 1) null else solidBitmap()
+                }
+            }).also { runBlocking { it.load() } }
+        var showStar by mutableStateOf(false)
+        composeRule.setContent {
+            LaunchedEffect(store) { store.retryFailedDecodes() }
+            Column {
+                store.emoji[WAVE]?.let { LoneCustomEmojiImage(LoneCustomEmoji(WAVE, it.art)) } ?: Text(WAVE)
+                if (showStar) {
+                    store.emoji[STAR]?.let { LoneCustomEmojiImage(LoneCustomEmoji(STAR, it.art)) } ?: Text(STAR)
+                }
+            }
+        }
+
+        awaitRendered({ "wave=${store.emoji[WAVE]}" }) { store.emoji[WAVE] == null }
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS - 11_000L)
+        composeRule.runOnIdle { showStar = true }
+        awaitRendered({ "star=${store.emoji[STAR]}" }) { store.emoji[STAR] == null }
+
+        composeRule.mainClock.advanceTimeBy(12_000L)
+        awaitRendered({ "waveDecodes=${waveDecodes.get()}" }) { waveDecodes.get() == 2 && store.emoji[WAVE] != null }
+        assertEquals("second emoji's timer must still be pending", 1, starDecodes.get())
+        assertNull(store.emoji[STAR])
+
+        composeRule.mainClock.advanceTimeBy(50_000L)
+        awaitRendered({ "starDecodes=${starDecodes.get()}" }) { starDecodes.get() == 2 && store.emoji[STAR] != null }
     }
 
     /** Settings still lists a file that cannot be drawn, so its owner can remove it. */
@@ -484,6 +677,7 @@ class CustomEmojiLazyRenderTest {
 
         const val SETTLE_FRAMES = 30
         const val WAVE = ":wave:"
+        const val STAR = ":star:"
 
         /** More copies than the store decodes at the same time. */
         const val COPIES = 8

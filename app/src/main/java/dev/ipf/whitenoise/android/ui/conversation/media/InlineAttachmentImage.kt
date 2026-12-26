@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -59,6 +60,7 @@ internal class InlineFileState {
     var missing by mutableStateOf(false)
     var started by mutableStateOf(false)
     var lostAgain by mutableStateOf(false)
+    var autoReloadEpoch by mutableIntStateOf(0)
 
     /** Whether the file was present after playback last missed it. */
     var arrived = false
@@ -68,6 +70,7 @@ internal class InlineFileState {
 internal class InlineAnimationSource(
     val identity: Any,
     val enabled: Boolean,
+    val motionAllowed: Boolean = enabled,
     private val file: InlineFileState = InlineFileState(),
     val readLocalBytes: suspend () -> ByteArray?,
 ) {
@@ -79,6 +82,9 @@ internal class InlineAnimationSource(
 
     /** Whether playback missed the file again after the row reloaded it. When true, only a tap loads the file. */
     val lostAgain: Boolean get() = file.lostAgain
+
+    /** Increments only on the first missing-file discovery, so repeated evictions never restart automatic loads. */
+    val autoReloadEpoch: Int get() = file.autoReloadEpoch
 
     /**
      * Whether playback has started and found its file every time since. The row's own load may have failed all the
@@ -92,10 +98,19 @@ internal class InlineAnimationSource(
 
     /** Tells the row that the file it believed to be on this device could not be read. */
     fun reportMissingFile() {
+        val firstMiss = !file.missing
         if (file.missing && file.arrived) file.lostAgain = true
         file.missing = true
         file.arrived = false
         file.started = false
+        if (firstMiss && !file.lostAgain) file.autoReloadEpoch++
+    }
+
+    /** Clears missing-file and repeat-eviction holds after verified bytes return on this device. */
+    fun fileRestored() {
+        file.missing = false
+        file.lostAgain = false
+        file.arrived = true
     }
 
     /** Lets a tap load the file for the [shown] picture immediately, even if playback has not looked for it yet. */
@@ -138,6 +153,7 @@ internal fun rememberInlineAnimationSource(
     return InlineAnimationSource(
         identity = identity,
         enabled = sameOwner && visibleOwner && motionAllowed,
+        motionAllowed = motionAllowed,
         file = file,
         readLocalBytes = readLocalBytes,
     )

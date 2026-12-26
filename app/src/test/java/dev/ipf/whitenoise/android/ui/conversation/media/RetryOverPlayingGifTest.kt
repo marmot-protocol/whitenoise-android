@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -165,6 +166,100 @@ class RetryOverPlayingGifTest {
         verifyPlaysWithoutRetry()
     }
 
+    /** Returning from the viewer clears Retry on an attachment GIF even while a different GIF holds the inline slot. */
+    @Test
+    fun viewerReturnClearsAttachmentRetryWhileAnotherGifHoldsTheInlineSlot() {
+        giphyStills.put(HOLDER.url, movingStill(), giphyStills.generation)
+        giphyByteCache.put(HOLDER.url, twoFrameGif())
+        composeRule.runOnIdle {
+            val token = controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+            controller.cacheDecodedStill(MESSAGE, 0, movingStill(), MediaPipeline.THUMBNAIL_MAX_EDGE_PX, token)
+        }
+        focused = true
+        mount {
+            Column {
+                RemoteGiphyMediaBubble(
+                    media = HOLDER,
+                    footer = GiphyMessageFooter("12:34", false, MessageStatus.Sent, null, null),
+                    controller = controller,
+                    messageIdHex = MESSAGE_HOLDER,
+                    onLongPress = {},
+                )
+                MediaImageBubble(
+                    item = localTimelineMessage(timelineAppMessage(MESSAGE)),
+                    reference = GIF,
+                    attachmentIndex = 0,
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = {},
+                    mine = false,
+                )
+            }
+        }
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true && fixture.calls.size == 1 }
+        composeRule.runOnIdle { fixture.calls.single().fail(IOException("offline")) }
+        awaitRetry()
+
+        composeRule.runOnIdle { focused = false }
+        composeRule.runOnIdle {
+            fixture.disk.put(request(0).cacheKey(), twoFrameGif())
+            fixture.reopenDisk()
+        }
+        retryButtons().assertCountEquals(1)
+        composeRule.runOnIdle { focused = true }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+        awaitCondition { animations.animations.count { it.isRunning } == 1 }
+    }
+
+    /** Returning from the viewer clears Retry on a GIPHY card even while a different GIF holds the inline slot. */
+    @Test
+    fun viewerReturnClearsGiphyRetryWhileAnotherGifHoldsTheInlineSlot() {
+        var holderShown by mutableStateOf(false)
+        giphyStills.put(HOLDER.url, movingStill(), giphyStills.generation)
+        giphyByteCache.put(HOLDER.url, twoFrameGif())
+        giphyStills.put(GIPHY.url, movingStill(), giphyStills.generation)
+        focused = true
+        mount {
+            Column {
+                if (holderShown) {
+                    RemoteGiphyMediaBubble(
+                        media = HOLDER,
+                        footer = GiphyMessageFooter("12:34", false, MessageStatus.Sent, null, null),
+                        controller = controller,
+                        messageIdHex = MESSAGE_HOLDER,
+                        onLongPress = {},
+                    )
+                }
+                RemoteGiphyMediaBubble(
+                    media = GIPHY,
+                    footer = GiphyMessageFooter("12:34", false, MessageStatus.Sent, null, null),
+                    controller = controller,
+                    messageIdHex = MESSAGE,
+                    onLongPress = {},
+                )
+            }
+        }
+        repeat(IDLE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.runOnIdle {
+            stillsFail = true
+            giphyByteCache.put(GIPHY.url, twoFrameGif())
+            approveSessionGiphyIfOwned(controller, GIPHY.url)
+        }
+        awaitCondition { stillRefused }
+        awaitRetry()
+
+        composeRule.runOnIdle {
+            focused = false
+            stillsFail = false
+            holderShown = true
+            giphyByteCache.put(GIPHY.url, twoFrameGif())
+        }
+        retryButtons().assertCountEquals(1)
+        composeRule.runOnIdle { focused = true }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+        awaitCondition { animations.animations.count { it.isRunning } == 1 }
+    }
+
     /** Fails the row's own fetch, stores the file as the viewer does, and returns to the row. */
     private fun verifyAttachment(content: @Composable () -> Unit) {
         composeRule.runOnIdle {
@@ -230,8 +325,10 @@ class RetryOverPlayingGifTest {
 
     private companion object {
         val MESSAGE = request(0).messageIdHex
+        val MESSAGE_HOLDER = request(1).messageIdHex
         val GIF = reference(0).copy(mediaType = "image/gif")
         val GIPHY = RemoteGiphyMedia("https://media.giphy.com/media/returning/giphy.gif", null)
+        val HOLDER = RemoteGiphyMedia("https://media.giphy.com/media/holder/giphy.gif", null)
         const val WAIT_MS = 10_000L
 
         /** Long enough for playback to look for a missing file. */

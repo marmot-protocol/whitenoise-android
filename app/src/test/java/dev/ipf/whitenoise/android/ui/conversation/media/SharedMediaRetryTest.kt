@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -28,6 +30,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.holdAutomaticImages
@@ -45,6 +48,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Shared media covers the chat, so no attachment-open destination is set there. Retry and Download on a tile must load
@@ -61,6 +67,8 @@ class SharedMediaRetryTest {
     private lateinit var controller: ConversationController
     private val animations = InlineAnimationTestTransport()
     private var shown by mutableStateOf(true)
+    private var motionEnabled by mutableStateOf(true)
+    private var releaseFirstRetry: CountDownLatch? = null
 
     /** Installs a decoder that hands out red stills and test animations. */
     @Before
@@ -84,6 +92,7 @@ class SharedMediaRetryTest {
     /** Drops the tile and the test decoder. */
     @After
     fun tearDown() {
+        releaseFirstRetry?.countDown()
         composeRule.runOnIdle { shown = false }
         composeRule.waitForIdle()
         IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
@@ -139,6 +148,68 @@ class SharedMediaRetryTest {
         composeRule.runOnIdle { assertEquals("One tap fetches once", 1, fixture.calls.size) }
     }
 
+    /** Tapping Retry on a second tile before the first acknowledges must still load and clear both tiles. */
+    @Test
+    fun retryingASecondTileDoesNotStrandTheFirstTile() {
+        val share = SharedPhotoShare()
+        val first =
+            SharedMediaTile(MESSAGE, 0, reference(0).copy(mediaType = "image/png"), false, 1uL, "02", false)
+        val second =
+            SharedMediaTile(MESSAGE_TWO, 0, reference(1).copy(mediaType = "image/png"), false, 2uL, "02", false)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (shown) {
+                    Row {
+                        Box(Modifier.size(160.dp)) { SharedMediaGridTile(first, controller, fixture.state, share) {} }
+                        Box(Modifier.size(160.dp)) { SharedMediaGridTile(second, controller, fixture.state, share) {} }
+                    }
+                }
+            }
+        }
+        awaitCondition { fixture.calls.size == 2 }
+        composeRule.runOnIdle { fixture.calls.forEach { it.fail(IOException("offline")) } }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().size == 2 }
+
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1).also { releaseFirstRetry = it }
+        val seen = AtomicInteger()
+        fixture.onRetryDemand = {
+            if (seen.incrementAndGet() == 1) {
+                entered.countDown()
+                check(release.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            }
+        }
+        retryButtons()[0].performClick()
+        awaitCondition { entered.count == 0L }
+        retryButtons()[1].performClick()
+        awaitCondition { fixture.calls.size == 3 }
+        release.countDown()
+        awaitCondition { fixture.calls.size == 4 }
+        composeRule.runOnIdle {
+            fixture.calls[2].succeed(twoFrameGif())
+            fixture.calls[3].succeed(twoFrameGif())
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithContentDescription(FILE).fetchSemanticsNodes().isNotEmpty() &&
+                composeRule.onAllNodesWithContentDescription(FILE_TWO).fetchSemanticsNodes().isNotEmpty()
+        }
+        retryButtons().assertCountEquals(0)
+    }
+
+    /** Shared media keeps explicit Retry over a failed GIF still even when system animations are off. */
+    @Test
+    fun retryOverAGifPictureStaysAvailableWhenMotionIsOff() {
+        motionEnabled = false
+        composeRule.runOnIdle {
+            val still = DecodedAttachmentPresentation.Static(animations.pixels(Color.RED), animationDeferred = true)
+            val token = controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+            controller.cacheDecodedStill(MESSAGE, 0, still, MediaPipeline.THUMBNAIL_MAX_EDGE_PX, token)
+        }
+        mountTile("image/gif")
+        failFetch(1)
+        retryButtons().assertCountEquals(1)
+    }
+
     /** Waits until the tile shows its picture. */
     private fun awaitPicture() =
         composeRule.waitUntil(WAIT_MS) {
@@ -189,8 +260,10 @@ class SharedMediaRetryTest {
         val tile = SharedMediaTile(MESSAGE, 0, reference(0).copy(mediaType = mediaType), false, 1uL, "02", false)
         composeRule.setContent {
             WhiteNoiseTheme {
-                if (shown) {
-                    Box(Modifier.size(240.dp)) { SharedMediaGridTile(tile, controller, fixture.state, share) {} }
+                CompositionLocalProvider(LocalSystemAnimationsEnabled provides motionEnabled) {
+                    if (shown) {
+                        Box(Modifier.size(240.dp)) { SharedMediaGridTile(tile, controller, fixture.state, share) {} }
+                    }
                 }
             }
         }
@@ -198,7 +271,9 @@ class SharedMediaRetryTest {
 
     private companion object {
         val MESSAGE = request(0).messageIdHex
+        val MESSAGE_TWO = request(1).messageIdHex
         val FILE = reference(0).fileName
+        val FILE_TWO = reference(1).fileName
         const val WAIT_MS = 10_000L
     }
 }

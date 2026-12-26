@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.evictCachedAttachment
 import dev.ipf.whitenoise.android.state.localTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
@@ -196,6 +197,122 @@ class HeldGifRetryTest {
 
         loseGiphyFile()
         verifyLostFileNeedsATap(fetched = 1, played = 1)
+    }
+
+    /** Regaining automatic permission while a twice-evicted GIPHY card stays mounted must not fetch without a tap. */
+    @Test
+    fun aGiphyFileLostAgainDoesNotAutoFetchWhenAutomaticPermissionReturns() {
+        fixture.enableAutomaticImages()
+        val accountId =
+            fixture.state.accounts
+                .single()
+                .accountIdHex
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)) }
+        rememberGiphy(moves = true)
+        mount { GiphyMessage() }
+        awaitCondition { giphyFetches.size == 1 }
+        composeRule.runOnIdle { giphyFetches.single().complete(twoFrameGif()) }
+        awaitPlaying(started = 1)
+
+        loseGiphyFile()
+        awaitRetry()
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, false)) }
+        idleFrames()
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)) }
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Permission return must not auto-fetch", 1, giphyFetches.size) }
+        retryButtons().assertCountEquals(1)
+
+        verifyLostFileNeedsATap(fetched = 1, played = 1)
+    }
+
+    /** Turning off system animations or pausing downloads hides over-picture Retry after a reload fails in chat. */
+    @Test
+    fun disablingMotionOrPausingDownloadsHidesRetryAfterAFetchFails() {
+        fixture.enableAutomaticImages()
+        val accountId =
+            fixture.state.accounts
+                .single()
+                .accountIdHex
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)) }
+        rememberAttachment(moves = true)
+        rememberGiphy(moves = true)
+        focused = true
+        mount {
+            Column {
+                Attachment()
+                AlbumTile()
+                GiphyMessage()
+            }
+        }
+        awaitCondition { fixture.calls.size == 1 && giphyFetches.size == 1 }
+        composeRule.runOnIdle {
+            fixture.calls.single().fail(java.io.IOException("offline"))
+            giphyFetches.single().complete(null)
+        }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().size == SURFACES }
+
+        composeRule.runOnIdle { motionEnabled = false }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+
+        composeRule.runOnIdle { motionEnabled = true }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().size == SURFACES }
+
+        composeRule.runOnIdle { fixture.state.stopAutomaticAttachmentDownloads() }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** An attachment GIF whose file is lost a second time shows Retry and fetches once on tap. */
+    @Test
+    fun anAttachmentGifLostAgainNeedsATap() = verifyAttachmentLostAgain { Attachment() }
+
+    /** An album GIF whose file is lost a second time shows Retry and fetches once on tap. */
+    @Test
+    fun anAlbumGifLostAgainNeedsATap() = verifyAttachmentLostAgain { AlbumTile() }
+
+    /** Plays an attachment GIF, loses its file again, verifies Retry appears, and confirms one tap reloads it. */
+    private fun verifyAttachmentLostAgain(surface: @Composable () -> Unit) {
+        fixture.enableAutomaticImages()
+        rememberAttachment(moves = true)
+        mount(surface)
+        awaitCondition { fixture.calls.size == 1 }
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        awaitPlaying(started = 1)
+
+        // The mount fetch already reloaded the missing file once, so losing it again requires a tap.
+        loseAttachmentFile()
+        awaitRetry()
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Second loss must wait for a tap", 1, fixture.calls.size) }
+
+        retryButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == 2 }
+        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+        awaitPlaying(started = 2)
+        retryButtons().assertCountEquals(0)
+
+        loseAttachmentFile()
+        awaitRetry()
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Another loss must wait for a tap", 2, fixture.calls.size) }
+
+        retryButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == 3 }
+        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+        awaitPlaying(started = 3)
+        retryButtons().assertCountEquals(0)
+    }
+
+    /** Clears all local copies of the attachment and lets inline playback discover the missing file. */
+    private fun loseAttachmentFile() {
+        composeRule.runOnIdle { focused = false }
+        idleFrames()
+        composeRule.runOnIdle {
+            fixture.evictNativeAsset(0)
+            fixture.disk.clear()
+        }
+        runBlocking { controller.evictCachedAttachment(MESSAGE, 0) }
+        composeRule.runOnIdle { focused = true }
     }
 
     /** While the app still looks for the file on this device, nobody knows that it is missing. */

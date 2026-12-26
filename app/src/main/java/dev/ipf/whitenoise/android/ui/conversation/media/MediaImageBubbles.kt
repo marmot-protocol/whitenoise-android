@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,23 +45,16 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.HostPerformanceAttemptSlot
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.cachePersistedThumbnail
 import dev.ipf.whitenoise.android.state.captureThumbnailBodyToken
-import dev.ipf.whitenoise.android.state.displayAttachmentNativeState
 import dev.ipf.whitenoise.android.state.displayThumbnailRequest
 import dev.ipf.whitenoise.android.state.displayThumbnailRequestCurrent
-import dev.ipf.whitenoise.android.state.evictCachedAttachment
-import dev.ipf.whitenoise.android.state.readDisplayThumbnail
 import dev.ipf.whitenoise.android.state.readerDownloadParkedForStorage
 import dev.ipf.whitenoise.android.state.recordReaderParkedDownload
-import dev.ipf.whitenoise.android.state.removesDisplayThumbnail
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMediaTileShape
 import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMessageMetrics
 import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.filled.ArrowDownward
 import dev.ipf.whitenoise.android.ui.theme.ScrimAlpha
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 
 /** The prototype's single-media frame: 256 dp tall, width from the aspect ratio, capped at 256 dp. */
 internal const val SINGLE_MEDIA_MAX_EXTENT_DP = 256f
@@ -428,6 +422,7 @@ internal fun MediaImageGridTile(
     uploading: Boolean = false,
     sender: String? = null,
     isSeededPreview: Boolean = false,
+    allowStillRetryWithoutMotion: Boolean = false,
 ) {
     // Two-bucket key model: `decodeKey` includes `sourceEpoch` and scopes bytes-level state; the intent identity
     // omits it so a background ref upgrade cannot re-gate a tile the user already consented to fetch.
@@ -447,6 +442,7 @@ internal fun MediaImageGridTile(
             failureLogMessage = "image_tile_auto_download_failed",
             sender = sender,
             isSeededPreview = isSeededPreview,
+            allowStillRetryWithoutMotion = allowStillRetryWithoutMotion,
         )
 
     val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load) }
@@ -541,6 +537,7 @@ internal fun rememberImageLoadState(
     failureLogMessage: String,
     sender: String? = null,
     isSeededPreview: Boolean = false,
+    allowStillRetryWithoutMotion: Boolean = false,
 ): ImageLoadState {
     val keys = decodeKeys.toTypedArray()
     val loadTarget =
@@ -558,22 +555,16 @@ internal fun rememberImageLoadState(
     var presentation by remember(*keys) {
         mutableStateOf<DecodedAttachmentPresentation?>(cachedThumbnail?.knownStill(reference.mediaType))
     }
-    val animationSource =
-        rememberInlineAnimationSource(
-            decodeKeys,
-            appState,
-            controller.boundAccountRef,
-            controller.group.groupIdHex,
-        ) {
-            localAttachmentBytes(controller, messageIdHex, attachmentIndex, mine)
-        }
+    val animationSource = rememberAttachmentInlineAnimationSource(decodeKeys, loadTarget, mine)
     val mediaApplyHostAttempt = rememberMediaApplyHostAttempt(loadTarget)
     var failed by remember(*keys) { mutableStateOf(false) }
     var storageFailed by remember(*keys) { mutableStateOf(false) }
+    var failedAtCacheRevision by remember(*keys) { mutableLongStateOf(-1L) }
 
     /** Fails this attachment, saying "Not enough storage" only when [cause] is a storage park. */
     fun markFailed(cause: Throwable? = null) {
         storageFailed = cause.parksForStorage()
+        failedAtCacheRevision = appState.mediaCacheRevision.value
         failed = true
     }
     // A verified image above the preview budget is not a failure: Retry cannot shrink it, so the surface opens the
@@ -648,6 +639,18 @@ internal fun rememberImageLoadState(
     var awaitingOriginal by remember(*keys) { mutableStateOf(false) }
     var presentationPersisted by remember(*keys) { mutableStateOf(false) }
 
+    /** Installs one decoded static still and updates the measured aspect size. */
+    fun showStill(
+        still: DecodedAttachmentPresentation.Static,
+        maxEdgePx: Int,
+        persisted: Boolean,
+    ) {
+        presentationPersisted = persisted
+        presentation = still
+        presentationMaxEdgePx = maxEdgePx
+        decodeRequest.onDecodedSize(still.bitmap.width, still.bitmap.height)
+    }
+
     AdoptWarmedThumbnailEffect(loadTarget, requestedMaxEdgePx, presentation != null, presentationMaxEdgePx) { warmed ->
         // The bubble's own decode also lands in L1; adopting it again would only re-wrap the same pixels.
         if ((presentation as? DecodedAttachmentPresentation.Static)?.bitmap === warmed.bitmap) {
@@ -655,10 +658,7 @@ internal fun rememberImageLoadState(
         }
         // L1 does not record where pixels came from, so the L2 write effect re-checks the store before writing.
         val still = warmed.knownStill(reference.mediaType) ?: return@AdoptWarmedThumbnailEffect
-        presentationPersisted = false
-        presentation = still
-        presentationMaxEdgePx = warmed.maxEdgePx
-        decodeRequest.onDecodedSize(warmed.bitmap.width, warmed.bitmap.height)
+        showStill(still, warmed.maxEdgePx, persisted = false)
     }
 
     ObserveAttachmentDownloadIntentEffect(loadTarget, owner, downloadRevision, availabilityProbe, ownerCurrent) {
@@ -669,8 +669,15 @@ internal fun rememberImageLoadState(
         }
     }
 
-    LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner, animationSource.fileMissing) {
+    var handledAutoReloadEpoch by remember(*keys) { mutableIntStateOf(0) }
+    val autoReloadEpoch = animationSource.autoReloadEpoch
+    LaunchedEffect(*keys, materializationIntent, reloadToken, requestedMaxEdgePx, owner, autoReloadEpoch) {
         if (isSeededPreview || requestedMaxEdgePx == 0) return@LaunchedEffect
+        val autoReloadTriggered = autoReloadEpoch != handledAutoReloadEpoch
+        handledAutoReloadEpoch = autoReloadEpoch
+        if (skipGifAutoReload(autoReloadTriggered, failed, animationSource, materializationIntent)) {
+            return@LaunchedEffect
+        }
         val thumbnailRequest = controller.displayThumbnailRequest(messageIdHex, attachmentIndex, reference)
         val bodyToken = controller.captureThumbnailBodyToken(thumbnailRequest)
         val sourceCurrent = {
@@ -696,43 +703,36 @@ internal fun rememberImageLoadState(
         val cached = controller.thumbnailEntryFor(messageIdHex, attachmentIndex)
         val cachedStill = cached?.knownStill(reference.mediaType)
         if (cachedStill != null) {
-            presentationPersisted = false
-            presentation = cachedStill
-            presentationMaxEdgePx = cached.maxEdgePx
-            decodeRequest.onDecodedSize(cached.bitmap.width, cached.bitmap.height)
+            showStill(cachedStill, cached.maxEdgePx, persisted = false)
             playable = canPlay(cachedStill)
-            if (playable && cached.maxEdgePx >= requestedMaxEdgePx) {
-                return@LaunchedEffect
-            }
+            if (playable && cached.maxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
         }
         // Coalesce with any in-flight first-page or seed warm for this attachment to skip duplicate FFI + disk IO.
         val coalesced =
             if (seedStatic) awaitInFlightDisplayThumbnailWarm(controller, messageIdHex, attachmentIndex) else null
-        if (coalesced != null && loadCurrent()) {
-            presentationPersisted = false
-            presentation = coalesced.knownStill(reference.mediaType)
-            presentationMaxEdgePx = coalesced.maxEdgePx
-            decodeRequest.onDecodedSize(coalesced.bitmap.width, coalesced.bitmap.height)
+        val coalescedStill = coalesced?.knownStill(reference.mediaType)
+        if (coalesced != null && coalescedStill != null && loadCurrent()) {
+            showStill(coalescedStill, coalesced.maxEdgePx, persisted = false)
             if (coalesced.maxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
         }
         if (thumbnailRequest != null && seedStatic) {
-            val nativeState = controller.displayAttachmentNativeState(messageIdHex, attachmentIndex)
-            if (!loadCurrent()) return@LaunchedEffect
-            if (nativeState?.removesDisplayThumbnail() == true) {
-                cachedPlaintextOnEntry = false
-                tooLargeToPreview = false
-                awaitingOriginal = true
-                withContext(NonCancellable) { controller.evictCachedAttachment(messageIdHex, attachmentIndex) }
-                return@LaunchedEffect
-            }
-            val persisted = nativeState?.let { appState.readDisplayThumbnail(thumbnailRequest, requestedMaxEdgePx, it) }
-            if (persisted != null) {
-                controller.cachePersistedThumbnail(messageIdHex, attachmentIndex, persisted, thumbnailRequest)
-                presentationPersisted = true
-                presentation = DecodedAttachmentPresentation.Static(persisted.bitmap)
-                presentationMaxEdgePx = persisted.maxEdgePx
-                decodeRequest.onDecodedSize(persisted.bitmap.width, persisted.bitmap.height)
-                return@LaunchedEffect
+            val lookup = readPersistedDisplayThumbnail(loadTarget, thumbnailRequest, requestedMaxEdgePx, ::loadCurrent)
+            when (lookup) {
+                PersistedDisplayThumbnailLookup.Removed -> {
+                    cachedPlaintextOnEntry = false
+                    tooLargeToPreview = false
+                    awaitingOriginal = true
+                    return@LaunchedEffect
+                }
+                is PersistedDisplayThumbnailLookup.Loaded -> {
+                    showStill(
+                        DecodedAttachmentPresentation.Static(lookup.thumbnail.bitmap),
+                        lookup.thumbnail.maxEdgePx,
+                        persisted = true,
+                    )
+                    return@LaunchedEffect
+                }
+                PersistedDisplayThumbnailLookup.None -> Unit
             }
         }
         if (!loadCurrent()) return@LaunchedEffect
@@ -761,14 +761,7 @@ internal fun rememberImageLoadState(
             if (!loadCurrent()) return@LaunchedEffect
             if (playable && presentation != null && presentationMaxEdgePx >= requestedMaxEdgePx) return@LaunchedEffect
             val decodeResult =
-                measureImagePreviewDecode(appState) {
-                    decodeBubbleAttachmentImage(
-                        bytes = data,
-                        mediaType = reference.mediaType,
-                        staticMaxEdgePx = requestedMaxEdgePx,
-                        domain = controller.mediaTrustDomain,
-                    )
-                }
+                measureImagePreviewDecode(appState) { decodeTargetImage(loadTarget, data, requestedMaxEdgePx) }
             val decoded = (decodeResult as? ImagePreviewDecodeResult.Decoded)?.presentation
             if (!loadCurrent()) {
                 decoded?.releaseOwnedPresentation()
@@ -779,7 +772,7 @@ internal fun rememberImageLoadState(
                 presentationPersisted = false
                 recordDecodedStaticThumbnail(loadTarget, decoded, requestedMaxEdgePx, decodeRequest, bodyToken)
                 mediaApplyHostAttempt.replace(appState.beginHostPerformance(HostPerformanceOperationFfi.MEDIA_APPLY))
-                presentation = decoded
+                presentation = animationSource.loaded(decoded)
                 presentationMaxEdgePx = requestedMaxEdgePx
             } else {
                 val cause = (decodeResult as? ImagePreviewDecodeResult.Failed)?.cause
@@ -803,35 +796,36 @@ internal fun rememberImageLoadState(
 
     val loadForReader = {
         promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
-        if (failed) reloadToken++
+        if (failed || animationSource.lostAgain) reloadToken++
         failed = false
+        animationSource.requestFile(presentation)
         materializationIntent = materializationIntent.afterInteractiveRequest()
         availabilityProbe++
     }
-    persistedAttachmentDownloadEffect(
-        messageIdHex = messageIdHex,
-        attachmentIndex = attachmentIndex,
-        sourceEpoch = reference.sourceEpoch,
-        controller = controller,
-        appState = appState,
-        isReady = { downloadReady },
-        ensureMaterialization = { loadForReader() },
-    )
+    val failedRev = if (failed) failedAtCacheRevision else -1L
+    clearGifRetryOnViewerReturnEffect(loadTarget, presentation, animationSource, failedRev) {
+        cachedPlaintextOnEntry = true
+        failed = false
+        storageFailed = false
+        animationSource.fileRestored()
+    }
+    persistedTargetDownloadEffect(loadTarget, { downloadReady }, { loadForReader() })
     PersistStaticDisplayThumbnailEffect(loadTarget, owner, presentation, presentationMaxEdgePx, presentationPersisted)
     return ImageLoadState(
-        decodeRequest = decodeRequest,
-        presentation = presentation,
-        failed = failed,
-        storageFailed = storageFailed,
-        tooLargeToPreview = tooLargeToPreview,
-        transfer = transfer,
-        startDownload = startDownload,
-        downloadActionReady = downloadActionReady,
-        cachedPlaintextOnEntry = cachedPlaintextOnEntry,
-        retainedPlaintextOnEntry = retainedPlaintextOnEntry,
-        animationSource = animationSource,
-        mediaApplyHostAttempt = mediaApplyHostAttempt,
-        markFailed = { markFailed(it) },
-        loadForReader = { loadForReader() },
+        decodeRequest,
+        presentation,
+        failed,
+        storageFailed,
+        tooLargeToPreview,
+        transfer,
+        startDownload,
+        downloadActionReady,
+        cachedPlaintextOnEntry,
+        retainedPlaintextOnEntry,
+        animationSource,
+        mediaApplyHostAttempt,
+        { markFailed(it) },
+        { loadForReader() },
+        allowStillRetryWithoutMotion,
     )
 }

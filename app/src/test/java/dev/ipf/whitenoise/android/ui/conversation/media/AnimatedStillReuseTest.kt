@@ -214,7 +214,7 @@ class AnimatedStillReuseTest {
         assertTrue(lookups.get() > FAILED_LOOKUPS)
     }
 
-    /** A failed read of the local copy is no reason to give up: the file is fetched as if it was not here. */
+    /** A transient failure in the pre-admission local read falls through to the regular resolver and fetches it. */
     @Test
     fun aRememberedGifWhoseLocalReadFailsIsFetchedToPlay() {
         val lookups = AtomicInteger()
@@ -246,6 +246,33 @@ class AnimatedStillReuseTest {
         broken.set(false)
         retryButtons().onFirst().performClick()
         verifyFileIsFetchedToPlay()
+    }
+
+    /** A failed GIF stays tap-only when another GIF releases the single inline animation slot. */
+    @Test
+    fun aFailedGifDoesNotAutoFetchWhenAnotherGifReleasesTheInlineSlot() {
+        var holderShown by mutableStateOf(true)
+        giphyByteCache.put(GIPHY.url, twoFrameGif())
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount {
+            androidx.compose.foundation.layout.Column {
+                if (holderShown) GiphyMessage()
+                Attachment("image/gif")
+            }
+        }
+        awaitPlaying(1)
+        failFetch(1)
+        awaitRetry()
+
+        composeRule.runOnIdle { holderShown = false }
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Freeing the inline slot must not auto-retry", 1, fixture.calls.size) }
+        retryButtons().assertCountEquals(1)
+
+        retryAsFetch(2)
+        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true }
+        retryButtons().assertCountEquals(0)
     }
 
     /** Offline, the picture offers Retry each time its file fails to load. Once the file arrives, the GIF plays. */

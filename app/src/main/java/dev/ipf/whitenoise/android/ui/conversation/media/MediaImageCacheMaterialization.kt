@@ -115,8 +115,9 @@ internal suspend fun localAttachmentBytes(
 }
 
 /**
- * Reads the bytes this device already holds, counting a lookup that fails as a missing file. A file that is here but
- * too large to show still throws, because it must not be fetched.
+ * Reads bytes this device already holds for the pre-admission check, treating a transient lookup failure as a miss so
+ * the regular resolver can run next (while persistent local preparation errors still propagate there). A file that is
+ * here but too large to show still throws, because it must not be fetched.
  */
 internal suspend fun localAttachmentBytesOrNull(
     controller: ConversationController,

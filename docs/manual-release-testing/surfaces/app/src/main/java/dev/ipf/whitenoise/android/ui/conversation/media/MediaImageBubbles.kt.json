@@ -113,7 +113,7 @@
       {
         "surface": "Persistent image fallback validates native retention",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt",
-        "anchor": "val nativeState = controller.displayAttachmentNativeState(",
+        "anchor": "readPersistedDisplayThumbnail(",
         "test_ids": [
           "MED-023"
         ]

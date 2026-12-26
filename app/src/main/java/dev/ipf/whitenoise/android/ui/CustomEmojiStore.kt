@@ -23,9 +23,11 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -238,17 +240,37 @@ internal class CustomEmojiStore(
     }
 
     /**
-     * Gives each emoji that could not be decoded one more try, once the decoder no longer refuses its file. A file that
-     * fails again waits for the next [trimMemory], so a broken one neither flickers nor costs a decode every minute.
+     * Gives each emoji that could not be decoded one more try, once the decoder no longer refuses its file. Each file
+     * keeps its own timer so an unrelated failure never postpones an earlier retry. A file that fails again waits for
+     * the next [trimMemory], so a broken one neither flickers nor costs a decode every minute.
      */
     suspend fun retryFailedDecodes() {
-        timedRetries.collectLatest { keys ->
-            if (keys.isEmpty()) return@collectLatest
-            delay(FAILED_DECODE_RETRY_MS)
-            synchronized(cacheLock) {
-                retriedKeys.addAll(keys)
-                undrawableKeys.removeAll(keys)
-                publishEntries()
+        coroutineScope {
+            val timers = HashMap<String, Job>()
+            timedRetries.collect { keys ->
+                val iterator = timers.entries.iterator()
+                while (iterator.hasNext()) {
+                    val (key, job) = iterator.next()
+                    if (key !in keys) {
+                        job.cancel()
+                        iterator.remove()
+                    }
+                }
+                for (key in keys) {
+                    if (key !in timers) {
+                        timers[key] =
+                            launch {
+                                delay(FAILED_DECODE_RETRY_MS)
+                                synchronized(cacheLock) {
+                                    if (key in undrawableKeys && key !in retriedKeys) {
+                                        retriedKeys.add(key)
+                                        undrawableKeys.remove(key)
+                                        publishEntries()
+                                    }
+                                }
+                            }
+                    }
+                }
             }
         }
     }
@@ -329,8 +351,8 @@ internal class CustomEmojiStore(
         val capturedTrimGen = trimGeneration.get()
         return decodeSemaphore.withPermit {
             synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
-            val stillLive = synchronized(cacheLock) { cacheKey in liveCacheKeys }
-            if (!stillLive) return@withPermit null
+            val blocked = synchronized(cacheLock) { cacheKey !in liveCacheKeys || cacheKey in undrawableKeys }
+            if (blocked) return@withPermit null
             val image =
                 withContext(Dispatchers.IO) {
                     val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null

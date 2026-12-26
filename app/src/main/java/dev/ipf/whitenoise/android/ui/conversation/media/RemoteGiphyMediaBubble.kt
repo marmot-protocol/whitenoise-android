@@ -67,8 +67,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -117,6 +115,11 @@ internal class RemoteGiphyByteCache(
             maxEntryBytes = GIPHY_MAX_BODY_BYTES.toLong(),
         )
 
+    /** Increments on each [put], so a row returning from the viewer can tell that bytes were freshly restored. */
+    @Volatile
+    var writeRevision: Int = 0
+        private set
+
     /** Returns and promotes the cached bytes for [url], if present. */
     @Synchronized
     fun get(url: String): ByteArray? = delegate.get(url)
@@ -128,6 +131,7 @@ internal class RemoteGiphyByteCache(
         bytes: ByteArray,
     ) {
         delegate.put(url, bytes)
+        writeRevision++
     }
 
     /** Drops LRU references without cancelling coalesced downloads or changing the insertion budget. */
@@ -182,8 +186,10 @@ internal fun RemoteGiphyMediaBubble(
         mutableStateOf<DecodedAttachmentPresentation?>(recentGiphyStill(controller, imageRequest?.url))
     }
     var failed by remember(identity) { mutableStateOf(false) }
+    var failedAtCacheRevision by remember(identity) { mutableIntStateOf(-1) }
     var manualRequest by remember(identity) { mutableStateOf(false) }
     var retryToken by remember(identity) { mutableIntStateOf(0) }
+    var handledRetryToken by remember(identity) { mutableIntStateOf(0) }
     val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
     val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
@@ -199,30 +205,30 @@ internal fun RemoteGiphyMediaBubble(
         rememberInlineAnimationSource(identity, appState, controller.boundAccountRef, controller.group.groupIdHex) {
             imageRequest?.url?.let(giphyByteCache::get)
         }
-
-    LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken, animationSource.fileMissing) {
-        if (!shouldLoad || (presentation != null && !animationSource.fileMissing)) return@LaunchedEffect
+    val clear = {
         failed = false
-        try {
-            val request = imageRequest ?: return@LaunchedEffect
-            val decoded =
-                giphyAcquisition.useBytes(
-                    controller,
-                    request,
-                    mayDownload = { remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url) },
-                ) { bytes ->
-                    decodeOwnedGiphyPresentation(controller, request, bytes)
-                }
-            currentCoroutineContext().ensureActive()
-            when {
-                !controller.ownsRetainedForegroundPresentation -> Unit
-                decoded == null -> failed = true
-                else -> presentation = animationSource.loaded(decoded)
+        animationSource.fileRestored()
+    }
+    val failedRev = if (failed) failedAtCacheRevision else -1
+    clearGiphyRetryOnViewerReturnEffect(identity, presentation, animationSource, failedRev, imageRequest?.url, clear)
+
+    LaunchedEffect(identity, shouldLoad, networkAllowed, retryToken, animationSource.autoReloadEpoch) {
+        val tappedRetry = retryToken != handledRetryToken
+        handledRetryToken = retryToken
+        if (!shouldStartGiphyLoad(shouldLoad, presentation, animationSource, failed, tappedRetry)) return@LaunchedEffect
+        failed = false
+        val request = imageRequest ?: return@LaunchedEffect
+        val loaded =
+            fetchRemoteGiphyPresentation(controller, request) {
+                remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Throwable) {
-            failed = true
+        if (controller.ownsRetainedForegroundPresentation) {
+            if (loaded == null) {
+                failedAtCacheRevision = giphyByteCache.writeRevision
+                failed = true
+            } else {
+                presentation = animationSource.loaded(loaded)
+            }
         }
     }
 
@@ -244,12 +250,8 @@ internal fun RemoteGiphyMediaBubble(
         onOpenViewer = { setViewerOpen(true) },
     )
     if (viewerOpen && imageRequest != null) {
-        RemoteGiphyViewerDialog(
-            title = media.attributionLabel(),
-            sourceKey = identity,
-            load = remember(identity) { giphyViewerLoader(controller, imageRequest) },
-            onDismiss = { setViewerOpen(false) },
-        )
+        val viewerLoad = remember(identity) { giphyViewerLoaderClearingRetry(controller, imageRequest, clear) }
+        RemoteGiphyViewerDialog(media.attributionLabel(), identity, viewerLoad, { setViewerOpen(false) })
     }
 }
 
@@ -440,7 +442,7 @@ private fun RowScope.GiphyMetadataRow(
  * Decodes the row's card still and keeps it for the row's return. GIPHY bytes have no member-pinned digest, so they
  * decode single-use.
  */
-private suspend fun decodeOwnedGiphyPresentation(
+internal suspend fun decodeOwnedGiphyPresentation(
     controller: ConversationController,
     request: RemoteGiphyMedia.ImageRequest,
     bytes: ByteArray,
