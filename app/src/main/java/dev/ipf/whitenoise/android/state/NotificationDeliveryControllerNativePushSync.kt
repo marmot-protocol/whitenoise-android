@@ -106,16 +106,13 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
     val config = pushServerConfigProvider()
     val capability = nativePushCapability(config)
     if (!capability.isAvailable) {
+        var reconciled = false
         try {
-            return reconcileUnavailableNativePushFallback(capability, accountRefs)
+            reconciled = reconcileUnavailableNativePushFallback(capability, accountRefs)
+            return reconciled
         } finally {
-            // Once the fallback has moved every account off native push, Firebase must stop refreshing a
-            // token. A cancelled fallback may already have committed a native disable, so this always runs.
-            // Unreadable demand records a pending sync retry since the fallback may have cleared the marker.
-            withContext(NonCancellable) {
-                val demand = disableFcmAutoInitWithoutNativeDemand(accountRefs)
-                if (demand == NativePushDemand.Unknown || demand == null) recordPendingRegistrationSync()
-            }
+            // A cancelled fallback may already have committed a native disable, so this always runs.
+            withContext(NonCancellable) { settleUnavailableNativePushSync(accountRefs, reconciled) }
         }
     }
     config ?: return false
@@ -126,6 +123,7 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationIfE
 
 /**
  * The caller holds the sync mutex through every account and the atomic pending-marker acknowledgement.
+ * Every account is tried even when an earlier one fails, and the marker is kept until all are done (#6353).
  * No token is read unless at least one account still needs native delivery (#4081).
  */
 @Suppress("ReturnCount")
@@ -163,8 +161,9 @@ private suspend fun NotificationDeliveryController.syncNativePushRegistrationFor
             ) &&
             operationIsCurrent()
     }
-    return tokenIsCurrent() &&
-        accountRefs.all { account -> syncPushForAccount(account, config, token, tokenIsCurrent) } &&
+    if (!tokenIsCurrent()) return false
+    val unregistered = accountRefs.filterNot { account -> syncPushForAccount(account, config, token, tokenIsCurrent) }
+    return unregistered.isEmpty() &&
         tokenIsCurrent() &&
         acknowledgeRegistrationSyncUnlessUnsettled(token, autoInitDeferred, operationIsCurrent) &&
         retryStored
