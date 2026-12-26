@@ -405,6 +405,65 @@ class LocalNotificationPresenterConversationTemplateTest : LocalNotificationPres
         )
     }
 
+    /** A clean retry that drops an unstamped legacy entry survives a sweep crossing its post. */
+    @Test
+    fun cleanRetrySurvivesSweepWhenRejectedPrimaryHadLegacyEntry() {
+        val hexGroupId = "0123456789abcdef"
+        val conversation =
+            LocalNotificationFormatter.conversationDismissalKey(NotificationFixtureDefaults.ACCOUNT_REF, hexGroupId)
+        manager.notify(
+            conversation.tag,
+            conversation.id,
+            carriedMessagingNotification("legacy line without id" to 2_000_000L),
+        )
+        var postAttempts = 0
+        val recoveringPresenter =
+            presenterWithPoster { notificationManager, tag, id, notification ->
+                postAttempts += 1
+                if (postAttempts == 1) simulatedBinderRejection()
+                notificationManager.notify(tag, id, notification)
+            }
+        val message = update(isMention = false).copy(groupIdHex = hexGroupId)
+        var sweepCaptured = false
+        ConversationCardPostSynchronizer.testHook =
+            object : ConversationCardTestHook {
+                override fun onBarrier(
+                    op: ConversationCardOp,
+                    barrier: ConversationCardBarrier,
+                    notificationTag: String,
+                    notificationId: Int,
+                ) {
+                    val afterWrite =
+                        op == ConversationCardOp.SHOW_NOTIFY && barrier == ConversationCardBarrier.AFTER_WRITE
+                    if (afterWrite && !sweepCaptured) {
+                        sweepCaptured = true
+                        recoveringPresenter.retirement.captureConversationDismissal(
+                            message.accountRef,
+                            message.groupIdHex,
+                            endsWaits = false,
+                        )
+                    }
+                }
+            }
+        val posted =
+            try {
+                runBlocking {
+                    recoveringPresenter.show(
+                        message,
+                        previewTextOverride = "safe new line",
+                        shortNpub = { "npub1test" },
+                    )
+                }
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+
+        assertTrue("sweep must cross the clean retry write", sweepCaptured)
+        assertTrue("clean retry with stamped entry must survive the sweep", posted)
+        assertEquals(2, postAttempts)
+        assertEquals(listOf("safe new line"), activeNotification().messagingStyle().messages.map { it.text.toString() })
+    }
+
     /**
      * A same-message silent rewrite whose rich post fails restores a clean card even though its own
      * recovery cancellation already removed the card it was rewriting (#3712).

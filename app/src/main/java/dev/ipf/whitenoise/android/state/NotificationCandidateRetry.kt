@@ -15,6 +15,9 @@ import kotlinx.coroutines.sync.withLock
 /** The most updates that may wait for a retry at once; a further unreadable one is withheld as before. */
 private const val MAX_PENDING_CANDIDATE_RETRIES = 64
 
+/** Consecutive ambiguous row lookups before a swept waiting candidate settles as removed, matching card sweeps. */
+private const val AMBIGUOUS_ROW_SETTLE_ATTEMPTS = 3
+
 /**
  * The waits before each further read of an unreadable candidate. The first one fits inside a push wake, and
  * together they outlast a database lock held for MDK's whole busy timeout. Tests shorten them.
@@ -53,7 +56,9 @@ private class WaitingCandidate(
     val firstPost: NotificationFirstPost,
     val receivedAtElapsedMs: Long,
     val isWanted: () -> Boolean,
-)
+) {
+    var ambiguousRowLookups: Int = 0
+}
 
 /** What came of the card a decided candidate asked for. */
 private enum class CandidatePost {
@@ -258,7 +263,13 @@ private suspend fun WhiteNoiseAppState.settleCandidate(
             if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
             return !passing
         }
-        val candidateState = notificationStateAfterWait(update, attempt)
+        var rowLookupAmbiguous = false
+        val candidateState =
+            notificationStateAfterWait(update, attempt) {
+                rowLookupAmbiguous = true
+                ++candidate.ambiguousRowLookups >= AMBIGUOUS_ROW_SETTLE_ATTEMPTS
+            }
+        if (!rowLookupAmbiguous) candidate.ambiguousRowLookups = 0
         if (candidateState == NotificationCandidateState.Unknown) return false
         if (!candidate.isWanted()) {
             PushWakeDiagnostics.event(PushWakeEvent.Suppressed)

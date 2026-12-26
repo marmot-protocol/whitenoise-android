@@ -62,6 +62,7 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     accountRef: String,
     nowMillis: Long,
     handledGroupIdHex: String? = null,
+    onHandledMediaEviction: (suspend (RetentionSweepGroupOutcomeFfi) -> Unit)? = null,
 ): RetentionSweepGroupOutcomeFfi? {
     val report =
         runCatchingCancellable {
@@ -77,43 +78,57 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
             ?: return null
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()
-    return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)
+    return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex, onHandledMediaEviction)
 }
 
 /**
  * Applies the Android-owned consequences of every group MDK pruned, skipping and returning [handledGroupIdHex]'s
- * outcome. MDK has already deleted these rows and never reports them again, so the cleanup runs to completion even
- * if the sweep is cancelled meanwhile; otherwise decrypted copies of pruned messages could stay on disk (#674).
+ * outcome. Evicts expired media caches across every pruned group (including [onHandledMediaEviction]) before
+ * awaiting any notification reconciliation, so a busy chat's notification retries never leave another chat's
+ * decrypted copies on disk (#674).
  */
 internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
     accountRef: String,
     groups: List<RetentionSweepGroupOutcomeFfi>,
     handledGroupIdHex: String?,
+    onHandledMediaEviction: (suspend (RetentionSweepGroupOutcomeFfi) -> Unit)? = null,
 ): RetentionSweepGroupOutcomeFfi? =
     withContext(NonCancellable) {
         // Before any cleanup suspends, so a waiting notification cannot post a pruned message's text meanwhile.
         if (groups.any { it.prunedMessages > 0uL }) notificationContentInvalidations.markPruned(accountRef)
         var handledOutcome: RetentionSweepGroupOutcomeFfi? = null
-        for (outcome in groups) {
-            // Keep the old per-group signal: a persistently deferring or
-            // failing group must not be silent just because the account call
-            // succeeded.
-            if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
-                outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
-            ) {
-                appStateDebug {
-                    val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
-                    val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
-                    "retention sweep ${outcome.status} group=$group$kind"
+        val pendingNotifications =
+            groups.mapNotNull { outcome ->
+                val isHandled =
+                    handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)
+                if (!isHandled && outcome.prunedMessages > 0uL) {
+                    localNotificationPresenter.retirement
+                        .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
+                } else {
+                    null
                 }
             }
-            // Case-insensitive like every other hex-id comparison here: a
-            // casing drift must not reroute the open group to the fail-closed
-            // whole-slice path.
-            if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
-                handledOutcome = outcome
-            } else {
-                processRetentionSweepOutcome(accountRef, outcome)
+        try {
+            for (outcome in groups) {
+                if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
+                    outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
+                ) {
+                    appStateDebug {
+                        val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
+                        val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
+                        "retention sweep ${outcome.status} group=$group$kind"
+                    }
+                }
+                if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
+                    handledOutcome = outcome
+                    onHandledMediaEviction?.invoke(outcome)
+                } else {
+                    evictExpiredRetentionMedia(accountRef, outcome)
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                pendingNotifications.forEach { removePrunedNotificationContent(it) }
             }
         }
         handledOutcome
@@ -121,36 +136,30 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
 
 /**
  * Evicts the media caches of one swept group's pruned rows: the group's in-memory slice, disk entries and playback
- * copies by ciphertext hash, and dismisses its notifications. Groups the open conversation already handled skip it.
+ * copies by ciphertext hash.
  */
-private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
+private suspend fun WhiteNoiseAppState.evictExpiredRetentionMedia(
     accountRef: String,
     outcome: RetentionSweepGroupOutcomeFfi,
 ) {
-    // When the engine actually pruned rows, clear the conversation's tray
-    // card so it can't keep pointing at a now-vanished message.
-    if (outcome.prunedMessages > 0uL) {
-        localNotificationPresenter.retirement
-            .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
-            ?.let { dismissPrunedConversationCards(it) }
-    }
     val expiredCiphertextSha256 = outcome.mediaCiphertextSha256.toSet()
-    if (expiredCiphertextSha256.isEmpty()) return
-    // The engine ran gate and prune atomically, so no pre-prune media rows
-    // exist to map ciphertext tags to exact cache keys. Fail closed for
-    // the in-memory tier: drop the group's whole L1 slice — decrypted
-    // bytes must not outlive the retention window, and a closed
-    // conversation re-hydrates lazily from disk. The disk tier evicts
-    // precisely by its persisted ciphertext tag, independent of load
-    // state.
-    withContext(Dispatchers.Main.immediate) {
-        mediaMemoryCacheKeysSnapshot()
-            .filter { mediaCacheKeyInGroup(it, accountRef, outcome.groupIdHex) }
-            .forEach(::removeMediaMemoryCacheEntry)
+    if (expiredCiphertextSha256.isNotEmpty()) {
+        // The engine ran gate and prune atomically, so no pre-prune media rows
+        // exist to map ciphertext tags to exact cache keys. Fail closed for
+        // the in-memory tier: drop the group's whole L1 slice — decrypted
+        // bytes must not outlive the retention window, and a closed
+        // conversation re-hydrates lazily from disk. The disk tier evicts
+        // precisely by its persisted ciphertext tag, independent of load
+        // state.
+        withContext(Dispatchers.Main.immediate) {
+            mediaMemoryCacheKeysSnapshot()
+                .filter { mediaCacheKeyInGroup(it, accountRef, outcome.groupIdHex) }
+                .forEach(::removeMediaMemoryCacheEntry)
+        }
+        withContext(Dispatchers.IO) {
+            removeMediaDiskCacheTags(expiredCiphertextSha256)
+        }
+        // Playback copies carry their ciphertext hash, so exactly the expired attachments' copies go, in any group.
+        purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), expiredCiphertextSha256)
     }
-    withContext(Dispatchers.IO) {
-        removeMediaDiskCacheTags(expiredCiphertextSha256)
-    }
-    // Playback copies carry their ciphertext hash, so exactly the expired attachments' copies go, in any group.
-    purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), expiredCiphertextSha256)
 }
