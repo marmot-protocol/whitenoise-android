@@ -10,11 +10,13 @@ Lanes: av_analysis (Transcribe), av_playback (Play), automatic_av (a new voice m
 Each run ends with one RESULT line. SEEN (exit code 0) means that this decoder was stopped while it started, that
 Android killed exactly this process for it afterwards, and that its record appeared under the app's user ID. ELSEWHERE,
 DIFFERENT and ABSENT (exit code 3) are valid kills whose record did not appear there. With every other result (exit
-code 1) the run proves nothing, and the line says why.
+code 1) the run proves nothing, and the line says why. Only one run may own the device. After interruption
+or lost adb, end the old helper and reboot the disposable emulator before retrying.
 """
 from collections import namedtuple
 from datetime import datetime
 import re
+import secrets
 import shlex
 import signal
 import subprocess
@@ -64,8 +66,8 @@ if [ "${count:-0}" = 1 ]; then
   rest=${hits#*\[0,}; pid=${rest%%,*}; rest=${rest#*,}; want=${rest%%,*}; tries=0; sent=1
   look
   while [ "$uid" != $want ] && [ -n "$born" ] && [ $tries -lt 50 ]; do sleep 0.01; look; tries=$((tries + 1)); done
-  before="$uid $born"; tries=0
-  if [ "$uid" = $want ]; then
+  before="$uid $born"; prior=$state; tries=0
+  if [ "$uid" = $want ] && [ -n "$born" ] && [[ "$prior" = [RSD] ]]; then
     kill -STOP $pid; sent=$?; look
     while [ $sent = 0 ] && [ "$state" != T ] && [ -n "$born" ] && [ $tries -lt 50 ]; do
       sleep 0.01; look; tries=$((tries + 1))
@@ -80,7 +82,7 @@ if [ "${count:-0}" = 1 ]; then
         $pid $born $want < /dev/null > /dev/null 2>&1 &
     fi
   fi
-  echo "STOP $pid $want sent=$sent before=${before% *},${before#* } after=$uid,$born state=$state"
+  echo "STOP $pid $want sent=$sent prior=$prior before=${before% *},${before#* } after=$uid,$born state=$state"
 fi
 [ $failed = 0 ]
 """
@@ -100,10 +102,31 @@ class Device:
 
     def __init__(self):
         """Start without a known clock. A busy device can pause between two readings, so each gives only a range."""
+        self.owner = None
         self.boot_time = (float("-inf"), float("inf"))
+
+    def acquire(self):
+        """Atomic device-wide exclusion, even across hosts. A reboot retires an abandoned reservation."""
+        owner = secrets.token_hex(16)
+        code, _, since, _ = self.ask(f'mkdir "$lock" && mkdir "$lock/{owner}"')
+        if code:
+            raise Result("BUSY", "cannot reserve the device. Check for another run or reboot after interruption.")
+        self.owner = owner
+        return since
+
+    def release(self):
+        """Release only this run's reservation after its device commands have finished."""
+        code, _, _, _ = self.ask(f'rmdir "$lock/{self.owner}" && rmdir "$lock"')
+        if code:
+            raise Result("LOCK LOST", "could not release the device reservation.")
+        self.owner = None
 
     def ask(self, command):
         """Return exit code, output, epoch time and time zone of a device command, or end the run without a result."""
+        prefix = 'read -r boot < /proc/sys/kernel/random/boot_id || exit 1\nlock=/data/local/tmp/med124-$boot\n'
+        if self.owner:
+            prefix += f'[ -d "$lock/{self.owner}" ] || exit 1\n'
+        command = prefix + command
         ending = ('code=$?; read -r before rest < /proc/uptime; now=$(date "+%s.%N %z"); '
                   'read -r after rest < /proc/uptime; echo; echo "END $code $now $before $after"')
         try:
@@ -147,18 +170,21 @@ def stopped_decoder(output, package, lane):
     if len(starts) > 1:
         raise Result("TWO DECODERS", f"{len(starts)} {lane} decoders started at once. None was stopped.")
     start = starts[0]
-    stop = re.search(r"^STOP (\d+) (\d+) sent=(\d+) before=(\d*),(\d*) after=(\d*),(\d*) state=(\w?)$", output, re.M)
+    stop = re.search(r"^STOP (\d+) (\d+) sent=(\d+) prior=(\w?) "
+                     r"before=(\d*),(\d*) after=(\d*),(\d*) state=(\w?)$", output, re.M)
     if not stop or stop.group(1, 2) != (start.pid, start.uid):
         raise Result("NOT STOPPED", "the device did not say what it did with the new decoder.")
-    if stop[4] != start.uid:
-        found = f"a process of user ID {stop[4]}" if stop[4] else "no process"
+    if stop[5] != start.uid:
+        found = f"a process of user ID {stop[5]}" if stop[5] else "no process"
         raise Result("GONE", f"PID {start.pid} was {found}, not the new decoder. Nothing was stopped.")
+    if stop[4] not in ("R", "S", "D") or not stop[6]:
+        raise Result("NOT STOPPED", f"PID {start.pid} was already stopped or its prior state was unclear.")
     if stop[3] != "0":
         raise Result("NOT STOPPED", f"the device refused to stop PID {start.pid}.")
-    if stop.group(6, 7) != stop.group(4, 5):
+    if stop.group(7, 8) != stop.group(5, 6):
         raise Result("GONE", f"PID {start.pid} ended or changed hands while it was being stopped.")
-    if stop[8] != "T":
-        raise Result("NOT STOPPED", f"PID {start.pid} got the signal, but its state is {stop[8] or 'unknown'}, not T.")
+    if stop[9] != "T":
+        raise Result("NOT STOPPED", f"PID {start.pid} got the signal, but its state is {stop[9] or 'unknown'}, not T.")
     return start
 
 
@@ -189,6 +215,11 @@ def exit_records(code, dump, zone):
     """Read every record of `dumpsys activity exit-info`. Android 11, 16 and 17 break the lines at other places."""
     if code != 0 or not dump.lstrip().startswith("ACTIVITY MANAGER PROCESS EXIT INFO") or "DUMP TIMEOUT" in dump:
         raise Result("DUMP UNREADABLE", f"exit code {code}, it begins with: {dump.strip()[:120] or 'nothing'}")
+    for line in dump.splitlines():
+        heading = line.strip()
+        if heading and (heading.startswith("ApplicationExitInfo") or "ApplicationExitInfo".startswith(heading)):
+            if not re.fullmatch(r"ApplicationExitInfo #\d+:", heading):
+                raise Result("DUMP UNREADABLE", "an exit record heading is incomplete.")
     records = []
     for section in re.split(r"Historical Process Exit for \w+=", dump)[1:]:
         filed_under = re.match(r"\d*", section)[0]
@@ -268,16 +299,28 @@ def look_for_record(device, package, app_uid, start, kill):
 
 def run(device, package, lane, say=print):
     """Do one run. It always ends with a Result."""
-    code, output, since, _ = device.ask(f"id -u; pm list packages -U {shlex.quote(package)}")
+    code, output, _, _ = device.ask(f"id -u; pm list packages -U {shlex.quote(package)}")
     app_uid = re.search(rf"^package:{re.escape(package)} uid:(\d+)", output, re.M)
     if code != 0 or not output.startswith("0\n") or not app_uid:
         raise Result("NOT READY", "this needs `adb root` and the installed package.")
+    since = device.acquire()
+    try:
+        observe(device, package, lane, say, since, app_uid[1])
+    except Result as result:
+        # A disconnected shell may still be looking for a worker. Keep its reservation until reboot.
+        if result.name != "NO ADB":
+            device.release()
+        raise
+
+
+def observe(device, package, lane, say, since, app_uid):
+    """Only the owner may start watching for the tap and attribute a stop to this run."""
     say(f"READY. Start the {lane} decoder in the app now.")
     start, stopped_at = wait_for_stop(device, package, lane, since)
     say(f"STOPPED PID {start.pid}, {start.name}. The device resumes it after {RESUME_S} s if it still exists.")
     kill = wait_for_kill(device, package, lane, since, start, stopped_at)
     say(f"KILLED by Android with \"{kill.reason}\", {kill.time - start.time:.1f} s after its start")
-    look_for_record(device, package, app_uid[1], start, kill)
+    look_for_record(device, package, app_uid, start, kill)
 
 
 def main(arguments):

@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import re
 import subprocess
+import tempfile
 import unittest
 from unittest import mock
 
@@ -28,18 +29,20 @@ def lines_of(pid, kinds="am_"):
     return [line for line in EVENTS.splitlines() if f",{pid}," in line and kinds in line]
 
 
-class FakeDevice:
+class FakeDevice(tool.Device):
     """Answers the questions of one run in turn, the last answer again and again, with a clock that goes on."""
 
     def __init__(self, pid=SEEN_KILL, **answers):
         """Prepare a run in which `pid` is stopped 0.2 s after its start. `answers` replaces single replies."""
+        super().__init__()
+        self.busy = False
         self.start, self.kill = tool.parse_events("\n".join(lines_of(pid)))
         self.now = self.start.time - 1
         uid = self.start.uid
         self.answers = {
             "ready": (0, f"0\npackage:{PACKAGE} uid:{APP_UID}"),
             "stop": (0, f"{lines_of(pid, 'am_proc_start')[0]}\n"
-                        f"STOP {pid} {uid} sent=0 before={uid},900 after={uid},900 state=T"),
+                        f"STOP {pid} {uid} sent=0 prior=S before={uid},900 after={uid},900 state=T"),
             "kill": (0, "\n".join(lines_of(pid))),
             "record": (0, dump_of(17)),
             **answers,
@@ -48,6 +51,14 @@ class FakeDevice:
 
     def ask(self, command):
         """Answer like the real device. An exception as answer stands for lost adb or an interrupted script."""
+        if "mkdir " in command:
+            if self.busy:
+                return 1, "", self.now, ZONE
+            self.busy = True
+            return 0, "", self.now, ZONE
+        if "rmdir " in command:
+            self.busy = False
+            return 0, "", self.now, ZONE
         step = ("record" if "exit-info" in command else "stop" if "kill -STOP" in command
                 else "kill" if "am_kill" in command else "ready")
         self.now = max(self.now + 1, self.jump.get(step, 0)) if step != "record" else self.now + 0.1
@@ -96,6 +107,9 @@ class RunTest(unittest.TestCase):
             "refused": (0, "Permission Denial: can't dump ActivityManager from from pid=1, uid=10357 without permission"),
             "failed": (20, whole),
             "timed out": (0, header + "\n*** SERVICE 'activity' DUMP TIMEOUT (10000ms) EXPIRED ***"),
+            "heading without colon": (0, whole[:whole.index("ApplicationExitInfo #0:")] + "ApplicationExitInfo #0"),
+            "second heading": (0, whole[:whole.rindex("ApplicationExitInfo #0:")] + "ApplicationExitInfo #"),
+            "partial heading": (0, header + "    Historical Process Exit for uid=10357\n        ApplicationExit"),
             "cut off": (0, whole[:whole.index("description=")]),
         }.items():
             with self.subTest(name):
@@ -116,20 +130,46 @@ class RunTest(unittest.TestCase):
 
     def test_a_process_that_is_gone_or_replaced_is_not_stopped(self):
         """The PID must belong to the new decoder before and after the stop."""
-        for line in ("STOP 12857 99285 sent=1 before=, after=, state=",
-                     "STOP 12857 99285 sent=1 before=10111,950 after=10111,950 state=S",
-                     "STOP 12857 99285 sent=0 before=99285,900 after=, state=",
-                     "STOP 12857 99285 sent=0 before=99285,900 after=99285,950 state=T"):
+        for line in ("STOP 12857 99285 sent=1 prior=S before=, after=, state=",
+                     "STOP 12857 99285 sent=1 prior=S before=10111,950 after=10111,950 state=S",
+                     "STOP 12857 99285 sent=0 prior=S before=99285,900 after=, state=",
+                     "STOP 12857 99285 sent=0 prior=S before=99285,900 after=99285,950 state=T"):
             with self.subTest(line):
                 self.assertEqual((1, "GONE"), self.failed_stop(line))
 
     def test_a_refused_or_unconfirmed_stop_ends_the_run(self):
         """A failed signal, also when something else had stopped the process, one that keeps running, and no answer."""
-        for line in ("STOP 12857 99285 sent=1 before=99285,900 after=99285,900 state=T",
-                     "STOP 12857 99285 sent=1 before=99285,900 after=99285,900 state=S",
-                     "STOP 12857 99285 sent=0 before=99285,900 after=99285,900 state=S", ""):
+        for line in ("STOP 12857 99285 sent=1 prior=S before=99285,900 after=99285,900 state=T",
+                     "STOP 12857 99285 sent=1 prior=S before=99285,900 after=99285,900 state=S",
+                     "STOP 12857 99285 sent=0 prior=S before=99285,900 after=99285,900 state=S", ""):
             with self.subTest(line):
                 self.assertEqual((1, "NOT STOPPED"), self.failed_stop(line))
+
+    def test_a_stop_requires_a_known_running_state_before_the_signal(self):
+        """Even a successful signal cannot prove who stopped an already suspended worker."""
+        for state in ("T", "t", "", "Z"):
+            line = f"STOP 12857 99285 sent=0 prior={state} before=99285,900 after=99285,900 state=T"
+            with self.subTest(state):
+                self.assertEqual((1, "NOT STOPPED"), self.failed_stop(line))
+
+    def test_a_busy_device_never_reaches_ready(self):
+        """Another run owns every lane until its observation ends."""
+        device = FakeDevice()
+        device.busy = True
+        self.assertEqual((1, "BUSY"), outcome(device))
+        self.assertTrue(device.busy)
+
+    def test_interruption_keeps_the_device_reserved(self):
+        """The device shell can still send STOP after the host is interrupted."""
+        device = FakeDevice(stop=KeyboardInterrupt())
+        self.assertEqual((1, "INTERRUPTED"), outcome(device))
+        self.assertEqual((1, "BUSY"), outcome(device))
+
+    def test_a_completed_run_releases_the_device(self):
+        """The next run can acquire the same device without resetting it."""
+        device = FakeDevice()
+        self.assertEqual((0, "SEEN"), outcome(device))
+        self.assertFalse(device.busy)
 
     def test_a_kill_before_the_confirmed_stop_does_not_count(self):
         """A start timeout that came before the stop is not the one that this run caused."""
@@ -194,6 +234,41 @@ class ParsingTest(unittest.TestCase):
         output = "\n".join(lines_of(SEEN_KILL, "am_proc_start"))
         self.assertIsNone(tool.stopped_decoder(output, PACKAGE, "av_playback"))
         self.assertIsNone(tool.stopped_decoder(output, "dev.ipf.whitenoise.android", LANE))
+
+
+class ReservationTest(unittest.TestCase):
+    """Exercise the actual directory operations without adb or a running decoder."""
+
+    def test_only_the_owner_can_proceed_until_release_or_a_new_boot(self):
+        """A stale owner cannot run a command or release another run's reservation."""
+        shell = subprocess.run
+        boot = "first"
+
+        def local_shell(args, **kwargs):
+            """Substitute the device filesystem and clock, leaving the reservation checks intact."""
+            command = args[-1].split("code=$?", 1)[0]
+            command = command.replace("read -r boot < /proc/sys/kernel/random/boot_id", f"boot={boot}")
+            command = command.replace("/data/local/tmp", '"$MED_DIR"')
+            return shell(["sh", "-c", command + 'echo "END $? 1000.0 +0000 10.0 10.0"'],
+                         env={"MED_DIR": directory}, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(subprocess, "run", local_shell):
+            first, second = tool.Device(), tool.Device()
+            first.acquire()
+            with self.assertRaisesRegex(tool.Result, "BUSY"):
+                second.acquire()
+            first.release()
+            second.acquire()
+            # Simulate host loss without cleanup. Only a new device boot retires the stale lock.
+            replacement = tool.Device()
+            with self.assertRaisesRegex(tool.Result, "BUSY"):
+                replacement.acquire()
+            boot = "next"
+            replacement.acquire()
+            with self.assertRaisesRegex(tool.Result, "NO ADB"):
+                second.release()
+            self.assertEqual(0, replacement.ask("true")[0])
+            replacement.release()
 
 
 class ReplyTest(unittest.TestCase):
