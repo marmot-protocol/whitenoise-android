@@ -43,7 +43,11 @@ internal object PushWakeRecoveryScheduler {
             schedule(
                 store = PushTokenStore.create(context),
                 states = {
-                    queued = workManager.getWorkInfosForUniqueWork(WORK_NAME).get().filter { it.id != caller }
+                    queued =
+                        workManager
+                            .getWorkInfosForUniqueWork(WORK_NAME)
+                            .get()
+                            .filter { it.id != caller && ownsPushWake(it) }
                     queued.map { it.state }
                 },
                 nowMs = nowMs,
@@ -104,6 +108,13 @@ internal fun pushWakeSuccessorDelayMs(
     } else {
         store.pushWakeRetryDelay(nowMs)
     }
+
+/**
+ * A queued request that already ran four times exits at the worker's run cap without reading the store. A system stop
+ * during its fourth run, or an older install, can leave one behind, so it never owns a newer wake or an owed reopen.
+ */
+private fun ownsPushWake(info: WorkInfo): Boolean =
+    info.state != WorkInfo.State.ENQUEUED || info.runAttemptCount < PUSH_WAKE_MAX_ATTEMPTS
 
 /** A running or finishing worker cannot promise to observe a newer generation. */
 internal fun hasQueuedPushWake(states: List<WorkInfo.State>): Boolean =

@@ -260,16 +260,7 @@ class PushWakeExhaustedCooldownCoverageTest {
             onNativeCatchUp = { throw IOException("relay unavailable") }
             assertTrue(store.recordPendingPushWakeCatchUp())
             assertTrue(schedule())
-            val request = unfinished().single().id
-            val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-            repeat(PUSH_WAKE_MAX_ATTEMPTS) { failed ->
-                clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
-                driver.setAllConstraintsMet(request)
-                awaitCondition {
-                    store.pushWakeAttempts() == failed + 1 &&
-                        manager.getWorkInfoById(request).get()?.state != WorkInfo.State.RUNNING
-                }
-            }
+            failRuns(unfinished().single().id, PUSH_WAKE_MAX_ATTEMPTS)
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, nativeCatchUps.get())
             val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())
             assertTrue(cooldownEndsAt > clock.get())
@@ -286,6 +277,67 @@ class PushWakeExhaustedCooldownCoverageTest {
             assertFalse(store.pushWakeCatchUpPending())
             assertEquals(0, store.pushWakeAttempts())
         }
+
+    /**
+     * Interleaving: one queued request fails three runs, then the system stops its fourth run after it reserved the
+     * final attempt, so WorkManager requeues it at the run cap. A wake during the cooldown appends its own successor
+     * behind that capped request, which exits without reading the store, and the successor catches up once.
+     */
+    @Test
+    fun aWakeNeverJoinsARequestRequeuedAtTheRunCap() =
+        runBlocking {
+            onNativeCatchUp = { throw IOException("relay unavailable") }
+            assertTrue(store.recordPendingPushWakeCatchUp())
+            assertTrue(schedule())
+            val request = unfinished().single().id
+            failRuns(request, PUSH_WAKE_MAX_ATTEMPTS - 1)
+            val started = CompletableDeferred<Unit>()
+            onNativeCatchUp = {
+                started.complete(Unit)
+                releaseNative.await(WAIT_MS, TimeUnit.MILLISECONDS)
+                throw IOException("relay unavailable")
+            }
+            clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+            val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+            driver.setAllConstraintsMet(request)
+            withTimeout(WAIT_MS) { started.await() }
+            driver.stopRunningWorkWithReason(request, WorkInfo.STOP_REASON_CONSTRAINT_CONNECTIVITY)
+            releaseNative.countDown()
+            awaitCondition { manager.getWorkInfoById(request).get()?.state == WorkInfo.State.ENQUEUED }
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, manager.getWorkInfoById(request).get()?.runAttemptCount)
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+            val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())
+
+            clock.set(cooldownEndsAt - 100_000L)
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
+            assertEquals(100_000L, unfinished().single { it.id != request }.initialDelayMillis)
+
+            onNativeCatchUp = {}
+            clock.set(cooldownEndsAt)
+            runDueWorkAndSettle()
+            awaitCondition { unfinished().singleOrNull()?.state == WorkInfo.State.ENQUEUED }
+            runDueWorkAndSettle()
+
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS + 1, nativeCatchUps.get())
+            assertFalse(store.pushWakeCatchUpPending())
+        }
+
+    /** Fails [runs] runs of one queued [request] through WorkManager retries, each spending one durable attempt. */
+    private suspend fun failRuns(
+        request: UUID,
+        runs: Int,
+    ) {
+        val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        repeat(runs) {
+            val attempts = store.pushWakeAttempts()
+            clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+            driver.setAllConstraintsMet(request)
+            awaitCondition {
+                store.pushWakeAttempts() == attempts + 1 &&
+                    manager.getWorkInfoById(request).get()?.state != WorkInfo.State.RUNNING
+            }
+        }
+    }
 
     /** Spends the four-attempt budget through the store and returns when the resulting cooldown ends. */
     private fun spendBudget(): Long {
