@@ -31,8 +31,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.otherGroupMutationInFlight
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.removeSelectedMembers
 import dev.ipf.whitenoise.android.ui.chats.DirectSelectionAction
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
@@ -198,7 +198,7 @@ private fun RemovalPeople(
                 avatarUrl = controller.memberAvatarUrl(member),
                 officialAccount = member.memberIdHex,
                 avatarDomain = AvatarImageLoader.publicProfiles(),
-                allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+                allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
             )
         }
     }

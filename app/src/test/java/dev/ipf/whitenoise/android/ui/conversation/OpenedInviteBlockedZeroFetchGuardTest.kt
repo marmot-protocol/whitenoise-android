@@ -495,6 +495,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
                     "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
                     "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
+                "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt" to
+                    "allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt" to
                     "allowRemoteFetch = appState.allowsRemoteMemberAvatar(member.memberIdHex)",
                 "src/main/java/dev/ipf/whitenoise/android/ui/conversation/reactions/CompleteReactionDetailsSheet.kt" to
