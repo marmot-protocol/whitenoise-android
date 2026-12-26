@@ -12,10 +12,7 @@
     <string name="share_import_metadata">Un file ha metadati non validi o la sua dimensione è cambiata.</string>
     <string name="share_import_storage">Lo spazio privato non è disponibile o è pieno.</string>
     <string name="share_import_interrupted">Importazione interrotta. Condividi di nuovo i file.</string>
-    <plurals name="share_import_progress">
-        <item quantity="one">File %1$d di %2$d: %3$d byte</item>
-        <item quantity="other">File %1$d di %2$d: %3$d byte</item>
-    </plurals>
+    <string name="share_import_progress">File %1$d di %2$d: %3$s</string>
     <string name="share_import_rejected_count">File non importati: %1$d</string>
     <string name="share_import_recovered_limit">Sono selezionati più di 100 allegati. Rimuovi quelli in eccesso prima di inviare.</string>
 </resources>

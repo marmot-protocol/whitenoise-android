@@ -204,7 +204,6 @@ class CountLabelPluralCoverageTest {
                 "forward_failed_after_partial",
                 "batch_delete_failure_progress",
                 "setup_stage_completed",
-                "share_import_progress",
                 "agent_tool_output_cut",
             )
 

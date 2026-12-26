@@ -12,10 +12,7 @@
     <string name="share_import_metadata">Tiedoston metatiedot ovat virheelliset tai sen koko on muuttunut.</string>
     <string name="share_import_storage">Yksityinen tallennustila ei ole käytettävissä tai se on täynnä.</string>
     <string name="share_import_interrupted">Tuonti keskeytyi. Jaa tiedostot uudelleen.</string>
-    <plurals name="share_import_progress">
-        <item quantity="one">Tiedosto %1$d/%2$d: %3$d tavu</item>
-        <item quantity="other">Tiedosto %1$d/%2$d: %3$d tavua</item>
-    </plurals>
+    <string name="share_import_progress">Tiedosto %1$d/%2$d: %3$s</string>
     <string name="share_import_rejected_count">Tuomatta jääneet tiedostot: %1$d</string>
     <string name="share_import_recovered_limit">Valittuna on yli 100 liitettä. Poista ylimääräiset ennen lähettämistä.</string>
 </resources>

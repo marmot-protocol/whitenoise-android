@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FILENAME_DIALOG_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FILENAME_TAG
 import dev.ipf.whitenoise.android.ui.conversation.media.TEXT_ATTACHMENT_READER_FULL_FILENAME_TAG
@@ -355,15 +356,14 @@ class TextAttachmentReaderScreenshotTest : ShotsComposeV2Test() {
     /** Actual native metadata and the top-bar actions stay reachable at the real theme-owned large font. */
     @Test fun loadedByteCountAndTopActionsRemainVisible() {
         var read = 0
-        val preview = TextAttachmentPreview(plainCandidate, "Selected reader text", byteCount = 1_024L)
+        val preview = TextAttachmentPreview(plainCandidate, "Selected reader text", byteCount = 1_300_000L)
         render(
             candidate = plainCandidate,
             state = TextAttachmentReaderState.Ready(preview),
             fontScale = 1.6f,
             onReadAloud = { read += 1 },
         )
-        val size = context.resources.getQuantityString(R.plurals.bytes_count, 1_024, 1_024L)
-        composeRule.onNodeWithText(size).assertIsDisplayed()
+        composeRule.onNodeWithText(formatFileSize(context, 1_300_000L)).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(string(R.string.copy_text)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.share)).assertIsDisplayed().assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.read_aloud)).assertIsEnabled().performClick()

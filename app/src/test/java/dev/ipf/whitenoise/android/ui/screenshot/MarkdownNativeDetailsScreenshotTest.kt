@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -14,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.mdDoc
 import dev.ipf.whitenoise.android.ui.mdParagraph
 import dev.ipf.whitenoise.android.ui.mdStrong
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -37,6 +42,24 @@ class MarkdownNativeDetailsScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("First paragraph").assertIsDisplayed()
         composeRule.onNodeWithText("Release details").performClick()
         composeRule.onNodeWithText("First paragraph").assertDoesNotExist()
+    }
+
+    /** A screen reader hears a button that is collapsed or expanded, and what a tap does. */
+    @Test fun detailsReportTheirExpandedState() {
+        render(open = false)
+        assertDisclosure(state = "Collapsed", action = "Show details")
+        composeRule.onNodeWithText("Release details").performClick()
+        assertDisclosure(state = "Expanded", action = "Hide details")
+    }
+
+    private fun assertDisclosure(
+        state: String,
+        action: String,
+    ) {
+        val summary = composeRule.onNodeWithText("Release details").fetchSemanticsNode().config
+        assertEquals(Role.Button, summary.getOrNull(SemanticsProperties.Role))
+        assertEquals(state, summary.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(action, summary[SemanticsActions.OnClick].label)
     }
 
     /** Renders a deterministic typed disclosure with extra source spacing between body paragraphs. */

@@ -41,6 +41,7 @@
     <string name="poll_closed">Опрос закрыт</string>
     <string name="poll_vote_failed">Не удалось отправить голос</string>
     <string name="poll_create_failed">Не удалось создать опрос</string>
+    <string name="poll_create_failed_kept">Ваш опрос сохранён. Выберите «Создать опрос», чтобы повторить попытку.</string>
     <string name="poll_enter_question">Введите вопрос.</string>
     <string name="poll_question_too_long">Этот вопрос слишком длинный.</string>
     <string name="poll_add_two_options">Добавьте не менее двух вариантов.</string>
@@ -452,6 +453,13 @@
     <string name="remove_member">Удалить из группы</string>
     <string name="confirm_remove_member_title">Удалить участника?</string>
     <string name="confirm_remove_member_message">%1$s потеряет доступ к этому чату. Уведомление не будет отправлено.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Удалить %1$d участника?</item>
+        <item quantity="few">Удалить %1$d участников?</item>
+        <item quantity="many">Удалить %1$d участников?</item>
+        <item quantity="other">Удалить %1$d участника?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Эти люди потеряют доступ к чату. Уведомление не будет отправлено.</string>
     <string name="confirm_step_down_admin_message">Вы потеряете права администратора в этой группе. Другой администратор сможет снова добавить вас позже.</string>
     <string name="confirm_leave_title">Покинуть чат?</string>
     <string name="confirm_leave_message">Вы будете удалены из этой группы. Чтобы вернуться, потребуется новое приглашение.</string>
@@ -1005,6 +1013,13 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Не удалось добавить %1$s. Этот участник уже в группе, либо его ключ подписи конфликтует с ключом существующего участника.</string>
     <string name="toast_member_removed">Участник удален</string>
     <string name="toast_couldnt_remove_member">Не удалось удалить участника. Попробуйте снова.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">Удалён %1$d участник</item>
+        <item quantity="few">Удалены %1$d участника</item>
+        <item quantity="many">Удалено %1$d участников</item>
+        <item quantity="other">Удалено %1$d участника</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Не удалось удалить: %1$s</string>
     <string name="toast_group_roster_changed">Состав группы изменился. Проверьте группу и попробуйте снова.</string>
     <string name="toast_group_member_changes_busy">Дождитесь завершения изменения состава группы.</string>
     <string name="toast_group_member_change_unconfirmed">Изменение не подтверждено. Обновите список участников перед повторной попыткой.</string>

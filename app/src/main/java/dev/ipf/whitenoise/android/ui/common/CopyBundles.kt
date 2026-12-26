@@ -24,7 +24,6 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RelativeTimeCopy
 import java.time.Instant
-import java.time.ZoneId
 
 /**
  * Every row of a transcript or chat list asks for the same localized copy. Building a bundle reads dozens of strings,
@@ -233,7 +232,7 @@ internal fun relativeTimeRefreshDelayMillis(now: Instant): Long {
 internal fun rememberedMessageBubbleTime(epochSeconds: ULong): String {
     val copy = rememberRelativeTimeCopy()
     val locale = LocalConfiguration.current.locales[0]
-    val zone = ZoneId.systemDefault()
+    val zone = rememberDisplayZone()
     val owner = LocalContext.current.lifecycleOwner()
     val clock = remember(owner) { sharedClockFor(owner) }
     var settledNow by remember(epochSeconds, clock) { mutableStateOf(clock.current()) }
@@ -270,17 +269,18 @@ internal fun rememberedMessageBubbleTime(epochSeconds: ULong): String {
 
 private const val BUBBLE_RELATIVE_WINDOW_SECONDS = 3_600L
 
-// Clock time only (locale-aware short form, e.g. "3:28 PM" / "15:28"). The
-// transcript groups messages under day separators, so a bubble footer doesn't
-// need the date — just the time. The full date stays available in message
-// details.
+/**
+ * Clock time only (locale-aware short form, e.g. "3:28 PM" / "15:28"). The transcript groups messages under day
+ * separators, so a bubble footer shows only the time while the full date stays in message details.
+ */
 @Composable
 internal fun rememberedClockTime(epochSeconds: ULong): String {
     val locale = LocalConfiguration.current.locales[0]
     // The app's time format (default: Android's 12/24-hour setting) wins over the
     // locale default; it keys the remember so a changed choice reformats rows.
     val display = currentDateTimeDisplay()
-    return remember(epochSeconds, locale, display) {
-        IdentityFormatter.clockTime(epochSeconds, locale, force24Hour = display.use24Hour)
+    val zone = rememberDisplayZone()
+    return remember(epochSeconds, locale, zone, display) {
+        IdentityFormatter.clockTime(epochSeconds, locale, zone, force24Hour = display.use24Hour)
     }
 }

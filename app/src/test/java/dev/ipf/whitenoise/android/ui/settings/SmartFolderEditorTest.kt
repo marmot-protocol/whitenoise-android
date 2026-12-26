@@ -251,6 +251,17 @@ class SmartFolderEditorTest {
         assertFalse(conditions.containsKey(FolderField.MUTED))
     }
 
+    /** More options in a rule says whether it is open, which its chevron alone tells only by sight. */
+    @Test fun ruleOptionsReportTheirExpandedState() {
+        render(SmartFolderFilter.Group(children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))
+        composeRule.onNodeWithTag("folder.condition.0").performClick()
+        val options = composeRule.onNodeWithTag("folder.conditionOptions").performScrollTo()
+        val expanded = context.getString(R.string.smart_folder_quick_expanded)
+        val collapsed = context.getString(R.string.smart_folder_quick_collapsed)
+        options.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsed)).performClick()
+        options.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expanded))
+    }
+
     /** Existing exclusions remain discoverable when group options are collapsed. */
     @Test fun extraLogicIsOptionalButAnExistingExclusionStaysVisible() {
         render(SmartFolderFilter.Group(not = true, children = listOf(SmartFolderFilter.Condition(FolderField.UNREAD))))

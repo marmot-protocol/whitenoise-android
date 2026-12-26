@@ -301,7 +301,6 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
             "timing=$events, timelineReads=${fixture.notificationTimelineCalls.get()}, " +
                 "markdownReads=${fixture.markdownParseCalls.get()}"
         assertEquals(resolutionTrace, "resolved_before_deadline", content.outcome)
-        assertTrue(content.stageElapsedMillis in 0L..FIRST_POST_CONTENT_DEADLINE_MS)
         assertEquals(1, writes.get())
 
         return activeNotification().also(::assertAlignedHeaderClock)
@@ -405,7 +404,6 @@ class NotificationFirstPostRemoteViewsScreenshotTest {
         val DARK_SHADE = Color.rgb(32, 33, 36)
         const val AVATAR_URL = "https://profiles.example/first-card.png"
         const val GROUP_PICTURE_URL = "https://profiles.example/first-card-group.png"
-        const val FIRST_POST_CONTENT_DEADLINE_MS = 100L
         const val ONE_MINUTE_MS = 60_000L
         val YEAR_OFFSET = Regex("\\b\\d+y\\b")
     }

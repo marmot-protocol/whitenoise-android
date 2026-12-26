@@ -19,7 +19,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.LEGACY_SHARE_IMPORT_LIMITS
@@ -29,7 +28,7 @@ import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
-import dev.ipf.whitenoise.android.ui.common.pluralQuantity
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 
 /** Payload-free progress and recovery stay behind the shell's existing app-lock gate. */
@@ -56,15 +55,8 @@ internal fun ShareImportStatus(
                 text = {
                     Column {
                         progress?.let {
-                            Text(
-                                pluralStringResource(
-                                    R.plurals.share_import_progress,
-                                    pluralQuantity(it.bytes),
-                                    it.item,
-                                    it.count,
-                                    it.bytes,
-                                ),
-                            )
+                            val size = formatFileSize(LocalContext.current, it.bytes)
+                            Text(stringResource(R.string.share_import_progress, it.item, it.count, size))
                         }
                         val total = progress?.total
                         if (progress != null && total != null) {

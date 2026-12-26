@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
 import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.conversation.MeasuredPlaybackDialog
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -108,7 +109,7 @@ internal fun EditHistoryDialog(
 @Composable
 private fun EditHistoryVersionRow(row: EditHistoryRow) {
     val locale = ConfigurationCompat.getLocales(LocalConfiguration.current)[0] ?: Locale.ROOT
-    val zone = ZoneId.systemDefault()
+    val zone = rememberDisplayZone()
     val display = currentDateTimeDisplay()
     val time =
         remember(row.recordedAt, locale, zone, display) {

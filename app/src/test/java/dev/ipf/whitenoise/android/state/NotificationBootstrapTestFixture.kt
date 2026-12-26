@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Looper
+import android.os.SystemClock
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupMemberIdsFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
@@ -198,6 +199,7 @@ internal class NotificationBootstrapTestFixture(
     attachmentHistoryRestarts: Int = 0,
     private val profileImageDownload: ((url: String, maxBytes: ULong) -> ByteArray)? = null,
     notificationFirstPostTimingObserver: ((NotificationFirstPostTimingEvent) -> Unit)? = null,
+    keepFirstPostContentDeadline: Boolean = false,
     notificationDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     marmotTransferDispatcher: CoroutineDispatcher = marmotIoDispatcher,
@@ -591,7 +593,7 @@ internal class NotificationBootstrapTestFixture(
             notificationFirstPostTimingObserver = notificationFirstPostTimingObserver,
             preferences = hostPreferences,
             messageDraftRepository = messageDraftRepository,
-        )
+        ).also { if (!keepFirstPostContentDeadline) it.liftFirstPostContentDeadline() }
 
     private fun handleSetNativePushEnabled(
         accountRef: String,
@@ -1097,6 +1099,25 @@ internal fun bootstrapNotificationUpdate(
         previewText = previewText,
         timestampMs = 1_982L,
     )
+
+/**
+ * Lets the first card wait for its local content. The app gives that content 75 ms of real time and then posts a
+ * fallback card, so on a busy machine a test about the resolved card would see the fallback instead.
+ */
+private fun WhiteNoiseAppState.liftFirstPostContentDeadline() {
+    WhiteNoiseAppState::class.java
+        .getDeclaredField("notificationFirstPostContentCoordinator")
+        .apply { isAccessible = true }
+        .set(
+            this,
+            NotificationFirstPostContentCoordinator(
+                scope = notificationScope,
+                dispatcher = notificationDispatcher,
+                elapsedRealtimeMillis = SystemClock::elapsedRealtime,
+                timeoutMillis = FIXTURE_AWAIT_TIMEOUT_MS,
+            ),
+        )
+}
 
 /** Pumps Robolectric's paused main looper until [predicate] holds or [timeoutMillis] expires. */
 internal suspend fun awaitMainLooper(

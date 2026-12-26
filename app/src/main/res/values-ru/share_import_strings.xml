@@ -12,12 +12,7 @@
     <string name="share_import_metadata">У файла неверные метаданные или изменился размер.</string>
     <string name="share_import_storage">Личное хранилище недоступно или заполнено.</string>
     <string name="share_import_interrupted">Импорт прерван. Поделитесь файлами снова.</string>
-    <plurals name="share_import_progress">
-        <item quantity="one">Файл %1$d из %2$d: %3$d байт</item>
-        <item quantity="few">Файл %1$d из %2$d: %3$d байта</item>
-        <item quantity="many">Файл %1$d из %2$d: %3$d байт</item>
-        <item quantity="other">Файл %1$d из %2$d: %3$d байта</item>
-    </plurals>
+    <string name="share_import_progress">Файл %1$d из %2$d: %3$s</string>
     <string name="share_import_rejected_count">Не импортировано файлов: %1$d</string>
     <string name="share_import_recovered_limit">Выбрано более 100 вложений. Удалите лишние вложения перед отправкой.</string>
 </resources>
