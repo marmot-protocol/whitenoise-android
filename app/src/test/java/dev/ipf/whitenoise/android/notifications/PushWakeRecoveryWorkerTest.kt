@@ -125,6 +125,39 @@ class PushWakeRecoveryWorkerTest {
             assertTrue(store.pushWakeReopenRequested())
         }
 
+    /**
+     * A backoff left by a failed attempt waits within the request while it has a run left. On its last run, which the
+     * run cap would end without reading the store, the episode's remaining attempts go to a fresh request, whether the
+     * run found the backoff waiting or its own attempt failed and threw.
+     */
+    @Test
+    fun aBackoffOnTheLastRunGoesToAFreshRequest() =
+        runTest {
+            store.recordPendingPushWakeCatchUp()
+            assertTrue(store.claimPushWakeAttempt(900L) != null)
+            assertTrue(store.deferPushWakeRetry(900L))
+
+            assertEquals(Result.retry(), execute(PUSH_WAKE_MAX_ATTEMPTS - 2) { runs++ })
+            assertEquals(Result.success(), execute(PUSH_WAKE_MAX_ATTEMPTS - 1) { runs++ })
+            assertEquals(0, runs)
+            assertEquals(1, schedules)
+
+            store.recordPendingPushWakeCatchUp()
+            val thrown =
+                executePushWakeWork(PUSH_WAKE_MAX_ATTEMPTS - 1, { store }, { allowed }, {
+                    assertTrue(store.claimPushWakeAttempt(40_000L) != null)
+                    assertTrue(store.deferPushWakeRetry(40_000L))
+                    throw IOException("relay unavailable")
+                }, {
+                    schedules++
+                    true
+                }, { 40_000L })
+
+            assertEquals(Result.success(), thrown)
+            assertEquals(2, schedules)
+            assertEquals(2, store.pushWakeAttempts())
+        }
+
     /** Repeated storage failures remain within a WorkSpec retry limit and cannot grow an append chain. */
     @Test
     fun bootstrapAndStorageErrorsCannotAppendForever() =

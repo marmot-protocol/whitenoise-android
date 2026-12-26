@@ -278,6 +278,35 @@ class PushWakeExhaustedCooldownCoverageTest : PushWakeCooldownTestHarness() {
         }
 
     /**
+     * Interleaving: as above, but WorkManager rejects the request's hand-off enqueue, so its last run makes the
+     * reopened episode's first attempt itself, and every fetch fails. The three attempts left still run with no
+     * further wake, and the spent episode then parks with nothing queued.
+     */
+    @Test
+    fun aReopenWhoseHandOffIsRejectedStillGetsItsRemainingAttempts() =
+        runBlocking {
+            val request = spendFinalAttemptBesideARetriedRequest()
+            val cooldownEndsAt = clock.get() + COOLDOWN_MS
+
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
+            assertEquals(request, unfinished().single().id)
+
+            val fetches = AtomicInteger()
+            onNativeCatchUp = {
+                fetches.incrementAndGet()
+                throw IOException("relay unavailable")
+            }
+            rejectedWorkerEnqueues.set(1)
+            clock.set(cooldownEndsAt)
+            runUntilIdle()
+
+            assertTrue("the hand-off enqueue was never rejected", rejectedWorkerEnqueues.get() < 1)
+            assertEquals("the reopened episode's remaining attempts never ran", PUSH_WAKE_MAX_ATTEMPTS, fetches.get())
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+            assertTrue(unfinished().isEmpty())
+        }
+
+    /**
      * Interleaving: as above, but the wake arrives after the cooldown and reopens the episode at once. It queues its
      * own successor instead of joining the request that has already retried, whose last run could make only one
      * attempt. After a failed first fetch a later attempt still runs and catches up, with no further wake.

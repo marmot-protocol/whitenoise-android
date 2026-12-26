@@ -56,6 +56,9 @@ abstract class PushWakeCooldownTestHarness {
     protected val controllerSchedules = AtomicInteger()
     protected val admissionHeld = CompletableDeferred<Unit>()
 
+    /** How many of the workers' next enqueues WorkManager rejects, as the production scheduler reports a failed one. */
+    protected val rejectedWorkerEnqueues = AtomicInteger()
+
     /** What the recovery host reports as the app's foreground state. */
     @Volatile
     protected var foreground = false
@@ -237,7 +240,9 @@ abstract class PushWakeCooldownTestHarness {
                                     loadStore = { store },
                                     recoveryAllowed = { controller.pushWakeRecoveryAllowed() },
                                     recover = { controller.runPushWakeRecoveryAttempt() },
-                                    schedule = { schedule(caller = id) },
+                                    schedule = {
+                                        rejectedWorkerEnqueues.getAndDecrement() <= 0 && schedule(caller = id)
+                                    },
                                     nowMs = clock::get,
                                 )
                             }
