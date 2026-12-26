@@ -25,7 +25,6 @@ import dev.ipf.whitenoise.android.notifications.NotificationGroupChild
 import dev.ipf.whitenoise.android.notifications.UserEventNotificationGroup
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,20 +69,8 @@ class RetentionSweepForwardCleanupOrderTest {
             val sweeps = AtomicInteger(0)
             val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
             val nowMillis = AtomicLong(NOW_MILLIS)
-            val storeHeld = AtomicBoolean(false)
-            val cleanupWaiting = CountDownLatch(1)
-            val releaseStore = CountDownLatch(1)
-            val storeThread = Executors.newSingleThreadExecutor()
-            val storeLane =
-                Executor { task ->
-                    storeThread.execute {
-                        if (storeHeld.get()) {
-                            cleanupWaiting.countDown()
-                            releaseStore.await(10, TimeUnit.SECONDS)
-                        }
-                        task.run()
-                    }
-                }
+            val storeLane = HoldableStoreLane()
+            val store = CountingEmptyStore()
             val scripted = expiringVoiceNoteSubscriptions()
             val appState =
                 conversationTimelineTestAppState(
@@ -91,19 +78,9 @@ class RetentionSweepForwardCleanupOrderTest {
                     marmotRuntime = AppMarmotRuntime("test", sweepingMarmot(sweeps, nowMillis)),
                     marmotIoDispatcher = io,
                 )
-            val store = CountingEmptyStore()
-            appState.forwardRequestPersistence.override(
-                SerializedPendingForwardRequestStore(store, storeLane.asCoroutineDispatcher()),
-            )
-            val controller =
-                ConversationController(
-                    appState = appState,
-                    initialGroup = conversationTimelineTestGroup(),
-                    initialMemberSnapshot = conversationTimelineMemberSnapshot(),
-                    groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
-                    clockMillis = nowMillis::get,
-                    startOnConstruction = true,
-                )
+            val forwardStore = SerializedPendingForwardRequestStore(store, storeLane.dispatcher)
+            appState.forwardRequestPersistence.override(forwardStore)
+            val controller = openChat(appState, nowMillis)
             val notifications = context.getSystemService(NotificationManager::class.java)
             val prunedCopy = playbackCopy()
             try {
@@ -113,7 +90,7 @@ class RetentionSweepForwardCleanupOrderTest {
                 }
                 pumpMainLooper(steps = 10)
                 postConversationCard(notifications)
-                storeHeld.set(true)
+                storeLane.hold()
                 nowMillis.set(NOW_MILLIS + 5_000L)
                 controller.signalForegroundSweepScheduleChanged()
                 val applied =
@@ -125,19 +102,32 @@ class RetentionSweepForwardCleanupOrderTest {
                         }
                     }.isSuccess
                 assertTrue("the open chat's prune must be applied while the forward store is busy", applied)
-                awaitConversationCondition { cleanupWaiting.count == 0L }
-                assertEquals("the forward cleanup is still waiting for the store", 1L, releaseStore.count)
+                awaitConversationCondition { storeLane.hasParkedTask }
+                assertTrue("the forward cleanup is still waiting for the store", storeLane.isHeld)
             } finally {
-                releaseStore.countDown()
+                storeLane.release()
                 prunedCopy.delete()
                 ConversationCardPostedRegistry.clearPosted(card.tag, card.id)
                 notifications.cancelAll()
                 controller.onCleared()
                 awaitOpenedTimelineSubscriptionsClosed(scripted)
                 io.close()
-                storeThread.shutdownNow()
+                storeLane.close()
             }
         }
+
+    /** Opens the test chat on [appState], reading time from [nowMillis], with its foreground sweep running. */
+    private fun openChat(
+        appState: WhiteNoiseAppState,
+        nowMillis: AtomicLong,
+    ) = ConversationController(
+        appState = appState,
+        initialGroup = conversationTimelineTestGroup(),
+        initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+        groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
+        clockMillis = nowMillis::get,
+        startOnConstruction = true,
+    )
 
     /** Runs the paused main looper [steps] times, with a short pause for background work between runs. */
     private fun pumpMainLooper(steps: Int) {
@@ -259,4 +249,42 @@ private class CountingEmptyStore : PendingForwardRequestStore {
 
     /** Has nothing to clear. */
     override fun clear() = Unit
+}
+
+/** A one-thread forward-store lane that, once [hold] is called, parks each later task until [release]. */
+private class HoldableStoreLane : AutoCloseable {
+    private val thread = Executors.newSingleThreadExecutor()
+    private val held = AtomicBoolean(false)
+    private val parked = CountDownLatch(1)
+    private val released = CountDownLatch(1)
+
+    /** The lane, as the forward store's dispatcher. */
+    val dispatcher =
+        Executor { task ->
+            thread.execute {
+                if (held.get()) {
+                    parked.countDown()
+                    released.await(10, TimeUnit.SECONDS)
+                }
+                task.run()
+            }
+        }.asCoroutineDispatcher()
+
+    /** True once a task waits on the held lane. */
+    val hasParkedTask: Boolean get() = parked.count == 0L
+
+    /** True until [release]. */
+    val isHeld: Boolean get() = released.count == 1L
+
+    /** Parks every task that reaches the lane from now on. */
+    fun hold() = held.set(true)
+
+    /** Lets parked and later tasks run. */
+    fun release() = released.countDown()
+
+    /** Releases the lane and stops its thread, once nothing waits on it any more. */
+    override fun close() {
+        release()
+        thread.shutdownNow()
+    }
 }

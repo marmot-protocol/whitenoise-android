@@ -123,8 +123,8 @@ class RestoredTextSourceRecheckTest {
                 composeRule.waitUntil(timeoutMillis = 5_000) { conversation.appState.forwarding.state.value != null }
             }.isSuccess
         assertTrue("one failed lookup at Confirm must not drop the forward", started)
-        val targets = conversation.appState.forwarding.state.value?.targets?.map { it.groupIdHex }
-        assertEquals(listOf(DESTINATION), targets)
+        val forward = requireNotNull(conversation.appState.forwarding.state.value)
+        assertEquals(listOf(DESTINATION), forward.targets.map { it.groupIdHex })
         assertTrue("Confirm must ask MDK again after the failure", lookups.get() >= lookupsBeforeConfirm + 2)
     }
 

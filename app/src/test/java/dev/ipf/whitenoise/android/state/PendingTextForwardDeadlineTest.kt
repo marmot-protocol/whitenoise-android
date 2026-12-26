@@ -17,13 +17,13 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowSystemClock
 import java.util.concurrent.TimeUnit
 
@@ -136,12 +136,15 @@ class PendingTextForwardDeadlineTest {
         assertEquals(sentAt + RETENTION_SECONDS, snapshot?.expiresAtSeconds)
         assertTrue("the picker opens before the deadline", requireNotNull(overlay).pickerVisible)
         composeRule.runOnIdle { ShadowSystemClock.advanceBy(3, TimeUnit.SECONDS) }
-        composeRule.mainClock.advanceTimeBy(3_000L)
-        composeRule.waitForIdle()
-        assertFalse(
-            "an open picker must close at its pending text's captured deadline",
-            requireNotNull(overlay).pickerVisible,
-        )
+        // The bubble's timer waits on the paused main looper, which the Compose test clock does not run.
+        val closed =
+            runCatching {
+                composeRule.waitUntil(timeoutMillis = 5_000) {
+                    ShadowLooper.idleMainLooper()
+                    requireNotNull(overlay).pickerVisible.not()
+                }
+            }.isSuccess
+        assertTrue("an open picker must close at its pending text's captured deadline", closed)
     }
 
     /** An own text send to [conversation] that MDK has not confirmed, sent at [sentAt] under a disappearing policy. */

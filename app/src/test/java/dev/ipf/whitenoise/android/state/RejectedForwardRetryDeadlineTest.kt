@@ -77,7 +77,10 @@ class RejectedForwardRetryDeadlineTest {
     )
 
     /** The failure stage of this one-target session's only destination. */
-    private fun ForwardSession.onlyTargetStage(): ForwardFailureStage? = state.value.targets.single().failureStage
+    private fun ForwardSession.onlyTargetStage(): ForwardFailureStage? {
+        val target = state.value.targets.single()
+        return target.failureStage
+    }
 
     private companion object {
         const val TARGET = "target"
