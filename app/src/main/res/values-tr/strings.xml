@@ -35,6 +35,7 @@
     <string name="poll_closed">Anket kapandı</string>
     <string name="poll_vote_failed">Oy gönderilemedi</string>
     <string name="poll_create_failed">Anket oluşturulamadı</string>
+    <string name="poll_create_failed_kept">Anketiniz saklandı. Yeniden denemek için Anket oluştur\'u seçin.</string>
     <string name="poll_enter_question">Bir soru girin.</string>
     <string name="poll_question_too_long">Bu soru çok uzun.</string>
     <string name="poll_add_two_options">En az iki seçenek ekleyin.</string>
@@ -426,6 +427,11 @@
     <string name="remove_member">Gruptan çıkar</string>
     <string name="confirm_remove_member_title">Üye çıkarılsın mı?</string>
     <string name="confirm_remove_member_message">%1$s bu sohbete erişimini kaybedecek. Bildirim gönderilmez.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">%1$d üye çıkarılsın mı?</item>
+        <item quantity="other">%1$d üye çıkarılsın mı?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Bu sohbete erişimlerini kaybedecekler. Bildirim gönderilmez.</string>
     <string name="confirm_step_down_admin_message">Bu grup için yönetici haklarını kaybedeceksin. Başka bir yönetici daha sonra seni tekrar ekleyebilir.</string>
     <string name="confirm_leave_title">Sohbetten ayrılınsın mı?</string>
     <string name="confirm_leave_message">Bu gruptan çıkarılacaksın. Tekrar katılmak için yeni bir davetiye gerekir.</string>
@@ -946,6 +952,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">%1$s eklenemedi. Zaten üye ya da imzalama anahtarı mevcut bir üyeninkiyle çakışıyor.</string>
     <string name="toast_member_removed">Üye kaldırıldı</string>
     <string name="toast_couldnt_remove_member">Üye çıkarılamadı. Lütfen tekrar deneyin.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d üye çıkarıldı</item>
+        <item quantity="other">%1$d üye çıkarıldı</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Çıkarılamadı: %1$s</string>
     <string name="toast_group_roster_changed">Grup üyeliği değişti. Grubu gözden geçirip tekrar deneyin.</string>
     <string name="toast_group_member_changes_busy">Bir üye değişikliğinin tamamlanmasını bekleyin.</string>
     <string name="toast_group_member_change_unconfirmed">Değişiklik doğrulanmadı. Yeniden denemeden önce üye listesini yenileyin.</string>

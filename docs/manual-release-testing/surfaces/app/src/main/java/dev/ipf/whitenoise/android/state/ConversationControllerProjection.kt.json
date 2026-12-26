@@ -11,6 +11,14 @@
           "MSG-017",
           "MSG-031"
         ]
+      },
+      {
+        "surface": "An older page that is the first update to carry a pending send settles its bubble by the send's own ids, never by matching content",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerProjection.kt",
+        "anchor": "val hasAcceptedPendingTextBridge = record.messageIdHex in acceptedPendingTextOptimisticIds",
+        "test_ids": [
+          "MSG-017"
+        ]
       }
     ]
   },

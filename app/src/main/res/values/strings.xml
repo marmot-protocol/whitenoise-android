@@ -35,6 +35,7 @@
     <string name="poll_closed">Poll closed</string>
     <string name="poll_vote_failed">Couldn\'t submit vote</string>
     <string name="poll_create_failed">Couldn\'t create poll</string>
+    <string name="poll_create_failed_kept">Your poll is kept. Choose Create poll to try again.</string>
     <string name="poll_enter_question">Enter a question.</string>
     <string name="poll_question_too_long">This question is too long.</string>
     <string name="poll_add_two_options">Add at least two options.</string>
@@ -509,6 +510,13 @@
     <string name="remove_member">Remove member</string>
     <string name="confirm_remove_member_title">Remove member?</string>
     <string name="confirm_remove_member_message">%1$s will lose access to this chat. They will not be notified.</string>
+    <!-- Title of the confirmation for removing several people from a group. %1$d is how many people are selected. -->
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Remove %1$d member?</item>
+        <item quantity="other">Remove %1$d members?</item>
+    </plurals>
+    <!-- Shown above the scrollable list of names in the confirmation for removing several people from a group. -->
+    <string name="confirm_remove_members_message">They will lose access to this chat and will not be notified.</string>
     <string name="confirm_step_down_admin_message">You will lose admin rights for this group. Another admin can add you back later.</string>
     <string name="confirm_leave_title">Leave chat?</string>
     <string name="confirm_leave_message">You will be removed from this group. You will need a new invite to rejoin.</string>
@@ -1278,6 +1286,13 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Couldn\'t add %1$s. They\'re already a member, or their signing key conflicts with an existing member.</string>
     <string name="toast_member_removed">Member removed</string>
     <string name="toast_couldnt_remove_member">Couldn\'t remove member</string>
+    <!-- Shown after an admin removed several members together. -->
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d member removed</item>
+        <item quantity="other">%1$d members removed</item>
+    </plurals>
+    <!-- %1$s names the people who are still in the group, such as "Ana, Ben and 3 more". -->
+    <string name="toast_couldnt_remove_people">Couldn’t remove %1$s</string>
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
     <string name="toast_group_member_changes_busy">Wait for a member change to finish.</string>
     <string name="toast_group_member_change_unconfirmed">Change unconfirmed. Refresh Members before trying again.</string>

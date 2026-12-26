@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +29,7 @@ import dev.ipf.whitenoise.android.state.FolderField
 import dev.ipf.whitenoise.android.state.FolderMode
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactSearchField
@@ -131,12 +133,7 @@ internal fun SmartFolderPeopleConditionPage(
                             onNegatedChange = { not = it },
                         )
                         if (optionsExpanded) {
-                            WhiteNoiseTextField(
-                                state = publicKey,
-                                label = { Text(stringResource(R.string.smart_folder_key)) },
-                                lineLimits = TextFieldLineLimits.SingleLine,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
+                            FolderPublicKeyField(publicKey)
                             TextButton(
                                 enabled = !resolving && keys.size < SmartFolderCodec.MAX_VALUES,
                                 modifier =
@@ -253,3 +250,15 @@ internal fun isPubkeyHex(hex: String?): Boolean =
 
 private val PEOPLE_MODES = listOf(FolderMode.ANY_OF, FolderMode.ALL_OF, FolderMode.EXCLUDES)
 private const val KEY_ROW_PREFIX_LENGTH = 16
+
+/** The field that adds a person by public key. */
+@Composable
+private fun FolderPublicKeyField(state: TextFieldState) {
+    WhiteNoiseTextField(
+        state = state,
+        label = { Text(stringResource(R.string.smart_folder_key)) },
+        keyboardOptions = ExactTextKeyboard,
+        lineLimits = TextFieldLineLimits.SingleLine,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}

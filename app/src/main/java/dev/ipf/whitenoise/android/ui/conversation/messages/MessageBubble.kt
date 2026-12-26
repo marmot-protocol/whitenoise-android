@@ -1711,7 +1711,7 @@ internal fun MessageBubble(
                         null
                     }
                 val visiblePoll =
-                    item.projected?.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
+                    item.poll.takeIf { isPollRecord && !deleted && !persistedFailure }
                 // A deleted, failed or expired poll takes its open votes sheet down, as the row used to.
                 if (isPollRecord) {
                     val pollVotesHost = LocalPollVotesHost.current

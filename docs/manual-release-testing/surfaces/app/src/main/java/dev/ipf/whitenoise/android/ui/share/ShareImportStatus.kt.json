@@ -218,6 +218,14 @@
         "test_ids": [
           "SYS-004"
         ]
+      },
+      {
+        "surface": "Readable size in share import progress",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/share/ShareImportStatus.kt",
+        "anchor": "formatFileSize(LocalContext.current, it.bytes)",
+        "test_ids": [
+          "MED-117"
+        ]
       }
     ]
   },
