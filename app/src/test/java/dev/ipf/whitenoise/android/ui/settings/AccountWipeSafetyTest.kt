@@ -239,7 +239,9 @@ class AccountWipeSafetyTest {
 
     /** Waits for the started wipe to reach MDK's account wipe. */
     private fun awaitNativeWipe() =
-        awaitCondition("the confirmed wipe must reach the native wipe: $nativeCalls") { NATIVE_WIPE in nativeCalls }
+        awaitCondition("the confirmed wipe must reach the native wipe: $nativeCalls") {
+            NATIVE_WIPE in nativeCalls
+        }
 
     /** Waits for [condition], idling the main looper between the IO hops that settle it, and fails with [message]. */
     private fun awaitCondition(
@@ -272,7 +274,8 @@ class AccountWipeSafetyTest {
 
     /** The sheet's own destructive button, as opposed to the row that opened it. */
     private fun sheetWipeButton() =
-        hasText(context.getString(R.string.sign_out_and_wipe)) and hasClickAction() and !hasTestTag(WIPE_ACTION_TAG)
+        hasText(context.getString(R.string.sign_out_and_wipe)) and
+            hasClickAction() and !hasTestTag(WIPE_ACTION_TAG)
 
     /** Presses the sheet's destructive button, which opens the typed check. */
     private fun confirmWipeSheet() {

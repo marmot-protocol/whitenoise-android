@@ -103,7 +103,10 @@ class AccountKeysBackupScreenshotTest : ShotsRobolectricTest() {
 
     /** After Wipe without saving the sheet says no saved copy is recorded instead of promising a second sign-in. */
     @Test fun wipeSheetNoSavedCopyLight() =
-        capture("profile_keys_wipe_sheet_no_saved_copy_light", Stage.WipeSheetNoSavedCopy)
+        capture(
+            "profile_keys_wipe_sheet_no_saved_copy_light",
+            Stage.WipeSheetNoSavedCopy,
+        )
 
     /** At 200% RTL the no-saved-copy sheet scrolls to its displayed action. */
     @Test fun wipeSheetNoSavedCopyLargeRtl() =
