@@ -1,13 +1,17 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -15,10 +19,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountDevicesActivationFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -235,6 +243,47 @@ class GroupDetailsFirstFrameTest {
         assertEquals(0, slotHeight())
     }
 
+    /** Resolving a classical chat does not shift the bottom controls while the user is there. */
+    @Test fun aClassicalAnswerKeepsTheBottomControlsAnchored() {
+        val readStarted = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<AppGroupMlsStateFfi>()
+        val controller =
+            overviewController(readMlsState = {
+                readStarted.complete(Unit)
+                answer.await()
+            }) { enabled }
+        compose.setUiOtherContent {
+            Box(Modifier.height(420.dp)) {
+                GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+            }
+        }
+        compose.waitUntil { readStarted.isCompleted }
+        val list = compose.onNodeWithTag("chat_info.list")
+        val scroll = list.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        val pendingMax = scroll.maxValue()
+        assertTrue(pendingMax > 0f)
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, pendingMax) }
+        compose.waitForIdle()
+        val leave = compose.onNodeWithText(context.getString(R.string.leave_group))
+        val bottomControlTop = leave.fetchSemanticsNode().boundsInRoot.top
+        assertEquals(pendingMax, scroll.value(), 0f)
+
+        val classical =
+            groupConversationSnapshotFixture("Weekend hikers", admin = false)
+                .details.mlsState
+                .copy(encryptionStatus = GroupEncryptionStatusFfi.CLASSICAL)
+        compose.runOnIdle { answer.complete(classical) }
+        compose.waitForIdle()
+        assertEquals(pendingMax, scroll.value(), 0f)
+        assertEquals(bottomControlTop, leave.fetchSemanticsNode().boundsInRoot.top, 0f)
+        compose.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertDoesNotExist()
+
+        list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -pendingMax) }
+        compose.waitUntil { scroll.maxValue() < pendingMax }
+        assertTrue(scroll.value() < pendingMax)
+        compose.runOnIdle { controller.onCleared() }
+    }
+
     /** Cancelling a pending leave keeps only the line's place until a fresh read answers, even one that fails. */
     @Test fun cancellingAPendingLeaveNeverShowsTheEarlierEncryptionAnswer() {
         val controller = overviewController { enabled }
@@ -334,6 +383,7 @@ class GroupDetailsFirstFrameTest {
     /** An open group chat of this account whose linked-device answers come from [readiness]. */
     private fun overviewController(
         admin: Boolean = false,
+        readMlsState: (suspend () -> AppGroupMlsStateFfi)? = null,
         readiness: suspend () -> AccountDevicesReadinessFfi,
     ): ConversationController {
         val self = ConversationTimelineTestIds.ACCOUNT_ID
@@ -347,7 +397,7 @@ class GroupDetailsFirstFrameTest {
                 accounts = listOf(UiOtherFixtures.account(account, self)),
                 activeAccountRef = account,
                 profileReader = { null },
-                initialMarmotRuntime = overviewRuntime(self, readiness) { snapshot.details.mlsState },
+                initialMarmotRuntime = overviewRuntime(self, readiness, readMlsState ?: { snapshot.details.mlsState }),
                 marmotIoDispatcher = Dispatchers.Unconfined,
             )
         val member = AppGroupMemberRecordFfi(memberIdHex = self, account = account, local = true)

@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
@@ -17,6 +21,7 @@ import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRow
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.PEER_A
@@ -24,6 +29,7 @@ import dev.ipf.whitenoise.android.ui.share.PEER_B
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
+import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -129,12 +135,12 @@ class RecipientSuggestionsAllChatsTest {
 
     /** While the chat list still belongs to the previous account, no read runs until the new account attaches. */
     @Test
-    fun anotherAccountsOlderChatsSuggestNobody() {
+    fun anotherAccountsChatsSuggestNobody() {
         val state = suggestionsState(activeAccountRef = OTHER_REF)
         collect(state)
         composeRule.waitForIdle()
         assertEquals(0, listReads)
-        assertEquals(listOf(PEER_A), suggestedPeople())
+        assertEquals(emptyList<String>(), suggestedPeople())
 
         val otherController =
             ChatsController(
@@ -188,7 +194,36 @@ class RecipientSuggestionsAllChatsTest {
             controller.applyLocalGroupDetails(group(OLDER), roster(PEER_B))
         }
         composeRule.waitForIdle()
-        assertEquals(listOf(PEER_A, PEER_B), suggestedPeople())
+        assertEquals(setOf(PEER_A, PEER_B), suggestedPeople().toSet())
+    }
+
+    /** A hidden chat list may keep its old rows while Share user follows the current archive state. */
+    @Test
+    fun shareUserDropsTheContactOfARetainedChatArchivedWhileListIsHidden() {
+        val state = suggestionsState()
+        val controller = controllers.single()
+        composeRule.setUiOtherContent {
+            ContactPickerScreen(state, "Share user", remember { mutableStateListOf() }, {}, {})
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithText("Retained peer").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithText("Older peer").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.runOnIdle {
+            controller.setChatListVisible(false)
+            controller.applyLocalGroupProjection(group(LOADED).copy(archived = true), members = null)
+            assertFalse(
+                state.chatListItems
+                    .single()
+                    .group.archived,
+            )
+        }
+
+        composeRule.onNodeWithText("Retained peer").assertDoesNotExist()
+        composeRule.onNodeWithText("Older peer").assertExists()
     }
 
     /** Someone joining or leaving an older chat while the picker is open updates the people it suggests. */
@@ -353,7 +388,7 @@ class RecipientSuggestionsAllChatsTest {
 
     /** Renders the suggestions as every people picker does. */
     private fun collect(state: WhiteNoiseAppState) {
-        composeRule.setContent { suggestions = rememberRecipientCandidates(state, ACCOUNT_HEX) }
+        composeRule.setContent { suggestions = rememberRecipientCandidates(state, state.activeAccount?.accountIdHex) }
         composeRule.waitForIdle()
     }
 
@@ -371,6 +406,7 @@ class RecipientSuggestionsAllChatsTest {
     ): WhiteNoiseAppState {
         val state =
             emptyAppState(
+                profiles = mutableMapOf(PEER_A to profile("Retained peer"), PEER_B to profile("Older peer")),
                 accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, OTHER_HEX)),
                 activeAccountRef = activeAccountRef,
             ).also(states::add)

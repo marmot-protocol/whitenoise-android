@@ -488,7 +488,7 @@ internal fun overviewRuntime(
     readiness: suspend () -> AccountDevicesReadinessFfi = {
         AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
     },
-    readMlsState: () -> AppGroupMlsStateFfi,
+    readMlsState: suspend () -> AppGroupMlsStateFfi,
 ): AppMarmotRuntime {
     val api = MarmotInterface::class.java
     val native =
@@ -503,7 +503,11 @@ internal fun overviewRuntime(
                     readiness.startCoroutineUninterceptedOrReturn(continuation)
                 }
                 "expiredInvitations" -> emptyList<AppExpiredInvitationFfi>()
-                "groupMlsState" -> readMlsState()
+                "groupMlsState" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val continuation = checkNotNull(args).last() as Continuation<AppGroupMlsStateFfi>
+                    readMlsState.startCoroutineUninterceptedOrReturn(continuation)
+                }
                 "groupPendingCommit" -> null
                 "inviteDeliveries" -> emptyList<InviteDeliveryFfi>()
                 "invitePlans" -> emptyList<AppInvitePlanFfi>()

@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.MarkdownTableCellFfi
 import dev.ipf.whitenoise.android.audio.tts.speech.DiagramSpeech
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechRole
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechSourceRun
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -155,7 +156,7 @@ internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProject
 private fun MappedText.withoutSpeakableNostrBech32(): MappedText {
     val matches =
         legacySpeakableNostrBech32
-            .findAll(text)
+            .scanAll(text)
             .filter { match ->
                 match.value
                     .lowercase(Locale.ROOT)

@@ -151,7 +151,11 @@ private fun WhiteNoiseAppState.withheldLastMessageAnswer(context: ProfileGroupCo
 
 /** Whether the open conversation behind [context] says this account is no longer a member of its group. */
 internal fun WhiteNoiseAppState.hasLeftProfileGroup(context: ProfileGroupContext): Boolean =
-    conversationControllers.newestMatching(context.accountRef, context.groupIdHex)?.isSelfMember == false
+    conversationControllers.newestMatching(context.accountRef, context.groupIdHex)?.let { controller ->
+        controller.selfMembership.selfLeft ||
+            controller.group.selfMembership.isNonMember() ||
+            (controller.membersVerified && !controller.isSelfMember)
+    } == true
 
 /**
  * The answer of [findLatestGroupMemberMessage] taken from the messages the open conversation has already loaded, or
@@ -283,7 +287,7 @@ private fun profilePageQuery(
     )
 
 /** Whether this row may answer the profile row for [senderIdHex] right now. */
-private fun TimelineMessageRecordFfi.isEligibleGroupMemberMessage(
+internal fun TimelineMessageRecordFfi.isEligibleGroupMemberMessage(
     senderIdHex: String,
     hiddenIds: Set<String>,
     nowMillis: Long,

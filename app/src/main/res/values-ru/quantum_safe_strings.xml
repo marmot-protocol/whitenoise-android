@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Квантово-безопасное обновление выполнено</string>
+    <string name="quantum_safe_ready">Готово к квантово-безопасным чатам</string>
     <string name="quantum_safe_ready_details">Это устройство обновлено. Новые чаты могут быть квантово-безопасными, когда все их участники тоже выполнили обновление.</string>
     <string name="quantum_safe_badge">Квантово-безопасный</string>
-    <string name="classical_badge">Классический</string>
+    <string name="classical_badge">Обычный</string>
     <string name="key_package_current_slots">Это устройство</string>
     <string name="key_package_device_checking">Проверяем это устройство…</string>
-    <string name="key_package_device_ready_detail">Новые чаты могут быть квантово-безопасными, когда все их участники выполнили обновление.</string>
+    <string name="key_package_device_ready_detail">Чаты обновятся, как только все обновят каждое устройство.</string>
     <string name="key_package_device_not_published">Квантово-безопасное обновление ещё не выполнено</string>
     <string name="key_package_device_not_published_detail">Держите White Noise открытым и не отключайтесь от сети, пока это устройство обновляется.</string>
     <string name="key_package_device_unavailable">Статус устройства недоступен</string>
     <string name="key_package_device_failed">Не удалось проверить это устройство</string>
     <string name="key_package_device_refresh_detail">Обновите, чтобы проверить ещё раз.</string>
-    <string name="key_package_device_help">Пакеты ключей используются только для новых приглашений. Чтобы узнать, квантово-безопасен ли чат, откройте его и нажмите на его название.</string>
     <string name="key_package_other_relay">Другие пакеты ключей</string>
     <string name="key_package_status_published">Опубликован</string>
     <string name="key_package_status_not_published">Не опубликован</string>

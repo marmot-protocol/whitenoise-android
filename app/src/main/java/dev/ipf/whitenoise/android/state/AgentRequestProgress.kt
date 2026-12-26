@@ -237,9 +237,6 @@ internal class AgentRequestProgress(
         if (change.timedOut(now)) failModelChange(change)
     }
 
-    /** The draft a model change held after the person pressed Send. */
-    val heldSend = AgentModelHeldSend()
-
     /** Accepts the model the agent currently reports in place of an unconfirmed choice. */
     fun useCurrentModel(
         change: AgentModelChange,
@@ -257,7 +254,14 @@ internal class AgentRequestProgress(
                 followUpTurnRowId = null,
             )
         modelChanges[change.target.agent.lowercase()] = replacement
-        heldSend.release(change, replacement)
+        modelAnswers += 1
+    }
+
+    /** Drops an unconfirmed choice at the person's request. Counted like Use, so a Send waiting for recipients ends. */
+    fun dismissModelChange(change: AgentModelChange) {
+        if (modelChange(change.target.agent) != change) return
+        finishModelPrompt(change)
+        modelAnswers += 1
     }
 
     /** Arms or clears a separate choice to follow up in the named running turn. */
@@ -275,7 +279,6 @@ internal class AgentRequestProgress(
         if (modelChanges[agent] == change) {
             modelChanges.remove(agent)
             unaddressedAnswerAgents.remove(agent)
-            heldSend.clear(change)
         }
     }
 
@@ -296,6 +299,10 @@ internal class AgentRequestProgress(
         retiredModelAdmissions[rowId] = id
         removeAdmissions { _, eventId -> eventId == id }
     }
+
+    /** Counts the choices answered with Use or Dismiss, so a Send waiting for its recipients ends on an answer. */
+    var modelAnswers by mutableLongStateOf(0L)
+        private set
 
     /** A reconnect can request another read without invalidating the one already in progress. */
     var recoveryRevision by mutableLongStateOf(0L)

@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,23 +12,34 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountKeyPackageFfi
 import dev.ipf.marmotkit.AccountKeyPackageRelayEventFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
 import dev.ipf.whitenoise.android.ui.common.byteCountText
 import dev.ipf.whitenoise.android.ui.common.currentDateTimeDisplay
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.theme.statusColors
 import java.util.Locale
 
@@ -57,11 +69,12 @@ internal fun KeyPackageKindBadge(
             KeyPackageKind.UNKNOWN -> R.string.unknown to R.drawable.ic_settings_key
         }
     val isQuantum = kind == KeyPackageKind.QUANTUM_SAFE
+    val amoled = isAmoledSurfaceTheme()
     val containerColor =
-        if (isQuantum) {
-            MaterialTheme.statusColors.success.copy(alpha = QUANTUM_PILL_SURFACE_ALPHA)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHighest
+        when {
+            isQuantum -> MaterialTheme.statusColors.success.copy(alpha = QUANTUM_PILL_SURFACE_ALPHA)
+            amoled -> MaterialTheme.colorScheme.surface
+            else -> MaterialTheme.colorScheme.surfaceContainerHighest
         }
     val contentColor =
         if (isQuantum) {
@@ -71,6 +84,7 @@ internal fun KeyPackageKindBadge(
         }
     Surface(
         color = containerColor,
+        border = if (!isQuantum) amoledOutlineBorder() else null,
         shape = RoundedCornerShape(KIND_BADGE_CORNER_RADIUS),
         modifier = modifier,
     ) {
@@ -183,6 +197,7 @@ internal fun CurrentKeyPackageSlotCard(
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     val slotTag = "key_packages.slot.${String.format(Locale.US, "%04x", slot.ciphersuite.toInt())}"
+    val deletableRecord = slot.matchedEntry?.record?.takeIf { it.isRelayDeletionTarget() }
     SettingsGroup(modifier = Modifier.testTag(slotTag)) {
         row("header") { context ->
             SettingsGroupPanel(context) {
@@ -197,17 +212,67 @@ internal fun CurrentKeyPackageSlotCard(
                         )
                     },
                     trailingContent = {
-                        Text(
-                            text = statusText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = statusColor,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = statusText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = statusColor,
+                            )
+                            if (deletableRecord != null) {
+                                KeyPackageSlotOverflowMenu(
+                                    moreTag = "$slotTag.more",
+                                    targetEventId = deletableRecord.eventIdHex,
+                                    deleteLabel = deleteLabel,
+                                    actionsEnabled = actionsEnabled,
+                                    onDelete = { onDelete(deletableRecord) },
+                                )
+                            }
+                        }
                     },
                 )
             }
         }
         slotMetadataRows(slot)
-        slotProvenanceAndDeleteRows(slot, deleteLabel, actionsEnabled, onDelete)
+        slotProvenanceRows(slot)
+    }
+}
+
+/** Keeps validated slot deletion reachable in a compact overflow menu instead of an inline danger row. */
+@Composable
+private fun KeyPackageSlotOverflowMenu(
+    moreTag: String,
+    targetEventId: String,
+    deleteLabel: String,
+    actionsEnabled: Boolean,
+    onDelete: () -> Unit,
+) {
+    var expanded by remember(targetEventId) { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = actionsEnabled,
+            modifier = Modifier.testTag(moreTag),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription = stringResource(R.string.more_options),
+            )
+        }
+        WhiteNoiseDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            items =
+                listOf(
+                    WhiteNoiseMenuItem(
+                        label = stringResource(R.string.developer_delete_package),
+                        onClick = onDelete,
+                        icon = R.drawable.ic_delete,
+                        enabled = actionsEnabled,
+                        destructive = true,
+                        modifier = Modifier.semantics { contentDescription = deleteLabel },
+                    ),
+                ),
+        )
     }
 }
 
@@ -290,13 +355,8 @@ private fun SettingsGroupScope.slotPublishedAndRelayRows(slot: KeyPackageCurrent
     }
 }
 
-/** Preserves copyable Ref, durable local-state provenance, and validated relay deletion on matched slots. */
-private fun SettingsGroupScope.slotProvenanceAndDeleteRows(
-    slot: KeyPackageCurrentSlot,
-    deleteLabel: String,
-    actionsEnabled: Boolean,
-    onDelete: (AccountKeyPackageFfi) -> Unit,
-) {
+/** Preserves copyable Ref and durable local-state provenance on matched slots. */
+private fun SettingsGroupScope.slotProvenanceRows(slot: KeyPackageCurrentSlot) {
     val entry = slot.matchedEntry ?: return
     val record = entry.record
     if (record.keyPackageRefHex.isNotBlank()) {
@@ -318,8 +378,5 @@ private fun SettingsGroupScope.slotProvenanceAndDeleteRows(
             leading = { SettingsLeadingIcon(R.drawable.ic_lock) },
             explanation = stringResource(R.string.explanation_relays_key_package_local_state),
         )
-    }
-    if (record.isRelayDeletionTarget()) {
-        publishedKeyPackageDeleteRow(deleteLabel, actionsEnabled) { onDelete(record) }
     }
 }

@@ -4,7 +4,7 @@
 
 ## Invariant
 
-New message, Add members / Share user (contact picker), and New group suggest people from every non-archived chat of the current account, not only from chats the chat list has loaded. People from loaded chats appear at once, and people from older chats join when one local read finishes; that read happens once while the screen is open. If that read fails, the people from loaded chats stay. Picking a person from an older direct chat uses the normal lookup so the existing chat opens.
+New message, Add members / Share user, and New group suggest people from every active chat of the current account. Live retained rows appear immediately, including when the chat list screen is hidden. One local read on open adds off-window chats, and changes while open can trigger fresh reads. A failed off-window read leaves live retained rows intact. Archiving a retained row removes any contact exclusive to that chat. Existing direct chats continue to open by ID.
 
 ## Owning primitive or boundary
 

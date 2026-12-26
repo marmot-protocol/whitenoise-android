@@ -14,8 +14,6 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
-import dev.ipf.whitenoise.android.state.forwardTargets
-import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
@@ -140,7 +138,9 @@ internal fun rememberRecipientCandidates(
 ): List<RecipientSearch.Candidate> {
     val accountRef = appState.activeAccountRef
     // During an account switch the chat list can still belong to the previous account.
-    val ownsChats = accountRef != null && appState.groupPresentationChatsController?.accountRef == accountRef
+    val chatsController =
+        appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
+    val ownsChats = chatsController != null
     val holder =
         rememberProfileAccountWideGroups(
             appState,
@@ -148,9 +148,9 @@ internal fun rememberRecipientCandidates(
             refreshRevision = appState.runtimeMirrors.offWindowEvents.actions,
         )
     val accountWide = holder.current()
-    val chatsRevision = appState.forwardTargetsRevision
+    val chatsRevision = chatsController?.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
-    val invalidationRevision = appState.groupPresentationChatsController?.memberFetches?.invalidationRevision
+    val invalidationRevision = chatsController?.memberFetches?.invalidationRevision
     val blocks = appState.runtimeMirrors.blocks
     val blockRevision = blocks.revision
     val blocksAvailable = blocks.available
@@ -164,7 +164,7 @@ internal fun rememberRecipientCandidates(
     }
     // The last successful read, held until a replacement settles. It is observed, so a failed one drops it at once.
     val lastRead = holder.value.snapshot
-    val membershipRevision = appState.groupPresentationChatsController?.materializedGroupsRevision
+    val membershipRevision = chatsController?.materializedGroupsRevision
     val olderChats =
         remember(
             lastRead,
@@ -181,23 +181,21 @@ internal fun rememberRecipientCandidates(
                 .orEmpty()
                 .filterNot { it.group.archived }
         }
-    val extraChats =
-        remember(olderChats, ownsChats, chatsRevision, rosterRevision, blockRevision, blocksAvailable) {
-            if (ownsChats) {
-                mergeForwardTargets(appState.forwardTargets(), olderChats)
-                    .filterNot { it.group.archived }
-            } else {
-                emptyList()
-            }
+    val activeChats =
+        remember(olderChats, chatsController, chatsRevision, rosterRevision, blockRevision, blocksAvailable) {
+            chatsController
+                ?.let { controller ->
+                    mergeForwardTargets(controller.forwardTargets(), olderChats).filterNot { it.group.archived }
+                }.orEmpty()
         }
-    return remember(appState.chatListItems, extraChats, activeAccountIdHex, appState.profileRevisionForCompose) {
-        deriveRecipientCandidates(appState, activeAccountIdHex, extraChats)
+    return remember(activeChats, activeAccountIdHex, appState.profileRevisionForCompose) {
+        deriveRecipientCandidates(appState, activeAccountIdHex, activeChats)
     }
 }
 
 /**
  * Distinct, non-active-account recipient candidates derived on demand from the
- * already-loaded chat-list state and [olderChats] outside it — UI-derived, not a
+ * [activeChats] held by the account or read beyond its retained window — UI-derived, not a
  * new cache of protocol data (AGENTS.md), since no profile-enumeration FFI exists.
  *
  * Candidates are ordered by recency of last activity (#831): the chat list is
@@ -210,13 +208,13 @@ internal fun rememberRecipientCandidates(
  * Every direct chat stays named as the existing chat, loaded or not. Opening revalidates that exact chat, reading
  * its row when the loaded list does not hold it.
  */
-internal fun deriveRecipientCandidates(
+private fun deriveRecipientCandidates(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
-    olderChats: List<ChatListItem> = emptyList(),
+    activeChats: List<ChatListItem>,
 ): List<RecipientSearch.Candidate> =
     deriveRecipientCandidates(
-        chatListItems = appState.chatListItems + olderChats,
+        chatListItems = activeChats,
         activeAccountIdHex = activeAccountIdHex,
         displayName = appState::displayName,
         npub = appState::npubForDisplay,

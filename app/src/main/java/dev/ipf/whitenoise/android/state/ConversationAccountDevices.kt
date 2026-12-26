@@ -19,6 +19,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** The most time a speculative answer may occupy the serial reader before a visible screen can read. */
 private const val READ_AHEAD_TIMEOUT_MILLIS = 1_500L
 
+/** The maximum time a visible visit can hold the serial reader before it offers Retry or serves a newer visit. */
+private const val VISIBLE_READ_TIMEOUT_MILLIS = 5_000L
+
 /** The account, group, runtime and role a readiness answer was given to. Another owner never sees that answer. */
 internal data class AccountDevicesReadOwner(
     val account: String,
@@ -147,12 +150,8 @@ internal class ConversationAccountDevices(
             requested.collect { request ->
                 val wanted = request?.revision
                 if (wanted == null || wanted.owner != owner) return@collect
-                val readiness =
-                    if (request.visit == 0) {
-                        withTimeoutOrNull(READ_AHEAD_TIMEOUT_MILLIS) { controller.readAccountDevicesReadiness() }
-                    } else {
-                        controller.readAccountDevicesReadiness()
-                    }
+                val timeout = if (request.visit == 0) READ_AHEAD_TIMEOUT_MILLIS else VISIBLE_READ_TIMEOUT_MILLIS
+                val readiness = withTimeoutOrNull(timeout) { controller.readAccountDevicesReadiness() }
                 // A failed read keeps the last answer and is remembered, so the screen can offer to read again.
                 if (revision?.owner == owner) {
                     if (readiness != null) {

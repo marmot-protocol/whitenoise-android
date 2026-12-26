@@ -12,9 +12,13 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.ACCOUNT_REF
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.SENDER_ID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -168,6 +172,57 @@ class LoadedGroupMemberMessageTest {
             } finally {
                 controller.onCleared()
                 appState.runtimeMirrors.blocks.stop()
+            }
+        }
+
+    /** The sender's profile can read local history while a cold roster is held or fails. */
+    @Test
+    fun coldOrFailedRosterDoesNotWithholdReadableHistory() =
+        runBlocking {
+            val account = ConversationActionFixtures.TARGET_REF
+            val member = ConversationActionFixtures.TARGET_ID
+            val groupId = ConversationActionFixtures.GROUP_ID
+            val message = hydratedRecord(hexId(9), 20uL, "readable history", member).copy(groupIdHex = groupId)
+            val state =
+                ConversationActionFixtures.appState(
+                    ConversationActionFixtures.native { name, _ ->
+                        check(name == "timelineMessages")
+                        TimelinePageFfi(listOf(message), hasMoreBefore = false, hasMoreAfter = false)
+                    },
+                    activeAccountRef = account,
+                    marmotIoDispatcher = Dispatchers.Unconfined,
+                )
+            val rosterStarted = CompletableDeferred<Unit>()
+            val finishRoster = CompletableDeferred<Unit>()
+            val controller =
+                ConversationController(
+                    state,
+                    StateRecords.groupRecord(groupIdHex = groupId, nostrGroupIdHex = hexId(4), name = "Cold group"),
+                    initialMemberSnapshot = null,
+                    groupRosterReader = { _, _ ->
+                        rosterStarted.complete(Unit)
+                        finishRoster.await()
+                        error("unavailable roster")
+                    },
+                )
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), account)
+            state.attachConversationController(controller)
+            val context = ProfileGroupContext(account, groupId, member)
+            val expected = ProfileGroupLastMessageResult.Found(message.messageIdHex, 20uL, "readable history", null)
+            val fetching = launch { controller.retryMembers() }
+            try {
+                withTimeout(5_000) { rosterStarted.await() }
+                assertFalse(controller.isSelfMember)
+                assertFalse(controller.membersVerified)
+                assertEquals(expected, state.findLatestGroupMemberMessage(context))
+                finishRoster.complete(Unit)
+                fetching.join()
+                assertFalse(controller.membersVerified)
+                assertEquals(expected, state.findLatestGroupMemberMessage(context))
+            } finally {
+                fetching.cancel()
+                controller.onCleared()
+                state.runtimeMirrors.blocks.stop()
             }
         }
 

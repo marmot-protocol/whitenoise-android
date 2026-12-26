@@ -81,6 +81,7 @@ internal class ProfileGroupLastMessageController(
     private var scope: CoroutineScope? = null
     private var context: ProfileGroupContext? = null
     private val affectedDuringRead = mutableSetOf<String>()
+    private var newMessageDuringRead = false
 
     /** Starts a read for [context], replacing any earlier one and cancelling its work. */
     fun start(
@@ -141,6 +142,15 @@ internal class ProfileGroupLastMessageController(
         }
     }
 
+    /** New messages can supersede an answer even when its own row did not change. */
+    fun refreshForNewMessage() {
+        if (state == ProfileGroupLastMessageUiState.Loading && job?.isActive == true) {
+            newMessageDuringRead = true
+        } else {
+            launchRead()
+        }
+    }
+
     /** Keeps changes that arrive while a read is running, so its answer can be checked against them. */
     private fun rememberAffected(messageIdHexes: Collection<String>) {
         if (job?.isActive == true) messageIdHexes.mapTo(affectedDuringRead) { it.lowercase(Locale.ROOT) }
@@ -164,6 +174,7 @@ internal class ProfileGroupLastMessageController(
         val attempt = ++generation
         job?.cancel()
         affectedDuringRead.clear()
+        newMessageDuringRead = false
         if (!keepUnconfirmed) show(ProfileGroupLastMessageUiState.Loading)
         val scope = scope ?: return
         val context = context ?: return
@@ -182,7 +193,10 @@ internal class ProfileGroupLastMessageController(
                 val found = result as? ProfileGroupLastMessageResult.Found
                 val wasAffected = found != null && found.messageIdHex.lowercase(Locale.ROOT) in affectedDuringRead
                 affectedDuringRead.clear()
-                if (wasAffected) continue
+                if (wasAffected || newMessageDuringRead) {
+                    newMessageDuringRead = false
+                    continue
+                }
                 val deadline = found?.expiresAtMillis
                 // Briefly wait before retrying an already expired answer to avoid spinning.
                 if (deadline != null && deadline <= nowMillis()) {

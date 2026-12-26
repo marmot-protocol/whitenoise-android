@@ -4,6 +4,7 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,13 +17,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -253,21 +257,29 @@ internal fun ChatEncryptionStatusSection(
 
 /**
  * The line below the chat controls. While MDK's fresh read for this visit is still running, only its height is kept so
- * nothing moves when a quantum-safe line arrives. Once the read settles without a quantum-safe line, the slot drops so
- * classical or unavailable chats leave no blank gap.
+ * nothing moves when a quantum-safe line arrives. An empty answer releases the space as soon as the scroll position
+ * fits the shorter content, so settling at the bottom cannot pull the controls away from the user's finger.
  */
 @Composable
 internal fun ChatEncryptionFooterSlot(
     status: ChatEncryptionStatus?,
     controller: ConversationController,
     loading: Boolean = false,
+    scrollState: ScrollState? = null,
 ) {
+    var keptSpace by remember(controller) { mutableStateOf(false) }
+    var reservedHeight by remember(controller) { mutableIntStateOf(0) }
+    val removingSpaceWouldClampScroll =
+        keptSpace && scrollState != null && scrollState.value > (scrollState.maxValue - reservedHeight).coerceAtLeast(0)
     val reserve =
-        loading && status == null && isEligibleForActiveEncryptionStatus(controller.group, controller.isSelfMember)
+        status == null &&
+            isEligibleForActiveEncryptionStatus(controller.group, controller.isSelfMember) &&
+            (loading || removingSpaceWouldClampScroll)
+    SideEffect { keptSpace = reserve }
     if (status == ChatEncryptionStatus.QUANTUM_SAFE) {
         ChatEncryptionStatusSection(status)
     } else if (reserve) {
-        Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
+        Box(Modifier.onSizeChanged { reservedHeight = it.height }.alpha(0f).clearAndSetSemantics {}) {
             QuantumSafeChatFooter(ChatEncryptionStatus.QUANTUM_SAFE, Modifier)
         }
     }

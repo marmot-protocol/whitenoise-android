@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasLeftProfileGroup
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
+import dev.ipf.whitenoise.android.state.isEligibleGroupMemberMessage
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -26,14 +27,8 @@ internal fun profileLastMessageAffectedIds(
     event: MarmotEventFfi,
     accountRef: String,
     groupIdHex: String,
-): List<String> {
-    val projection = (event as? MarmotEventFfi.ProjectionUpdated)?.update
-    val timeline =
-        projection
-            ?.takeIf { it.accountLabel == accountRef }
-            ?.update
-            ?.takeIf { it.groupIdHex == groupIdHex } ?: return emptyList()
-    return timeline.changes.mapNotNull { change ->
+): List<String> =
+    event.profileTimelineChanges(accountRef, groupIdHex).mapNotNull { change ->
         when (change) {
             is TimelineMessageChangeFfi.Remove -> change.messageIdHex
             is TimelineMessageChangeFfi.Upsert ->
@@ -45,7 +40,38 @@ internal fun profileLastMessageAffectedIds(
                 }
         }
     }
+
+/** Refreshes a settled preview for a new eligible message, or invalidates it when its source changed. */
+internal fun ProfileGroupLastMessageController.onProjectionEvent(
+    event: MarmotEventFfi,
+    context: ProfileGroupContext,
+    nowMillis: Long = System.currentTimeMillis(),
+) {
+    val hasNewMessage =
+        event.profileTimelineChanges(context.accountRef, context.groupIdHex).any { change ->
+            change is TimelineMessageChangeFfi.Upsert &&
+                change.trigger == TimelineUpdateTriggerFfi.NEW_MESSAGE &&
+                change.message.isEligibleGroupMemberMessage(context.memberIdHex, emptySet(), nowMillis)
+        }
+    if (hasNewMessage) {
+        refreshForNewMessage()
+    } else {
+        refreshIfShownAffected(profileLastMessageAffectedIds(event, context.accountRef, context.groupIdHex))
+    }
 }
+
+/** Only consume the projected changes of this profile's account and conversation. */
+private fun MarmotEventFfi.profileTimelineChanges(
+    accountRef: String,
+    groupIdHex: String,
+): List<TimelineMessageChangeFfi> =
+    (this as? MarmotEventFfi.ProjectionUpdated)
+        ?.update
+        ?.takeIf { it.accountLabel == accountRef }
+        ?.update
+        ?.takeIf { it.groupIdHex == groupIdHex }
+        ?.changes
+        .orEmpty()
 
 /** Subscribes before the first read so changes during it can invalidate the selected answer. */
 @Composable
@@ -109,9 +135,7 @@ internal fun rememberProfileLastMessageRefresh(
             runCatchingCancellable {
                 while (true) {
                     val event = withContext(Dispatchers.IO) { stream.next() } ?: break
-                    controller.refreshIfShownAffected(
-                        profileLastMessageAffectedIds(event, context.accountRef, context.groupIdHex),
-                    )
+                    controller.onProjectionEvent(event, context)
                 }
             }
         } finally {

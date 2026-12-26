@@ -16,6 +16,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -114,6 +115,52 @@ class ConversationAccountDevicesReadinessTest {
                 fail = false
                 visit(controller)
                 assertEquals(3, calls)
+            }
+        }
+
+    /** A stalled visible visit cannot stop its successor from confirming or offering Retry. */
+    @Test
+    fun aReopenedVisitConfirmsAfterTheStalledVisibleReadTimesOut() =
+        runTest {
+            val stalled = CompletableDeferred<AccountDevicesReadinessFfi>()
+            val reopened = CompletableDeferred<AccountDevicesReadinessFfi>()
+            var calls = 0
+            withReadinessController(
+                read = {
+                    when (++calls) {
+                        1 -> eligibleReadiness
+                        3 -> reopened.await()
+                        else -> stalled.await()
+                    }
+                },
+            ) { controller ->
+                val devices = controller.accountDevices
+                devices.openVisit()
+                visit(controller)
+                assertTrue(devices.confirmedForVisit)
+
+                repeat(2) {
+                    devices.openVisit()
+                    visit(controller)
+                }
+                assertEquals(2, calls)
+                assertEquals(eligibleReadiness, devices.lastAnswer?.readiness)
+                assertTrue(!devices.confirmedForVisit)
+                advanceTimeBy(5_001)
+                flushReadiness()
+                assertEquals(3, calls)
+                assertTrue(!devices.freshReadFailed)
+                reopened.complete(eligibleReadiness)
+                flushReadiness()
+                assertTrue(devices.confirmedForVisit)
+
+                devices.openVisit()
+                visit(controller)
+                advanceTimeBy(5_001)
+                flushReadiness()
+                assertTrue(devices.freshReadFailed)
+                assertEquals(eligibleReadiness, devices.lastAnswer?.readiness)
+                assertTrue(!devices.confirmedForVisit)
             }
         }
 

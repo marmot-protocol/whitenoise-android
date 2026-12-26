@@ -105,7 +105,12 @@ internal fun GroupDetailsOverview(
                         GroupPeopleAndContentGroup(inputs)
                     }
                     GroupDetailsOverviewLifecycle(inputs, actions)
-                    ChatEncryptionFooterSlot(encryptionStatus, inputs.sheets.controller, loading = encryption.loading)
+                    ChatEncryptionFooterSlot(
+                        encryptionStatus,
+                        inputs.sheets.controller,
+                        loading = encryption.loading,
+                        scrollState = inputs.detailsScrollState,
+                    )
                 }
             }
         }
