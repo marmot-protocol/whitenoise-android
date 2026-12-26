@@ -54,6 +54,7 @@ class SilentPhotoProviderCoverageTest {
     /** Lets every silent call return, because admission is shared by the whole process. */
     @After
     fun releaseProvider() {
+        provider.firstBytes.countDown()
         provider.release.countDown()
         threads.forEach { it.join(WAIT_MS) }
     }
@@ -83,18 +84,25 @@ class SilentPhotoProviderCoverageTest {
         assertEquals("half a photo is not a photo", listOf(null), results.map { it?.length })
     }
 
-    /** A late end is refused even when the timer that should have cancelled the read never ran. */
+    /**
+     * A stream whose first bytes come late and that ends after the read's limit is refused, even when the timer that
+     * should have cancelled the read never ran. The limit counts from admission, not from the first bytes.
+     */
     @Test
-    fun aStreamThatEndsLateIsRefusedWithoutItsTimer() {
-        provider.prepareHalfPhoto()
+    fun aStreamThatEndsAfterItsLimitIsRefusedWithoutItsTimer() {
+        provider.prepareHalfPhoto(firstBytesLate = true)
+        // The real timer is far off, as if another provider held it up, and the test moves the read's clock itself.
         startSilentRead("stalled", deadlineMs = WAIT_MS)
-        // The copy has set its deadline by the time it has taken this much, so the clock moves after that.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(WAIT_MS * FIRST_BYTES_TENTHS / TENTHS))
+        provider.firstBytes.countDown()
+        // Writing the half ends only after the copy has taken its first bytes, so the clock moves again after them.
         awaitTrue("the first half is read") { provider.halfTaken }
 
-        ShadowSystemClock.advanceBy(Duration.ofMillis(WAIT_MS + 1))
+        // Past the limit counted from admission, but within one counted from the first bytes.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(WAIT_MS * (END_TENTHS - FIRST_BYTES_TENTHS) / TENTHS))
         finishSilentReads()
 
-        assertEquals("half a photo is not a photo", listOf(null), results.map { it?.length })
+        assertEquals("a photo that ended after its limit is not a photo", listOf(null), results.map { it?.length })
     }
 
     /** Given-up reads keep a thread each, so only a few may exist, and reading works again when they return. */
@@ -184,6 +192,9 @@ class SilentPhotoProviderCoverageTest {
         /** Whether the reader has taken most of what "stalled" delivers. */
         @Volatile var halfTaken = false
 
+        /** Lets "stalled" deliver its first bytes, at once unless [prepareHalfPhoto] was asked to hold them. */
+        val firstBytes = CountDownLatch(1)
+
         /** The file the reader was given for "stalled", which stops being valid once it is closed. */
         @Volatile var halfPhoto: FileDescriptor? = null
 
@@ -213,14 +224,17 @@ class SilentPhotoProviderCoverageTest {
 
         /**
          * Sets up a stream that delivers half a photo and then nothing until [release]. The half is larger than a
-         * pipe can hold, so writing it ends only after the reader has taken a part of it.
+         * pipe can hold, so writing it ends only after the reader has taken a part of it. With [firstBytesLate],
+         * nothing is delivered until [firstBytes] is opened.
          */
-        fun prepareHalfPhoto() {
+        fun prepareHalfPhoto(firstBytesLate: Boolean = false) {
+            if (!firstBytesLate) firstBytes.countDown()
             assertEquals(0, ProcessBuilder("mkfifo", halfPhotoPipe.path).start().waitFor())
             // Opened for both directions, so that neither end waits for the other to be opened.
             val writer = RandomAccessFile(halfPhotoPipe, "rw")
             thread(isDaemon = true) {
                 writer.use {
+                    firstBytes.await(WAIT_MS, TimeUnit.MILLISECONDS)
                     it.write(ByteArray(HALF_PHOTO_BYTES))
                     halfTaken = true
                     release.await(WAIT_MS, TimeUnit.MILLISECONDS)
@@ -281,5 +295,10 @@ class SilentPhotoProviderCoverageTest {
 
         /** The running read and the three given-up ones. */
         const val MOST_READS = 4
+
+        /** The first bytes come at seven tenths of the read's limit and the stream ends at eleven tenths. */
+        const val TENTHS = 10L
+        const val FIRST_BYTES_TENTHS = 7L
+        const val END_TENTHS = 11L
     }
 }

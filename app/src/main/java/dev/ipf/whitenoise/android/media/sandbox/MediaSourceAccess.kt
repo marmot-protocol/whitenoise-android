@@ -137,6 +137,7 @@ internal class MediaSourceAccess(
 
     /**
      * Stages bounded provider bytes before invoking [block] with a separate read-only capability.
+     * The stream must end within the read's limit, counted from admission like its timer's.
      * Provider admission is released before decoding; the borrowed descriptor closes after the block.
      */
     fun <T> withUriInput(
@@ -146,6 +147,8 @@ internal class MediaSourceAccess(
     ): T? {
         val staged =
             withProviderDeadline { signal, opened ->
+                // Set on admission, before the provider is called, so a slow open or slow first bytes count too.
+                val deadline = android.os.SystemClock.elapsedRealtime() + providerDeadlineMs
                 resolver.openAssetFileDescriptor(uri, "r", signal)?.let(::own)?.use { owner ->
                     opened.set(owner)
                     val asset = owner.value
@@ -156,7 +159,7 @@ internal class MediaSourceAccess(
                     own(asset.createInputStream()).use { sourceOwner ->
                         val source = sourceOwner.value
                         // A stream that stalls past the deadline and then ends may have delivered only half the photo.
-                        withStagedInput({ copyBoundedSource(source, it) && !signal.isCanceled }) { input ->
+                        withStagedInput({ copyBoundedSource(source, it, deadline) && !signal.isCanceled }) { input ->
                             own(ParcelFileDescriptor.dup(input.fileDescriptor))
                         }
                     }
@@ -206,17 +209,18 @@ internal class MediaSourceAccess(
     }
 
     /**
-     * Copies nonempty provider bytes within the image staging byte and elapsed-time budgets.
-     * A blocking read can outlive the loop deadline; provider cancellation is handled by the watchdog.
+     * Copies nonempty provider bytes within the image staging byte budget and before [deadline], the
+     * [android.os.SystemClock.elapsedRealtime] instant at which the read's limit, counted from admission, ends.
+     * A blocking read can outlive the deadline; provider cancellation is handled by the watchdog.
      */
     private fun copyBoundedSource(
         source: java.io.InputStream,
         writer: java.io.OutputStream,
+        deadline: Long,
     ): Boolean {
         val chunk = ByteArray(MediaDecodePolicy.STAGING_CHUNK_BYTES)
         var total = 0L
         var count = source.read(chunk)
-        val deadline = android.os.SystemClock.elapsedRealtime() + providerDeadlineMs
         while (count > 0) {
             total += count
             if (total > MediaDecodePolicy.MAX_INPUT_BYTES ||
