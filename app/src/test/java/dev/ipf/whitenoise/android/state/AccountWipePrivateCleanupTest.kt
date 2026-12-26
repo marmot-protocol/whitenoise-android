@@ -680,8 +680,9 @@ class AccountWipePrivateCleanupTest {
             return true
         }
 
-        override fun remove(key: String) {
+        override fun remove(key: String): Boolean {
             entries.remove(key)
+            return true
         }
 
         override fun clear() {

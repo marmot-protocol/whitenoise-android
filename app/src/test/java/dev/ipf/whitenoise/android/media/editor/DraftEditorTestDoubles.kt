@@ -50,8 +50,9 @@ internal class InMemoryEditorPayloads : EditorEncryptedPayloadStore {
         return true
     }
 
-    override fun remove(key: String) {
+    override fun remove(key: String): Boolean {
         values.remove(key)
+        return true
     }
 
     override fun clear() = values.clear()

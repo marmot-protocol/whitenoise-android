@@ -266,7 +266,9 @@ internal fun ChatsController.foldOptimisticChatListBaseline(
     if (pendingEntryKey != null) {
         // The stream can expose the locally committed row before send()
         // reports whether publishing succeeded. Keep it provisional so a
-        // later failure still restores the pre-send baseline.
+        // later failure still restores the pre-send message, while its
+        // unread mark and every other field already apply and show at once.
+        state.baselineRow = row.keepingLastMessageOf(state.baselineRow)
         state.entries[pendingEntryKey] = state.entries.getValue(pendingEntryKey).copy(pendingAuthoritativeRow = row)
         return row
     }
@@ -412,17 +414,12 @@ internal fun ChatsController.foldSnapshotKeepingConfirmedSend(
     state: OptimisticChatListPreviewState,
     row: ChatListRowFfi,
 ): Boolean {
-    val confirmedLastMessage =
-        state.baselineRow.lastMessage?.takeIf { baselineLastMessage ->
-            state.confirmedActivitySequenceById.containsKey(baselineLastMessage.messageIdHex) &&
-                row.lastMessage?.messageIdHex != baselineLastMessage.messageIdHex &&
-                compareChatListActivity(state.baselineRow, row) < 0
-        } ?: return false
-    val merged =
-        row.copy(
-            lastMessage = confirmedLastMessage,
-            activitySortAt = state.baselineRow.activitySortAt,
-        )
+    state.baselineRow.lastMessage?.takeIf { baselineLastMessage ->
+        state.confirmedActivitySequenceById.containsKey(baselineLastMessage.messageIdHex) &&
+            row.lastMessage?.messageIdHex != baselineLastMessage.messageIdHex &&
+            compareChatListActivity(state.baselineRow, row) < 0
+    } ?: return false
+    val merged = row.keepingLastMessageOf(state.baselineRow)
     state.baselineRow = merged
     rememberBaselineActivitySequence(state, merged, state.baselineActivitySequence)
     return true

@@ -24,7 +24,8 @@ internal interface EditorEncryptedPayloadStore {
         bytes: ByteArray,
     ): Boolean
 
-    fun remove(key: String)
+    /** Deletes [key], or returns false while a file of it is left. */
+    fun remove(key: String): Boolean
 
     fun clear()
 }
@@ -125,10 +126,11 @@ internal class EditorSourceStore(
                     references = 1,
                     createdAtMs = nowMs(),
                 )
-            if (!payloads.put(lease.id, bytes)) return EditorSourceStageResult.Unavailable
-            val updated = leases + (lease.id to lease)
-            if (!persistLocked(updated)) {
-                payloads.remove(lease.id)
+            // The record goes first: a crash before the payload leaves a lease the next reconcile drops, while a
+            // payload without a record could never be found again.
+            if (!persistLocked(leases + (lease.id to lease))) return EditorSourceStageResult.Unavailable
+            if (!payloads.put(lease.id, bytes)) {
+                persistLocked(leases)
                 return EditorSourceStageResult.Unavailable
             }
             leases[lease.id] = lease
@@ -155,7 +157,7 @@ internal class EditorSourceStore(
             retained
         }
 
-    /** Drops a reference to the lease and deletes it at zero; false when it is missing or the write fails. */
+    /** Drops a reference to the lease and deletes it at zero; false when it is missing or a write or delete fails. */
     fun release(leaseId: String): Boolean =
         withLoaded(false) {
             val current = leases[leaseId] ?: return false
@@ -164,9 +166,7 @@ internal class EditorSourceStore(
                 if (!persistLocked(leases + (leaseId to retained))) return false
                 leases[leaseId] = retained
             } else {
-                if (!persistLocked(leases - leaseId)) return false
-                leases.remove(leaseId)
-                payloads.remove(leaseId)
+                if (!retireLocked(leases - leaseId, setOf(leaseId))) return false
             }
             true
         }
@@ -183,11 +183,27 @@ internal class EditorSourceStore(
                     .filterKeys { it in validReferences }
                     .mapValues { (id, lease) -> lease.copy(references = requireNotNull(validReferences[id])) }
             if (stale.isEmpty() && updated == leases) return 0
-            if (!persistLocked(updated)) return null
-            stale.forEach(payloads::remove)
-            leases = LinkedHashMap(updated)
+            if (!retireLocked(updated, stale)) return null
             stale.size
         }
+
+    /**
+     * Makes [kept] the leases and deletes the payloads of [retired], whose records stay on disk until those payloads
+     * are gone, so a crash in between leaves leases the next reconcile finds. Returns false when the store cannot
+     * write, which deletes nothing, or when a payload could not be deleted, which keeps its lease for that reconcile.
+     */
+    private fun retireLocked(
+        kept: Map<String, EditorSourceLease>,
+        retired: Set<String>,
+    ): Boolean {
+        val owed = leases.filterKeys { it in retired }
+        if (!persistLocked(owed + kept)) return false
+        val undeleted = owed.filterKeys { !payloads.remove(it) }
+        leases = LinkedHashMap(kept + undeleted)
+        // A failed write here only keeps records without a payload, which the next lease change or reconcile drops.
+        if (undeleted.size < owed.size) persistLocked(leases)
+        return undeleted.isEmpty()
+    }
 
     /** Runs [block] under the lock once records are loaded, or returns [fallback] when they cannot be read. */
     private inline fun <T> withLoaded(

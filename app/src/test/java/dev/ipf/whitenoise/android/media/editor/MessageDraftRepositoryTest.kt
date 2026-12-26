@@ -852,6 +852,7 @@ class MessageDraftRepositoryTest {
             )
         }
 
+    /** Startup reconciliation promotes a matching pending session and reclaims stale originals. */
     @Test
     fun startupReconciliationPromotesCommittedPendingAndReclaimsStaleSource() =
         runTest {
@@ -872,7 +873,7 @@ class MessageDraftRepositoryTest {
             sessions.savePending(session(stale).copy(sourceLeaseId = staleLease.id))
             val repository = repository(gateway, sessions)
 
-            val result = repository.reconcileEditorState(sources)
+            val result = repository.reconcileEditorState(sources, setOf(ACCOUNT))
 
             assertEquals(1, result.getOrThrow())
             assertTrue(sessions.committed(ACCOUNT, GROUP, keep.id, keep.editorDigest()) != null)
@@ -880,6 +881,7 @@ class MessageDraftRepositoryTest {
             assertNull(sources.bytes(staleLease.id))
         }
 
+    /** Startup reconciliation keeps encrypted originals intact when session records cannot be read. */
     @Test
     fun startupReconciliationKeepsSourcesWhenEncryptedSessionsCannotBeRead() =
         runTest {
@@ -897,12 +899,13 @@ class MessageDraftRepositoryTest {
                 repository(
                     gateway = FakeDraftGateway(null),
                     sessions = EditorSessionStore(sessionRecords),
-                ).reconcileEditorState(sources)
+                ).reconcileEditorState(sources, setOf(ACCOUNT))
 
             assertTrue(result.isFailure)
             assertTrue(sources.bytes(lease.id) != null)
         }
 
+    /** Startup reconciliation fails closed when encrypted source records cannot be read. */
     @Test
     fun startupReconciliationFailsWhenEncryptedSourcesCannotBeRead() =
         runTest {
@@ -926,7 +929,7 @@ class MessageDraftRepositoryTest {
                 repository(
                     gateway = FakeDraftGateway(null),
                     sessions = EditorSessionStore(InMemoryEditorStrings()),
-                ).reconcileEditorState(unavailableSources)
+                ).reconcileEditorState(unavailableSources, setOf(ACCOUNT))
 
             assertTrue(result.isFailure)
             assertEquals(
@@ -951,6 +954,7 @@ class MessageDraftRepositoryTest {
             assertTrue(propagated)
         }
 
+    /** Startup reconciliation propagates structured coroutine cancellation. */
     @Test
     fun editorReconciliationRethrowsCancellation() =
         runTest {
@@ -966,7 +970,7 @@ class MessageDraftRepositoryTest {
 
             var propagated = false
             try {
-                repository(gateway, sessions).reconcileEditorState(sources)
+                repository(gateway, sessions).reconcileEditorState(sources, setOf(ACCOUNT))
             } catch (_: CancellationException) {
                 propagated = true
             }

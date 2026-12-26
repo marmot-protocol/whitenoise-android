@@ -261,7 +261,10 @@ internal fun isRetryEligible(
         else -> cleanup.voicePending && cleanup.account !in signedIn
     }
 
-/** Builds the durable pre-removal wipe-journal record, preserving owed cleanup and setting `deviceResiduePending`. */
+/**
+ * Builds the durable pre-removal wipe-journal record, preserving owed cleanup. It owes the photo-editor purge and the
+ * device residue from the start, so a crash right after the native removal still leaves a record that finishes them.
+ */
 internal fun buildPreparedAccountWipeCleanup(
     existing: AccountWipeCleanup?,
     accountRef: String,
@@ -272,12 +275,11 @@ internal fun buildPreparedAccountWipeCleanup(
         (existing?.voiceOnly == true && existing.removed) ||
             existing?.voicePending == true ||
             accountRef in unrecordedSignedOutVoiceCleanups
-    val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
     return AccountWipeCleanup(
         account = accountRef,
         shareAccount = shareAccount,
         removed = owed,
-        editorPending = editorPending,
+        editorPending = true,
         voicePending = voicePending,
         deviceResiduePending = true,
     )

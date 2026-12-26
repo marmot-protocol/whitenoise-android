@@ -79,3 +79,7 @@ internal fun rollbackOptimisticChatListPreview(
     } else {
         current
     }
+
+/** This row's own fields with the last message and sort position of [baseline]. */
+internal fun ChatListRowFfi.keepingLastMessageOf(baseline: ChatListRowFfi): ChatListRowFfi =
+    copy(lastMessage = baseline.lastMessage, activitySortAt = baseline.activitySortAt)

@@ -1,0 +1,108 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.FAILED
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.PENDING
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.applySubscriptionChatListRow
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.controllerWithRows
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.preview
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.replaceRows
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.row
+import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.withLast
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * While a message waits to be sent, MarmotKit's row already carries it as pending. The list keeps its own preview and
+ * holds that row's message back, but everything else on the row is settled and must show at once: marking the chat
+ * unread, reading it, muting it or renaming it cannot wait for the network.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class OptimisticSentPreviewWaitingRowTest {
+    @Test
+    fun markUnreadShowsWhileTheMessageWaits() {
+        val controller = controllerWithAWaitingSend()
+
+        controller.applyChatListActionRow(waitingRow().copy(manuallyMarkedUnread = true, hasUnread = true))
+
+        assertTrue(controller.projection().manuallyMarkedUnread)
+        assertTrue(controller.projection().hasUnread)
+        assertEquals("temp", controller.projection().lastMessage?.messageIdHex)
+    }
+
+    @Test
+    fun markUnreadFromTheSubscriptionOrASnapshotShowsWhileTheMessageWaits() {
+        val unread = waitingRow().copy(manuallyMarkedUnread = true, hasUnread = true)
+        val subscribed = controllerWithAWaitingSend()
+        applySubscriptionChatListRow(subscribed, unread, ChatListUpdateTriggerFfi.MANUAL_UNREAD_CHANGED)
+        assertTrue(subscribed.projection().manuallyMarkedUnread)
+
+        val refreshed = controllerWithAWaitingSend()
+        refreshed.setChatListVisible(false)
+        replaceRows(refreshed, listOf(unread))
+        refreshed.setChatListVisible(true)
+        assertTrue(refreshed.projection().manuallyMarkedUnread)
+    }
+
+    @Test
+    fun clearingUnreadShowsWhileTheMessageWaits() {
+        val controller = controllerWithAWaitingSend(before = { copy(manuallyMarkedUnread = true, hasUnread = true) })
+
+        controller.applyChatListActionRow(waitingRow())
+
+        assertFalse(controller.projection().manuallyMarkedUnread)
+        assertFalse(controller.projection().hasUnread)
+    }
+
+    @Test
+    fun aFailedSendKeepsTheUnreadMarkAndADiscardRestoresTheEarlierMessage() {
+        val controller = controllerWithAWaitingSend()
+        controller.applyChatListActionRow(waitingRow().copy(manuallyMarkedUnread = true, hasUnread = true))
+
+        controller.failOptimisticSentPreview(CHAT, "temp")
+        assertEquals(FAILED, controller.projection().lastMessage?.deliveryState)
+        assertTrue(controller.projection().manuallyMarkedUnread)
+
+        controller.rollbackOptimisticSentPreview(CHAT, "temp")
+        assertEquals("message-$CHAT", controller.projection().lastMessage?.messageIdHex)
+        assertEquals(10uL, controller.projection().activitySortAt)
+        assertTrue(controller.projection().manuallyMarkedUnread)
+    }
+
+    @Test
+    fun aConfirmedSendKeepsTheUnreadMark() {
+        val controller = controllerWithAWaitingSend()
+        controller.applyChatListActionRow(waitingRow().copy(manuallyMarkedUnread = true, hasUnread = true))
+
+        controller.commitOptimisticSentPreview(CHAT, "temp", "native")
+
+        assertEquals("native", controller.projection().lastMessage?.messageIdHex)
+        assertTrue(controller.projection().manuallyMarkedUnread)
+    }
+
+    /** A visible one-chat list whose newest message is still waiting to be sent. */
+    private fun controllerWithAWaitingSend(before: ChatListRowFfi.() -> ChatListRowFfi = { this }): ChatsController =
+        controllerWithRows(row(CHAT, "Beta", 10uL).before()).apply {
+            applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+        }
+
+    /** MarmotKit's row for the same chat: it already holds the waiting message, under its own id. */
+    private fun waitingRow(): ChatListRowFfi = row(CHAT, "Beta", 20uL).withLast("native", "hello", PENDING)
+
+    /** The row the list shows, whatever the visible frame has recomposed. */
+    private fun ChatsController.projection(): ChatListRowFfi {
+        val rows = OptimisticSentPreviewFixtures.backingRows(this)
+        return rows.getValue(CHAT)
+    }
+
+    private companion object {
+        const val CHAT = "chat-b"
+    }
+}

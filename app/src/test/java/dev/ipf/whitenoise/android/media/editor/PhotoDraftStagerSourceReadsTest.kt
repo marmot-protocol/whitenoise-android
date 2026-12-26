@@ -242,7 +242,7 @@ private class CountingEditorPayloads : EditorEncryptedPayloadStore {
     }
 
     /** Removes the stored payload. */
-    override fun remove(key: String) = delegate.remove(key)
+    override fun remove(key: String): Boolean = delegate.remove(key)
 
     /** Removes every stored payload. */
     override fun clear() = delegate.clear()

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media.editor
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
@@ -248,10 +249,16 @@ internal class MessageDraftRepository(
     /**
      * Repairs pending adjunct records against authoritative MDK attachment
      * bytes, then makes encrypted source ownership exactly match live sessions.
-     * Any MDK read failure leaves both stores untouched and retries next start.
+     * Any MDK read failure leaves both stores untouched and retries next start, except for an account MDK does not
+     * know that is also missing from [presentAccounts], the confirmed account labels: that one was wiped, so its
+     * sessions hold no draft and must not stop the other profiles' repair. An empty list proves nothing, because MDK
+     * also reports one when it cannot open its account folder.
      */
     @Suppress("TooGenericExceptionCaught") // Reconciliation is retryable for all non-cancellation gateway failures.
-    suspend fun reconcileEditorState(sources: EditorSourceStore): Result<Int> =
+    suspend fun reconcileEditorState(
+        sources: EditorSourceStore,
+        presentAccounts: Set<String>,
+    ): Result<Int> =
         withContext(ioDispatcher) {
             try {
                 val sessionKeys =
@@ -261,7 +268,7 @@ internal class MessageDraftRepository(
                 sessionKeys
                     .groupBy { it.first to it.second }
                     .forEach { (accountGroup, keys) ->
-                        val draft = gateway.read(accountGroup.first, accountGroup.second)
+                        val draft = gateway.readUnlessWiped(accountGroup.first, accountGroup.second, presentAccounts)
                         val requestedIds = keys.mapTo(hashSetOf()) { it.third }
                         draft
                             ?.mediaAttachments
@@ -527,3 +534,16 @@ private fun saveDraftText(
         }
     }
 }
+
+/** Reads one draft, reporting none when MDK does not know [accountRef] and only other [presentAccounts] exist. */
+private suspend fun MessageDraftGateway.readUnlessWiped(
+    accountRef: String,
+    groupIdHex: String,
+    presentAccounts: Set<String>,
+): MessageDraftFfi? =
+    try {
+        read(accountRef, groupIdHex)
+    } catch (unknown: MarmotKitException.UnknownAccount) {
+        if (presentAccounts.isEmpty() || accountRef in presentAccounts) throw unknown
+        null
+    }

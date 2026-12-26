@@ -444,7 +444,7 @@ private class LegacyDiskPayloads(
     }
 
     /** Deletes [key]. */
-    override fun remove(key: String) = cache.remove(key)
+    override fun remove(key: String): Boolean = cache.checkedRemove(key)
 
     /** Deletes every entry. */
     override fun clear() = cache.clear()

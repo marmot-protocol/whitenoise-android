@@ -61,6 +61,9 @@ internal class FileBackedDraftNative(
     /** Chats the store no longer knows: a selected read of one fails as MarmotKit's does after a local removal. */
     val removedGroups = mutableSetOf<String>()
 
+    /** Accounts the store no longer knows: a selected read of one fails as MarmotKit's does after a wipe. */
+    val wipedAccounts = mutableSetOf<String>()
+
     /** Moves the draft to a new revision without changing what it holds, as a text save elsewhere would. */
     fun moveRevision() {
         revision = newRevision()
@@ -120,6 +123,7 @@ internal class FileBackedDraftNative(
         ): SelectedMessageDraftFfi =
             record("selectedMessageDraft") {
                 selectedReadFailure?.let { throw it }
+                if (accountRef in wipedAccounts) throw MarmotKitException.UnknownAccount(accountRef)
                 if (groupIdHex in removedGroups) throw MarmotKitException.UnknownGroup(groupIdHex)
                 selected()
             }
