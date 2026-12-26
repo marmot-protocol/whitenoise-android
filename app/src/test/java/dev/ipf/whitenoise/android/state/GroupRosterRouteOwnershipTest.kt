@@ -124,6 +124,32 @@ class GroupRosterRouteOwnershipTest {
             assertEquals(hiddenFailure(R.string.toast_couldnt_add_members), appState.toast)
         }
 
+    /** A completed already-member invite plan without a send summary shows no failure notice out of view. */
+    @Test
+    fun completedInvitePlanWithoutSummaryOutOfViewShowsNoHiddenFailure() =
+        withHeldRosterRemoval(waiting = { inviteMembers(listOf(HELD_ROSTER_INVITEE)) }) { second ->
+            completedInviteWithoutSummary = true
+            appState.conversationControllers.setOpenConversationRoute(null, null)
+            assertTrue(finish(second))
+            assertEquals(listOf(listOf(HELD_ROSTER_INVITEE)), invited.toList())
+            assertNull(appState.toast)
+        }
+
+    /** Unlinking the device with automatic wipe off retires held member changes with no late native call or notice. */
+    @Test
+    fun deviceUnlinkWithoutAutomaticWipeDropsQueuedMemberChanges() =
+        withHeldRosterRemoval { second ->
+            appState.wipeWhenUnlinked = false
+            val copy = appState.accountSession.copyLifetimes.capture(HELD_ROSTER_ACCOUNT)
+            appState.presentDeviceUnlinked(HELD_ROSTER_ACCOUNT, copy)
+            assertFalse(finish(second))
+            assertEquals(listOf(listOf("bob")), nativeCalls.toList())
+            assertTrue(
+                "unlink must not show a member-change failure notice",
+                appState.toast?.title != AppText.Resource(R.string.toast_couldnt_remove_member),
+            )
+        }
+
     /** Wait tapped on a stale dialog after A -> B -> A withdraws instead of dropping, while pre-switch Wait stands. */
     @Test
     fun staleConsentDialogDismissedAfterRoundTripSwitchIsWithdrawnWhilePreSwitchWaitStands() {

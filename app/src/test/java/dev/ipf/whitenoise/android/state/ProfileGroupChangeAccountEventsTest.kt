@@ -412,6 +412,7 @@ class ProfileGroupChangeAccountEventsTest {
             openQuestion()
             state.switchTo(OTHER)
             finish()
+            assertNull(questions.button(R.string.group_change_wait))
             assertEquals(allSent, sent.toList())
             assertEquals(0, acknowledgements.size)
             assertNull(state.toast)
@@ -429,6 +430,7 @@ class ProfileGroupChangeAccountEventsTest {
             openQuestion()
             state.switchTo(OTHER)
             finish()
+            assertNull(questions.button(R.string.group_change_wait))
             assertNull(state.toast)
             startForOther()
             assertEquals(hiddenFailure(), state.toast)
@@ -781,6 +783,7 @@ class ProfileGroupChangeAccountEventsTest {
         suspend fun openQuestion(): GroupChangeConfirmation {
             release.complete(Unit)
             awaitIdle { state.groupChangeConfirmations.pending != null }
+            questions.awaitButton(R.string.group_change_wait)
             return checkNotNull(state.groupChangeConfirmations.pending)
         }
 

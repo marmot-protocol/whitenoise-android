@@ -154,6 +154,7 @@ internal class ProfileGroupInvites(
                     group
                 }
             }
+        lastRequest.hiddenFailures.clear()
         launch(
             lastRequest,
             current.copy(groups = groups, phase = ProfileGroupInvitePhase.Running, attempt = current.attempt + 1L),

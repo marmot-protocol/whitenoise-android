@@ -88,6 +88,8 @@ internal class HeldRosterRemoval(
 
     @Volatile var failInvitePlan = false
 
+    @Volatile var completedInviteWithoutSummary = false
+
     /** How often native accepted the waiting change. */
     @Volatile var secondAccepted = 0
 
@@ -144,7 +146,16 @@ internal class HeldRosterRemoval(
                 refuseSecond()
                 val result =
                     removals.inviteMembersWithPlan(accountRef, groupIdHex, memberRefs, initialAdminRefs)
-                val withPlan = if (failInvitePlan) result.copy(plan = failedPlan(memberRefs.single())) else result
+                val withPlan =
+                    when {
+                        failInvitePlan -> result.copy(plan = failedPlan(memberRefs.single()))
+                        completedInviteWithoutSummary ->
+                            result.copy(
+                                invite = result.invite.copy(summary = null),
+                                plan = testPlan(status = AppInvitePlanStatusFfi.COMPLETED, members = emptyList()),
+                            )
+                        else -> result
+                    }
                 return if (secondDisposition == SendAcceptDispositionFfi.PUBLISHED) {
                     withPlan
                 } else {

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AppInvitePlanStatusFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.diagnostics.CreationOperation
@@ -156,7 +157,12 @@ private suspend fun ConversationController.commitQueuedInvite(
                 val presented =
                     ownsRosterChange(owner) &&
                         presentInviteResult(account, runtimeGeneration, reply, progress.memberLabels)
-                if (!presented && (!reply.succeeded || progress.acceptance == InviteAcceptance.UNCONFIRMED)) {
+                val alreadyCompletedWithoutSummary =
+                    reply.invite.summary == null && reply.plan?.status == AppInvitePlanStatusFfi.COMPLETED
+                val hiddenFailure =
+                    !reply.succeeded ||
+                        (progress.acceptance == InviteAcceptance.UNCONFIRMED && !alreadyCompletedWithoutSummary)
+                if (!presented && hiddenFailure) {
                     reportHiddenRosterFailure(owner, R.string.toast_couldnt_add_members)
                 }
                 GroupRosterChangeResult(

@@ -19,6 +19,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +28,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Verifies profile invite failures resolve private nicknames under the confirming account after a switch. */
 @RunWith(RobolectricTestRunner::class)
@@ -129,6 +131,41 @@ class ProfileGroupInviteNicknameTest {
             }
         }
 
+    /** Retrying after a hidden failure does not repeat the old failure snackbar on success. */
+    @Test
+    fun successfulRetryAfterHiddenFailureDoesNotRepeatOldFailureNotice() =
+        runBlocking {
+            val failFirst = AtomicBoolean(true)
+            val state = testAppState(failingFirstGroupNative(failOnce = failFirst))
+            val scope = CoroutineScope(Job() + Dispatchers.Main)
+            val releaseA = CompletableDeferred<Unit>()
+            try {
+                withTimeout(TIMEOUT_MILLIS) {
+                    holdLock(scope, state, GROUP_A, releaseA)
+                    val targets = listOf(ProfileGroupInviteTarget(GROUP_A, "Group A"))
+                    assertTrue(state.startProfileGroupInvites(PERSON, "Alex", targets))
+                    state.switchTo(OTHER)
+                    releaseA.complete(Unit)
+                    awaitMainCondition {
+                        state.profileGroupInvites.state.value
+                            ?.isTerminal == true
+                    }
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), state.toast?.title)
+                    state.toast?.let(state::clearToast)
+                    state.switchTo(ACCOUNT)
+                    assertTrue(state.profileGroupInvites.retry())
+                    awaitMainCondition {
+                        state.profileGroupInvites.state.value
+                            ?.isTerminal == true
+                    }
+                    assertNull("a successful retry must not repeat the previous attempt's hidden failure", state.toast)
+                }
+            } finally {
+                releaseA.complete(Unit)
+                scope.cancel()
+            }
+        }
+
     /** Builds a two-account app state backed by [native]. */
     private fun testAppState(native: MarmotInterface): WhiteNoiseAppState =
         WhiteNoiseAppState(
@@ -166,8 +203,8 @@ class ProfileGroupInviteNicknameTest {
         }
     }
 
-    /** Native stub that fails group A and accepts group B. */
-    private fun failingFirstGroupNative(): MarmotInterface =
+    /** Native stub that fails group A (optionally once via [failOnce]) and accepts group B. */
+    private fun failingFirstGroupNative(failOnce: AtomicBoolean? = null): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),
@@ -181,7 +218,8 @@ class ProfileGroupInviteNicknameTest {
                 "groupCommitDelivery" -> null
                 "inviteMembersDetailed" -> {
                     val groupId = args[1] as String
-                    if (groupId == GROUP_A) {
+                    val shouldFail = groupId == GROUP_A && (failOnce == null || failOnce.compareAndSet(true, false))
+                    if (shouldFail) {
                         failSuspendedNativeCall(arguments, MarmotKitException.InvalidKeyPackageEvent("bad key"))
                     } else {
                         testGroupMutationResult(
