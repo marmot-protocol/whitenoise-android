@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,14 @@ internal const val WIPE_BACKUP_SAVE_TAG = "profile_keys.wipe_backup_save"
 
 /** The backup step's Wipe without saving action, which goes on to the sheet. */
 internal const val WIPE_BACKUP_WIPE_TAG = "profile_keys.wipe_backup_wipe"
+
+/**
+ * The Sign out & wipe row's explanation. A key stored here needs a saved copy to sign in again (#6379), while a signer
+ * account keeps its key in the signer app and signs in again through it.
+ */
+@StringRes
+internal fun wipeExplanation(hasLocalKey: Boolean): Int =
+    if (hasLocalKey) R.string.explanation_account_keys_wipe else R.string.explanation_account_keys_wipe_signer
 
 /**
  * What Sign out & wipe shows before the typed keyword (#6379). An account whose key is stored on this device with no

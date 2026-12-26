@@ -80,6 +80,20 @@ class AccountKeysPresentationTest {
         assertExplanation(R.string.explanation_account_keys_public_key)
     }
 
+    /** Holding Sign out & wipe for a key stored here names the saved copy that signing in again needs (#6379). */
+    @Test fun holdingTheWipeRowOfALocalKeyExplainsTheSavedCopyItNeeds() {
+        render()
+        holdWipeRow()
+        assertExplanation(R.string.explanation_account_keys_wipe)
+    }
+
+    /** A signer account keeps its key in the signer app, so its wipe explanation never asks for a saved copy. */
+    @Test fun holdingTheWipeRowOfASignerAccountExplainsSigningInThroughTheSigner() {
+        render(localSigning = false)
+        holdWipeRow()
+        assertExplanation(R.string.explanation_account_keys_wipe_signer)
+    }
+
     /** Holding the masked private key, or its Explain action, explains it and leaves the key hidden. */
     @Test fun holdingThePrivateKeyExplainsItWithoutRevealingIt() {
         render()
@@ -233,6 +247,12 @@ class AccountKeysPresentationTest {
             }
         }
         return appState
+    }
+
+    /** Scrolls to the Sign out & wipe row and holds it, which explains it without starting the wipe. */
+    private fun holdWipeRow() {
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WIPE_ACTION_TAG))
+        composeRule.onNodeWithTag(WIPE_ACTION_TAG).performTouchInput { longClick() }
     }
 
     private fun assertExplanation(body: Int) {
