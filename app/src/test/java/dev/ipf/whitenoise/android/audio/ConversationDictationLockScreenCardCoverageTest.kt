@@ -159,7 +159,9 @@ class ConversationDictationLockScreenCardCoverageTest {
 
         ConversationDictationForegroundService.ensureChannel(context)
 
-        val channel = manager.getNotificationChannel(ConversationDictationForegroundService.CHANNEL_ID)
+        assertNull(manager.getNotificationChannel(ConversationDictationForegroundService.CHANNEL_ID))
+        val channel = channelOf(showCard())
+        assertEquals(LEGACY_DICTATION_CHANNEL_ID, channel.id)
         assertEquals(chosen, channel.importance)
         assertEquals(controlsAvailable, ConversationDictationForegroundService.notificationControlsAvailable(context))
     }

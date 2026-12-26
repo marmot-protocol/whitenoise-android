@@ -9,6 +9,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -41,6 +44,9 @@ internal enum class RecoveryCardPart { Card, Discard, Retry }
 /** How much of the card of a waiting recording is on screen. */
 @Stable
 internal class RecoveryCardSight {
+    /** Request a fresh live-region update once the returning window has settled. */
+    var announceOnReturn by mutableStateOf(false)
+
     private val shown = mutableStateMapOf<RecoveryCardPart, Boolean>()
 
     /** Whether every part of the card is inside the window in full. */
@@ -78,7 +84,18 @@ internal fun RecoverySeenEffect(
     val context = LocalContext.current
     val accessibilityManager = LocalAccessibilityManager.current
     val drawn by composerFabContentShown()
+    val waitingForReturn =
+        remember(controller, sessionId) {
+            !controller.canBeSeenNow(sessionId)
+        }
     val visible = drawn && sight.whole && controller.canBeSeenNow(sessionId)
+    // A card already present when the window regains focus produces no new event for TalkBack.
+    LaunchedEffect(controller, sessionId, visible, sight) {
+        if (waitingForReturn && visible && context.speaksTouchedText()) {
+            delay(RECOVERY_SEEN_MILLIS)
+            if (controller.canBeSeenNow(sessionId)) sight.announceOnReturn = true
+        }
+    }
     LaunchedEffect(controller, sessionId, visible, accessibilityManager) {
         if (!visible) return@LaunchedEffect
         val readingTime = {

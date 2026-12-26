@@ -22,7 +22,7 @@ internal fun notifyDictationNotSent(
     val text = context.getString(if (chatGone) R.string.dictation_unsaved_text else R.string.dictation_not_sent_text)
     val notification =
         Notification
-            .Builder(context, ConversationDictationForegroundService.CHANNEL_ID)
+            .Builder(context, conversationDictationChannelId(context))
             .setSmallIcon(R.drawable.ic_stat_whitenoise)
             .setContentTitle(context.getString(R.string.dictation_send_blocked))
             .setContentText(text)

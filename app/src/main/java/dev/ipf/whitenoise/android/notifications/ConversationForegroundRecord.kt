@@ -6,9 +6,20 @@ import android.app.NotificationManager
 import android.content.pm.ServiceInfo
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.audio.LEGACY_DICTATION_CHANNEL_ID
 import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
+import dev.ipf.whitenoise.android.audio.conversationDictationChannelId
 import dev.ipf.whitenoise.android.audio.conversationDictationDiagnostic
 import dev.ipf.whitenoise.android.audio.isForegroundServiceStartRejection
+
+/** A retained dictation channel still owns the dictation record and never replaces the keep-connected card. */
+internal fun Notification.foregroundRecordId(): Int =
+    when (channelId) {
+        ConversationDictationForegroundService.CHANNEL_ID, LEGACY_DICTATION_CHANNEL_ID ->
+            NotificationStreamForegroundService.DICTATION_NOTIFICATION_ID
+        VoiceNoteForegroundService.CHANNEL_ID -> NotificationStreamForegroundService.VOICE_NOTIFICATION_ID
+        else -> BackgroundConnectionNotification.NOTIFICATION_ID
+    }
 
 /** Main-owned leases and presentation for one concrete Android foreground-service record. */
 @Suppress("TooManyFunctions") // Connection and capture share one Android foreground record.
@@ -152,7 +163,7 @@ internal class ConversationForegroundRecord(
                         if (publishedNotificationId == NotificationStreamForegroundService.VOICE_NOTIFICATION_ID) {
                             VoiceNoteForegroundService.CHANNEL_ID
                         } else {
-                            ConversationDictationForegroundService.CHANNEL_ID
+                            conversationDictationChannelId(service)
                         },
                     ).build()
             } else {

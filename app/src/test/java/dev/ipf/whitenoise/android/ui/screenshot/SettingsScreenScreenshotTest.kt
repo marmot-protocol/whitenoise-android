@@ -188,7 +188,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("dictation.pause_other_audio").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Pause other audio").assertExists()
         composeRule
-            .onNodeWithText("Pauses music and podcasts while you dictate", substring = true)
+            .onNodeWithText("Applies when you dictate inside White Noise", substring = true)
             .assertExists()
             .performScrollTo()
         assertEquals(false, appState.conversationDictationPreferences.current().pauseOtherAudio)
@@ -211,7 +211,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         renderDictationSettings(dictationAppState(), look = look, osttInstalled = true)
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dictation.pause_other_audio"))
         composeRule
-            .onNodeWithText("Pauses music and podcasts while you dictate", substring = true)
+            .onNodeWithText("Applies when you dictate inside White Noise", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/dictation_settings_pause_other_audio_$name.png")

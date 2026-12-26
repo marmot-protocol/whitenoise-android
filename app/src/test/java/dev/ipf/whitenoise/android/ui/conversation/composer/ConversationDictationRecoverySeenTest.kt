@@ -133,6 +133,27 @@ class ConversationDictationRecoverySeenTest : ConversationDictationControllerHar
         assertTrue("no change of the card was reported", changes.isNotEmpty())
     }
 
+    /** The card can already exist under a covered window. TalkBack needs a change after the return itself. */
+    @Test
+    fun anUnseenFailureUpdatesTheLiveRegionAfterLandingInItsChat() {
+        val manager = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        manager.setEnabled(true)
+        manager.setTouchExplorationEnabled(true)
+        manager.setEnabledAccessibilityServiceList(listOf(AccessibilityServiceInfo()))
+        show()
+        fail()
+        look(LONG)
+        val before = manager.sentAccessibilityEvents.size
+        land(ORIGIN)
+        look(LONG)
+        val liveRegion = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        val card = composeRule.onNode(liveRegion).fetchSemanticsNode()
+        assertTrue(card.config[SemanticsProperties.ContentDescription].single().isNotBlank())
+        assertTrue(manager.sentAccessibilityEvents.drop(before).any { it.isAbout(card.id) })
+        land(null)
+        assertEquals(listOf(GROUP), mentioned)
+    }
+
     /** Whether this event says that the content of the node with [semanticsId] changed. */
     private fun AccessibilityEvent.isAbout(semanticsId: Int): Boolean {
         val source = ReflectionHelpers.callInstanceMethod<Long>(this, "getSourceNodeId") shr VIRTUAL_ID_SHIFT

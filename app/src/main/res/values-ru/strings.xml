@@ -2705,7 +2705,7 @@
     <string name="toast_couldnt_export_audit_logs">Не удалось подготовить диагностические журналы к экспорту</string>
     <string name="toast_no_audit_logs_to_export">Нет диагностических журналов для экспорта</string>
     <string name="dictation_pause_other_audio_title">Приостанавливать другое аудио</string>
-    <string name="dictation_pause_other_audio_subtitle">Приостанавливает музыку и подкасты во время диктовки, затем возобновляет. Когда вы диктуете внутри White Noise, уведомления обычно приходят без звука, а на некоторых телефонах — и звонки. Озвучивание и голосовые сообщения White Noise всегда приостанавливаются.</string>
+    <string name="dictation_pause_other_audio_subtitle">Действует при диктовке внутри White Noise. Приостанавливает музыку и подкасты, затем возобновляет. Уведомления обычно приходят без звука, а на некоторых телефонах — и звонки. Если выключено, приостанавливаются только озвучивание и голосовые сообщения White Noise.</string>
     <string name="dictation_audio_focus_unavailable">Не удалось приостановить другое аудио. Повторите попытку или отключите этот параметр в настройках диктовки.</string>
     <string name="checking_invitation">Проверка приглашения…</string>
     <string name="couldnt_check_invitation">Не удалось проверить приглашение</string>

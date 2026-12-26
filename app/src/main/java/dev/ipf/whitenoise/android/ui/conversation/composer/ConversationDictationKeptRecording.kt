@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -70,7 +71,7 @@ internal fun ComposerDictationRecovery(
     if (!kept && !owned) return
     Box(Modifier.floatingDictationAnchor().composerFabContent()) {
         if (kept) {
-            val sight = remember { RecoveryCardSight() }
+            val sight = remember(controller, access.sessionId) { RecoveryCardSight() }
             access.sessionId?.let { RecoverySeenEffect(controller, it, sight) }
             ConversationDictationKeptRecordingNotice(
                 access = access,
@@ -98,6 +99,8 @@ internal fun ConversationDictationKeptRecordingNotice(
     modifier: Modifier = Modifier,
     sight: RecoveryCardSight = remember { RecoveryCardSight() },
 ) {
+    val title = stringResource(R.string.dictation_recovery_title)
+    val reason = dictationFailureLabel(access.failure ?: ConversationDictationFailure.Unknown)
     val textHeight =
         with(LocalDensity.current) {
             (LocalWindowInfo.current.containerSize.height / KEPT_RECORDING_TEXT_HEIGHT_DIVISOR).toDp()
@@ -118,14 +121,17 @@ internal fun ConversationDictationKeptRecordingNotice(
                 Modifier
                     .heightIn(max = textHeight)
                     .fadingVerticalScroll()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                    .semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Polite
+                        if (sight.announceOnReturn) contentDescription = "$title. $reason"
+                    },
             ) {
                 Text(
-                    stringResource(R.string.dictation_recovery_title),
+                    title,
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Text(
-                    dictationFailureLabel(access.failure ?: ConversationDictationFailure.Unknown),
+                    reason,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }

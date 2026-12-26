@@ -2585,7 +2585,7 @@
     <string name="toast_couldnt_export_audit_logs">Não foi possível preparar os logs de diagnóstico para exportação</string>
     <string name="toast_no_audit_logs_to_export">Não há logs de diagnóstico para exportar</string>
     <string name="dictation_pause_other_audio_title">Pausar outro áudio</string>
-    <string name="dictation_pause_other_audio_subtitle">Pausa músicas e podcasts enquanto você dita e retoma depois. Quando você dita dentro do White Noise, as notificações geralmente ficam sem som e, em alguns celulares, as chamadas também. A fala e as mensagens de voz do White Noise sempre pausam.</string>
+    <string name="dictation_pause_other_audio_subtitle">Vale quando você dita dentro do White Noise. Pausa músicas e podcasts e retoma depois. As notificações geralmente ficam sem som e, em alguns celulares, as chamadas também. Se desativada, só a fala e as mensagens de voz do White Noise pausam.</string>
     <string name="dictation_audio_focus_unavailable">Não foi possível pausar outro áudio. Tenta novamente ou desativa esta opção nas definições de ditado.</string>
     <string name="checking_invitation">A verificar o convite…</string>
     <string name="couldnt_check_invitation">Não foi possível verificar o convite</string>

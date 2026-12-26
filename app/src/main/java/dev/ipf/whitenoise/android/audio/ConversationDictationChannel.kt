@@ -15,8 +15,8 @@ internal const val LEGACY_DICTATION_CHANNEL_ID = "composer_dictation"
  * Android's default setting hides cards of silent channels on the lock screen, where the microphone may still be on
  * and Cancel has to stay in reach. The channel is therefore an ordinary one that makes no sound and no vibration
  * itself, because either would end up in the recording. It takes the place of the earlier silent channel and keeps
- * the importance chosen for that one. A choice to hide it on the lock screen cannot move, Android ignores that value
- * when an app creates a channel.
+ * the original channel itself when the person set its importance. Copying a blocked importance onto a new channel
+ * loses Android's user lock, so the first foreground notification can switch that new channel back on.
  */
 internal fun ensureConversationDictationChannel(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -24,11 +24,15 @@ internal fun ensureConversationDictationChannel(context: Context) {
     val description = context.getString(R.string.notification_channel_dictation_description)
     if (manager.renameChannel(ConversationDictationForegroundService.CHANNEL_ID, name, description)) return
     val earlier = manager.getNotificationChannel(LEGACY_DICTATION_CHANNEL_ID)
+    if (earlier != null && earlier.hasChosenImportance()) {
+        manager.renameChannel(earlier.id, name, description)
+        return
+    }
     manager.createNotificationChannel(
         NotificationChannel(
             ConversationDictationForegroundService.CHANNEL_ID,
             name,
-            earlier?.chosenImportance() ?: NotificationManager.IMPORTANCE_DEFAULT,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
             this.description = description
             setSound(null, null)
@@ -48,8 +52,14 @@ internal fun conversationDictationChannelEnabled(manager: NotificationManager): 
     return channel?.importance != NotificationManager.IMPORTANCE_NONE
 }
 
-/** The importance someone picked in Android's settings, or null for the silent one every version created before. */
-private fun NotificationChannel.chosenImportance(): Int? {
-    val chosen = hasUserSetImportance() || importance < NotificationManager.IMPORTANCE_LOW
-    return importance.takeIf { chosen }
+/** A disabled or minimized channel can predate Android's explicit user-importance flag. */
+private fun NotificationChannel.hasChosenImportance(): Boolean = hasUserSetImportance() || importance < NotificationManager.IMPORTANCE_LOW
+
+/** All cards and the settings shortcut must use the same channel, including one retained across an upgrade. */
+internal fun conversationDictationChannelId(context: Context): String {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val current = ConversationDictationForegroundService.CHANNEL_ID
+    return manager?.getNotificationChannel(current)?.id
+        ?: manager?.getNotificationChannel(LEGACY_DICTATION_CHANNEL_ID)?.id
+        ?: current
 }

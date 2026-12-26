@@ -21,7 +21,7 @@ internal fun buildConversationDictationNotification(
 ): Notification {
     val recovery = controller.state is ConversationDictationState.Failed || controller.recoveryHandedToComposer
     return Notification
-        .Builder(context, ConversationDictationForegroundService.CHANNEL_ID)
+        .Builder(context, conversationDictationChannelId(context))
         // Only the live session gets the microphone mark; recovery keeps the app mark.
         .setSmallIcon(if (recovery) R.drawable.ic_stat_whitenoise else R.drawable.ic_stat_dictation)
         .setContentTitle(
@@ -87,7 +87,7 @@ internal fun notifyConversationDictationRecoveryExpired(context: Context) {
     ConversationDictationForegroundService.ensureChannel(context)
     val notification =
         Notification
-            .Builder(context, ConversationDictationForegroundService.CHANNEL_ID)
+            .Builder(context, conversationDictationChannelId(context))
             .setSmallIcon(R.drawable.ic_stat_whitenoise)
             .setContentTitle(context.getString(R.string.dictation_recovery_expired_title))
             .setContentText(context.getString(R.string.dictation_recovery_expired_text))

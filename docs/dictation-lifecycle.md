@@ -146,9 +146,12 @@ exclusive audio focus while a dictation records inside White Noise. Android then
 plays no notification sounds, unless the maker of the phone decided otherwise. A
 ringtone depends on the version: late Android 15 and 16 keep it silent and the
 dictation goes on, while earlier versions and 17 ring aloud, take the focus and so
-end the dictation at the first ring. When the chosen provider cannot use audio from
-White Noise and records on its own screen, White Noise asks for no focus, and that
-provider and the phone decide what is heard. When the app is in front
+end the dictation at the first ring. With the setting off no focus is requested, and
+only White Noise read-aloud and voice messages pause and resume, as they do with it on.
+When the chosen provider cannot use audio from White Noise and records on its own
+screen, the setting has no effect: White Noise asks for no focus and pauses nothing,
+not even its own speech, and that provider and the phone decide what is heard. When the
+app is in front
 but another part of it is open, one top notice says that a recording waits in its
 original chat. When the app is not in front, that is said on the next return, once
 for every recording that still waits. The shell reports the screen the person lands
@@ -227,8 +230,9 @@ the microphone is on. It has no sound, vibration, light or badge, which would al
 end up in the recording. The card carries generic text only. Cancel works while
 locked; Paste, Send, Retry and Discard need an unlocked device. An app cannot raise
 an existing channel, so this one replaces the earlier `composer_dictation` channel
-the first time it is needed. A channel that was turned off, minimized or set to
-Silent in Android's settings keeps that choice. Android ignores a lock screen
+the first time it is needed unless its importance was customized. A channel that
+was turned off, minimized or set to Silent stays in use under its original ID.
+This keeps Android's user lock when the foreground service starts. Android ignores a lock screen
 visibility that an app sets on a new channel, so someone who hid the old category on
 the lock screen has to choose that again. The connection card stays on its own
 low-importance channel.

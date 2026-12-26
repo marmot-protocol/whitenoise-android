@@ -40,7 +40,7 @@
     <string name="explanation_appearance_tts_refresh">重新检查你的设备上安装了哪些语音引擎和声音。安装或移除语音引擎后请使用它。你的任何设置都不会改变。</string>
     <string name="explanation_appearance_tts_android_settings">打开你的 Android 设备的文字转语音设置，你可以在那里安装声音并管理语音引擎。返回后，White Noise 会重新检查有哪些可用。</string>
     <string name="explanation_appearance_dictation_provider">选择由哪个语音识别服务在消息框中将你的声音转换为文字。“自动”会为你选择一个。该选择仅适用于此设备。</string>
-    <string name="explanation_appearance_dictation_pause_other_audio">在你听写时暂停音乐和播客，之后再恢复。在 White Noise 内听写时，通知通常会保持静音，部分手机上的来电也会静音。White Noise 自己的朗读和语音消息始终会暂停。该设置仅适用于此设备。</string>
+    <string name="explanation_appearance_dictation_pause_other_audio">在 White Noise 内听写时生效。暂停音乐和播客，之后再恢复。通知通常会保持静音，部分手机上的来电也会静音。关闭此设置后，仅暂停 White Noise 自己的朗读和语音消息。如果语音识别服务打开自己的界面，该设置不起作用。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_finish">设置听写何时结束：当你选择“插入”或“发送”时，或在几秒静音后自动结束。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_result">设置听写因静音而结束时文字的去向：插入到你的草稿中，或作为消息发送。只有在聊天和草稿都没有变化时才会发送。该设置仅适用于此设备。</string>
     <string name="explanation_appearance_dictation_android_settings">打开你的 Android 设备的语音输入设置，你可以在那里管理语音识别服务和键盘的语音输入。</string>
