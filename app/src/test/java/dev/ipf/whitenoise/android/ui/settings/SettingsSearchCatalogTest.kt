@@ -180,7 +180,8 @@ class SettingsSearchCatalogTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val signedOut = SettingsSearchEligibility(false, false, false, true)
         val documents = prepareSettingsSearch(catalog, signedOut) { context.getString(it) }
-        listOf("pause other audio", "music", "dictation notifications", "silent").forEach { query ->
+        val queries = listOf("pause other audio", "music", "dictation notifications", "silent", "inside white noise")
+        queries.forEach { query ->
             val found = searchSettings(documents, query).map { it.entry }
             val entry = found.single { it.id == "Dictation.pause_other_audio" }
             assertEquals(query, SettingsDetail.Dictation, entry.destination)

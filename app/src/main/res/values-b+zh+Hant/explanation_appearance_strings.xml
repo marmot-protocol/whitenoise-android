@@ -40,7 +40,7 @@
     <string name="explanation_appearance_tts_refresh">重新檢查你的裝置上安裝了哪些語音引擎和聲音。安裝或移除語音引擎後請使用它。你的任何設定都不會改變。</string>
     <string name="explanation_appearance_tts_android_settings">開啟你的 Android 裝置的文字轉語音設定，你可以在那裡安裝聲音並管理語音引擎。返回後，White Noise 會重新檢查有哪些可用。</string>
     <string name="explanation_appearance_dictation_provider">選擇由哪個語音辨識服務在訊息框中將你的聲音轉換為文字。「自動」會為你選擇一個。此選擇僅適用於這部裝置。</string>
-    <string name="explanation_appearance_dictation_pause_other_audio">在你聽寫時暫停音樂和播客，之後再恢復。通知保持靜音，部分手機上的來電也會靜音。White Noise 自己的朗讀和語音訊息一律會暫停。此設定僅適用於這部裝置。</string>
+    <string name="explanation_appearance_dictation_pause_other_audio">在你聽寫時暫停音樂和播客，之後再恢復。在 White Noise 內聽寫時，通知通常會保持靜音，部分手機上的來電也會靜音。White Noise 自己的朗讀和語音訊息一律會暫停。此設定僅適用於這部裝置。</string>
     <string name="explanation_appearance_dictation_finish">設定聽寫何時結束：當你選擇「插入」或「傳送」時，或在幾秒靜音後自動結束。此設定僅適用於這部裝置。</string>
     <string name="explanation_appearance_dictation_result">設定聽寫因靜音而結束時文字的去向：插入到你的草稿中，或作為訊息傳送。只有在聊天和草稿都沒有變化時才會傳送。此設定僅適用於這部裝置。</string>
     <string name="explanation_appearance_dictation_android_settings">開啟你的 Android 裝置的語音輸入設定，你可以在那裡管理語音辨識服務和鍵盤的語音輸入。</string>

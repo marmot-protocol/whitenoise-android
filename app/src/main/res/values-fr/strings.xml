@@ -2565,7 +2565,7 @@
     <string name="toast_couldnt_export_audit_logs">Impossible de préparer les journaux de diagnostic pour l’exportation</string>
     <string name="toast_no_audit_logs_to_export">Aucun journal de diagnostic à exporter</string>
     <string name="dictation_pause_other_audio_title">Mettre les autres contenus audio en pause</string>
-    <string name="dictation_pause_other_audio_subtitle">Met en pause musique et podcasts pendant la dictée, puis les reprend. Les notifications restent silencieuses et, sur certains téléphones, les appels aussi. La voix et les notes vocales de White Noise sont toujours mises en pause.</string>
+    <string name="dictation_pause_other_audio_subtitle">Met en pause musique et podcasts pendant la dictée, puis les reprend. Quand vous dictez dans White Noise, les notifications restent généralement silencieuses et, sur certains téléphones, les appels aussi. La voix et les notes vocales de White Noise sont toujours mises en pause.</string>
     <string name="dictation_audio_focus_unavailable">Impossible de mettre les autres contenus audio en pause. Réessayez ou désactivez cette option dans les paramètres de dictée.</string>
     <string name="checking_invitation">Vérification de l’invitation…</string>
     <string name="couldnt_check_invitation">Impossible de vérifier l’invitation</string>
