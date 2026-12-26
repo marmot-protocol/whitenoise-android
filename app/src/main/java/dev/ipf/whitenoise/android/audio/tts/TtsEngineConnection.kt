@@ -64,14 +64,17 @@ internal class TtsEngineConnection(
 
 /**
  * Runs [block] on [executor] and waits for its result. A cancelled or timed-out wait returns at once and abandons the
- * block, which keeps running: a coroutine cannot interrupt a blocked engine call, and waiting for one would keep the
- * resolver's lock held for every later attempt.
+ * block. One already running keeps running: a coroutine cannot interrupt a blocked engine call, and waiting for one
+ * would keep the resolver's lock held for every later attempt. One still queued is skipped, so it never starts a call
+ * on an engine that is being shut down, a call that the shutdown would then have to wait for.
  */
 internal suspend fun <T> runAbandonably(
     executor: Executor,
     block: () -> T,
 ): T =
     suspendCancellableCoroutine { continuation ->
-        // A result arriving after the wait was abandoned is dropped.
-        executor.execute { continuation.resumeWith(runCatching(block)) }
+        executor.execute {
+            // A result arriving after the wait was abandoned is dropped.
+            if (continuation.isActive) continuation.resumeWith(runCatching(block))
+        }
     }

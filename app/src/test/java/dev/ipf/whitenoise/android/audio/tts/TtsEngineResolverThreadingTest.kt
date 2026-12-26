@@ -30,6 +30,7 @@ import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -203,6 +204,32 @@ class TtsEngineResolverThreadingTest {
         retried.handle?.release()
     }
 
+    /**
+     * Cancelling from the main thread once setup is queued but before a worker starts it skips setup: the cancelled
+     * engine is never read, so no stalled read can hold up its shutdown, which runs exactly once.
+     */
+    @Test
+    fun cancellingWhileSetupIsQueuedSkipsItAndShutsTheEngineDownOnce() {
+        val calls = CallLog()
+        val factory = RecordingTtsFactory(calls)
+        val setup = HeldExecutor()
+        val resolver =
+            TtsEngineResolver(context, ttsFactory = factory, engineCatalog = RecordingCatalog(calls), setupOn = setup)
+
+        val resolution = resolver.startResolving()
+        setup.takeNext().runOnWorkerThread()
+        factory.reportStartOnWorkerThread(0, TextToSpeech.SUCCESS)
+        val queuedSetup = setup.takeNext()
+        resolution.cancel()
+        val engine = factory.engine(0)
+        assertTrue("engine never shut down", engine.awaitShutdowns(1))
+        queuedSetup.runOnWorkerThread()
+
+        assertEquals("setup read the cancelled engine", emptyList<String>(), calls.all().filter { it in SETUP_CALLS })
+        assertFalse("engine shut down twice", engine.awaitShutdowns(2, LATE_SHUTDOWN_WAIT_MS))
+        assertEquals(emptyList<String>(), calls.onMainThread())
+    }
+
     /** A resolver whose start deadline a blocked engine call runs out quickly. */
     private fun deadlineResolver(
         factory: RecordingTtsFactory,
@@ -234,6 +261,9 @@ class TtsEngineResolverThreadingTest {
         assertEquals(0, factory.engine(1).shutdownCount)
         retried.handle?.release()
     }
+
+    /** Runs this task on a worker thread, as an executor would, and waits for it to end. */
+    private fun Runnable.runOnWorkerThread() = thread(name = "tts-setup", block = ::run).join()
 
     /** Waits for this resolution without blocking anything it needs: the test reported the start already. */
     private fun Deferred<TtsResolutionResult>.awaitWithin() = runBlocking { withTimeout(WAIT_MS) { await() } }
@@ -267,6 +297,17 @@ class TtsEngineResolverThreadingTest {
 
         /** Lets the blocked read return. */
         fun unblock() = released.countDown()
+    }
+
+    /** Holds each task until the test takes it, so the test decides when a worker would pick it up. */
+    private class HeldExecutor : Executor {
+        private val tasks = LinkedBlockingQueue<Runnable>()
+
+        /** Queues [command] without running it. */
+        override fun execute(command: Runnable) = tasks.put(command)
+
+        /** Waits for the next queued task and hands it to the test to run. */
+        fun takeNext(): Runnable = checkNotNull(tasks.poll(WAIT_MS, TimeUnit.MILLISECONDS)) { "no task was queued" }
     }
 
     /** Runs each task on its own thread and counts the tasks that have ended. */
