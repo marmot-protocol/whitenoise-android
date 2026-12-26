@@ -660,9 +660,9 @@
     <string name="keep_connected">Rester connecté</string>
     <string name="native_push">Notifications push</string>
     <string name="native_push_subtitle">Utilise les serveurs de Google (Firebase Cloud Messaging) pour réveiller l’app quand le relais a de nouveaux événements.</string>
-    <string name="native_push_missing_server_subtitle">Indisponible : cette version n’a pas de serveur push configuré.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Nécessite des services Google Play compatibles.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Indisponible : Firebase n’est pas configuré ou n’a pas pu démarrer.</string>
+    <string name="native_push_missing_server_subtitle">Les notifications push ne sont pas disponibles dans cette version.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Les notifications push nécessitent les services Google Play.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Les notifications push ne sont pas disponibles car Firebase n’est pas configuré ou n’a pas pu démarrer.</string>
     <string name="notification_categories">Catégories de notifications</string>
     <string name="notification_scope_default_all_chats">Utiliser le réglage global</string>
     <string name="notification_scope_custom_chat">Personnalisé pour cette discussion</string>
@@ -1040,7 +1040,7 @@
     <string name="private_key">Clé privée</string>
     <string name="profile_public_key_help">Partagez-la pour que les autres vous trouvent et se connectent à vous.</string>
     <string name="profile_private_key_help">Gardez-la secrète. Qui la détient contrôle votre profil, et elle est irrécupérable.</string>
-    <string name="profile_private_key_use_help">Utilisez-la pour vous connecter à d’autres applications Nostr avec la même identité et la même clé publique. Confiez-la uniquement à des applications fiables, ou conservez-la dans une application de signature comme Amber, qui signe pour les autres applications sans leur transmettre la clé.</string>
+    <string name="profile_private_key_use_help">Utilisez-la pour vous connecter à d’autres applications Nostr avec la même identité. Confiez-la uniquement aux applications auxquelles vous faites confiance pour la garder, ou conservez-la dans une application de signature comme Amber qui signe sans leur donner la clé.</string>
     <string name="public_key_copied">Clé publique copiée</string>
     <string name="private_key_revealed">Clé privée affichée. Utilisez Copier pour la récupérer.</string>
     <string name="private_key_hidden">Clé privée masquée</string>
@@ -1874,7 +1874,7 @@
     <string name="more_options">Plus d’options</string>
 
     <string name="tts_warning_title">Moteur de synthèse vocale externe</string>
-    <string name="tts_warning_message">Le moteur de synthèse vocale sélectionné est une application distincte qui peut envoyer le texte déchiffré du message aux serveurs de son développeur. Pour une voix sur l\'appareil, installez RHVoice ou eSpeak NG depuis F-Droid ou Zapstore et choisissez-le dans les réglages.</string>
+    <string name="tts_warning_message">Ce moteur de synthèse vocale est une application distincte qui peut envoyer le texte déchiffré des messages aux serveurs de son développeur. Pour une synthèse hors ligne, installez un moteur hors ligne comme RHVoice ou eSpeak NG et choisissez-le dans les réglages.</string>
     <string name="tts_warning_proceed">Lire quand même</string>
     <string name="tts_settings_engine_title">Moteur</string>
     <string name="tts_settings_rate_title">Débit de parole</string>
@@ -2310,7 +2310,7 @@
     <string name="onboarding_recover_setup_title">Impossible d’ouvrir ce profil</string>
     <string name="onboarding_recover_setup_for">Réinitialiser la configuration de %1$s</string>
     <string name="onboarding_recover_setup_confirm">Réinitialiser la configuration</string>
-    <string name="onboarding_recover_setup_explanation">White Noise ne peut pas terminer la configuration de connexion enregistrée pour ce profil. La réinitialisation efface cette configuration et déconnecte le profil sur cet appareil. Ce qui a déjà été publié sur les relais y reste. La réinitialisation n’envoie rien de nouveau.\n\nAvant de réinitialiser la configuration, assurez-vous d’avoir la clé privée de ce profil ou d’avoir accès à son application de signature. Vous en aurez besoin pour vous reconnecter.</string>
+    <string name="onboarding_recover_setup_explanation">La configuration de connexion enregistrée n’a pas pu se terminer. La réinitialisation efface cette configuration inachevée et déconnecte ce profil sur cet appareil. Les données sur les relais restent intactes et rien de nouveau n’est publié.\n\nAvant de réinitialiser, assurez-vous d’avoir la clé privée ou l’application de signature de ce profil pour vous reconnecter.</string>
     <string name="onboarding_recover_setup_success">Configuration effacée. Reconnectez-vous pour configurer ce profil.</string>
     <string name="onboarding_recover_setup_failed">Impossible de réinitialiser la configuration. Réessayez.</string>
     <string name="group_recovery_automatic_failed">Échec de la récupération automatique.</string>
@@ -2550,8 +2550,8 @@
     <string name="video_unmute">Réactiver le son</string>
     <string name="audit_upload_title">Partager les journaux de diagnostic des groupes</string>
     <string name="audit_upload_subtitle">Partage les journaux de diagnostic de groupe de tous les profils ici.</string>
-    <string name="audit_upload_confirm_title">Partager les journaux de diagnostic des groupes avec White Noise ?</string>
-    <string name="audit_upload_disclosure">Les journaux de diagnostic de groupe de tous les profils ici sont envoyés au service d’audit White Noise de l’Internet Privacy Foundation. Les journaux déjà stockés peuvent aussi être envoyés. Ils peuvent inclure des ID de groupe et de message, adresses de relais, horodatages, références de compte pseudonymes, un ID d’installation, le modèle d’appareil et la version de l’app, jamais le contenu des messages ni les clés privées. Ils sont sensibles, servent à enquêter sur la fiabilité et sont distincts du partage d’usage. Désactiver arrête les nouveaux enregistrements et envois ; un envoi en cours peut se terminer. Les journaux existants, ici ou envoyés, restent. Annuler laisse le partage désactivé.</string>
+    <string name="audit_upload_confirm_title">Partager les journaux de diagnostic</string>
+    <string name="audit_upload_disclosure">• Ce qui est partagé : les journaux de diagnostic de groupe sensibles de tous les profils ici sont envoyés au service d’audit White Noise, géré par l’Internet Privacy Foundation, pour enquêter sur la fiabilité (les journaux déjà stockés éligibles peuvent aussi être envoyés). Ils incluent les ID de groupe et de message, adresses de relais, horodatages, références de compte pseudonymes, ID d’installation, modèle d’appareil et version de l’app.\n\n• Jamais partagé : contenu des messages ou clés privées. Distinct du partage d’usage.\n\n• Désactivation : arrête les nouveaux enregistrements et envois (un envoi en cours peut se terminer). Les journaux existants, ici ou envoyés, restent. Annuler laisse le partage désactivé.</string>
     <string name="audit_upload_confirm">Activer le partage automatique</string>
     <string name="audit_upload_renew">Les détails du partage ont changé. Relisez-les avant de réactiver les journaux.</string>
     <string name="diagnostics_group_disclosure">Nous les utilisons pour suivre les envois échoués, les messages manquants et les problèmes de synchronisation. Les personnes n’apparaissent que sous forme de références hachées. Les journaux contiennent des identifiants techniques et des changements de membres horodatés. Jamais le contenu des messages, les noms de profil ou de groupe, ni les clés privées.</string>

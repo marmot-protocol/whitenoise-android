@@ -638,9 +638,9 @@
     <string name="keep_connected">保持連線</string>
     <string name="native_push">推播通知</string>
     <string name="native_push_subtitle">中繼有新事件時，使用 Google 伺服器（Firebase Cloud Messaging）喚醒應用程式。</string>
-    <string name="native_push_missing_server_subtitle">無法使用：此構建版本未設定推播伺服器。</string>
-    <string name="native_push_google_play_unavailable_subtitle">需要相容的 Google Play 服務。</string>
-    <string name="native_push_firebase_unavailable_subtitle">無法使用：Firebase 未設定或啟動失敗。</string>
+    <string name="native_push_missing_server_subtitle">推播通知在此構建版本中無法使用。</string>
+    <string name="native_push_google_play_unavailable_subtitle">推播通知需要 Google Play 服務。</string>
+    <string name="native_push_firebase_unavailable_subtitle">由於 Firebase 未設定或啟動失敗，推播通知無法使用。</string>
     <string name="notification_categories">通知類別</string>
     <string name="notification_scope_default_all_chats">使用全域預設設定</string>
     <string name="notification_scope_custom_chat">為此聊天自訂</string>
@@ -1013,7 +1013,7 @@
     <string name="private_key">私鑰</string>
     <string name="profile_public_key_help">分享此金鑰，讓他人能找到並聯繫你。</string>
     <string name="profile_private_key_help">請保密。擁有它的人可控制你的個人檔案，且無法找回。</string>
-    <string name="profile_private_key_use_help">用它以相同身分和公鑰登入其他 Nostr 應用程式。只將它交給你信任能保管它的應用程式，或將它保存在 Amber 等簽署器應用程式中，由簽署器為其他應用程式簽署，而不向它們提供私鑰。</string>
+    <string name="profile_private_key_use_help">用它以相同身分登入其他 Nostr 應用程式。只將它交給你信任能保管它的應用程式，或保存在 Amber 等簽署應用程式中，讓其代為簽署而不向應用程式交出私鑰。</string>
     <string name="public_key_copied">公鑰已複製</string>
     <string name="private_key_revealed">私鑰已顯示。使用「複製」取得。</string>
     <string name="private_key_hidden">私鑰已隱藏</string>
@@ -1819,7 +1819,7 @@
     <string name="more_options">更多選項</string>
 
     <string name="tts_warning_title">外部文字轉語音引擎</string>
-    <string name="tts_warning_message">所選文字轉語音引擎是獨立應用程式，可能會將解密後的訊息文字傳送到其開發者的伺服器。若要在本機朗讀，請從 F-Droid 或 Zapstore 安裝 RHVoice 或 eSpeak NG，並在設定中選擇。</string>
+    <string name="tts_warning_message">此文字轉語音引擎是獨立應用程式，可能會將解密後的訊息文字傳送到其開發者的伺服器。若需離線朗讀，請安裝 RHVoice 或 eSpeak NG 等離線引擎並在設定中選擇。</string>
     <string name="tts_warning_proceed">仍要朗讀</string>
     <string name="tts_settings_engine_title">引擎</string>
     <string name="tts_settings_rate_title">語速</string>
@@ -2248,7 +2248,7 @@
     <string name="onboarding_recover_setup_title">無法開啟此個人檔案</string>
     <string name="onboarding_recover_setup_for">重設 %1$s 的登入設定</string>
     <string name="onboarding_recover_setup_confirm">重設設定</string>
-    <string name="onboarding_recover_setup_explanation">White Noise 無法完成這個個人檔案先前儲存的登入設定。重設會清除這些設定，並在這部裝置上登出該個人檔案。已發佈到中繼站的內容會保留在那裡，重設不會傳送新內容。\n\n重設前，請確認你仍持有此個人檔案的私鑰，或可使用對應的簽署應用程式。你需要用其中一種方式重新登入。</string>
+    <string name="onboarding_recover_setup_explanation">先前儲存的登入設定未能完成。重設會清除這項未完成的設定，並在這部裝置上登出這個個人檔案。中繼站上的資料保持不變，也不會發佈任何新內容。\n\n重設前，請確認你持有此個人檔案的私鑰或簽署應用程式，以便重新登入。</string>
     <string name="onboarding_recover_setup_success">已清除登入設定。請重新登入以設定此個人檔案。</string>
     <string name="onboarding_recover_setup_failed">無法重設登入設定。請再試一次。</string>
     <string name="group_recovery_automatic_failed">自動還原失敗。</string>
@@ -2484,8 +2484,8 @@
     <string name="video_unmute">取消靜音</string>
     <string name="audit_upload_title">分享群組診斷日誌</string>
     <string name="audit_upload_subtitle">分享此處所有個人檔案的群組診斷日誌。</string>
-    <string name="audit_upload_confirm_title">與 White Noise 分享群組診斷日誌？</string>
-    <string name="audit_upload_disclosure">此處所有個人檔案的群組診斷日誌會上傳到由 Internet Privacy Foundation 營運的 White Noise 稽核資料收集服務。已儲存的日誌也可能被上傳。日誌可能包含群組與訊息 ID、中繼位址、時間戳記、化名帳戶參照、安裝 ID、裝置型號和應用程式版本，絕不包含訊息內容或私密金鑰。它們屬於敏感資料，用於調查可靠性問題，並與使用情況分享相互獨立。關閉會停止新的記錄和上傳；進行中的上傳可能會完成。現有日誌（無論在此處或已上傳）都會保留。取消則維持分享關閉。</string>
+    <string name="audit_upload_confirm_title">分享診斷日誌</string>
+    <string name="audit_upload_disclosure">• 分享內容：此處所有個人檔案的敏感群組診斷日誌會上傳到由 Internet Privacy Foundation 營運的 White Noise 稽核資料收集服務，用於調查可靠性問題（符合條件的已儲存日誌也可能上傳）。其中包括群組與訊息 ID、中繼位址、時間戳記、化名帳戶參照、安裝 ID、裝置型號和應用程式版本。\n\n• 絕不分享：訊息內容或私密金鑰。與使用情況分享相互獨立。\n\n• 關閉後：停止新的記錄和上傳（進行中的上傳可能會完成）。現有日誌（無論在此處或已上傳）都會保留。取消則維持分享關閉。</string>
     <string name="audit_upload_confirm">啟用自動分享</string>
     <string name="audit_upload_renew">分享說明已變更。重新開啟日誌前請先查看。</string>
     <string name="diagnostics_group_disclosure">我們用它們排查傳送失敗、訊息遺失和同步問題。成員僅以雜湊參照顯示。日誌包含技術 ID 和帶時間戳記的成員變更。從不包含訊息內容、個人資料或群組名稱以及私密金鑰。</string>

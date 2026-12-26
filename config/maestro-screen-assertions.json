@@ -2547,9 +2547,9 @@
           "selector": {
             "text": "Send anyway"
           },
-          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Send private key? and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
+          "scope": "Real composer draft containing an nsec opens the send-time confirmation dialog from Send, verifies Message contains a private key and Send anyway, cancels back to the inline warning, and strips the key via Remove key.",
           "entry_assertion": {
-            "text": "Send private key?"
+            "text": "Message contains a private key"
           },
           "opened_by": {
             "text": "Send"
@@ -2569,7 +2569,7 @@
           },
           "scope": "Shared host that shows ComposerSecretSendDialog while a send is held back, reached here from the composer; the dialog is opened from Send and closed again with Cancel.",
           "entry_assertion": {
-            "text": "Send private key?"
+            "text": "Message contains a private key"
           },
           "opened_by": {
             "text": "Send"
@@ -5787,11 +5787,11 @@
         {
           "case": "nested-diagnostics-log-confirm-cancel",
           "selector": {
-            "text": "Share group diagnostic logs with White Noise[?]"
+            "text": "Share diagnostic logs"
           },
           "scope": "Diagnostics & Improvements log-sharing confirmation dismisses without enabling log upload.",
           "entry_assertion": {
-            "text": "Share group diagnostic logs with White Noise[?]"
+            "text": "Share diagnostic logs"
           },
           "opened_by": {
             "text": "Share group diagnostic logs"

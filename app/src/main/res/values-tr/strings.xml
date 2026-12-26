@@ -658,9 +658,9 @@
     <string name="keep_connected">Bağlı kal</string>
     <string name="native_push">Anlık bildirimler</string>
     <string name="native_push_subtitle">Röle yeni olaylar aldığında uygulamayı uyandırmak için Google sunucularını (Firebase Cloud Messaging) kullanır.</string>
-    <string name="native_push_missing_server_subtitle">Kullanılamıyor: bu derlemede push sunucusu yapılandırılmamış.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Uyumlu Google Play hizmetleri gerekir.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Kullanılamıyor: Firebase yapılandırılmamış veya başlatılamadı.</string>
+    <string name="native_push_missing_server_subtitle">Anlık bildirimler bu derlemede kullanılamıyor.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Anlık bildirimler için Google Play hizmetleri gerekir.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Firebase yapılandırılmadığı veya başlatılamadığı için anlık bildirimler kullanılamıyor.</string>
     <string name="notification_categories">Bildirim kategorileri</string>
     <string name="notification_scope_default_all_chats">Genel varsayılanı kullan</string>
     <string name="notification_scope_custom_chat">Bu sohbet için özel</string>
@@ -1038,7 +1038,7 @@
     <string name="private_key">Özel anahtar</string>
     <string name="profile_public_key_help">İnsanların sizi bulup bağlantı kurabilmesi için bunu paylaşın.</string>
     <string name="profile_private_key_help">Gizli tutun. Ona sahip olan profilinizi yönetir ve geri alınamaz.</string>
-    <string name="profile_private_key_use_help">Diğer Nostr uygulamalarında aynı kimlik ve açık anahtarla oturum açmak için kullanın. Yalnızca saklaması için güvendiğiniz uygulamalara verin veya Amber gibi, anahtarı paylaşmadan diğer uygulamalar için imza atan bir imzalayıcı uygulamada tutun.</string>
+    <string name="profile_private_key_use_help">Diğer Nostr uygulamalarında aynı kimlikle oturum açmak için kullanın. Yalnızca saklamasına güvendiğiniz uygulamalara verin veya anahtarı uygulamalara vermeden imzalayan Amber gibi bir imzalayıcı uygulamada tutun.</string>
     <string name="public_key_copied">Ortak anahtar kopyalandı</string>
     <string name="private_key_revealed">Özel anahtar gösterildi. Almak için Kopyala’yı kullanın.</string>
     <string name="private_key_hidden">Özel anahtar gizlendi</string>
@@ -1858,7 +1858,7 @@
     <string name="more_options">Daha fazla seçenek</string>
 
     <string name="tts_warning_title">Harici metin okuma motoru</string>
-    <string name="tts_warning_message">Seçilen metin okuma motoru, şifresi çözülmüş mesaj metnini geliştiricisinin sunucularına gönderebilen ayrı bir uygulamadır. Cihaz üzerinde konuşma için F-Droid veya Zapstore\'dan RHVoice veya eSpeak NG yükleyin ve Ayarlar\'dan seçin.</string>
+    <string name="tts_warning_message">Bu metin okuma motoru, şifresi çözülmüş mesaj metnini geliştiricisinin sunucularına gönderebilen ayrı bir uygulamadır. Çevrimdışı konuşma için RHVoice veya eSpeak NG gibi bir çevrimdışı motor yükleyin ve Ayarlar’dan seçin.</string>
     <string name="tts_warning_proceed">Yine de oku</string>
     <string name="tts_settings_engine_title">Motor</string>
     <string name="tts_settings_rate_title">Konuşma hızı</string>
@@ -2302,7 +2302,7 @@
     <string name="onboarding_recover_setup_title">Bu profil açılamıyor</string>
     <string name="onboarding_recover_setup_for">%1$s için kurulumu sıfırla</string>
     <string name="onboarding_recover_setup_confirm">Kurulumu sıfırla</string>
-    <string name="onboarding_recover_setup_explanation">White Noise bu profilin kayıtlı oturum açma kurulumunu tamamlayamıyor. Sıfırlama bu kurulumu siler ve bu cihazda profilin oturumunu kapatır. Rölelerde daha önce yayımlananlar orada kalır. Sıfırlama yeni veri göndermez.\n\nSıfırlamadan önce profilin özel anahtarının sizde olduğundan veya imzalayıcı uygulamasına erişebildiğinizden emin olun. Tekrar oturum açmak için anahtara ya da uygulamaya ihtiyacınız olacak.</string>
+    <string name="onboarding_recover_setup_explanation">Kayıtlı oturum açma kurulumu tamamlanamadı. Sıfırlama bu yarım kalan kurulumu temizler ve bu cihazda profilin oturumunu kapatır. Rölelerdeki veriler değişmez ve yeni bir şey yayımlanmaz.\n\nSıfırlamadan önce tekrar oturum açmak için bu profilin özel anahtarına veya imzalayıcı uygulamasına sahip olduğunuzdan emin olun.</string>
     <string name="onboarding_recover_setup_success">Kurulum temizlendi. Bu profili kurmak için tekrar oturum açın.</string>
     <string name="onboarding_recover_setup_failed">Kurulum sıfırlanamadı. Tekrar deneyin.</string>
     <string name="group_recovery_automatic_failed">Otomatik kurtarma başarısız oldu.</string>
@@ -2542,8 +2542,8 @@
     <string name="video_unmute">Sesi aç</string>
     <string name="audit_upload_title">Grup tanılama günlüklerini paylaş</string>
     <string name="audit_upload_subtitle">Buradaki tüm profillerin grup tanılama günlüklerini paylaşır.</string>
-    <string name="audit_upload_confirm_title">Grup tanılama günlükleri White Noise ile paylaşılsın mı?</string>
-    <string name="audit_upload_disclosure">Buradaki tüm profillerin grup tanılama günlükleri, Internet Privacy Foundation tarafından işletilen White Noise denetim toplayıcısına yüklenir. Zaten saklanan günlükler de yüklenebilir. Günlükler grup ve mesaj kimliklerini, röle adreslerini, zaman damgalarını, takma adlı hesap referanslarını, kurulum kimliğini, cihaz modelini ve uygulama sürümünü içerebilir; mesaj içeriğini veya özel anahtarları asla içermez. Hassastırlar, güvenilirlik araştırmaları için kullanılır ve kullanım paylaşımından ayrıdır. Kapatmak yeni kaydı ve yüklemeleri durdurur; süren bir yükleme tamamlanabilir. Mevcut günlükler, burada veya yüklenmiş, kalır. İptal, paylaşımı kapalı tutar.</string>
+    <string name="audit_upload_confirm_title">Tanılama günlüklerini paylaş</string>
+    <string name="audit_upload_disclosure">• Paylaşılanlar: buradaki tüm profillerin hassas grup tanılama günlükleri, güvenilirliği araştırmak üzere Internet Privacy Foundation tarafından işletilen White Noise denetim toplayıcısına yüklenir (uygun saklanan günlükler de yüklenebilir). Grup ve mesaj kimliklerini, röle adreslerini, zaman damgalarını, takma adlı hesap referanslarını, kurulum kimliğini, cihaz modelini ve uygulama sürümünü içerir.\n\n• Asla paylaşılmayanlar: mesaj içerikleri veya özel anahtarlar. Kullanım paylaşımından ayrıdır.\n\n• Kapatıldığında: yeni kayıt ve yüklemeler durur (süren bir yükleme tamamlanabilir). Mevcut günlükler, burada veya yüklenmiş, kalır. İptal, paylaşımı kapalı tutar.</string>
     <string name="audit_upload_confirm">Otomatik paylaşımı etkinleştir</string>
     <string name="audit_upload_renew">Paylaşım ayrıntıları değişti. Günlükleri yeniden açmadan önce inceleyin.</string>
     <string name="diagnostics_group_disclosure">Başarısız gönderimleri, kayıp mesajları ve eşitleme sorunlarını izlemek için kullanırız. Kişiler yalnızca karma referanslar olarak görünür. Günlükler teknik kimlikler ve zaman damgalı üyelik değişiklikleri içerir. Mesaj içeriği, profil veya grup adları ya da özel anahtarlar asla yer almaz.</string>

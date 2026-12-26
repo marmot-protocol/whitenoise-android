@@ -902,9 +902,9 @@
     <string name="keep_connected">Keep connected</string>
     <string name="native_push">Push notifications</string>
     <string name="native_push_subtitle">Uses Google servers (Firebase Cloud Messaging) to wake the app when the relay has new events.</string>
-    <string name="native_push_missing_server_subtitle">Unavailable: this build has no push server configured.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Requires compatible Google Play services.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Unavailable: Firebase isn’t configured or failed to start.</string>
+    <string name="native_push_missing_server_subtitle">Push notifications aren’t available in this build.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push notifications require Google Play services.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push notifications aren’t available because Firebase isn’t configured or failed to start.</string>
     <string name="notification_categories">Notification categories</string>
     <string name="notification_scope_default_all_chats">Use global default</string>
     <string name="notification_scope_custom_chat">Custom for this chat</string>
@@ -1357,7 +1357,7 @@
     <string name="onboarding_recover_setup_title">Can’t open this profile</string>
     <string name="onboarding_recover_setup_for">Reset setup for %1$s</string>
     <string name="onboarding_recover_setup_confirm">Reset setup</string>
-    <string name="onboarding_recover_setup_explanation">White Noise can’t finish this profile’s saved sign-in setup. Resetting clears that setup and signs this profile out on this device. What’s already on relays stays there, and the reset sends nothing new.\n\nBefore you reset, make sure you still have this profile’s private key or access to its signer app. You’ll need it to sign in again.</string>
+    <string name="onboarding_recover_setup_explanation">Saved sign-in setup couldn’t finish. Resetting clears this unfinished setup and signs this profile out on this device. Relay data stays untouched and nothing new is published.\n\nBefore resetting, make sure you have this profile’s private key or signer app to sign in again.</string>
     <string name="onboarding_recover_setup_success">Setup cleared. Sign in again to set up this profile.</string>
     <string name="onboarding_recover_setup_failed">Couldn’t reset setup. Try again.</string>
     <string name="group_recovery_title">Group recovery</string>
@@ -1428,7 +1428,7 @@
     <string name="private_key">Private key</string>
     <string name="profile_public_key_help">Share this so people can find and connect with you.</string>
     <string name="profile_private_key_help">Keep it private. Anyone with it controls your profile, and it can’t be recovered.</string>
-    <string name="profile_private_key_use_help">Use it to sign in to other Nostr apps as the same identity, with the same public key. Give it only to apps you trust to hold it, or keep it in a signer app like Amber, which signs for other apps without handing them the key.</string>
+    <string name="profile_private_key_use_help">Use it to sign in to other Nostr apps as the same identity. Give it only to apps you trust to hold it, or keep it in a signer app like Amber so it signs without giving apps the key.</string>
     <string name="public_key_copied">Public key copied</string>
     <string name="private_key_revealed">Private key revealed. Use Copy to retrieve it.</string>
     <string name="private_key_hidden">Private key hidden</string>
@@ -2179,7 +2179,7 @@
     <string name="more_options">More options</string>
 
     <string name="tts_warning_title">External text-to-speech engine</string>
-    <string name="tts_warning_message">The selected text-to-speech engine is a separate app that may send decrypted message text to its developer\'s servers. For on-device speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
+    <string name="tts_warning_message">This text-to-speech engine is a separate app that may send decrypted message text to its developer’s servers. For offline speech, install an offline engine such as RHVoice or eSpeak NG and choose it in Settings.</string>
     <string name="tts_warning_proceed">Speak anyway</string>
     <string name="tts_settings_engine_title">Engine</string>
     <string name="tts_settings_rate_title">Speech rate</string>
@@ -2791,8 +2791,8 @@
     <string name="photo_editor_original_edited">Edited photos use High quality. The original image is kept for further editing.</string>
     <string name="audit_upload_title">Share group diagnostic logs</string>
     <string name="audit_upload_subtitle">Shares group diagnostic logs for all profiles here.</string>
-    <string name="audit_upload_confirm_title">Share group diagnostic logs with White Noise?</string>
-    <string name="audit_upload_disclosure">Group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation. Logs already stored may upload too. They can include group and message IDs, relay addresses, timestamps, pseudonymous account references, an installation ID, device model and app version, never message contents or private keys. They’re sensitive, used to investigate reliability, and separate from usage sharing. Turning off stops new recording and uploads; one in progress may finish. Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
+    <string name="audit_upload_confirm_title">Share diagnostic logs</string>
+    <string name="audit_upload_disclosure">• What is shared: sensitive group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation, to investigate reliability (eligible stored logs may also upload). They include group and message IDs, relay addresses, timestamps, pseudonymous account references, installation ID, device model and app version.\n\n• Never shared: message contents or private keys. Separate from usage sharing.\n\n• Turning it off: stops new recording and uploads (one in progress may finish). Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
     <string name="audit_upload_confirm">Enable automatic sharing</string>
     <string name="audit_upload_renew">Sharing details changed. Review them before turning logs back on.</string>
     <string name="diagnostics_group_disclosure">We use these to trace failed sends, missing messages and sync problems. People appear only as hashed references. Logs do carry technical IDs and timestamped membership changes. They never include message contents, profile or group names, or private keys.</string>

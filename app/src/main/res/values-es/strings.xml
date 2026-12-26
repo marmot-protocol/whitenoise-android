@@ -660,9 +660,9 @@
     <string name="keep_connected">Mantener conectado</string>
     <string name="native_push">Notificaciones push</string>
     <string name="native_push_subtitle">Usa servidores de Google (Firebase Cloud Messaging) para despertar la app cuando el relé tenga eventos nuevos.</string>
-    <string name="native_push_missing_server_subtitle">No disponible: esta versión no tiene servidor push configurado.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Requiere servicios de Google Play compatibles.</string>
-    <string name="native_push_firebase_unavailable_subtitle">No disponible: Firebase no está configurado o no pudo iniciarse.</string>
+    <string name="native_push_missing_server_subtitle">Las notificaciones push no están disponibles en esta versión.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Las notificaciones push requieren los servicios de Google Play.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Las notificaciones push no están disponibles porque Firebase no está configurado o no pudo iniciarse.</string>
     <string name="notification_categories">Categorías de notificaciones</string>
     <string name="notification_scope_default_all_chats">Usar valor predeterminado global</string>
     <string name="notification_scope_custom_chat">Personalizado para este chat</string>
@@ -1040,7 +1040,7 @@
     <string name="private_key">Clave privada</string>
     <string name="profile_public_key_help">Compártela para que otros te encuentren y se conecten contigo.</string>
     <string name="profile_private_key_help">Mantenla en secreto. Quien la tenga controla tu perfil y no se puede recuperar.</string>
-    <string name="profile_private_key_use_help">Úsala para iniciar sesión en otras apps de Nostr con la misma identidad y clave pública. Entrégala solo a apps en las que confíes para guardarla, o consérvala en una app de firma como Amber, que firma para otras apps sin entregarles la clave.</string>
+    <string name="profile_private_key_use_help">Úsala para iniciar sesión en otras apps de Nostr con la misma identidad. Entrégala solo a apps en las que confíes para guardarla, o consérvala en una app de firma como Amber para que firme sin entregarles la clave.</string>
     <string name="public_key_copied">Clave pública copiada</string>
     <string name="private_key_revealed">Clave privada visible. Usa Copiar para obtenerla.</string>
     <string name="private_key_hidden">Clave privada oculta</string>
@@ -1863,7 +1863,7 @@
     <string name="more_options">Más opciones</string>
 
     <string name="tts_warning_title">Motor de texto a voz externo</string>
-    <string name="tts_warning_message">El motor de texto a voz seleccionado es una aplicación aparte que puede enviar el texto descifrado del mensaje a los servidores de su desarrollador. Para voz en el dispositivo, instala RHVoice o eSpeak NG desde F-Droid o Zapstore y elígelo en Ajustes.</string>
+    <string name="tts_warning_message">Este motor de texto a voz es una aplicación aparte que puede enviar el texto descifrado del mensaje a los servidores de su desarrollador. Para voz sin conexión, instala un motor sin conexión como RHVoice o eSpeak NG y elígelo en Ajustes.</string>
     <string name="tts_warning_proceed">Hablar de todos modos</string>
     <string name="tts_settings_engine_title">Motor</string>
     <string name="tts_settings_rate_title">Velocidad de voz</string>
@@ -2310,7 +2310,7 @@
     <string name="onboarding_recover_setup_title">No se puede abrir este perfil</string>
     <string name="onboarding_recover_setup_for">Restablecer la configuración de %1$s</string>
     <string name="onboarding_recover_setup_confirm">Restablecer configuración</string>
-    <string name="onboarding_recover_setup_explanation">White Noise no puede completar la configuración guardada para iniciar sesión con este perfil. Al restablecerla se borra esa configuración y se cierra la sesión del perfil en este dispositivo. Lo que ya se publicó en los relés se queda allí. El restablecimiento no envía nada nuevo.\n\nAntes de restablecer la configuración, asegúrate de tener la clave privada de este perfil o acceso a su aplicación de firma. La necesitarás para volver a iniciar sesión.</string>
+    <string name="onboarding_recover_setup_explanation">No se pudo completar la configuración guardada para iniciar sesión. Al restablecerla se borra esta configuración incompleta y se cierra la sesión de este perfil en este dispositivo. Los datos en los relés permanecen intactos y no se publica nada nuevo.\n\nAntes de restablecer, asegúrate de tener la clave privada o la aplicación de firma de este perfil para volver a iniciar sesión.</string>
     <string name="onboarding_recover_setup_success">Se borró la configuración. Vuelve a iniciar sesión para configurar este perfil.</string>
     <string name="onboarding_recover_setup_failed">No se pudo restablecer la configuración. Inténtalo de nuevo.</string>
     <string name="group_recovery_automatic_failed">Error en la recuperación automática.</string>
@@ -2550,8 +2550,8 @@
     <string name="video_unmute">Activar el sonido</string>
     <string name="audit_upload_title">Compartir registros de diagnóstico de grupos</string>
     <string name="audit_upload_subtitle">Comparte registros de diagnóstico de grupo de todos los perfiles aquí.</string>
-    <string name="audit_upload_confirm_title">¿Compartir registros de diagnóstico de grupos con White Noise?</string>
-    <string name="audit_upload_disclosure">Los registros de diagnóstico de grupo de todos los perfiles aquí se suben al servicio de auditoría de White Noise de la Internet Privacy Foundation. También pueden subirse los registros ya almacenados. Pueden incluir IDs de grupo y de mensaje, direcciones de relés, marcas de tiempo, referencias de cuenta seudónimas, un ID de instalación, modelo de dispositivo y versión de la app, nunca contenido de mensajes ni claves privadas. Son sensibles, sirven para investigar la fiabilidad y son independientes del uso compartido. Al desactivar, terminan los nuevos registros y subidas; una subida en curso puede completarse. Los registros existentes, aquí o subidos, se conservan. Cancelar deja el uso compartido desactivado.</string>
+    <string name="audit_upload_confirm_title">Compartir registros de diagnóstico</string>
+    <string name="audit_upload_disclosure">• Qué se comparte: los registros de diagnóstico de grupo sensibles de todos los perfiles aquí se suben al servicio de auditoría de White Noise, gestionado por la Internet Privacy Foundation, para investigar la fiabilidad (los registros almacenados elegibles también pueden subirse). Incluyen IDs de grupo y de mensaje, direcciones de relés, marcas de tiempo, referencias de cuenta seudónimas, ID de instalación, modelo de dispositivo y versión de la app.\n\n• Nunca se comparte: contenido de mensajes ni claves privadas. Es independiente de compartir datos de uso.\n\n• Al desactivarlo: se detienen los nuevos registros y subidas (una subida en curso puede completarse). Los registros existentes, aquí o subidos, se conservan. Cancelar deja el uso compartido desactivado.</string>
     <string name="audit_upload_confirm">Activar envío automático</string>
     <string name="audit_upload_renew">Los detalles de uso compartido han cambiado. Revísalos antes de reactivar los registros.</string>
     <string name="diagnostics_group_disclosure">Los usamos para rastrear envíos fallidos, mensajes perdidos y problemas de sincronización. Las personas aparecen solo como referencias con hash. Los registros sí incluyen ID técnicos y cambios de miembros con fecha y hora. Nunca incluyen el contenido de los mensajes, nombres de perfil o de grupo, ni claves privadas.</string>

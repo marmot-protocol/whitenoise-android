@@ -638,9 +638,9 @@
     <string name="keep_connected">保持连接</string>
     <string name="native_push">推送通知</string>
     <string name="native_push_subtitle">中继有新事件时，使用 Google 服务器（Firebase Cloud Messaging）唤醒应用。</string>
-    <string name="native_push_missing_server_subtitle">不可用：此构建版本未配置推送服务器。</string>
-    <string name="native_push_google_play_unavailable_subtitle">需要兼容的 Google Play 服务。</string>
-    <string name="native_push_firebase_unavailable_subtitle">不可用：Firebase 未配置或启动失败。</string>
+    <string name="native_push_missing_server_subtitle">推送通知在此构建版本中不可用。</string>
+    <string name="native_push_google_play_unavailable_subtitle">推送通知需要 Google Play 服务。</string>
+    <string name="native_push_firebase_unavailable_subtitle">由于 Firebase 未配置或启动失败，推送通知不可用。</string>
     <string name="notification_categories">通知类别</string>
     <string name="notification_scope_default_all_chats">使用全局默认设置</string>
     <string name="notification_scope_custom_chat">为此聊天自定义</string>
@@ -1013,7 +1013,7 @@
     <string name="private_key">私钥</string>
     <string name="profile_public_key_help">分享此密钥，让他人能找到并联系你。</string>
     <string name="profile_private_key_help">请保密。拥有它的人可控制你的个人资料，且无法找回。</string>
-    <string name="profile_private_key_use_help">用它以相同身份和公钥登录其他 Nostr 应用。只将它交给你信任能保管它的应用，或将它保存在 Amber 等签名器应用中，由签名器为其他应用签名，而不向它们提供私钥。</string>
+    <string name="profile_private_key_use_help">用它以相同身份登录其他 Nostr 应用。只将它交给你信任能保管它的应用，或保存在 Amber 等签名应用中，让其代为签名而不向应用交出私钥。</string>
     <string name="public_key_copied">公钥已复制</string>
     <string name="private_key_revealed">私钥已显示。使用“复制”获取。</string>
     <string name="private_key_hidden">私钥已隐藏</string>
@@ -1819,7 +1819,7 @@
     <string name="more_options">更多选项</string>
 
     <string name="tts_warning_title">外部文字转语音引擎</string>
-    <string name="tts_warning_message">所选文字转语音引擎是独立应用，可能会将解密后的消息文本发送到其开发者的服务器。若要在本机朗读，请从 F-Droid 或 Zapstore 安装 RHVoice 或 eSpeak NG，并在设置中选择。</string>
+    <string name="tts_warning_message">此文字转语音引擎是独立应用，可能会将解密后的消息文本发送到其开发者的服务器。若需离线朗读，请安装 RHVoice 或 eSpeak NG 等离线引擎并在设置中选择。</string>
     <string name="tts_warning_proceed">仍然朗读</string>
     <string name="tts_settings_engine_title">引擎</string>
     <string name="tts_settings_rate_title">语速</string>
@@ -2247,7 +2247,7 @@
     <string name="onboarding_recover_setup_title">无法打开此个人资料</string>
     <string name="onboarding_recover_setup_for">重置 %1$s 的登录设置</string>
     <string name="onboarding_recover_setup_confirm">重置设置</string>
-    <string name="onboarding_recover_setup_explanation">White Noise 无法完成此个人资料之前保存的登录设置。重置会清除这些设置，并在此设备上退出该个人资料。已发布到中继器的内容会保留在那里，重置不会发送新内容。\n\n重置前，请确认你仍有此个人资料的私钥，或能使用它的签名应用。你需要用其中一种方式重新登录。</string>
+    <string name="onboarding_recover_setup_explanation">已保存的登录设置未能完成。重置会清除这项未完成的设置，并在此设备上退出该个人资料。中继上的数据保持不变，且不会发布任何新内容。\n\n重置前，请确认你持有此个人资料的私钥或签名应用，以便重新登录。</string>
     <string name="onboarding_recover_setup_success">已清除登录设置。请重新登录以设置此个人资料。</string>
     <string name="onboarding_recover_setup_failed">无法重置登录设置。请重试。</string>
     <string name="group_recovery_automatic_failed">自动恢复失败。</string>
@@ -2483,8 +2483,8 @@
     <string name="video_unmute">取消静音</string>
     <string name="audit_upload_title">分享群组诊断日志</string>
     <string name="audit_upload_subtitle">分享此处所有个人资料的群组诊断日志。</string>
-    <string name="audit_upload_confirm_title">与 White Noise 分享群组诊断日志？</string>
-    <string name="audit_upload_disclosure">此处所有个人资料的群组诊断日志会上传到由 Internet Privacy Foundation 运营的 White Noise 审计收集服务。已存储的日志也可能被上传。日志可能包含群组和消息 ID、中继地址、时间戳、假名化账户引用、安装 ID、设备型号和应用版本，绝不包含消息内容或私钥。它们属于敏感数据，用于调查可靠性问题，并与使用情况分享相互独立。关闭会停止新的记录和上传；进行中的上传可能会完成。现有日志（无论在此处还是已上传）都会保留。取消则保持分享关闭。</string>
+    <string name="audit_upload_confirm_title">分享诊断日志</string>
+    <string name="audit_upload_disclosure">• 分享内容：此处所有个人资料的敏感群组诊断日志将上传至由 Internet Privacy Foundation 运营的 White Noise 审计收集服务，用于调查可靠性问题（符合条件的已存储日志也可能上传）。其中包括群组和消息 ID、中继地址、时间戳、假名化账户引用、安装 ID、设备型号和应用版本。\n\n• 绝不分享：消息内容或私钥。与使用情况分享相互独立。\n\n• 关闭后：停止新的记录和上传（进行中的上传可能会完成）。现有日志（无论在此处还是已上传）都会保留。取消则保持分享关闭。</string>
     <string name="audit_upload_confirm">启用自动分享</string>
     <string name="audit_upload_renew">分享说明已变更。重新开启日志前请先查看。</string>
     <string name="diagnostics_group_disclosure">我们用它们排查发送失败、消息丢失和同步问题。成员仅以哈希引用显示。日志包含技术 ID 和带时间戳的成员变更。从不包含消息内容、个人资料或群组名称以及私钥。</string>
