@@ -1957,7 +1957,7 @@
       "manual_ids": [
         "ACC-014"
       ],
-      "assertions": "The wipe disclosure names destroyed data; Back returns to the hidden-key page without removing native accounts or histories.",
+      "assertions": "With no saved copy of the key recorded, the backup step comes first; Wipe without saving opens the wipe disclosure, which names destroyed data; Back returns to the hidden-key page without removing native accounts or histories.",
       "postcondition": "accounts-retained"
     },
     "accounts-wipe-empty-back": {
