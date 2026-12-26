@@ -36,6 +36,26 @@ class AttachmentRetryFailureTest {
         )
     }
 
+    /** A retry refused before native replaces its old Cancelled sample still shows the failure on the card. */
+    @Test
+    fun explicitRetryFailureWinsOverThePreviousNativeCancellation() {
+        assertEquals(
+            AttachmentTransferState.Failed,
+            attachmentFilePresentationState(
+                AttachmentTransferState.Failed,
+                NativeAttachmentProgress(
+                    dev.ipf.marmotkit.AttachmentTransferStateFfi.CANCELLED,
+                    1u,
+                    0u,
+                    null,
+                    null,
+                    "cancelled",
+                ),
+                AttachmentCancellationState.None,
+            ),
+        )
+    }
+
     /** An unresolved native target re-arms the in-place download without reporting an admission failure. */
     @Test
     fun unresolvedReferenceRearmsTheDownloadWithoutReportingAnAdmissionFailure() {
