@@ -276,12 +276,15 @@ class AccountWipeSafetyTest {
         assertEquals(ACCOUNT_REF, state.activeAccountRef)
     }
 
-    /** Fails when any node matches [matcher] once the screen is idle. */
+    /**
+     * Fails when any node matches [matcher] once the screen is idle. It searches the merged tree, where a button's
+     * text and its click action sit on one node, so [sheetWipeButton] can match there.
+     */
     private fun assertAbsent(matcher: SemanticsMatcher) {
         composeRule.waitForIdle()
         assertTrue(
             "expected no node ${matcher.description}",
-            composeRule.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+            composeRule.onAllNodes(matcher).fetchSemanticsNodes().isEmpty(),
         )
     }
 
