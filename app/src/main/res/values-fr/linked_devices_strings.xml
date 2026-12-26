@@ -168,7 +168,7 @@
     <string name="device_move_dismiss_detail">Masque ce rappel. Cela n’associe ni ne supprime l’appareil.</string>
     <string name="device_move_overridden">Certains appareils que vous aviez refusés y étaient déjà associés ; ils le restent.</string>
     <string name="link_offer_title">Associer cet appareil ?</string>
-    <string name="link_offer_detail">Si vous utilisez ce compte sur un autre appareil, associez-le maintenant pour retrouver vos discussions sur les deux.</string>
+    <string name="link_offer_detail">Si vous utilisez ce compte sur un autre appareil, associez cet appareil maintenant pour retrouver vos discussions sur les deux.</string>
     <string name="link_offer_reminder">Associez cet appareil pour voir les discussions de vos autres appareils.</string>
     <string name="link_request_default_label">Nouvel appareil</string>
     <string name="device_move_advanced">Avancé</string>

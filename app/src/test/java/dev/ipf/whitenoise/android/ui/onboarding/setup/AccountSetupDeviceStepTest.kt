@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +69,25 @@ class AccountSetupDeviceStepTest {
         show(AccountSetupState(snapshot = foundSignInsSnapshot(), busy = true))
         composeRule.onNodeWithText("Connecting your account…").assertIsDisplayed()
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(0)
+    }
+
+    /** Stage progress stays at 6 for manual/unknown Stage 5 even while busy, and at 5 for auto-ack. */
+    @Test fun stageProgressStaysConsistentAcrossUnknownManualConfirmAndAutoAck() {
+        val unknown =
+            setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(OnboardingDeviceDiscoveryFfi.UNKNOWN, discoveryComplete = true)
+            }
+        val idleUnknown = resolveStageProgress(AccountSetupState(snapshot = unknown, busy = false))
+        val busyUnknown = resolveStageProgress(AccountSetupState(snapshot = unknown, busy = true))
+        assertEquals(6, idleUnknown.total)
+        assertEquals(6, busyUnknown.total)
+
+        val autoAck = foundSignInsSnapshot(discoveryComplete = true)
+        val idleAuto = resolveStageProgress(AccountSetupState(snapshot = autoAck, busy = false))
+        val busyAuto = resolveStageProgress(AccountSetupState(snapshot = autoAck, busy = true))
+        assertEquals(5, idleAuto.total)
+        assertEquals(5, busyAuto.total)
     }
 
     /** When discovery is incomplete, found keys are stated once and explained without auto-acknowledging. */

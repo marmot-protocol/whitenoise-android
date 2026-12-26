@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +23,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -90,7 +93,7 @@ class DeviceLinkReviewGateTest {
         compose.onNodeWithText(COMPARISON).assertExists()
     }
 
-    /** If switching profiles fails, the other-profile dialog stays mounted and actionable instead of vanishing. */
+    /** If switching profiles fails without closing, the other-profile dialog stays mounted and Review stays enabled. */
     @Test fun failedProfileSwitchKeepsOtherProfileDialogActionable() {
         runBlocking { watcher.refresh(accounts) }
         watcher.open(watcher.queue.notice!!)
@@ -111,9 +114,44 @@ class DeviceLinkReviewGateTest {
         compose.waitForIdle()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).assertExists()
+        compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).assertExists().assertIsEnabled()
         compose.onNodeWithText(COMPARISON).assertDoesNotExist()
         assertEquals(1, reviewTaps)
+    }
+
+    /** Running the real Review handler when setActiveAccount returns false closes the watcher and restores notice. */
+    @Test fun failedProfileSwitchClosesWatcherAndRestoresNotice() {
+        runBlocking { watcher.refresh(accounts) }
+        watcher.open(watcher.queue.notice!!)
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            val request = watcher.queue.presented ?: return@setContent
+            WhiteNoiseTheme {
+                DeviceLinkRequestPresentation(
+                    watcher = watcher,
+                    request = request,
+                    activeAccountRef = active,
+                    blocked = false,
+                    profileName = "Work",
+                    onReview = {
+                        scope.launch {
+                            reviewLinkRequestOnOtherProfile(
+                                watcher = watcher,
+                                accountRef = request.accountRef,
+                                accounts = { accounts },
+                                activateAccount = { false },
+                            )
+                        }
+                    },
+                ) { Text(COMPARISON) }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
+        compose.waitForIdle()
+        assertNull(watcher.queue.presented)
+        assertNotNull(watcher.queue.notice)
+        compose.onNodeWithText(COMPARISON).assertDoesNotExist()
     }
 
     /** Reads both profiles, opens the notice for profile "b"'s request and shows it while [active] picks the branch. */

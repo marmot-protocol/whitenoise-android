@@ -74,15 +74,22 @@ class DeviceLinkRequestPresentationCoverageTest {
         assertTrue(decline.indexOf("watcher.refuse(request)") in 0 until decline.indexOf("controller.decline("))
     }
 
-    /** A failed profile switch from another-profile Review never strands the dialog closed without releasing it. */
+    /** A failed profile switch closes the watcher only on the false branch, and pending Not now runs immediately. */
     @Test
     fun failedProfileSwitchClosesWatcherAndDoesNotPreCloseDialog() {
         val otherDialog = appModuleSource(HOST).functionBody("DeviceLinkOtherProfileDialog")
         assertTrue("closeNow(onReview)" !in otherDialog)
+        val pendingDialog = appModuleSource(HOST).functionBody("DeviceLinkReviewPendingDialog")
+        assertTrue("closeNow(onNotNow)" in pendingDialog)
         val host = appModuleSource(HOST).functionBody("DeviceLinkRequestHost")
-        val checkIdx = host.indexOf("if (appState.setActiveAccount(request.accountRef))")
-        val closeIdx = host.indexOf("watcher.close()", startIndex = checkIdx.coerceAtLeast(0))
-        assertTrue(checkIdx >= 0 && closeIdx > checkIdx)
+        assertTrue("reviewLinkRequestOnOtherProfile(" in host)
+        assertTrue("appState::setActiveAccount" in host)
+        val helper = appModuleSource(NOTICE).functionBody("reviewLinkRequestOnOtherProfile")
+        val elseBranch = helper.substringAfter("} else {", missingDelimiterValue = "")
+        val trueBranch = helper.substringBefore("} else {", missingDelimiterValue = "")
+        assertTrue("watcher.refresh(" in trueBranch)
+        assertTrue("watcher.close()" !in trueBranch)
+        assertTrue("watcher.close()" in elseBranch)
     }
 
     /** The main source files whose text matches [call], relative to the app module. */

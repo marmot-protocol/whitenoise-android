@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingOptionsFfi
+import dev.ipf.marmotkit.OnboardingSingleDeviceNoticeFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
@@ -250,7 +251,7 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
-        private var persistedOfferToken: Long? = null
+        private val offerTracker = SingleDeviceOfferTracker()
 
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
@@ -300,15 +301,12 @@ internal class AccountSetupCoordinator(
                         connectivityRestored = app.validatedConnectivityRecoveryGeneration.drop(1),
                         automaticRetryAllowed = { app.appLock.foregroundWorkAllowed },
                         onBeforeAutoAcknowledgeSingleDevice = { notice ->
-                            if (!linkedDevicesAvailable()) {
-                                true
-                            } else {
-                                withContext(Dispatchers.IO) {
-                                    DeviceLinkOffers
-                                        .shared(app.appContext)
-                                        .recordSignInSync(account, foundOtherInstallation(notice))
-                                }.also { saved -> if (saved) persistedOfferToken = token }
-                            }
+                            offerTracker.beforeAutoAck(
+                                token,
+                                DeviceLinkOffers.shared(app.appContext),
+                                account,
+                                notice,
+                            )
                         },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
@@ -350,7 +348,7 @@ internal class AccountSetupCoordinator(
 
         suspend fun drain(): Long {
             val token = ++generation
-            persistedOfferToken = null
+            offerTracker.reset()
             val previous = controller
             controller = null
             previous?.close()
@@ -388,7 +386,7 @@ internal class AccountSetupCoordinator(
                     onActivated = { onPhaseChange(AppPhase.Ready) },
                 )
             if (activated) {
-                recordDeviceLinkOffer(app, client, account, alreadyPersisted = persistedOfferToken == token)
+                offerTracker.onFinish(token, DeviceLinkOffers.shared(app.appContext), client, account)
                 scope.launch { if (generation == token) close() }
             }
             return activated
@@ -396,24 +394,39 @@ internal class AccountSetupCoordinator(
     }
 }
 
-/**
- * Remembers whether MDK's sign-in device check found [account] on another installation, so the chat list can offer
- * to link this device. Skips when Stage 5 already persisted the offer or when the account already holds a recorded
- * stage (such as [DeviceLinkOfferStage.Reminder] after the user tapped Not now), so late finish never resurrects Offer.
- */
-internal suspend fun recordDeviceLinkOffer(
-    app: WhiteNoiseAppState,
-    client: AccountSetupClient,
-    account: String,
-    alreadyPersisted: Boolean = false,
-) {
-    if (alreadyPersisted || !linkedDevicesAvailable()) return
-    val offers = DeviceLinkOffers.shared(app.appContext)
-    if (offers.stage(account) != null) return
-    val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice ?: return
-    val found = foundOtherInstallation(notice)
-    if (!found) return
-    withContext(Dispatchers.IO) { offers.recordSignInSync(account, true) }
+/** Coordinates durable Stage 5 link-offer persistence with post-activation finish. */
+internal class SingleDeviceOfferTracker {
+    private var persistedOfferToken: Long? = null
+
+    fun reset() {
+        persistedOfferToken = null
+    }
+
+    suspend fun beforeAutoAck(
+        token: Long,
+        offers: DeviceLinkOffers,
+        account: String,
+        notice: OnboardingSingleDeviceNoticeFfi,
+    ): Boolean {
+        if (!linkedDevicesAvailable()) return true
+        val otherInstallation = foundOtherInstallation(notice)
+        val saved = withContext(Dispatchers.IO) { offers.recordSignInSync(account, otherInstallation) }
+        if (saved && otherInstallation) persistedOfferToken = token
+        return saved
+    }
+
+    suspend fun onFinish(
+        token: Long,
+        offers: DeviceLinkOffers,
+        client: AccountSetupClient,
+        account: String,
+    ) {
+        if (persistedOfferToken == token || !linkedDevicesAvailable()) return
+        if (offers.stage(account) != null) return
+        val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice ?: return
+        if (!foundOtherInstallation(notice)) return
+        withContext(Dispatchers.IO) { offers.recordSignInSync(account, true) }
+    }
 }
 
 /** A cancelled or unfinished checkpoint can never certify chat readiness. */

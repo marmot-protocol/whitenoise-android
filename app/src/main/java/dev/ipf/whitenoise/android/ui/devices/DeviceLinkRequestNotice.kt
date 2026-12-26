@@ -44,6 +44,7 @@ import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isOpen
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -305,3 +306,20 @@ internal fun repeatedLinkRequestStep(state: DeviceLinkPromptStateFfi): DeviceLin
     } else {
         null
     }
+
+/**
+ * Switches to [accountRef] before refreshing a link request on another profile; if the switch fails, closes the
+ * watcher so the request returns to the chat-list notice instead of stranding the dialog.
+ */
+internal suspend fun reviewLinkRequestOnOtherProfile(
+    watcher: DeviceLinkRequestWatcher,
+    accountRef: String,
+    accounts: () -> List<String>,
+    activateAccount: suspend (String) -> Boolean,
+) {
+    if (activateAccount(accountRef)) {
+        watcher.refresh(accounts())
+    } else {
+        watcher.close()
+    }
+}

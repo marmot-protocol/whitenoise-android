@@ -104,11 +104,12 @@ internal fun DeviceLinkRequestHost(
         profileName = appState.profileName(request.accountRef),
         onReview = {
             appState.launchMutation {
-                if (appState.setActiveAccount(request.accountRef)) {
-                    watcher.refresh(currentAccounts.value)
-                } else {
-                    watcher.close()
-                }
+                reviewLinkRequestOnOtherProfile(
+                    watcher,
+                    request.accountRef,
+                    { currentAccounts.value },
+                    appState::setActiveAccount,
+                )
             }
         },
     ) {
@@ -332,7 +333,7 @@ internal fun DeviceLinkReviewPendingDialog(onNotNow: () -> Unit) {
         title = { Text(stringResource(R.string.link_request_title)) },
         text = { Text(stringResource(R.string.link_request_preparing)) },
         confirmButton = {
-            TextButton(onClick = dismiss, enabled = acceptsInput) {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
                 Text(stringResource(R.string.link_request_not_now))
             }
         },

@@ -116,40 +116,62 @@ class AccountSetupSingleDeviceAutoAckTest {
             val offers = DeviceLinkOffers.shared(context)
             offers.clear(accountId)
 
-            val snapshot =
-                setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
-                    it.singleDeviceNotice =
-                        setupDeviceNotice(
-                            OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
-                            discoveryComplete = true,
-                        )
-                }
+            val otherFound =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = true,
+                )
             val readySnapshot =
                 setupSnapshot(revision = 4uL, ready = true).also {
-                    it.singleDeviceNotice = snapshot.singleDeviceNotice
+                    it.singleDeviceNotice = otherFound
                 }
             val client = FakeSetupClient(readySnapshot)
-            val app =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { accountId },
-                    accounts = emptyList(),
-                    activeAccountRef = null,
-                )
+            val tracker = SingleDeviceOfferTracker()
 
             // Stage 5 auto-ack persisted Offer, then the user tapped Not now before finish() ran.
-            offers.recordSignInSync(accountId, otherInstallationFound = true)
+            assertEquals(true, tracker.beforeAutoAck(1L, offers, accountId, otherFound))
             assertEquals(DeviceLinkOfferStage.Offer, offers.stage(accountId))
             offers.postpone(accountId)
             assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(accountId))
 
-            recordDeviceLinkOffer(app, client, accountId, alreadyPersisted = true)
+            tracker.onFinish(1L, offers, client, accountId)
             assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(accountId))
 
-            // Even if alreadyPersisted is false (e.g. after process restart), existing Reminder stays intact.
-            recordDeviceLinkOffer(app, client, accountId, alreadyPersisted = false)
+            // Even on a fresh tracker (e.g. after process restart), existing Reminder stays intact.
+            SingleDeviceOfferTracker().onFinish(1L, offers, client, accountId)
             assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(accountId))
+
+            offers.clear(accountId)
+            assertNull(offers.stage(accountId))
+        }
+
+    /** If a NoneFound auto-ack fails and a retry later discovers another installation, finish() still saves Offer. */
+    @Test fun noneFoundAutoAckFailureDoesNotSuppressLaterManualOffer() =
+        runTest {
+            val accountId = SETUP_TEST_ACCOUNT
+            val offers = DeviceLinkOffers.shared(context)
+            offers.clear(accountId)
+
+            val noneFound = setupDeviceNotice(OnboardingDeviceDiscoveryFfi.NONE_FOUND, discoveryComplete = true)
+            val otherFound =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = false,
+                )
+            val readySnapshot =
+                setupSnapshot(revision = 4uL, ready = true).also {
+                    it.singleDeviceNotice = otherFound
+                }
+            val client = FakeSetupClient(readySnapshot)
+            val tracker = SingleDeviceOfferTracker()
+
+            // First auto-ack attempt saw NoneFound (persisted nothing), then failed before completing.
+            assertEquals(true, tracker.beforeAutoAck(1L, offers, accountId, noneFound))
+            assertNull(offers.stage(accountId))
+
+            // A retry on the same setup mount discovers another installation and finishes manually.
+            tracker.onFinish(1L, offers, client, accountId)
+            assertEquals(DeviceLinkOfferStage.Offer, offers.stage(accountId))
 
             offers.clear(accountId)
             assertNull(offers.stage(accountId))

@@ -28,7 +28,7 @@ internal fun resolveStageProgress(state: AccountSetupState): StageProgressSummar
     val rawCurrent = state.currentStep
     val hideAutoSingleDevice =
         linkedDevicesAvailable() &&
-            (rawCurrent?.step != OnboardingStepFfi.SINGLE_DEVICE || state.autoAcknowledgeSingleDevice || state.busy)
+            (rawCurrent?.step != OnboardingStepFfi.SINGLE_DEVICE || state.autoAckEligibleIgnoringBusy)
     val steps =
         if (hideAutoSingleDevice) allSteps.filterNot { it.step == OnboardingStepFfi.SINGLE_DEVICE } else allSteps
     val current = rawCurrent?.takeUnless { hideAutoSingleDevice && it.step == OnboardingStepFfi.SINGLE_DEVICE }
@@ -159,10 +159,24 @@ internal val AccountSetupState.optionalMetadataPending: Boolean
  * pending cancellations retain explicit controls.
  */
 internal val AccountSetupState.autoAcknowledgeSingleDevice: Boolean
+    get() = !busy && autoAckEligibleIgnoringBusy
+
+/**
+ * Whether Stage 5 qualifies for silent auto-acknowledgement independent of [AccountSetupState.busy], so stage progress
+ * stays consistent while an auto-ack is in flight without collapsing a manual Stage 5 confirmation from 6 to 5.
+ */
+private val AccountSetupState.autoAckEligibleIgnoringBusy: Boolean
     get() {
         val notice = snapshot?.singleDeviceNotice ?: return false
+        val step = currentStep ?: return false
+        val interrupted = error || disconnected || staleDecision || snapshot.cancellationPending
         return linkedDevicesAvailable() &&
-            routineDeviceNotice &&
+            !interrupted &&
+            snapshot.proposal == null &&
+            step.step == OnboardingStepFfi.SINGLE_DEVICE &&
+            step.status == OnboardingStatusFfi.NEEDS_INPUT &&
+            OnboardingActionFfi.CONTINUE_ANYWAY in step.actions &&
+            step.findings.all { it.issue in routineDeviceFindings } &&
             notice.discoveryComplete &&
             notice.discovery != OnboardingDeviceDiscoveryFfi.UNKNOWN
     }
