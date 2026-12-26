@@ -4,7 +4,7 @@
     <string name="share_import_error_title">Некоторые файлы не удалось импортировать</string>
     <string name="share_import_recovery">Отмените и поделитесь снова из исходного приложения или продолжите с доступными файлами.</string>
     <string name="share_import_unreadable">Файл недоступен для чтения или доступ истёк.</string>
-    <string name="share_import_scheme">Поддерживаются только файлы поставщиков содержимого.</string>
+    <string name="share_import_scheme">Другое приложение передало файл так, что White Noise не может его прочитать. Вместо этого сохраните его на устройство и прикрепите в чате.</string>
     <string name="share_import_empty">Общий файл пуст.</string>
     <string name="share_import_file_limit">Файл превышает лимит импорта (%1$s для изображений, %2$s для других файлов).</string>
     <string name="share_import_batch_limit">Общий размер файлов превышает %1$s.</string>

@@ -4,7 +4,7 @@
     <string name="share_import_error_title">Impossibile importare alcuni file</string>
     <string name="share_import_recovery">Annulla e condividi di nuovo dall’app di origine oppure continua con gli elementi disponibili.</string>
     <string name="share_import_unreadable">Un file non è leggibile o il suo accesso è scaduto.</string>
-    <string name="share_import_scheme">Sono supportati solo i file dei fornitori di contenuti.</string>
+    <string name="share_import_scheme">L’altra app ha condiviso un file in un modo che impedisce a White Noise di leggerlo. Salvalo sul tuo dispositivo e allegalo invece in una chat.</string>
     <string name="share_import_empty">Un file condiviso è vuoto.</string>
     <string name="share_import_file_limit">Un file supera il limite di importazione (%1$s per le immagini, %2$s per gli altri file).</string>
     <string name="share_import_batch_limit">I file superano il limite totale di %1$s.</string>

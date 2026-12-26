@@ -45,23 +45,30 @@ internal data class ShareSourceMetadata(
 
 /**
  * A local file the app itself produced, admitted in place of an otherwise rejected app-owned provider
- * URI. [open] reads the file directly, and the importer keeps the copy only when its length and
- * SHA-256 equal [size] and [sha256].
+ * URI. [open] reads the file directly, and the importer keeps the copy only when its length equals
+ * [size] and, when the producer recorded one, its SHA-256 equals [sha256].
  */
 internal class TrustedShareSource(
     val name: String,
     val mime: String,
     val size: Long,
-    val sha256: ByteArray,
+    val sha256: ByteArray?,
     val open: () -> InputStream,
     /** Called once the share request retains the verified copy, so the producer can retire its handle. */
     val onAdmitted: () -> Unit = {},
 ) {
     /** Fails the import unless the private copy holds exactly the bytes the producer recorded. */
     fun verify(copy: java.io.File) {
-        if (copy.length() != size || !MessageDigest.isEqual(sha256Of(copy), sha256)) throw ShareSourceUnavailable()
+        val intact = copy.length() == size && (sha256 == null || MessageDigest.isEqual(sha256Of(copy), sha256))
+        if (!intact) throw ShareSourceUnavailable()
     }
 }
+
+/** The only files on our own providers that may be shared back in: diagnostic exports and handed-out attachments. */
+internal fun trustedSelfShareSource(
+    context: Context,
+    uri: Uri,
+): TrustedShareSource? = stagedDiagnosticExportSource(context, uri) ?: ownAttachmentShareSource(context, uri)
 
 /** Copies untrusted Android streams once. No sender, relay, encryption or upload dependency. */
 internal class ShareFileImporter(
@@ -78,7 +85,7 @@ internal class ShareFileImporter(
         { uri, signal -> readShareSourceMetadata(context, uri, signal) },
         { uri, signal -> context.contentResolver.openAssetFileDescriptor(uri, "r", signal)?.createInputStream() },
         { uri -> ForeignContentSource.isAppOwned(context, uri) },
-        trustedSource = { uri -> stagedDiagnosticExportSource(context, uri) },
+        trustedSource = { uri -> trustedSelfShareSource(context, uri) },
     )
 
     /**

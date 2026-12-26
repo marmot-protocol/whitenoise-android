@@ -4,7 +4,7 @@
     <string name="share_import_error_title">Joitakin tiedostoja ei voitu tuoda</string>
     <string name="share_import_recovery">Peruuta ja jaa uudelleen lähdesovelluksesta tai jatka saatavilla olevilla kohteilla.</string>
     <string name="share_import_unreadable">Tiedosto ei ole luettavissa tai sen käyttöoikeus on vanhentunut.</string>
-    <string name="share_import_scheme">Vain content provider -tiedostoja tuetaan.</string>
+    <string name="share_import_scheme">Toinen sovellus jakoi tiedoston niin, ettei White Noise voi lukea sitä. Tallenna se laitteellesi ja liitä se sen sijaan keskustelussa.</string>
     <string name="share_import_empty">Jaettu tiedosto on tyhjä.</string>
     <string name="share_import_file_limit">Tiedosto ylittää tuontirajan (%1$s kuville, %2$s muille tiedostoille).</string>
     <string name="share_import_batch_limit">Tiedostojen yhteiskoko ylittää rajan %1$s.</string>

@@ -4,7 +4,7 @@
     <string name="share_import_error_title">Certains fichiers n’ont pas pu être importés</string>
     <string name="share_import_recovery">Annulez et partagez à nouveau depuis l’application source, ou continuez avec les éléments disponibles.</string>
     <string name="share_import_unreadable">Un fichier est illisible ou son accès a expiré.</string>
-    <string name="share_import_scheme">Seuls les fichiers des fournisseurs de contenu sont pris en charge.</string>
+    <string name="share_import_scheme">L’autre application a partagé un fichier d’une manière qui empêche White Noise de le lire. Enregistrez-le sur votre appareil et joignez-le plutôt dans une discussion.</string>
     <string name="share_import_empty">Un fichier partagé est vide.</string>
     <string name="share_import_file_limit">Un fichier dépasse la limite d’importation (%1$s pour les images, %2$s pour les autres fichiers).</string>
     <string name="share_import_batch_limit">Les fichiers dépassent la limite totale de %1$s.</string>

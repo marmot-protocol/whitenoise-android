@@ -35,6 +35,14 @@
           "GRP-017",
           "MSG-008"
         ]
+      },
+      {
+        "surface": "Removed attachment copies stop being shareable while a reader still holds them",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/AttachmentPlaintextCache.kt",
+        "anchor": "internal fun isRetired(",
+        "test_ids": [
+          "MED-127"
+        ]
       }
     ]
   },

@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
 /** Byte-bounded LRU janitor for decrypted attachment files. */
+@Suppress("TooManyFunctions") // Every operation shares the private per-directory lock and hold state.
 internal object AttachmentPlaintextCache {
     internal const val VOICE_MAX_DIRECTORY_BYTES: Long = 64L * 1024L * 1024L
     internal const val VIDEO_MAX_DIRECTORY_BYTES: Long = 128L * 1024L * 1024L
@@ -125,6 +126,12 @@ internal object AttachmentPlaintextCache {
                 EphemeralPlaybackStore.onFileDeleted(file)
             }
         }
+    }
+
+    /** True when [file] was removed but still waits for a current reader or writer to let go. */
+    internal fun isRetired(file: File): Boolean {
+        val path = file.absolutePath
+        return synchronized(trimLock(file.parentFile)) { path in purgeOnReleasePaths }
     }
 
     /**

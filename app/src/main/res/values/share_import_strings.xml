@@ -4,7 +4,7 @@
     <string name="share_import_error_title">Some files could not be imported</string>
     <string name="share_import_recovery">Cancel and share again from the source app, or continue with the available items.</string>
     <string name="share_import_unreadable">A file is unreadable or its access expired.</string>
-    <string name="share_import_scheme">Only content-provider files are supported.</string>
+    <string name="share_import_scheme">The other app shared a file in a way White Noise cannot read. Save it to your device and attach it in a chat.</string>
     <string name="share_import_empty">A shared file is empty.</string>
     <string name="share_import_file_limit">A file exceeds the import limit (%1$s for images, %2$s for other files).</string>
     <string name="share_import_batch_limit">The files exceed the combined %1$s limit.</string>
