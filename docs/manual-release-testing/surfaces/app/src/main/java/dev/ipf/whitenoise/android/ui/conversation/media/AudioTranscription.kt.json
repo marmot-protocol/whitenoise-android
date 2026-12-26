@@ -19,7 +19,7 @@
         "test_ids": [
           "MED-038",
           "MED-058",
-          "MED-118"
+          "MED-120"
         ]
       },
       {
@@ -62,7 +62,7 @@
         "anchor": "fun AudioTranscriptWithFooter(",
         "test_ids": [
           "MED-038",
-          "MED-119"
+          "MED-121"
         ]
       },
       {
@@ -104,7 +104,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
         "anchor": "R.string.audio_transcription_translated",
         "test_ids": [
-          "MED-119"
+          "MED-121"
         ]
       },
       {
@@ -155,7 +155,7 @@
         "anchor": "fun failed(cached: AudioTranscriptUi?)",
         "test_ids": [
           "MED-038",
-          "MED-118"
+          "MED-120"
         ]
       },
       {
@@ -171,7 +171,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
         "anchor": "fun displayed(",
         "test_ids": [
-          "MED-119"
+          "MED-121"
         ]
       }
     ]
