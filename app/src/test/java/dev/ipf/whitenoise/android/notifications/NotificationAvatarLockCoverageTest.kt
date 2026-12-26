@@ -115,7 +115,7 @@ class NotificationAvatarLockCoverageTest {
             "the late refresh tells the coordinator whether MDK stores the sender's picture (#6081)",
             "preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)" in
                 mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity") &&
-                "notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored) { pictures.allows(null) }" in
+                "notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored) { !pictures.isWithheld() }" in
                 mainSource("state/NotificationPictureHold.kt"),
         )
 
@@ -172,7 +172,7 @@ class NotificationAvatarLockCoverageTest {
         val gate = "{ mayRequestNotificationPicture(update) }"
         assertTrue(
             "the gate holds a picture for a lock and for a chat that withholds it",
-            "notificationRemoteAvatarFetchAllowed() && ChatPictures(this, update.accountRef, update.groupIdHex)" in
+            Regex("""notificationRemoteAvatarFetchAllowed\(\) &&\s+!ChatPictures\([^)]*\)\.isWithheld\(\)""") in
                 mainSource("state/NotificationPictureHold.kt").substringAfter("fun WhiteNoiseAppState.mayRequest"),
         )
         assertTrue(

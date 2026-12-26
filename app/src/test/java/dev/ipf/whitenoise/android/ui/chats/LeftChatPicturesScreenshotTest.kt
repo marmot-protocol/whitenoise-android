@@ -15,7 +15,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_MEMBER
@@ -41,11 +43,13 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
     private val group = InvitedProfileFixture(directMessage = false, image = ::publishedImage)
     private val people = ChatPictureStage(composeRule)
     private var conversation: ConversationController? = null
+    private val chatLists = mutableListOf<ChatsController>()
 
-    /** Closes the open chat and restores the process-wide image loader. */
+    /** Closes the open chat and the chat lists, and restores the process-wide image loader. */
     @After
     fun tearDown() {
         conversation?.onCleared()
+        chatLists.forEach(ChatsController::onCleared)
         people.close()
         group.close()
         direct.close()
@@ -92,17 +96,23 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
         capture("new_group_people_light")
     }
 
-    /** Records the rows of Archived in [look]. Only the joined group asks for its picture. */
+    /**
+     * Records the rows of Archived in [look]. The chat lists know all three chats, and only the joined group asks for
+     * its picture.
+     */
     private fun captureArchived(
         look: ShotsLook,
         name: String,
     ) {
+        val cinema = group.accepted().copy(name = "Cinema", groupIdHex = "88".repeat(32))
+        chatLists += group.state.attachChatListKnowing(group.left(), cinema)
+        chatLists += direct.state.attachChatListKnowing(direct.left())
         composeRule.setContent {
             group.Shell(conversation = null, look) {
                 Page {
                     Row(group, group.left().copy(avatarUrl = LEFT_GROUP_PICTURE_URL))
                     Row(direct, direct.left())
-                    Row(group, group.accepted().copy(name = "Cinema", groupIdHex = "88".repeat(32)))
+                    Row(group, cinema)
                 }
             }
         }
