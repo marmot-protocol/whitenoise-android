@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Sblocco annullato. Non è cambiato nulla.</string>
+    <string name="device_unlock_interrupted">Sblocco interrotto. Riprova.</string>
+    <string name="device_unlock_failed">Impossibile confermare lo sblocco. Riprova.</string>
+</resources>

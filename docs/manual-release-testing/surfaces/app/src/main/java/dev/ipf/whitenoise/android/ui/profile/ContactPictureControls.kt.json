@@ -72,7 +72,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ContactPictureControls.kt",
         "anchor": "R.string.photo_picker_unavailable",
         "test_ids": [
-          "MED-117"
+          "MED-119"
         ]
       }
     ]

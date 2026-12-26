@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.marmotkit.AppMessageRecordFfi
+import dev.ipf.marmotkit.PollProjectionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EMPTY_MARKDOWN_DOCUMENT
@@ -156,6 +157,7 @@ internal fun ConversationController.insertOptimisticTextSend(
 internal fun ConversationController.insertPendingRow(
     record: AppMessageRecordFfi,
     mayHaveEmojiArtwork: Boolean = false,
+    localPoll: PollProjectionFfi? = null,
 ): ULong {
     val tempId = record.messageIdHex
     val key = "msg:$tempId"
@@ -168,6 +170,7 @@ internal fun ConversationController.insertPendingRow(
             timelineOrder = order,
             retentionAtSendSeconds = rememberRetentionAtSend(tempId, group.disappearingMessageSecs),
             mayHaveEmojiArtwork = mayHaveEmojiArtwork,
+            localPoll = localPoll,
         )
     optimisticSendPhases[key] = OptimisticSendPhase.PRE_ACCEPTANCE
     messageById[tempId] = record

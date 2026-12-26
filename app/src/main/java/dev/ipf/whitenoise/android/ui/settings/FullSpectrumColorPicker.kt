@@ -42,6 +42,7 @@ import dev.ipf.whitenoise.android.state.HsvColor
 import dev.ipf.whitenoise.android.state.opaqueArgbToHsv
 import dev.ipf.whitenoise.android.state.parseOpaqueColorHex
 import dev.ipf.whitenoise.android.state.tonalBubbleColorPresets
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.Explanation
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -178,6 +179,7 @@ private fun ColorHexField(
             label = { Text(stringResource(R.string.color_hex)) },
             supportingText = if (error == null) null else ({ Text(error) }),
             errorMessage = error,
+            keyboardOptions = ExactTextKeyboard,
             lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier.weight(1f).testTag("color.hex"),
         )
