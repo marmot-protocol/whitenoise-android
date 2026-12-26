@@ -128,10 +128,10 @@ internal fun isPlainNameQuery(
 
 /**
  * People to suggest from every active chat of the account. The loaded chat-list rows answer the first frame. Chats
- * further down the list are read from local storage when the screen opens or a chat comes or goes, with member lists
- * they still miss, and only add people. While a replacement read is pending, the previous one keeps the chats that
- * cannot have been removed since. The loaded rows stay alone before the first read settles, when a read fails, and
- * after an account or runtime change.
+ * further down the list are read from local storage when the screen opens, a chat comes or goes, or an action changes
+ * a chat outside the loaded rows. Missing member lists are read locally too. While a replacement read is pending,
+ * the previous one keeps chats that cannot have been removed since. The loaded rows stay alone before the first
+ * read settles, when a read fails, and after an account or runtime change.
  */
 @Composable
 internal fun rememberRecipientCandidates(
@@ -141,7 +141,12 @@ internal fun rememberRecipientCandidates(
     val accountRef = appState.activeAccountRef
     // During an account switch the chat list can still belong to the previous account.
     val ownsChats = accountRef != null && appState.groupPresentationChatsController?.accountRef == accountRef
-    val holder = rememberProfileAccountWideGroups(appState, enabled = ownsChats)
+    val holder =
+        rememberProfileAccountWideGroups(
+            appState,
+            enabled = ownsChats,
+            refreshRevision = appState.runtimeMirrors.offWindowEvents.actions,
+        )
     val accountWide = holder.current()
     val chatsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
@@ -161,7 +166,15 @@ internal fun rememberRecipientCandidates(
     val lastRead = holder.value.snapshot
     val membershipRevision = appState.groupPresentationChatsController?.materializedGroupsRevision
     val olderChats =
-        remember(lastRead, ownsChats, membershipRevision, rosterRevision, blockRevision, blocksAvailable) {
+        remember(
+            lastRead,
+            ownsChats,
+            membershipRevision,
+            rosterRevision,
+            invalidationRevision,
+            blockRevision,
+            blocksAvailable,
+        ) {
             lastRead
                 ?.takeIf { ownsChats }
                 ?.survivingItems()

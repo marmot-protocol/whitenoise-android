@@ -44,9 +44,9 @@ class BatchDeleteControllerCoverageTest {
                 "BatchDeleteRetryState.from(result)" in batchDelete,
         )
         assertTrue(
-            "each outcome must settle its own pending id",
+            "each outcome must settle its pending id and report a failed local hide to profile readers",
             "presentation.pendingIds.value -= target" in batchDelete &&
-                "presentation.pendingLocalHideIds.value -= target" in batchDelete,
+                "presentation.finishLocalHide(target, outcome.succeeded)" in batchDelete,
         )
     }
 

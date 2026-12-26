@@ -174,6 +174,33 @@ class KnownDirectChatPickerTest {
         assertEquals(0, native.creates.get())
     }
 
+    /** A slow row read leaves only the rest of the same deadline for its authoritative details read. */
+    @Test fun aStalledDetailsReadUsesTheRemainingDeadlineAndOffersRetry() {
+        val row = CompletableDeferred<Unit>()
+        native.rowGate = row
+        native.detailsGate = CompletableDeferred()
+        val state = state()
+        show { NewMessage(state) }
+
+        tapPerson(PEER_B)
+        composeRule.waitUntil(WAIT_MS) { settled { native.held.get() == 1 } }
+        val rowDelay = DIRECT_LOOKUP_TIMEOUT_MS / 2
+        ShadowLooper.idleMainLooper(rowDelay, TimeUnit.MILLISECONDS)
+        row.complete(Unit)
+        composeRule.waitUntil(WAIT_MS) { settled { native.held.get() == 2 } }
+        ShadowLooper.idleMainLooper(DIRECT_LOOKUP_TIMEOUT_MS - rowDelay + 1, TimeUnit.MILLISECONDS)
+        awaitRetry()
+        assertEquals(emptyList<String>(), opened)
+
+        native.detailsGate = null
+        composeRule.onAllNodesWithText(context.getString(R.string.retry)).onFirst().performClick()
+        composeRule.waitUntil(WAIT_MS) { settled { opened.isNotEmpty() } }
+
+        assertEquals(listOf(OLDER), opened)
+        assertEquals(listOf(OLDER, OLDER), native.rowReads.toList())
+        assertEquals(0, native.creates.get())
+    }
+
     /** Delete from device admitted while the older chat's row is being read never reopens it. */
     @Test fun aDeletionDuringTheRowReadDoesNotReopenTheChat() {
         assertDeletionSupersedes { native.rowGate = it }

@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.MembershipRemoval
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.applyLocalGroupProjection
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
@@ -28,6 +29,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -84,6 +86,36 @@ class RecipientSuggestionsAllChatsTest {
         composeRule.waitUntil(WAIT_MS) { listReads == 1 }
         composeRule.waitForIdle()
         assertEquals(listOf(PEER_A), suggestedPeople())
+    }
+
+    /** An open picker follows archive and unarchive without either action moving the chat into the window. */
+    @Test
+    fun archivingAndUnarchivingAnOlderChatRefreshesAnOpenPicker() {
+        var archived = false
+        val state =
+            suggestionsState(
+                presented = { listOf(presentedRow(LOADED), olderRow("Older group", archived)) },
+            )
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+        val revision = controller.materializedGroupsRevision
+
+        composeRule.runOnIdle {
+            archived = true
+            controller.applyLocalGroupProjection(group(OLDER).copy(archived = true), members = null)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) { listReads == 2 && suggestedPeople() == listOf(PEER_A) }
+
+        composeRule.runOnIdle {
+            archived = false
+            controller.applyLocalGroupProjection(group(OLDER), members = null)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) { listReads == 3 && suggestedPeople() == listOf(PEER_A, PEER_B) }
+        assertEquals(revision, controller.materializedGroupsRevision)
+        assertFalse(controller.containsGroup(OLDER))
     }
 
     /** A failed read leaves the loaded chats' people in place. */
@@ -226,13 +258,14 @@ class RecipientSuggestionsAllChatsTest {
     @Test
     fun aFailedRereadOfAnInvalidatedOlderRosterRetriesOnTheNextInvalidation() {
         var reads = 0
+        val reread = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
         val state =
             suggestionsState(
                 olderRoster = {
                     reads++
                     when (reads) {
                         1 -> roster(PEER_B)
-                        2 -> error("temporary roster read failure")
+                        2 -> reread.await()
                         else -> roster(PEER_C)
                     }
                 },
@@ -245,8 +278,10 @@ class RecipientSuggestionsAllChatsTest {
             controller.invalidateMemberCacheForGroup(OLDER)
             Snapshot.sendApplyNotifications()
         }
-        composeRule.waitUntil(WAIT_MS) { reads == 2 }
+        composeRule.waitUntil(WAIT_MS) { reads == 2 && suggestedPeople() == listOf(PEER_A) }
+        reread.completeExceptionally(IllegalStateException("temporary roster read failure"))
         composeRule.waitForIdle()
+        assertEquals(listOf(PEER_A), suggestedPeople())
 
         composeRule.runOnIdle {
             controller.invalidateMemberCacheForGroup(OLDER)

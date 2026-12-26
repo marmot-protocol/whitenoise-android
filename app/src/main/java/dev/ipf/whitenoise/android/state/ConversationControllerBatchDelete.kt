@@ -98,7 +98,7 @@ internal fun ConversationController.submitBatchDelete(
                             requirePreparedBatchDeleteOwner()
                             val target = outcome.attempt.selection.action.messageId
                             presentation.pendingIds.value -= target
-                            presentation.pendingLocalHideIds.value -= target
+                            presentation.finishLocalHide(target, outcome.succeeded)
                         },
                     )
                 }.getOrThrow()
@@ -111,7 +111,7 @@ internal fun ConversationController.submitBatchDelete(
             }
         } finally {
             presentation.pendingIds.value = emptySet()
-            presentation.pendingLocalHideIds.value = emptySet()
+            presentation.releasePendingLocalHides()
             presentation.submissionGuard.finish()
             presentation.inFlight.value = false
         }

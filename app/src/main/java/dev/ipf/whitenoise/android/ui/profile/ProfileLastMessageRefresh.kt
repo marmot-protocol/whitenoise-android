@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevisi
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -80,6 +81,10 @@ internal fun rememberProfileLastMessageRefresh(
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
+        observeProfileLocalHideRollback(appState, controller, context)
+    }
+    LaunchedEffect(controller, context) {
+        if (context == null) return@LaunchedEffect
         // A block, unblock, newly loaded block list or departure changes what may be shown, including during a read.
         var held: Pair<AutomaticAttachmentHold?, Boolean> = null to false
         snapshotFlow {
@@ -112,5 +117,21 @@ internal fun rememberProfileLastMessageRefresh(
         } finally {
             withContext(NonCancellable) { runCatching { stream.destroy() } }
         }
+    }
+}
+
+/** A failed local hide can make a newer answer eligible again without changing the persistent hide list. */
+private suspend fun observeProfileLocalHideRollback(
+    appState: WhiteNoiseAppState,
+    controller: ProfileGroupLastMessageController,
+    context: ProfileGroupContext,
+) {
+    snapshotFlow {
+        appState.conversationControllers
+            .newestMatching(context.accountRef, context.groupIdHex)
+            ?.batchDeletePresentation
+            ?.localHideRollbackRevision ?: 0L
+    }.drop(1).collect { revision ->
+        if (revision != 0L) controller.rereadFromHidden()
     }
 }
