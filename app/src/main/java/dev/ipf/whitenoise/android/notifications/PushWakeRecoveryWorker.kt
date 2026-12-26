@@ -43,6 +43,7 @@ class PushWakeRecoveryWorker(
  * Every non-fatal initialization/runtime exception consumes the same bounded retry budget, except a failed attempt
  * that spent the durable budget, which parks as any spent run does.
  * A reopen owed by a wake, unlock or network return during the exhausted cooldown is spent here once it ends (#6391).
+ * On a request's last run, a pending backoff goes to a fresh request, since the run cap would end this one unread.
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun executePushWakeWork(
@@ -61,9 +62,9 @@ internal suspend fun executePushWakeWork(
         reopenOwedPushWakeEpisode(store, runAttemptCount, nowMs(), schedule) ?: when {
             !store.pushWakeCatchUpPending() -> Result.success()
             store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
-            store.pushWakeRetryDelay(nowMs()) > 0L -> Result.retry()
+            store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(runAttemptCount, schedule)
             !recoveryAllowed() -> Result.success()
-            else -> finishPushWakeWork(store, recover, schedule, nowMs)
+            else -> finishPushWakeWork(store, runAttemptCount, recover, schedule, nowMs)
         }
     } catch (cancelled: CancellationException) {
         throw cancelled
@@ -71,7 +72,7 @@ internal suspend fun executePushWakeWork(
         throw fatal
     } catch (_: Exception) {
         PushWakeDiagnostics.event(PushWakeEvent.AttemptFailed)
-        retryUnlessSpent(loaded, schedule)
+        retryUnlessSpent(loaded, runAttemptCount, schedule, nowMs)
     }
 }
 
@@ -79,7 +80,8 @@ internal suspend fun executePushWakeWork(
  * Reopens an episode whose cooldown owes one, and returns the result that ends this run, or null to carry on. A request
  * that has already retried has fewer runs left than the new episode's four attempts, so it hands the episode to a
  * fresh request instead of starting it. It hands off only after the reopen commits, so a reopen that fails to persist
- * retries within this request's runs and never chains fresh requests. If the hand-off fails, this request runs it.
+ * retries within this request's runs and never chains fresh requests. If the hand-off fails, this request runs it, and
+ * a failed attempt on its last run retries the hand-off through [retryOrHandOff].
  */
 private fun reopenOwedPushWakeEpisode(
     store: PushTokenStore,
@@ -100,23 +102,39 @@ private fun reopenOwedPushWakeEpisode(
 
 /**
  * A failure that spent the durable budget parks instead of retrying. A WorkManager retry at the run cap would take in
- * a wake during the cooldown and then exit without reading it. Earlier failures keep the bounded retry.
+ * a wake during the cooldown and then exit without reading it. A failed attempt that left a backoff goes through
+ * [retryOrHandOff]. Failures that never reached an attempt, such as a store or bootstrap error, keep the bounded retry.
  */
 private fun retryUnlessSpent(
     store: PushTokenStore?,
+    runAttemptCount: Int,
     schedule: () -> Boolean,
+    nowMs: () -> Long,
 ): Result =
     runCatching {
-        if (store != null && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS) {
-            parkSpentPushWake(store, schedule)
-        } else {
-            Result.retry()
+        when {
+            store == null -> Result.retry()
+            store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
+            store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(runAttemptCount, schedule)
+            else -> Result.retry()
         }
     }.getOrDefault(Result.retry())
+
+/**
+ * Waits out a pending backoff in this request while it has a run left after this one. On its last run it hands the
+ * episode's remaining attempts to a fresh request instead, because the run cap ends this request without reading the
+ * store. A backoff is pending only after a failed attempt, so each hand-off follows a spent attempt and the chain ends
+ * with the episode's budget. If the hand-off fails, the request retries as before.
+ */
+private fun retryOrHandOff(
+    runAttemptCount: Int,
+    schedule: () -> Boolean,
+): Result = if (runAttemptCount >= PUSH_WAKE_MAX_ATTEMPTS - 1 && schedule()) Result.success() else Result.retry()
 
 /** Converts one attempt into a terminal result or backoff without growing a chain on failure. */
 private suspend fun finishPushWakeWork(
     store: PushTokenStore,
+    runAttemptCount: Int,
     recover: suspend () -> Unit,
     schedule: () -> Boolean,
     nowMs: () -> Long,
@@ -126,7 +144,7 @@ private suspend fun finishPushWakeWork(
     return when {
         !store.pushWakeCatchUpPending() -> Result.success()
         store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
-        store.pushWakeRetryDelay(nowMs()) > 0L -> Result.retry()
+        store.pushWakeRetryDelay(nowMs()) > 0L -> retryOrHandOff(runAttemptCount, schedule)
         // A newer wake after success needs an immediate fresh successor, not an artificial debounce.
         schedule() -> Result.success()
         else -> Result.retry()
