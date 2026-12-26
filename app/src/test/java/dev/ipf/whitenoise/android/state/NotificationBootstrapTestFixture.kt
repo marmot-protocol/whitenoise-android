@@ -31,6 +31,7 @@ import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.ExternalAccountSignerFfi
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupRecoveryStatusFfi
+import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
@@ -274,6 +275,11 @@ internal class NotificationBootstrapTestFixture(
     private val attachmentHistoryRestartsLeft = AtomicInteger(attachmentHistoryRestarts)
     val listMediaCalls = AtomicInteger(0)
     val accountUnreadSummaryCalls = AtomicInteger(0)
+    var beforeAccountUnreadSummary: () -> Unit = {}
+    var createNamedIdentity: (UserProfileMetadataFfi) -> AccountSummaryFfi = {
+        error("Unexpected named identity creation")
+    }
+    var readAttachmentPolicy: (String) -> Unit = {}
 
     private val runtimeEventLock = Any()
     private val runtimeEventSubscribers = mutableSetOf<Channel<MarmotEventFfi>>()
@@ -445,12 +451,23 @@ internal class NotificationBootstrapTestFixture(
                     "npub1coldidentityfallback"
                 }
                 "createIdentity" -> checkNotNull(onCreateIdentity) { "Unexpected identity creation" }.invoke()
+                "createIdentityWithInitialProfile" -> {
+                    val profile = arguments?.first() as UserProfileMetadataFfi
+                    IdentityCreationResultFfi(
+                        createNamedIdentity(profile),
+                        profile,
+                        dev.ipf.marmotkit.AccountSetupReadinessFfi.LOCAL_READY,
+                    )
+                }
                 "listAccounts" -> {
                     onListAccounts?.invoke()
                     if (runtimeStarted.get()) onListAccountsAfterStart?.invoke()
                     accounts.toList()
                 }
-                "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL)
+                "attachmentDownloadPolicy" -> {
+                    readAttachmentPolicy(arguments.str(0))
+                    AttachmentDownloadPolicyFfi(false, 2_000uL, 300uL, 40uL)
+                }
                 "automaticFetchPolicy" -> NativeFetchPolicyFixture().policy
                 "setAutomaticFetchPolicy" -> Unit
                 "beginNetworkClassUpdate" -> "fixture-generation"
@@ -470,6 +487,7 @@ internal class NotificationBootstrapTestFixture(
                 "subscribeAccountAttention" -> MarmotWindowTestFakes.accountAttention()
                 "accountUnreadSummary" -> {
                     accountUnreadSummaryCalls.incrementAndGet()
+                    beforeAccountUnreadSummary()
                     unsupportedMarmot(method.name)
                 }
                 "subscribeChats" -> {
@@ -574,6 +592,13 @@ internal class NotificationBootstrapTestFixture(
 
     internal val marmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
 
+    private var nextRuntimeMarmot = marmot
+
+    /** Simulates reopening the same durable account store through a new native client. */
+    fun useFreshNativeOnRetry() {
+        nextRuntimeMarmot = proxiedMarmot.answeringTimelineReads(::handleTimelineMessages)
+    }
+
     val appState =
         WhiteNoiseAppState(
             context = appContext,
@@ -583,7 +608,7 @@ internal class NotificationBootstrapTestFixture(
             activeAccountRef = initialActiveAccountRef,
             profileReader = if (profileRefreshRequest != null) { _ -> null } else null,
             profileRefreshRequest = profileRefreshRequest,
-            marmotRuntimeFactory = { AppMarmotRuntime(rootPath = "test", marmot = marmot) },
+            marmotRuntimeFactory = { AppMarmotRuntime(rootPath = "test", marmot = nextRuntimeMarmot) },
             notificationSubscriber = { subscribe() },
             notificationDispatcher = notificationDispatchGate ?: notificationDispatcher,
             marmotIoDispatcher = marmotIoDispatcher,

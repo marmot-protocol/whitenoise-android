@@ -155,7 +155,7 @@ class SignUpCreationTest {
                 { owner },
                 { available },
                 create = { captured, profile ->
-                    identityCoordinator.createOrReuse(captured) {
+                    identityCoordinator.createOrReuse(captured, { error("Unexpected runtime replacement") }) {
                         creations++
                         initialProfiles += profile
                         if (createFails) error("create failed")

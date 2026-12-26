@@ -109,6 +109,7 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
     /** Runs [check] with native start held, then releases it. [onRuntimeStart] may change the stored accounts. */
     protected fun withHeldStart(
         accounts: List<AccountSummaryFfi>,
+        rememberedAccount: String? = accounts.firstOrNull()?.label,
         onRuntimeStart: (MutableList<AccountSummaryFfi>) -> Unit = {},
         onRows: (String) -> Unit = {},
         onboarding: ((String) -> OnboardingSnapshotFfi?)? = null,
@@ -129,6 +130,7 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
             initiallyBlockSubscriptions = receiverHeld,
             receiverTimeoutMillis = if (receiverHeld) RECEIVER_HELD_MS else RECEIVER_TIMEOUT_MS,
             accounts = stored,
+            initialActiveAccountRef = rememberedAccount,
             emitStartupNotification = false,
             localDisplayName = null,
             onRuntimeStart = { onRuntimeStart(stored) },

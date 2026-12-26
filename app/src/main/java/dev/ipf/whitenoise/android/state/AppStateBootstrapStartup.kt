@@ -142,7 +142,7 @@ internal data class StartupActivationTarget(
  * account directly with target-first preloading instead of hydrating the previous account's full
  * chat list first (#5229).
  */
-internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupActivationTarget> {
+internal fun WhiteNoiseAppState.resolveStartupActivationTargets(prior: String? = null): List<StartupActivationTarget> {
     val coldTarget =
         notificationOpenPriority.eligibleColdStartMessageTarget(
             target = notificationOpenPriority.consumeColdStartTarget(),
@@ -151,8 +151,8 @@ internal fun WhiteNoiseAppState.resolveStartupActivationTargets(): List<StartupA
             appLockEvaluationPending = appLock.evaluationPending,
         )
     val preferred =
-        coldTarget?.let { target ->
-            accounts.firstOrNull { it.label == target.accountRef && !it.signedOut && accountSetup.eligible(it) }
+        (coldTarget?.accountRef ?: prior)?.let { label ->
+            accounts.firstOrNull { it.label == label && !it.signedOut && accountSetup.eligible(it) }
         }
     if (preferred == null) abandonStartupNotificationRowPrefetch()
     val restored = startupAccount()
@@ -179,6 +179,7 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
 ) {
     var blockedSelection: Long? = null
     var wipeCleanupBlocked = false
+    var releasedBeforePublication: Long? = null
     val candidates = targets.iterator()
     while (candidates.hasNext() && blockedSelection?.let(accountSwitchHandoff::isCurrent) != false) {
         val activationTarget = candidates.next()
@@ -187,6 +188,7 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
         val restoringProfile = activationTarget.preloadPolicy == AccountSwitchPreloadPolicy.STARTUP_RESTORATION
         val stillSignedIn = { startupTargetIsAvailable(target, requireSigning) }
         if (stillSignedIn()) {
+            val publication = StartupAccountPublication(this, activationTarget.account)
             var blockedAttempt: Long? = null
             // Mount the shell on local activation before profile, push, notification and unread warmup.
             val activated =
@@ -203,11 +205,13 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
                     },
                     onSetupUnavailable = { blockedAttempt = it },
                     openPendingSetup = restoringProfile && !requireSigning,
+                    publication = publication,
                 )
+            releasedBeforePublication = publication.rejectedSelection
             when {
                 blockedAttempt != null -> blockedSelection = blockedAttempt
                 activated -> return
-                accountSetup.controller != null -> {
+                releasedBeforePublication == null && accountSetup.controller != null -> {
                     firstRunChats.complete(target)
                     return
                 }
@@ -215,6 +219,20 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
             }
         }
     }
+    val rejectedSelection = releasedBeforePublication
+    if (rejectedSelection != null) {
+        resumeStartupWithCurrentAccounts(targets, rejectedSelection, awaitPostActivationWork)
+    } else {
+        finishStartupActivation(blockedSelection, wipeCleanupBlocked, awaitPostActivationWork)
+    }
+}
+
+/** Finishes setup fallback or waits for the newer explicit selection to land. */
+private suspend fun WhiteNoiseAppState.finishStartupActivation(
+    blockedSelection: Long?,
+    wipeCleanupBlocked: Boolean,
+    awaitPostActivationWork: suspend () -> Unit,
+) {
     if (blockedSelection?.let(accountSwitchHandoff::isCurrent) == true) {
         if (wipeCleanupBlocked) throw AccountWipeCleanupPending()
         completeStartupWithoutAccount()
@@ -223,6 +241,48 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
         accountSwitchHandoff.awaitPendingLanding()
         check(startupLandingPublished()) { "startup account activation did not complete" }
         awaitPostActivationWork()
+    }
+}
+
+/** Refreshes inventory after native start and keeps a prepared projection only for the same eligible account. */
+private class StartupAccountPublication(
+    private val appState: WhiteNoiseAppState,
+    private val account: AccountSummaryFfi,
+) : AccountSessionPublication {
+    var rejectedSelection: Long? = null
+        private set
+
+    override fun ready(): Boolean = !appState.nativeStart.needsPostStartInventory()
+
+    override suspend fun prepare(generation: Long): Boolean {
+        if (ready()) return true
+        appState.finishNativeStart()
+        appState.replaceStoredStartupAccounts()
+        val stillEligible =
+            appState.accounts.any {
+                it.label == account.label &&
+                    it.accountIdHex == account.accountIdHex &&
+                    !it.signedOut &&
+                    appState.accountSetup.eligible(it)
+            }
+        if (!stillEligible) rejectedSelection = generation
+        return stillEligible
+    }
+}
+
+/** The target ended during its initial projection. Select from the account inventory already refreshed. */
+private suspend fun WhiteNoiseAppState.resumeStartupWithCurrentAccounts(
+    targets: List<StartupActivationTarget>,
+    rejectedSelection: Long,
+    awaitPostActivationWork: suspend () -> Unit,
+) {
+    accountSwitchHandoff.awaitPendingLanding()
+    if (!accountSwitchHandoff.isCurrent(rejectedSelection) && startupLandingPublished()) {
+        awaitPostActivationWork()
+    } else {
+        val notificationAccount =
+            targets.firstOrNull { it.preloadPolicy == AccountSwitchPreloadPolicy.TARGET_CONVERSATION_FIRST }
+        openStartupAccount(awaitPostActivationWork, notificationAccount?.account?.label)
     }
 }
 
@@ -244,7 +304,7 @@ private fun WhiteNoiseAppState.startupTargetIsAvailable(
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
     accountSetup.controller != null ||
         when (phase) {
-            AppPhase.Ready -> accounts.none { it.label == activeAccountRef && it.signedOut }
+            AppPhase.Ready -> accounts.any { it.label == activeAccountRef && !it.signedOut }
             else -> phase == AppPhase.Onboarding
         }
 
@@ -264,7 +324,7 @@ internal suspend fun WhiteNoiseAppState.leaveSetupOfFailedStartup(error: Throwab
 /** Finishes native start and leaves an account it ended before waiting for the notification receiver. */
 internal suspend fun WhiteNoiseAppState.completeStartupAfterNativeStart() {
     finishNativeStart()
-    val left = leaveAccountEndedByNativeStart(::refreshAccountSnapshot, ::completeStartupAfterNativeStart)
+    val left = leaveAccountEndedByNativeStart(::completeStartupAfterNativeStart)
     if (!left) completeReceiverGatedStartup()
 }
 

@@ -79,11 +79,20 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
             )
         }
     }
-    // Beginning a switch supersedes one the user has pending, so an outdated handler must not begin it at all. The
-    // switch never waits on the cleanup, so it cannot override a choice the user makes while the cleanup runs, and a
-    // switch that fails still leaves the cleanup to finish.
-    if (active && next != null && copies.isCurrent(accountRef, copy)) {
-        setActiveAccount(next, shouldActivate = { copies.isCurrent(accountRef, copy) }, openPendingSetup = false)
+    if (active && next != null) {
+        // An explicit choice can land before the fallback needs to choose from the surviving profiles.
+        accountSwitchHandoff.awaitPendingLanding()
+        val selection = accountSwitchHandoff.captureForAccount(accountRef)
+        val current = { activeAccountRef == accountRef && copies.isCurrent(accountRef, copy) }
+        val successor = signOutOutcome(accounts, accountRef, accountSetup::eligible).nextActiveRef
+        if (selection != null && current() && successor != null) {
+            setActiveAccount(
+                successor,
+                shouldActivate = current,
+                expectedSelection = selection,
+                openPendingSetup = false,
+            )
+        }
     }
     owned.done.join()
 }

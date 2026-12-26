@@ -2942,7 +2942,7 @@ class WhiteNoiseAppState private constructor(
         }
 
     /** Keeps the screen-facing Boolean contract while the session owner retains a precise activation receipt. */
-    suspend fun setActiveAccount(
+    internal suspend fun setActiveAccount(
         label: String,
         deferUnreadRefresh: Boolean = false,
         shouldActivate: () -> Boolean = { true },
@@ -2952,6 +2952,7 @@ class WhiteNoiseAppState private constructor(
         onWipeCleanupBlocked: ((Long) -> Unit)? = null,
         onSetupUnavailable: ((Long) -> Unit)? = null,
         openPendingSetup: Boolean = true,
+        publication: AccountSessionPublication? = null,
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
@@ -2963,6 +2964,7 @@ class WhiteNoiseAppState private constructor(
                 onWipeCleanupBlocked,
                 onSetupUnavailable,
                 openPendingSetup,
+                publication,
             ),
             awaitPostActivationWork,
             {

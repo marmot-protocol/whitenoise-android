@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
@@ -13,6 +14,8 @@ import dev.ipf.whitenoise.android.notifications.sha256Hex
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotRequest
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotRequests
 import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotWorker
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SETUP_TEST_ACCOUNT
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CompletableDeferred
@@ -25,6 +28,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -70,6 +74,28 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             bootstrap.await()
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
             assertNull(fixture.appState.activeAccountRef)
+        }
+
+    @Test
+    fun rememberingAnAbsentAccountHoldsTheFallbackUntilNativeStart() =
+        withHeldStart(listOf(account()), rememberedAccount = OTHER) { fixture, bootstrap ->
+            assertStaysLoading(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+
+    @Test
+    fun anUnlinkedAccountWithoutAKeyDoesNotHoldTheLinkedLocalAccount() =
+        withHeldStart(
+            listOf(account(), account(OTHER, signedOut = true).copy(localSigning = false, unlinked = true)),
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+            assertFalse(bootstrap.isCompleted)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
         }
 
     /** A recorded Amber binding on a second account still holds the remembered local account until native start. */
@@ -154,6 +180,44 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
             assertNull(fixture.appState.activeAccountRef)
         }
+
+    @Test
+    fun nativeStartEndingTheFirstProfileDuringItsProjectionNeverPublishesIt() {
+        val readingRows = CountDownLatch(1)
+        val resumeRows = CountDownLatch(1)
+        val refreshingRoster = CountDownLatch(1)
+        val resumeRoster = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onRows = { account ->
+                if (account == SELF) {
+                    readingRows.countDown()
+                    resumeRows.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+            onAccountsAfterStart = {
+                refreshingRoster.countDown()
+                resumeRoster.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            },
+        ) { fixture, bootstrap ->
+            try {
+                awaitMeanwhile("the first profile's rows are held") { readingRows.count == 0L }
+                fixture.allowRuntimeStart()
+                awaitMeanwhile("native start returned before the rows") { fixture.appState.nativeStart.hasReturned() }
+                resumeRows.countDown()
+                awaitMeanwhile("the new account inventory is held") { refreshingRoster.count == 0L }
+                assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
+                assertTrue("the first rows were never published", seededGroupIds(fixture).isNullOrEmpty())
+            } finally {
+                resumeRows.countDown()
+                resumeRoster.countDown()
+            }
+            bootstrap.await()
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+    }
 
     /** The same holds when start removes the account. */
     @Test
@@ -313,6 +377,55 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertLaterShowsTheSavedProfiles(fixture)
         }
 
+    @Test
+    fun laterFinishingDuringSuccessorProjectionKeepsTheEndedChatsHidden() {
+        val holdNextUnread = AtomicBoolean(false)
+        val readingUnread = CountDownLatch(1)
+        val resumeUnread = CountDownLatch(1)
+        val readingSuccessorRows = CountDownLatch(1)
+        val resumeSuccessorRows = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(), account(OTHER), account(SETUP_TEST_ACCOUNT)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onboarding = ::unfinishedSetup,
+            onRows = { account ->
+                if (account == OTHER) {
+                    readingSuccessorRows.countDown()
+                    resumeSuccessorRows.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+            prepare = { fixture ->
+                fixture.beforeAccountUnreadSummary = {
+                    if (holdNextUnread.compareAndSet(true, false)) {
+                        readingUnread.countDown()
+                        resumeUnread.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    }
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            openSetup(fixture)
+            holdNextUnread.set(true)
+            val later = async { fixture.onMain { fixture.appState.accountSetup.later() } }
+            try {
+                awaitMeanwhile("Later drained setup and is reading unreads") { readingUnread.count == 0L }
+                fixture.allowRuntimeStart()
+                awaitMeanwhile("the signed-out profile's successor is loading") { readingSuccessorRows.count == 0L }
+                assertEquals(SELF, fixture.appState.activeAccountRef)
+                resumeUnread.countDown()
+                later.await()
+                assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
+                assertTrue(fixture.appState.endedStartupChatsHidden)
+            } finally {
+                resumeUnread.countDown()
+                resumeSuccessorRows.countDown()
+            }
+            bootstrap.await()
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+    }
+
     /** The next account opens at once, while its notification settings still wait for the notification receiver. */
     @Test
     fun anAccountSignedOutDuringNativeStartLeavesNothingInMemoryForTheNextAccount() {
@@ -368,6 +481,42 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertEquals(AppPhase.Ready, fixture.appState.phase)
             assertEquals(OTHER, fixture.appState.activeAccountRef)
             assertFalse("startup opened an account of its own", THIRD in opened)
+        }
+    }
+
+    @Test
+    fun aNativeUnlinkReceiptDoesNotReplaceThePendingChoice() {
+        val landing = CountDownLatch(1)
+        val opened = CopyOnWriteArrayList<String>()
+        withHeldStart(
+            listOf(account(), account(THIRD), account(OTHER)),
+            onRuntimeStart = { stored ->
+                stored.replaceAll { if (it.label == SELF) it.copy(signedOut = true, unlinked = true) else it }
+            },
+            onRows = {
+                opened += it
+                if (it == OTHER) landing.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            },
+            prepare = { it.appState.wipeWhenUnlinked = false },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val choice = async { select(fixture, OTHER) }
+            try {
+                awaitMeanwhile("the explicit profile's projection is held") { OTHER in opened }
+                fixture.emitRuntimeEvent(MarmotEventFfi.DeviceUnlinked(SELF, SELF))
+                fixture.allowRuntimeStart()
+                awaitMeanwhile("the device-unlinked receipt was handled") {
+                    fixture.appState.toast?.unlinkedAccount == SELF
+                }
+                assertEquals(SELF, fixture.appState.activeAccountRef)
+                assertFalse("the fallback has no projection", THIRD in opened)
+            } finally {
+                landing.countDown()
+            }
+            bootstrap.await()
+            assertTrue("the explicit choice landed", choice.await())
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertFalse("no fallback was opened", THIRD in opened)
         }
     }
 
@@ -602,6 +751,89 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             awaitPhase(fixture, AppPhase.Ready)
             assertNull(fixture.appState.profileSignUpForPresentation)
         }
+    }
+
+    @Test
+    fun aCommittedSignUpBeforeStartupFailureSurvivesRetryAndAllowsTheNextForm() =
+        runBlocking {
+            val starts = AtomicInteger()
+            val created = CopyOnWriteArrayList<String>()
+            val qualified = CopyOnWriteArrayList<String>()
+            val stored = CopyOnWriteArrayList(listOf(account()))
+            val committed = CountDownLatch(1)
+            val returnReceipt = CountDownLatch(1)
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = stored,
+                initiallyBlockRuntimeStartSynchronously = true,
+                emitStartupNotification = false,
+                onRuntimeStart = { if (starts.incrementAndGet() == 1) error("synthetic start failure") },
+            ).use { fixture ->
+                fixture.readAttachmentPolicy = { qualified += it }
+                fixture.createNamedIdentity = {
+                    val label = if (created.isEmpty()) OTHER else THIRD
+                    account(label).also { account ->
+                        created += label
+                        stored += account
+                        if (label == OTHER) {
+                            committed.countDown()
+                            returnReceipt.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                        }
+                    }
+                }
+                val bootstrap = async { fixture.bootstrap() }
+                val first = holdCommittedReceiptAcrossStartFailure(fixture, committed, returnReceipt)
+                bootstrap.await()
+                fixture.onMain {
+                    withTimeout(TIMEOUT_MS) { while (first.stage != SignUpStage.OwnerChanged) delay(1L) }
+                }
+                assertTrue(fixture.appState.phase is AppPhase.Failed)
+                assertFalse("the retired client never qualified the receipt", OTHER in qualified)
+
+                fixture.useFreshNativeOnRetry()
+                fixture.retryBootstrap()
+                assertNotSame(fixture.marmot, fixture.appState.marmotOrNull())
+                assertTrue("Retry found the committed identity", fixture.appState.accounts.any { it.label == OTHER })
+                fixture.onMain { first.submit(SignUpProfileDraft("Stale", "")) }
+                assertEquals(listOf(OTHER), created)
+
+                val second = submitProfileForm(fixture, "Second")
+                fixture.onMain {
+                    withTimeout(TIMEOUT_MS) { while (second.stage.busy) delay(1L) }
+                    assertEquals(SignUpStage.Complete, second.stage)
+                }
+                assertEquals(listOf(OTHER, THIRD), created)
+                assertEquals(THIRD, fixture.appState.activeAccountRef)
+                assertTrue(fixture.appState.accounts.any { it.label == OTHER })
+            }
+        }
+
+    /** Keeps old-runtime closure waiting on native creation until start has failed. */
+    private suspend fun holdCommittedReceiptAcrossStartFailure(
+        fixture: NotificationBootstrapTestFixture,
+        committed: CountDownLatch,
+        returnReceipt: CountDownLatch,
+    ) = try {
+        awaitPhase(fixture, AppPhase.Ready)
+        val form = submitProfileForm(fixture, "First")
+        awaitMeanwhile("creation committed while it still owns the lifetime") { committed.count == 0L }
+        fixture.allowRuntimeStart()
+        awaitMeanwhile("native start returned a failure") { fixture.appState.nativeStart.hasReturned() }
+        // Let the failure handler queue closure behind the held creation.
+        fixture.onMain { }
+        form
+    } finally {
+        fixture.allowRuntimeStart()
+        returnReceipt.countDown()
+    }
+
+    /** Submits the real form on the app's dispatcher. */
+    private suspend fun submitProfileForm(
+        fixture: NotificationBootstrapTestFixture,
+        name: String,
+    ) = fixture.onMain {
+        fixture.appState.beginProfileSignUp()
+        checkNotNull(fixture.appState.profileSignUpForPresentation).also { it.submit(SignUpProfileDraft(name, "")) }
     }
 
     /**

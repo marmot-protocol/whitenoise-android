@@ -48,6 +48,14 @@ internal class AppProfileSignUp(
         return appState.runtimeGeneration == owner.epoch && appState.marmotOrNull() === owner.native
     }
 
+    private fun currentOwner(accountRef: String? = appState.activeAccountRef) =
+        SignUpOwner(
+            runtime = appState.runtimeGeneration,
+            accountRef = accountRef,
+            selection = appState.accountSwitchHandoff.capture(),
+            native = appState.marmotOrNull(),
+        )
+
     /**
      * Creates under the captured runtime and selection; a form [initialProfile] is the first published profile.
      * [selectedRelaysOnly] is the person's choice to keep the new account off public indexers.
@@ -57,18 +65,11 @@ internal class AppProfileSignUp(
         initialProfile: UserProfileMetadataFfi? = null,
         selectedRelaysOnly: Boolean = false,
     ): AccountSummaryFfi {
-        val runtime =
-            appState.marmotOrNull()
-                ?: throw kotlinx.coroutines.CancellationException("Creating runtime was closed")
-        val owner = CreatingRuntime(runtime, appState.runtimeGeneration)
+        val runtime = expectedOwner.native ?: throw CancellationException("Creating runtime was closed")
+        val owner = CreatingRuntime(runtime, expectedOwner.runtime)
         return appState.withCurrentAccountLifetime {
-            val runtimeCurrent = appState.runtimeGeneration == owner.epoch && appState.marmotOrNull() === owner.native
-            val ownerCurrent =
-                expectedOwner.runtime == owner.epoch &&
-                    expectedOwner.accountRef == appState.activeAccountRef &&
-                    appState.accountSession.handoff.isCurrent(expectedOwner.selection)
-            if (!runtimeCurrent || !ownerCurrent) {
-                throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
+            if (!expectedOwner.sameSelectionAs(currentOwner())) {
+                throw CancellationException("Creating runtime was replaced")
             }
             val knownAccounts = appState.accounts.mapTo(HashSet(), AccountSummaryFfi::label)
             val receipt =
@@ -115,22 +116,16 @@ internal class AppProfileSignUp(
         pending =
             SignUpController(
                 scope = appState.mutationsScope,
-                currentOwner = {
-                    SignUpOwner(
-                        appState.runtimeGeneration,
-                        appState.activeAccountRef,
-                        appState.accountSession.handoff.capture(),
-                    )
-                },
+                currentOwner = { currentOwner() },
                 ownerAvailable = ::ownerAvailable,
                 create = { owner, profile ->
-                    profileIdentityCoordinator.createOrReuse(owner) {
-                        runCatchingCancellable {
+                    runCatchingCancellable {
+                        profileIdentityCoordinator.createOrReuse(owner, { reconcileRetiredIdentity(it, owner) }) {
                             createOwnedIdentity(owner, profile, selectedRelaysOnly)
-                        }.onFailure {
-                            appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", it)
-                        }.getOrThrow()
-                    }
+                        }
+                    }.onFailure {
+                        appState.presentFailure(R.string.toast_couldnt_create_identity, "IDENTITY_CREATE", it)
+                    }.getOrThrow()
                 },
                 hasPendingIdentityReceipt = profileIdentityCoordinator::hasPendingReceipt,
                 qualify = { account ->
@@ -145,14 +140,27 @@ internal class AppProfileSignUp(
             )
     }
 
+    /** A new form may create again after the replacement runtime has published the durable inventory. */
+    private suspend fun reconcileRetiredIdentity(
+        account: AccountSummaryFfi,
+        owner: SignUpOwner,
+    ) = appState.withCurrentAccountLifetime {
+        if (!owner.sameSelectionAs(currentOwner())) {
+            throw CancellationException("Sign-up owner was replaced")
+        }
+        // This read also applies the attachment policy to any committed account the old runtime left behind.
+        appState.refreshUntilAccountSnapshotAccepted()
+        creatingRuntimes.remove(account)
+        Unit
+    }
+
     /**
      * Creates a policy-qualified identity for the legacy no-profile action without duplicating a retained receipt.
      * [selectedRelaysOnly] keeps the new account off public indexers.
      */
     @Suppress("TooGenericExceptionCaught")
     suspend fun createIdentityWithoutProfile(selectedRelaysOnly: Boolean = false) {
-        val requestedSelection = appState.accountSession.handoff.capture()
-        val requestedOwner = SignUpOwner(appState.runtimeGeneration, appState.activeAccountRef, requestedSelection)
+        val requestedOwner = currentOwner()
         val startedAt = SystemClock.elapsedRealtime()
         try {
             val summary =
@@ -162,7 +170,7 @@ internal class AppProfileSignUp(
                         qualifyOwnedIdentity(account)
                     },
                     accept = { summary ->
-                        if (!appState.accountSession.handoff.isCurrent(requestedSelection)) {
+                        if (!appState.accountSwitchHandoff.isCurrent(requestedOwner.selection)) {
                             throw kotlinx.coroutines.CancellationException("Identity creation superseded")
                         }
                         activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
@@ -186,15 +194,14 @@ internal class AppProfileSignUp(
         nickname: String,
         selectedRelaysOnly: Boolean = false,
     ) {
-        val selection = appState.accountSession.handoff.capture()
-        val owner = SignUpOwner(appState.runtimeGeneration, null, selection)
+        val owner = currentOwner(accountRef = null)
         val profile = SignUpProfileDraft(name = nickname, about = "").profileMetadata(picture = null)
         val summary =
             firstRunIdentityQualification.createQualifyAndAccept(
                 create = { createOwnedIdentity(owner, profile, selectedRelaysOnly) },
                 qualify = { account -> qualifyOwnedIdentity(account, nickname) },
                 accept = { account ->
-                    if (!appState.accountSession.handoff.isCurrent(selection) || !ownerAvailable()) {
+                    if (!appState.accountSwitchHandoff.isCurrent(owner.selection) || !ownerAvailable()) {
                         throw CancellationException("Identity creation superseded")
                     }
                     activateCreatedIdentity(account, true) { ownsCreatingRuntime(account) }
@@ -276,11 +283,7 @@ internal class AppProfileSignUp(
         @Suppress("UNUSED_PARAMETER") controllerOwner: SignUpOwner,
     ): Boolean =
         profileIdentityCoordinator.reconcile(summary) { creationOwner ->
-            val ownsSource =
-                appState.runtimeGeneration == creationOwner.runtime &&
-                    appState.activeAccountRef == creationOwner.accountRef &&
-                    appState.accountSession.handoff.isCurrent(creationOwner.selection)
-            if (ownsSource && ownsCreatingRuntime(summary) && ownerAvailable()) {
+            if (creationOwner.sameSelectionAs(currentOwner()) && ownsCreatingRuntime(summary) && ownerAvailable()) {
                 activateCreatedIdentity(summary, false) { ownsCreatingRuntime(summary) }
                 SignUpIdentityReconciliation(receiptHandled = true, activated = true)
             } else {
@@ -295,7 +298,8 @@ internal class AppProfileSignUp(
         owner: SignUpOwner,
         draft: SignUpProfileDraft,
     ): Boolean {
-        val ownsAccepted = appState.runtimeGeneration == owner.runtime && appState.activeAccountRef == summary.label
+        val current = currentOwner()
+        val ownsAccepted = current.sameRuntimeAs(owner) && current.accountRef == summary.label
         return if (ownsAccepted && ownerAvailable()) {
             markReady()
             appState.presentTransient(R.string.toast_identity_created)

@@ -50,6 +50,12 @@ internal class NativeStart {
     /** Whether no start is running or waiting to have its result read. */
     fun isFinished(): Boolean = pending == null
 
+    /** Whether the native call returned while its result may still need processing. */
+    fun hasReturned(): Boolean = pending?.isCompleted != false
+
+    /** A pre-start projection may only publish until native has returned. */
+    fun needsPostStartInventory(): Boolean = openedStoredChats && hasReturned()
+
     /** Waits until start returned, whatever its result. */
     suspend fun join() {
         pending?.await()
@@ -213,7 +219,10 @@ private suspend fun WhiteNoiseAppState.storedChatsMayOpen(stored: List<AccountSu
  * Opens the account startup selects, or the saved-profile entry when there is none. A native start that fails
  * meanwhile ends this at once, so its error does not wait for a stored read that may never return.
  */
-internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWork: suspend () -> Unit) {
+internal suspend fun WhiteNoiseAppState.openStartupAccount(
+    awaitPostActivationWork: suspend () -> Unit,
+    previousNotificationAccount: String? = null,
+) {
     val shown = activeAccountRef
     coroutineScope {
         val failedStart =
@@ -222,7 +231,7 @@ internal suspend fun WhiteNoiseAppState.openStartupAccount(awaitPostActivationWo
                 // A cancelled start is reported below: thrown from this child, it would not end the scope.
                 if (failure != null && failure !is CancellationException) awaitPostActivationWork()
             }
-        val targets = resolveStartupActivationTargets()
+        val targets = resolveStartupActivationTargets(previousNotificationAccount)
         if (targets.isEmpty()) {
             completeStartupWithoutAccount()
         } else {
@@ -275,21 +284,12 @@ internal suspend fun WhiteNoiseAppState.awaitNativeStartBeforeWipe(accountRef: S
 
 /**
  * Reads the accounts again once native start returned, and leaves the shown account if start signed it out or removed
- * it. Returns whether it did. Opening what comes next has then run [awaitPostActivationWork] where that is needed.
+ * it. Returns whether it did. Opening what comes next has then run [afterOpen] where that is needed.
  * This comes before the notification receiver wait, so the chats do not stay open meanwhile.
  */
-internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
-    refresh: suspend () -> List<AccountSummaryFfi>,
-    awaitPostActivationWork: suspend () -> Unit,
-): Boolean {
+internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(afterOpen: suspend () -> Unit): Boolean {
     if (!nativeStart.openedStoredChats) return false
-    // A newer read, such as the account picker's, discards this one. Only an accepted read may decide what stays open.
-    do {
-        val before = accountListLifetime.capture()
-        refresh()
-    } while (accountListLifetime.capture() != before + 1)
-    nativeStart.openedStoredChats = false
-    renewStartupUnreadRefresh()
+    replaceStoredStartupAccounts()
     if (endedStartupAccount() != null) {
         if (phase == AppPhase.Ready) {
             leaveStartupChats(AppPhase.Bootstrapping)
@@ -301,10 +301,25 @@ internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
     }
     val ended = endedStartupAccount() ?: return false
     if (accountSetup.controller == null) {
-        openStartupAccount(awaitPostActivationWork)
+        openStartupAccount(afterOpen)
     } else {
         clearChatsLeftByStartup(ended)
-        awaitPostActivationWork()
+        afterOpen()
     }
     return true
+}
+
+/** Records the first settled account list read after native start. */
+internal suspend fun WhiteNoiseAppState.replaceStoredStartupAccounts() {
+    refreshUntilAccountSnapshotAccepted()
+    nativeStart.openedStoredChats = false
+    renewStartupUnreadRefresh()
+}
+
+/** A newer refresh discards a pending read. Only an accepted one is authoritative for account transitions. */
+internal suspend fun WhiteNoiseAppState.refreshUntilAccountSnapshotAccepted() {
+    do {
+        val before = accountListLifetime.capture()
+        refreshAccountSnapshot()
+    } while (accountListLifetime.capture() != before + 1)
 }

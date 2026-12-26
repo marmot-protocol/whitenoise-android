@@ -18,7 +18,15 @@ internal data class AccountSessionActivationRequest(
     val onWipeCleanupBlocked: ((Long) -> Unit)? = null,
     val onSetupUnavailable: ((Long) -> Unit)? = null,
     val openPendingSetup: Boolean = true,
+    val publication: AccountSessionPublication? = null,
 )
+
+/** Optional validation that can suspend outside the account lifetime gate after local projection is ready. */
+internal interface AccountSessionPublication {
+    suspend fun prepare(generation: Long): Boolean
+
+    fun ready(): Boolean
+}
 
 /** Receipt of the exact selection that reached local-ready, retained across any later enrichment waits. */
 internal data class AccountSessionActivationReceipt(
@@ -360,13 +368,16 @@ internal class AppAccountSessionCoordinator(
         ): Pair<PreparedAccountSessionActivation, Boolean>? {
             val (restored, switching) = withLifetime { restoreIfCurrent(request, generation) } ?: return null
             val prepared = activation.loadLocalProjection(request, generation, switching, restored)
-            // A superseded projection stands down instead of queueing behind a newer owner's gate, such as cleanup.
-            val stillWanted = request.shouldActivate() && handoff.isCurrent(generation)
-            return if (stillWanted) {
-                withLifetime { publishIfCurrent(request, generation, switching, prepared, onActivated) }
-            } else {
-                null
-            }
+            var committed: Pair<PreparedAccountSessionActivation, Boolean>? = null
+            do {
+                // A superseded projection stands down instead of waiting behind a newer owner's cleanup.
+                val preparedForPublication =
+                    handoff.isCurrent(generation) && request.publication?.prepare(generation) != false
+                if (!preparedForPublication || !handoff.isCurrent(generation) || !request.shouldActivate()) break
+                committed = withLifetime { publishIfCurrent(request, generation, switching, prepared, onActivated) }
+                // If validation became necessary inside the gate, prepare it and reuse the projection.
+            } while (committed == null && request.publication?.ready() == false)
+            return committed
         }
 
         /** Restores a still-current selection inside the gate and records whether it replaces the active account. */
@@ -388,8 +399,9 @@ internal class AppAccountSessionCoordinator(
             onActivated: () -> Unit,
         ): Pair<PreparedAccountSessionActivation, Boolean>? {
             val allowed = {
-                request.shouldActivate() &&
-                    handoff.isCurrent(generation) &&
+                handoff.isCurrent(generation) &&
+                    request.publication?.ready() != false &&
+                    request.shouldActivate() &&
                     activation.canPublish(request.label, prepared.runtimeGeneration)
             }
             if (!allowed()) return null
