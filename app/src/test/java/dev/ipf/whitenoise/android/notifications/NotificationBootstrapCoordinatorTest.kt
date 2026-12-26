@@ -462,6 +462,25 @@ class NotificationBootstrapCoordinatorTest {
             assertTrue(host.diagnostics.isEmpty())
         }
 
+    /** A start that arrives while the coordinator reads whether Keep connected may run gets its own round (#6381). */
+    @Test
+    fun aStartArrivingDuringTheKeepConnectedReadIsNeverLeftBehind() =
+        runTest {
+            for (arrivingRead in 1..3) {
+                val host =
+                    runCoordinatorScenario(
+                        setup = { state ->
+                            state.onKeepConnectedRead = { read -> if (read == arrivingRead) state.deliverStart() }
+                        },
+                        onRoundStart = { _, _ -> },
+                        attemptBehavior = { _, _, _ -> true },
+                    )
+                val rounds = if (host.latestStartId > 1) 2 else 1
+                assertEquals("start during read $arrivingRead", rounds, host.roundTriggers.size)
+                assertEquals("start during read $arrivingRead", listOf(host.latestStartId), host.releasedStartIds)
+            }
+        }
+
     /** Drives the real [NotificationBootstrapCoordinator] with real 1-attempt and 4-attempt supervisors. */
     private suspend fun runCoordinatorScenario(
         initialTrigger: ForegroundStartTrigger = ForegroundStartTrigger.PushWake,
@@ -502,8 +521,17 @@ class NotificationBootstrapCoordinatorTest {
         var backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
 
+        private var keepConnectedReads = 0
+
+        /** Runs while the coordinator reads whether Keep connected may run, with that read's number. */
+        var onKeepConnectedRead: (read: Int) -> Unit = {}
+
         /** Notifications count as allowed here, so [backgroundConnectionEnabled] alone answers. */
-        override suspend fun keepConnectedMayRun() = backgroundConnectionEnabled
+        override suspend fun keepConnectedMayRun(): Boolean {
+            keepConnectedReads += 1
+            onKeepConnectedRead(keepConnectedReads)
+            return backgroundConnectionEnabled
+        }
 
         override suspend fun durablePushSyncPending() = onDurableSyncCheck?.invoke() ?: durableNativePushSyncPending
 

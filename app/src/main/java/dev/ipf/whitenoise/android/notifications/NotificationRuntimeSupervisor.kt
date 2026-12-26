@@ -118,6 +118,9 @@ internal class NotificationBootstrapCoordinator(
     private val host: NotificationBootstrapHost,
     private val slowRetryDelays: Iterator<Long> = connectionSlowRetryDelays().iterator(),
 ) {
+    // The last round's answer: a second read after the decision would let a new start slip past the loop (#6381).
+    private var keepConnected = false
+
     /** Drives rounds from [initialTrigger] until completion, boundary change, or terminal failure. */
     suspend fun run(
         initialTrigger: ForegroundStartTrigger,
@@ -152,7 +155,7 @@ internal class NotificationBootstrapCoordinator(
         }
         host.recordPendingPushWakeCatchUp()
         if (action == NotificationRuntimeBootstrapAction.Finish &&
-            shouldStopAfterOneShotForegroundStart(stopWhenFinished, host.keepConnectedMayRun())
+            shouldStopAfterOneShotForegroundStart(stopWhenFinished, keepConnected)
         ) {
             host.releaseConnection(terminalStartId)
         }
@@ -180,7 +183,7 @@ internal class NotificationBootstrapCoordinator(
             } else {
                 false
             }
-        val keepConnected = host.keepConnectedMayRun()
+        keepConnected = host.keepConnectedMayRun()
         val decision =
             decideNotificationRuntimeBootstrap(
                 outcome = outcome,

@@ -280,7 +280,7 @@ internal class NotificationDeliveryController(
         }
         refreshLocalNotificationPermission()
         val settings = localNotificationSettings
-        if (!localNotificationPermissionGranted) return pauseNotificationDeliveryReconciliation()
+        if (!notificationsShown()) return pauseNotificationDeliveryReconciliation()
         return if (settings == null) {
             syncNativePushRegistrationIfEnabled()
         } else {
@@ -303,7 +303,7 @@ internal class NotificationDeliveryController(
     ): Boolean {
         refreshLocalNotificationPermission()
         val settings = localNotificationSettings
-        if (!localNotificationPermissionGranted) return pauseNotificationDeliveryReconciliation()
+        if (!notificationsShown()) return pauseNotificationDeliveryReconciliation()
         if (settings == null) return syncNativePushRegistrationIfEnabled()
         val intentGeneration = beginDeliveryModeTransaction()
         var handedOff = false

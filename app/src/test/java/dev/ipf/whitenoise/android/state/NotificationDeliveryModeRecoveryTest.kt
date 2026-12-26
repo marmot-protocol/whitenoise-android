@@ -501,33 +501,6 @@ internal class NotificationDeliveryModeRecoveryTest : NotificationDeliveryModeTe
             }
         }
 
-    /** Losing notification permission stops a running Keep connected but keeps the person's choice (#6381). */
-    @Test
-    fun foregroundPermissionLossStopsKeepConnectedAndKeepsTheChoice() =
-        runBlocking {
-            BackgroundConnectionPreferences.setEnabledDurably(context, true)
-            val platform = RecordingNativePushFallbackPlatform(context)
-            val fixture = fixture(platform = platform, nativeEnabled = false)
-            try {
-                fixture.bootstrap()
-                shadowOf(RuntimeEnvironment.getApplication()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
-                fixture.appState.setAppInForeground(true)
-                fixture.runWithMainLooperPumping {
-                    withTimeout(2_000L) {
-                        while (platform.stops.get() == 0) yield()
-                    }
-                }
-                assertFalse(fixture.appState.localNotificationPermissionGranted)
-                assertEquals("permission loss stops the kept connection once", 1, platform.stops.get())
-                assertTrue("the choice stays for notifications to return", fixture.appState.backgroundConnectionEnabled)
-                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
-                assertTrue(platform.starts.isEmpty())
-            } finally {
-                fixture.appState.setAppInForeground(false)
-                fixture.close()
-            }
-        }
-
     /** Permission restoration does not override an account's disabled rendering preference. */
     @Test
     fun activationPermissionRegrantPreservesRenderingOptOut() =

@@ -8,8 +8,10 @@ import dev.ipf.marmotkit.PushPlatformFfi
 import dev.ipf.whitenoise.android.notifications.PushServerConfig
 import dev.ipf.whitenoise.android.notifications.PushTokenStorageException
 import dev.ipf.whitenoise.android.notifications.clearPendingFcmTokenDelete
+import dev.ipf.whitenoise.android.notifications.notificationsAllowed
 import dev.ipf.whitenoise.android.notifications.pendingFcmTokenDelete
 import dev.ipf.whitenoise.android.notifications.syncOutcomeBeforeRegistration
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -40,9 +42,17 @@ internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
     }
 
 /**
- * Retains required sign-out cleanup while permission loss pauses registration and fallback mutation. A running Keep
- * connected stops, since it may not run without notifications, but the choice stays so it returns with them (#6381).
- * Only delivery reconciliation reaches this, which a background service start skips, so a push wake cannot stop itself.
+ * Whether Android shows the app's notifications: the permission, and the app's notification switch in system settings,
+ * which below Android 13 is the only refusal. Delivery reconciliation pauses while it is false (#6381).
+ */
+internal suspend fun NotificationDeliveryController.notificationsShown(): Boolean =
+    localNotificationPermissionGranted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
+
+/**
+ * Retains required sign-out cleanup while refused notifications pause registration and fallback mutation. A running
+ * Keep connected stops, since it may not run without notifications, but the choice stays so it returns with them
+ * (#6381). Only delivery reconciliation reaches this, which a background service start skips, so a push wake cannot
+ * stop itself.
  */
 internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryReconciliation(): Boolean {
     nativePushFallback.invalidateAll()
