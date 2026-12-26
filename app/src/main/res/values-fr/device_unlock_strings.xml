@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Le déverrouillage a été annulé. Rien n’a été modifié.</string>
+    <string name="device_unlock_interrupted">Le déverrouillage a été interrompu. Réessayez.</string>
+    <string name="device_unlock_failed">Impossible de confirmer le déverrouillage. Réessayez.</string>
+</resources>
