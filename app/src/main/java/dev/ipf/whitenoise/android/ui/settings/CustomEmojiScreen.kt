@@ -265,7 +265,7 @@ internal fun CustomEmojiNameDialog(
 ) {
     val field = rememberTextFieldState(suggestedCode)
     val code = field.text.toString()
-    val replaces = code.isNotEmpty() && existing[":$code:"] != null
+    val replaces = code.isNotEmpty() && existing.entries.any { it.shortcode == ":$code:" }
     WhiteNoiseAlertDialog(
         ownerKey = ownerKey,
         onDismissRequest = onDismiss,

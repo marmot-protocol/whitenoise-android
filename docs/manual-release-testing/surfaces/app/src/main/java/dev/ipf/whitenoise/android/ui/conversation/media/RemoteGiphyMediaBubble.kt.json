@@ -104,14 +104,6 @@
         "test_ids": [
           "MED-021"
         ]
-      },
-      {
-        "surface": "R.string.media_tap_to_retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
-        "anchor": "R.string.media_tap_to_retry",
-        "test_ids": [
-          "MED-021"
-        ]
       }
     ],
     "source_coverage": [
@@ -121,6 +113,15 @@
         "anchor": "internal fun trimRemoteGiphyMemory(",
         "test_ids": [
           "STB-006"
+        ]
+      },
+      {
+        "surface": "Retry over or instead of a GIPHY picture that failed to load",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/RemoteGiphyMediaBubble.kt",
+        "anchor": "if (offersRetry) MediaRetryAction(",
+        "test_ids": [
+          "MED-021",
+          "MED-099"
         ]
       }
     ]

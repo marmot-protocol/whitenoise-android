@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
@@ -68,6 +69,18 @@ class RemoteGiphyMediaBubbleScreenshotTest : ShotsComposeTest() {
     @Test fun giphyCardsDark() {
         render(darkTheme = true)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_cards_dark.png")
+    }
+
+    /** A picture whose GIF failed to load keeps showing, with Retry over it. */
+    @Test fun giphyRetryOverPictureLight() {
+        renderRetryOverPicture(darkTheme = false)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_retry_over_picture_light.png")
+    }
+
+    /** The same card in the dark theme. */
+    @Test fun giphyRetryOverPictureDark() {
+        renderRetryOverPicture(darkTheme = true)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/giphy_retry_over_picture_dark.png")
     }
 
     /** AMOLED still has one readable attribution and timestamp row per state. */
@@ -149,6 +162,27 @@ class RemoteGiphyMediaBubbleScreenshotTest : ShotsComposeTest() {
                             failed = true,
                             onLoad = {},
                             onOpenViewer = onOpenViewer,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** One card that has its picture while the GIF failed to load. */
+    private fun renderRetryOverPicture(darkTheme: Boolean) {
+        val still = DecodedAttachmentPresentation.Static(sampleBitmap(), animationDeferred = true)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = darkTheme) {
+                Surface {
+                    Box(Modifier.padding(16.dp)) {
+                        RemoteGiphyMediaCard(
+                            media = RemoteGiphyMedia("https://media.giphy.com/media/abc/giphy.gif", null),
+                            footer = GiphyMessageFooter("10:41 AM", false, MessageStatus.Sent, null, null),
+                            presentation = still,
+                            loading = false,
+                            failed = true,
+                            onLoad = {},
                         )
                     }
                 }

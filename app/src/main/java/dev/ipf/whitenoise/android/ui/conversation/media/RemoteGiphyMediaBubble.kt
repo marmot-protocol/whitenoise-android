@@ -29,13 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -188,12 +186,11 @@ internal fun RemoteGiphyMediaBubble(
     var retryToken by remember(identity) { mutableIntStateOf(0) }
     val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
     val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
-    val automaticAllowed = rememberRemoteGiphyAutoLoadAllowed(appState, controller, media.url)
     val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
     val shouldLoad =
         shouldLoadRemoteGiphyMedia(
             controller.automaticAttachmentDownloadsPaused(senderPubkeyHex),
-            automaticAllowed,
+            rememberRemoteGiphyAutoLoadAllowed(appState, controller, media.url),
             manualRequest,
             cachedAvailable = cachedBytes != null,
             ownerEligible = controller.ownsRetainedForegroundPresentation,
@@ -220,7 +217,7 @@ internal fun RemoteGiphyMediaBubble(
             when {
                 !controller.ownsRetainedForegroundPresentation -> Unit
                 decoded == null -> failed = true
-                else -> presentation = decoded
+                else -> presentation = animationSource.loaded(decoded)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -235,11 +232,12 @@ internal fun RemoteGiphyMediaBubble(
         presentation = presentation,
         animationSource = animationSource,
         loading = shouldLoad && presentation == null && !failed,
-        failed = failed,
+        failed = giphyNeedsTap(failed, shouldLoad, animationSource, presentation, imageRequest?.url),
         onLoad = {
             approveSessionGiphyIfOwned(controller, media.url)
             manualRequest = true
             failed = false
+            animationSource.requestFile(presentation)
             retryToken++
         },
         onLongPress = onLongPress,
@@ -269,6 +267,7 @@ internal fun RemoteGiphyMediaCard(
     animationSource: InlineAnimationSource? = null,
     onOpenViewer: () -> Unit = {},
 ) {
+    val offersRetry = failed && animationSource?.playbackStarted != true
     val attribution = media.attributionLabel()
     val noAppToOpen = rememberTransientNoticeOf(R.string.media_no_app_to_open, TransientNoticeKind.Information)
     val uriHandler = LocalUriHandler.current
@@ -325,12 +324,7 @@ internal fun RemoteGiphyMediaCard(
                         )
                     null ->
                         when {
-                            failed ->
-                                MediaCircleAction(
-                                    icon = ImageVector.vectorResource(R.drawable.ic_refresh),
-                                    contentDescription = stringResource(R.string.media_tap_to_retry),
-                                    onClick = onLoad,
-                                )
+                            offersRetry -> Unit
                             loading -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                             else ->
                                 MediaCircleAction(
@@ -340,6 +334,8 @@ internal fun RemoteGiphyMediaCard(
                                 )
                         }
                 }
+                // Also over a picture: it is then a still whose GIF could not be loaded to play.
+                if (offersRetry) MediaRetryAction(storageFailed = false, onRetry = onLoad)
             }
             GiphyCardFooter(attribution, footer, openMedia)
         }

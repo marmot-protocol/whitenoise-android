@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
+import dev.ipf.whitenoise.android.media.AttachmentTooLargeToPresentException
 import dev.ipf.whitenoise.android.state.ATTACHMENT_PRESENTATION_MAX_BYTES
 import dev.ipf.whitenoise.android.state.AttachmentDownloadPriority
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -112,6 +113,20 @@ internal suspend fun localAttachmentBytes(
         ?: controller.cachedAttachmentPlaintext(messageIdHex, attachmentIndex, maxBytes)
         ?: controller.retainedNativeAttachmentBytes(messageIdHex, attachmentIndex, maxBytes, previewMediaType)
 }
+
+/**
+ * Reads the bytes this device already holds, counting a lookup that fails as a missing file. A file that is here but
+ * too large to show still throws, because it must not be fetched.
+ */
+internal suspend fun localAttachmentBytesOrNull(
+    controller: ConversationController,
+    messageIdHex: String,
+    attachmentIndex: Int,
+    mine: Boolean,
+): ByteArray? =
+    runCatchingCancellable {
+        localAttachmentBytes(controller, messageIdHex, attachmentIndex, mine)
+    }.getOrElse { if (it is AttachmentTooLargeToPresentException) throw it else null }
 
 /** Remembers and disposes one host performance attempt slot tied to [target]'s decode keys. */
 @Composable

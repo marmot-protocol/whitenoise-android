@@ -1,0 +1,462 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
+import dev.ipf.whitenoise.android.core.twoFrameGif
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.MessageStatus
+import dev.ipf.whitenoise.android.state.localTimelineMessage
+import dev.ipf.whitenoise.android.state.timelineAppMessage
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.holdAutomaticImages
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * On mobile data with default settings, images load only after a tap. When a GIF still has its picture in memory but
+ * its file is gone, it shows Retry over the picture. Only a tap fetches the file.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HeldGifRetryTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var fixture: MediaDownloadIntegrationFixture
+    private lateinit var controller: ConversationController
+    private val animations = InlineAnimationTestTransport()
+    private val giphyFetches = CopyOnWriteArrayList<CompletableDeferred<ByteArray?>>()
+    private val lookupsAllowed = CountDownLatch(1)
+    private var shown by mutableStateOf(true)
+    private var motionEnabled by mutableStateOf(true)
+    private var focused by mutableStateOf(true)
+    private var heldShown by mutableStateOf(false)
+    private var playingShown by mutableStateOf(true)
+    private var restoreGiphyFetch = {}
+
+    /** Holds automatic images in an open chat, with a decoder and a GIPHY download that need no network. */
+    @Before
+    fun setUp() {
+        fixture = MediaDownloadIntegrationFixture()
+        controller = fixture.groupController()
+        fixture.enableAutomaticImages()
+        fixture.holdAutomaticImages()
+        showInlineTestConversation(fixture.state, MediaDownloadIntegrationFixture.GROUP)
+        openInlineTestChat(fixture.state)
+        restoreGiphyFetch = replaceGiphyFetch()
+        IsolatedMediaDecoder.installTestTransport(
+            object : MediaDecodeTransport by animations {
+                /** Red pixels. */
+                override fun decode(
+                    bytes: ByteArray,
+                    edge: Int,
+                    oriented: Boolean,
+                    operation: Int,
+                ): Bitmap = animations.pixels(Color.RED)
+            },
+        )
+    }
+
+    /** Drops every shared picture, the test decoder and the test download. */
+    @After
+    fun tearDown() {
+        lookupsAllowed.countDown()
+        composeRule.runOnIdle { shown = false }
+        composeRule.waitForIdle()
+        clearRemoteGiphyPickerCaches()
+        giphyByteCache.trimToSize(0L)
+        restoreGiphyFetch()
+        IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+        fixture.state.accounts.forEach { fixture.state.remoteGiphyAutoLoadPreferences.removeAccount(it.accountIdHex) }
+        fixture.close()
+    }
+
+    /** A GIF sent as an attachment. */
+    @Test
+    fun aHeldAttachmentLoadsOnlyAfterATap() {
+        rememberAttachment(moves = true)
+        mount { Attachment() }
+        verifyOneTapFetchesOnce(FILE, { fixture.calls.size }) { fixture.calls.single().succeed(twoFrameGif()) }
+    }
+
+    /** A GIF in an album. */
+    @Test
+    fun aHeldAlbumTileLoadsOnlyAfterATap() {
+        rememberAttachment(moves = true)
+        mount { AlbumTile() }
+        verifyOneTapFetchesOnce(FILE, { fixture.calls.size }) { fixture.calls.single().succeed(twoFrameGif()) }
+    }
+
+    /** A GIF from GIF search. */
+    @Test
+    fun aHeldGiphyMessageLoadsOnlyAfterATap() {
+        rememberGiphy(moves = true)
+        mount { GiphyMessage() }
+        verifyOneTapFetchesOnce(string(R.string.giphy_media_preview), { giphyFetches.size }) {
+            giphyFetches.single().complete(twoFrameGif())
+        }
+    }
+
+    /** Only one GIF plays at a time, so the tapped one has not looked for its file yet. */
+    @Test
+    fun aTapLoadsAGiphyMessageWhileAnotherGifPlays() {
+        tapGiphyWhileAnotherGifPlays()
+        composeRule.runOnIdle { playingShown = false }
+        awaitPlaying(started = 2)
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals("One tap fetches once", 1, giphyFetches.size) }
+    }
+
+    /** A loaded file can leave memory while its GIF still waits for its turn to play. */
+    @Test
+    fun aGiphyFileLostBeforeItsTurnNeedsAnotherTap() {
+        tapGiphyWhileAnotherGifPlays()
+        giphyByteCache.trimToSize(0L)
+        composeRule.runOnIdle { playingShown = false }
+        verifyLostFileNeedsATap(fetched = 1, played = 1)
+    }
+
+    /** The row loads a lost file once more. When that one is lost as well, only a tap loads it. */
+    @Test
+    fun aGiphyFileLostAgainNeedsAnotherTap() {
+        rememberGiphy(moves = true)
+        mount { GiphyMessage() }
+        awaitRetry()
+        retryButtons().onFirst().performClick()
+        awaitCondition { giphyFetches.size == 1 }
+        composeRule.runOnIdle { giphyFetches.single().complete(twoFrameGif()) }
+        awaitPlaying(started = 1)
+
+        loseGiphyFile()
+        verifyLostFileNeedsATap(fetched = 1, played = 1)
+        loseGiphyFile()
+        verifyLostFileNeedsATap(fetched = 2, played = 2)
+    }
+
+    /** Also where GIFs load by themselves, a file that keeps disappearing is not fetched in a loop. */
+    @Test
+    fun aGiphyFileLostAgainNeedsATapOnWifi() {
+        fixture.enableAutomaticImages()
+        val accountId =
+            fixture.state.accounts
+                .single()
+                .accountIdHex
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)) }
+        rememberGiphy(moves = true)
+        mount { GiphyMessage() }
+        awaitCondition { giphyFetches.size == 1 }
+        composeRule.runOnIdle { giphyFetches.single().complete(twoFrameGif()) }
+        awaitPlaying(started = 1)
+
+        loseGiphyFile()
+        verifyLostFileNeedsATap(fetched = 1, played = 1)
+    }
+
+    /** While the app still looks for the file on this device, nobody knows that it is missing. */
+    @Test
+    fun noButtonAppearsWhileTheFileIsLookedUp() {
+        val asked = CountDownLatch(1)
+        fixture.onLocalAssetProbe = {
+            asked.countDown()
+            check(lookupsAllowed.await(WAIT_MS, TimeUnit.MILLISECONDS))
+        }
+        rememberAttachment(moves = true)
+        mount { Attachment() }
+        awaitCondition { asked.count == 0L }
+        idleFrames()
+        retryButtons().assertCountEquals(0)
+        lookupsAllowed.countDown()
+        awaitRetry()
+    }
+
+    /** With system animations turned off no GIF moves, so its file is not missed. */
+    @Test
+    fun noButtonAppearsWhileMotionIsOff() {
+        motionEnabled = false
+        verifyNoButton(moves = true)
+        composeRule.runOnIdle { motionEnabled = true }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().size == SURFACES }
+    }
+
+    /** Low data mode and paused downloads stop GIFs as well. */
+    @Test
+    fun noButtonAppearsWhileDownloadsArePaused() {
+        composeRule.runOnIdle { fixture.state.stopAutomaticAttachmentDownloads() }
+        verifyNoButton(moves = true)
+    }
+
+    /** A photo is complete without its file. */
+    @Test
+    fun noButtonAppearsOverAPhoto() = verifyNoButton(moves = false)
+
+    /** Mounts every surface with a kept picture, and checks that none offers Retry or fetches its file. */
+    private fun verifyNoButton(moves: Boolean) {
+        rememberAttachment(moves)
+        rememberGiphy(moves)
+        mount {
+            Column {
+                Attachment()
+                AlbumTile()
+                GiphyMessage()
+            }
+        }
+        idleFrames()
+        composeRule.onNodeWithContentDescription(string(R.string.giphy_media_preview)).assertExists()
+        composeRule.onAllNodesWithContentDescription(FILE).assertCountEquals(2)
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals(0, fixture.calls.size + giphyFetches.size) }
+    }
+
+    /** Checks the held picture, taps Retry, and delivers the one file that the tap may fetch. */
+    private fun verifyOneTapFetchesOnce(
+        picture: String,
+        fetches: () -> Int,
+        deliver: () -> Unit,
+    ) {
+        awaitRetry()
+        idleFrames()
+        composeRule.onNodeWithContentDescription(picture).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals("Nothing is fetched before a tap", 0, fetches()) }
+        retryButtons().assertCountEquals(1)
+
+        retryButtons().onFirst().performClick()
+        awaitCondition { fetches() == 1 }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+        composeRule.onNodeWithContentDescription(picture).assertIsDisplayed()
+        composeRule.runOnIdle(deliver)
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true }
+        idleFrames()
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals("One tap fetches once", 1, fetches()) }
+    }
+
+    /** Taps Retry on a held GIPHY message below a playing GIF, and delivers its file while the other GIF plays. */
+    private fun tapGiphyWhileAnotherGifPlays() {
+        rememberGiphy(moves = true)
+        giphyStills.put(PLAYING.url, still(moves = true), giphyStills.generation)
+        giphyByteCache.put(PLAYING.url, twoFrameGif())
+        mount {
+            Column {
+                if (playingShown) GiphyMessage(PLAYING)
+                if (heldShown) GiphyMessage()
+            }
+        }
+        awaitPlaying(started = 1)
+        composeRule.runOnIdle { heldShown = true }
+        awaitRetry()
+        idleFrames()
+        retryButtons().assertCountEquals(1)
+        composeRule.runOnIdle { assertEquals("Nothing is fetched before a tap", 0, giphyFetches.size) }
+
+        retryButtons().onFirst().performClick()
+        awaitCondition { giphyFetches.size == 1 }
+        composeRule.runOnIdle { giphyFetches.single().complete(twoFrameGif()) }
+        awaitCondition { giphyByteCache.get(GIPHY.url) != null }
+        idleFrames()
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertTrue("The other GIF still plays", animations.animations.single().isRunning) }
+    }
+
+    /** Drops the GIPHY files as Android's memory signals do, and lets playback look for them again. */
+    private fun loseGiphyFile() {
+        composeRule.runOnIdle { focused = false }
+        idleFrames()
+        giphyByteCache.trimToSize(0L)
+        composeRule.runOnIdle { focused = true }
+    }
+
+    /** Checks that the lost file waits for a tap, and that the tap fetches it once and starts the GIF. */
+    private fun verifyLostFileNeedsATap(
+        fetched: Int,
+        played: Int,
+    ) {
+        awaitRetry()
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Only a tap fetches it again", fetched, giphyFetches.size) }
+
+        retryButtons().onFirst().performClick()
+        awaitCondition { giphyFetches.size == fetched + 1 }
+        idleFrames()
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { giphyFetches.last().complete(twoFrameGif()) }
+        awaitPlaying(started = played + 1)
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals("One tap fetches once", fetched + 1, giphyFetches.size) }
+    }
+
+    /** Waits until playback has begun [started] times and the last GIF still moves. */
+    private fun awaitPlaying(started: Int) =
+        awaitCondition {
+            val all = animations.animations
+            all.size == started && all.last().isRunning
+        }
+
+    /** Keeps the attachment's picture as another surface's decode does. */
+    private fun rememberAttachment(moves: Boolean) =
+        composeRule.runOnIdle {
+            val token = controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+            controller.cacheDecodedStill(MESSAGE, 0, still(moves), MediaPipeline.THUMBNAIL_MAX_EDGE_PX, token)
+        }
+
+    /** Keeps the GIPHY message's picture. */
+    private fun rememberGiphy(moves: Boolean) {
+        giphyStills.put(GIPHY.url, still(moves), giphyStills.generation)
+    }
+
+    /** Red pixels from a file that moves or not. */
+    private fun still(moves: Boolean): DecodedAttachmentPresentation.Static {
+        val pixels = animations.pixels(Color.RED)
+        return DecodedAttachmentPresentation.Static(pixels, animationDeferred = moves)
+    }
+
+    /** Puts [giphyFetches] in place of the GIPHY download and returns the way back. */
+    private fun replaceGiphyFetch(): () -> Unit {
+        val field = RemoteGiphyAcquisition::class.java.getDeclaredField("fetch").apply { isAccessible = true }
+        val original = field.get(giphyAcquisition)
+        val replacement: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = {
+            CompletableDeferred<ByteArray?>().also(giphyFetches::add).await()
+        }
+        field.set(giphyAcquisition, replacement)
+        return { field.set(giphyAcquisition, original) }
+    }
+
+    /** Lets a second of frames pass. */
+    private fun idleFrames() {
+        repeat(IDLE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.waitForIdle()
+    }
+
+    /** Every Retry button on screen. */
+    private fun retryButtons() = composeRule.onAllNodesWithContentDescription(string(R.string.media_tap_to_retry))
+
+    /** Waits until the row offers Retry. */
+    private fun awaitRetry() = composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isNotEmpty() }
+
+    /** Polls [condition] on the main thread. */
+    private fun awaitCondition(condition: () -> Boolean) =
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.waitForIdle()
+            composeRule.runOnIdle(condition)
+        }
+
+    /** An app string. */
+    private fun string(id: Int) = ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
+
+    /** The production attachment row. */
+    @Composable
+    private fun Attachment() =
+        MediaImageBubble(
+            item = localTimelineMessage(timelineAppMessage(MESSAGE)),
+            reference = GIF,
+            attachmentIndex = 0,
+            controller = controller,
+            appState = fixture.state,
+            onOpenConversationMedia = {},
+            mine = false,
+        )
+
+    /** The production album tile. */
+    @Composable
+    private fun AlbumTile() =
+        MediaImageGridTile(
+            messageIdHex = MESSAGE,
+            attachmentIndex = 0,
+            reference = GIF,
+            controller = controller,
+            appState = fixture.state,
+            mine = false,
+            onTap = {},
+            overflowCount = 0,
+            modifier = Modifier.size(160.dp),
+        )
+
+    /** The production GIPHY row. */
+    @Composable
+    private fun GiphyMessage(media: RemoteGiphyMedia = GIPHY) =
+        RemoteGiphyMediaBubble(
+            media = media,
+            footer = GiphyMessageFooter("12:34", false, MessageStatus.Sent, null, null),
+            controller = controller,
+            messageIdHex = MESSAGE,
+            onLongPress = {},
+        )
+
+    /** Mounts [content] while [shown] is true. [focused] and [motionEnabled] say whether GIFs may play. */
+    private fun mount(content: @Composable () -> Unit) {
+        val window =
+            object : WindowInfo {
+                override val isWindowFocused get() = focused
+            }
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                CompositionLocalProvider(
+                    LocalWindowInfo provides window,
+                    LocalSystemAnimationsEnabled provides motionEnabled,
+                ) {
+                    if (shown) content()
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val MESSAGE = request(0).messageIdHex
+        val FILE = reference(0).fileName
+        val GIF = reference(0).copy(mediaType = "image/gif")
+        val GIPHY = RemoteGiphyMedia("https://media.giphy.com/media/held/giphy.gif", null)
+        val PLAYING = RemoteGiphyMedia("https://media.giphy.com/media/playing/giphy.gif", null)
+        const val WAIT_MS = 10_000L
+
+        /** The attachment, the album tile and the GIPHY message. */
+        const val SURFACES = 3
+
+        /** Long enough for a row that loads by itself to show it. */
+        const val IDLE_FRAMES = 60
+    }
+}

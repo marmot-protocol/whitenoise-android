@@ -72,7 +72,7 @@
       {
         "surface": "Image bubble Retry captioned for lack of storage",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt",
-        "anchor": "R.string.media_storage_blocked",
+        "anchor": "load.failed && load.storageFailed ->",
         "test_ids": [
           "MED-035"
         ]
@@ -88,7 +88,7 @@
       {
         "surface": "Image grid tile Retry after a failed load",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt",
-        "anchor": "R.string.media_tap_to_retry",
+        "anchor": "load.failed -> MediaRetryAction(load.storageFailed",
         "test_ids": [
           "MED-001",
           "MED-035"
@@ -116,6 +116,14 @@
         "anchor": "val nativeState = controller.displayAttachmentNativeState(",
         "test_ids": [
           "MED-023"
+        ]
+      },
+      {
+        "surface": "Retry over a remembered picture whose animation failed to load",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt",
+        "anchor": "load.animationNeedsTap",
+        "test_ids": [
+          "MED-099"
         ]
       }
     ]

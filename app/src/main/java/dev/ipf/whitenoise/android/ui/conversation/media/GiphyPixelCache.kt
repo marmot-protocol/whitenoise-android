@@ -27,6 +27,23 @@ internal fun recentGiphyStill(
         ?.let(giphyStills::get)
 
 /**
+ * Whether the GIF at [url] needs a tap to load. This is true when its load [failed], or when [source] should animate
+ * the [shown] picture but has no bytes on this device and the row does not load them automatically or will not do so
+ * again. Paused motion needs no bytes.
+ */
+internal fun giphyNeedsTap(
+    failed: Boolean,
+    loadsByItself: Boolean,
+    source: InlineAnimationSource,
+    shown: DecodedAttachmentPresentation?,
+    url: String?,
+): Boolean {
+    if (failed || !source.enabled || !source.keepsStill(shown)) return failed
+    val held = !loadsByItself && (source.fileMissing || url?.let(giphyByteCache::get) == null)
+    return held || source.lostAgain
+}
+
+/**
  * Keeps recently decoded GIPHY pictures by address, within [maxBytes], so a returning tile or message needs no new
  * decode (#5949, #5953). Nothing recycles a picture it hands out: the pixels are freed once nobody refers to them.
  */

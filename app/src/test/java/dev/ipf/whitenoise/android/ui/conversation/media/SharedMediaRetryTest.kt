@@ -1,0 +1,204 @@
+package dev.ipf.whitenoise.android.ui.conversation.media
+
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.twoFrameGif
+import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.MediaPipeline
+import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
+import dev.ipf.whitenoise.android.media.sandbox.TestMediaDecodeTransport
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.enableAutomaticImages
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.groupController
+import dev.ipf.whitenoise.android.ui.conversation.messages.ConversationMsgMediaFixtures.holdAutomaticImages
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaGridTile
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedMediaTile
+import dev.ipf.whitenoise.android.ui.medialibrary.SharedPhotoShare
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
+
+/**
+ * Shared media covers the chat, so no attachment-open destination is set there. Retry and Download on a tile must load
+ * the file all the same, and Retry must be gone while it loads.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en-rUS-w360dp-h780dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SharedMediaRetryTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var fixture: MediaDownloadIntegrationFixture
+    private lateinit var controller: ConversationController
+    private val animations = InlineAnimationTestTransport()
+    private var shown by mutableStateOf(true)
+
+    /** Installs a decoder that hands out red stills and test animations. */
+    @Before
+    fun setUp() {
+        fixture = MediaDownloadIntegrationFixture()
+        controller = fixture.groupController()
+        fixture.enableAutomaticImages()
+        IsolatedMediaDecoder.installTestTransport(
+            object : MediaDecodeTransport by animations {
+                /** Red pixels. */
+                override fun decode(
+                    bytes: ByteArray,
+                    edge: Int,
+                    oriented: Boolean,
+                    operation: Int,
+                ): Bitmap = animations.pixels(Color.RED)
+            },
+        )
+    }
+
+    /** Drops the tile and the test decoder. */
+    @After
+    fun tearDown() {
+        composeRule.runOnIdle { shown = false }
+        composeRule.waitForIdle()
+        IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
+        fixture.close()
+    }
+
+    /** A GIF that kept its picture shows it throughout. It stays still, because GIFs never move in shared media. */
+    @Test
+    fun retryOverAGifPictureLoadsItsFile() {
+        composeRule.runOnIdle {
+            val still = DecodedAttachmentPresentation.Static(animations.pixels(Color.RED), animationDeferred = true)
+            val token = controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+            controller.cacheDecodedStill(MESSAGE, 0, still, MediaPipeline.THUMBNAIL_MAX_EDGE_PX, token)
+        }
+        mountTile("image/gif")
+        failFetch(1)
+        composeRule.onNodeWithContentDescription(FILE).assertIsDisplayed()
+        retryAsFetch(2)
+        failFetch(2)
+        retryAsFetch(3)
+        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+        awaitCondition { fixture.nativeAssetReads.get() > 0 }
+        composeRule.onNodeWithContentDescription(FILE).assertIsDisplayed()
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals(3, fixture.calls.size) }
+    }
+
+    /** A photo without a picture loads after Retry too. */
+    @Test
+    fun retryWithoutAPictureLoadsThePhoto() {
+        mountTile("image/png")
+        failFetch(1)
+        composeRule.onAllNodesWithContentDescription(FILE).assertCountEquals(0)
+        retryAsFetch(2)
+        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+        awaitPicture()
+        retryButtons().assertCountEquals(0)
+    }
+
+    /** While images wait for a tap, the Download arrow loads the photo, and one tap fetches it once. */
+    @Test
+    fun downloadLoadsAPhotoThatWaitsForATap() {
+        composeRule.runOnIdle { fixture.holdAutomaticImages() }
+        mountTile("image/png")
+        composeRule.waitUntil(WAIT_MS) { downloadButtons().fetchSemanticsNodes().isNotEmpty() }
+        composeRule.runOnIdle { assertEquals("Nothing is fetched before a tap", 0, fixture.calls.size) }
+        downloadButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == 1 }
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        awaitPicture()
+        downloadButtons().assertCountEquals(0)
+        retryButtons().assertCountEquals(0)
+        composeRule.runOnIdle { assertEquals("One tap fetches once", 1, fixture.calls.size) }
+    }
+
+    /** Waits until the tile shows its picture. */
+    private fun awaitPicture() =
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithContentDescription(FILE).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    /** Fails the nth fetch as a lost connection does, and waits for the tile to offer Retry. */
+    private fun failFetch(count: Int) {
+        awaitCondition { fixture.calls.size == count }
+        composeRule.runOnIdle { fixture.calls.last().fail(IOException("offline")) }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /**
+     * Taps Retry and waits until the button is gone and the tile itself has asked for the file while the nth fetch is
+     * still running. Retry starts the fetch before the tile looks for the file. If the test finishes the fetch first,
+     * the tile finds the file already on the device and rightly does not read it, so the test has nothing to observe.
+     */
+    private fun retryAsFetch(count: Int) {
+        val asked = fixture.explicitDemands.get()
+        retryButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == count && fixture.explicitDemands.get() > asked }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Every Retry button on screen. */
+    private fun retryButtons() = buttons(R.string.media_tap_to_retry)
+
+    /** Every Download button on screen. */
+    private fun downloadButtons() = buttons(R.string.media_tap_to_download)
+
+    /** Every node that an app string describes. */
+    private fun buttons(id: Int) =
+        composeRule.onAllNodesWithContentDescription(
+            ApplicationProvider.getApplicationContext<android.content.Context>().getString(id),
+        )
+
+    /** Polls [condition] on the main thread. */
+    private fun awaitCondition(condition: () -> Boolean) =
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.waitForIdle()
+            composeRule.runOnIdle(condition)
+        }
+
+    /** Mounts the production shared media tile. */
+    private fun mountTile(mediaType: String) {
+        val share = SharedPhotoShare()
+        val tile = SharedMediaTile(MESSAGE, 0, reference(0).copy(mediaType = mediaType), false, 1uL, "02", false)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (shown) {
+                    Box(Modifier.size(240.dp)) { SharedMediaGridTile(tile, controller, fixture.state, share) {} }
+                }
+            }
+        }
+    }
+
+    private companion object {
+        val MESSAGE = request(0).messageIdHex
+        val FILE = reference(0).fileName
+        const val WAIT_MS = 10_000L
+    }
+}

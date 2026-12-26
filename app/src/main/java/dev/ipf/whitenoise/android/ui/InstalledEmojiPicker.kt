@@ -141,7 +141,12 @@ internal fun rememberComposerEmojiLibrary(
 ): CustomEmojiSet {
     val local = LocalCustomEmoji.current
     return remember(local, installed, conversation) {
-        CustomEmojiSet(local.entries, installed ?: local.installed, conversation ?: local.conversation)
+        CustomEmojiSet(
+            local.entries,
+            installed ?: local.installed,
+            conversation ?: local.conversation,
+            local.undrawable,
+        )
     }
 }
 

@@ -235,7 +235,7 @@ private suspend fun downloadForegroundAutomaticImageBytes(
         target.controller.automaticAttachmentDownloadSuppressed(target.messageIdHex, target.attachmentIndex) ||
             (cacheKey != null && !target.appState.attachmentUserActions.admissible(cacheKey, ticket))
     }
-    val local = localAttachmentBytes(target.controller, target.messageIdHex, target.attachmentIndex, mine)
+    val local = localAttachmentBytesOrNull(target.controller, target.messageIdHex, target.attachmentIndex, mine)
     if (local != null) {
         tracker.clearPolicyBlock()
         return local

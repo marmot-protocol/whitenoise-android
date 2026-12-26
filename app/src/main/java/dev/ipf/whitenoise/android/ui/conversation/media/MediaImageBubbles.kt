@@ -29,10 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -133,7 +131,7 @@ internal fun MediaImageBubble(
         if (isSeededPreview) return
         onOpenConversationMedia(singleAttachmentViewerOpenRequest(record, attachmentIndex, reference, mine))
     }
-    val retryDownload = { retryAttachmentDownload(controller, key, attachmentIndex, load.markFailed) }
+    val retryDownload = { retryAttachmentDownload(controller, key, attachmentIndex, load) }
 
     // A GIF is framed by the prototype's fixed banner instead of its own aspect ratio.
     val gifFrame =
@@ -158,7 +156,7 @@ internal fun MediaImageBubble(
             ),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            val requestOnce: () -> Unit = { controller.requestAttachmentDownload(key, attachmentIndex) }
+            val requestOnce = { requestAttachmentDownload(controller, key, attachmentIndex, load) }
             val downloadingLabel = stringResource(R.string.media_downloading)
             val openingLabel = stringResource(R.string.media_opening)
             val openLabel = stringResource(R.string.media_open)
@@ -179,6 +177,7 @@ internal fun MediaImageBubble(
                             ).mediaViewerThumbnail(key, attachmentIndex, reference.sourceEpoch)
                             .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
                 )
+                if (load.animationNeedsTap) MediaRetryAction(load.storageFailed, retryDownload)
             } else {
                 ThumbhashBackdrop(reference.thumbhash)
                 when {
@@ -188,12 +187,7 @@ internal fun MediaImageBubble(
                     // A load parked for lack of free space names storage beside its Retry.
                     load.failed && load.storageFailed ->
                         TileTransferControl(storageBlockedTileTransfer(), onRetry = retryDownload, showCaption = true)
-                    load.failed ->
-                        MediaCircleAction(
-                            icon = ImageVector.vectorResource(R.drawable.ic_refresh),
-                            contentDescription = stringResource(R.string.media_tap_to_retry),
-                            onClick = retryDownload,
-                        )
+                    load.failed -> MediaRetryAction(storageFailed = false, retryDownload)
                     load.transfer.visible -> GridTileTransfer(load.transfer, retryDownload, requestOnce, true)
                     // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
                     !load.startDownload && !load.downloadActionReady -> Unit
@@ -455,8 +449,8 @@ internal fun MediaImageGridTile(
             isSeededPreview = isSeededPreview,
         )
 
-    val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load.markFailed) }
-    val requestDownload: () -> Unit = { controller.requestAttachmentDownload(messageIdHex, attachmentIndex) }
+    val retryDownload = { retryAttachmentDownload(controller, messageIdHex, attachmentIndex, load) }
+    val requestDownload = { requestAttachmentDownload(controller, messageIdHex, attachmentIndex, load) }
     val ready = load.presentation != null && !load.transfer.cancelling
     Box(
         modifier =
@@ -485,20 +479,14 @@ internal fun MediaImageGridTile(
                         .mediaViewerThumbnail(messageIdHex, attachmentIndex, reference.sourceEpoch, gridTile = true)
                         .reportMediaApplyAfterDraw(load.mediaApplyHostAttempt),
             )
+            // The "+N" tile stands for the rest of the album, so it keeps its count and opens the viewer.
+            if (load.animationNeedsTap && overflowCount == 0) MediaRetryAction(load.storageFailed, retryDownload)
         } else {
             ThumbhashBackdrop(reference.thumbhash)
             when {
                 isSeededPreview -> Unit
                 load.tooLargeToPreview -> MediaTooLargeToPreviewControl(onOpen = onTap)
-                load.failed ->
-                    MediaCircleAction(
-                        icon = ImageVector.vectorResource(R.drawable.ic_refresh),
-                        contentDescription =
-                            stringResource(
-                                if (load.storageFailed) R.string.media_storage_blocked else R.string.media_tap_to_retry,
-                            ),
-                        onClick = retryDownload,
-                    )
+                load.failed -> MediaRetryAction(load.storageFailed, retryDownload)
                 load.transfer.visible -> GridTileTransfer(load.transfer, retryDownload, requestDownload)
                 // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
                 !load.startDownload && !load.downloadActionReady -> Unit
@@ -813,6 +801,13 @@ internal fun rememberImageLoadState(
         }
     }
 
+    val loadForReader = {
+        promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
+        if (failed) reloadToken++
+        failed = false
+        materializationIntent = materializationIntent.afterInteractiveRequest()
+        availabilityProbe++
+    }
     persistedAttachmentDownloadEffect(
         messageIdHex = messageIdHex,
         attachmentIndex = attachmentIndex,
@@ -820,15 +815,7 @@ internal fun rememberImageLoadState(
         controller = controller,
         appState = appState,
         isReady = { downloadReady },
-        ensureMaterialization = {
-            promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
-            if (failed) {
-                failed = false
-                reloadToken++
-            }
-            materializationIntent = materializationIntent.afterInteractiveRequest()
-            availabilityProbe++
-        },
+        ensureMaterialization = { loadForReader() },
     )
     PersistStaticDisplayThumbnailEffect(loadTarget, owner, presentation, presentationMaxEdgePx, presentationPersisted)
     return ImageLoadState(
@@ -845,5 +832,6 @@ internal fun rememberImageLoadState(
         animationSource = animationSource,
         mediaApplyHostAttempt = mediaApplyHostAttempt,
         markFailed = { markFailed(it) },
+        loadForReader = { loadForReader() },
     )
 }

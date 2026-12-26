@@ -23,6 +23,9 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
 import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -53,19 +56,27 @@ internal class CustomEmoji(
 
     /** Whether the file has an extension the sender can upload. */
     val sendable: Boolean = CustomEmojiStore.hasSendableExtension(file)
+
+    /** The store's key for artwork that decodes on first render. */
+    val cacheKey: String? get() = (art as? EmojiArt.Deferred)?.key as? String
 }
 
-/** The user's emoji in shortcode order. */
+/**
+ * The user's emoji in shortcode order. [undrawable] holds the codes whose last decode gave nothing. They stay in
+ * [entries] for Settings and count as absent everywhere else, so other artwork for the code or the code itself shows.
+ */
 @Immutable
 internal class CustomEmojiSet(
     val entries: List<CustomEmoji>,
     val installed: InstalledEmojiPicker? = null,
     val conversation: ConversationEmojiPicker? = null,
+    val undrawable: Set<String> = emptySet(),
 ) {
-    private val byShortcode = entries.associateBy { it.shortcode }
+    private val drawable = entries.filterNot { it.shortcode in undrawable }
+    private val byShortcode = drawable.associateBy { it.shortcode }
 
     /** The emoji that can be composed and sent, leaving out render-only legacy files. */
-    val sendable: List<CustomEmoji> = entries.filter { it.sendable }
+    val sendable: List<CustomEmoji> = drawable.filter { it.sendable }
 
     /** Installed codes follow device-local artwork and keep a stable collision winner. */
     val composerShortcodes: List<String> =
@@ -91,12 +102,12 @@ internal class CustomEmojiSet(
 
     /** Prebuilt inline-content map for bundled + device-local shortcodes, shared across text leaves. */
     val inlineContent: Map<String, InlineTextContent> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        if (entries.isEmpty()) {
+        if (drawable.isEmpty()) {
             EmojiShortcodes.builtinInlineContent
         } else {
-            buildMap(EmojiShortcodes.builtinInlineContent.size + this@CustomEmojiSet.entries.size * 2) {
+            buildMap(EmojiShortcodes.builtinInlineContent.size + drawable.size * 2) {
                 putAll(EmojiShortcodes.builtinInlineContent)
-                for (emoji in this@CustomEmojiSet.entries) {
+                for (emoji in drawable) {
                     if (emoji.shortcode !in this) {
                         val entry = emojiInlineTextContent(emoji.art)
                         put(emoji.shortcode, entry)
@@ -155,6 +166,15 @@ internal class CustomEmojiStore(
             maxEntryBytes = maxCacheBytes,
             sizeOf = { DisplayBitmaps.byteCount(it.asAndroidBitmap()) },
         )
+
+    /** Cache keys of the listed files whose last decode gave nothing. Guarded by [cacheLock]. */
+    private val undrawableKeys = HashSet<String>()
+
+    /** Cache keys that used their timed retry since they were last drawn or trimmed. Guarded by [cacheLock]. */
+    private val retriedKeys = HashSet<String>()
+
+    /** The [undrawableKeys] that still have their timed retry. */
+    private val timedRetries = MutableStateFlow<Set<String>>(emptySet())
     private var loaded = false
 
     var emoji: CustomEmojiSet by mutableStateOf(CustomEmojiSet.Empty)
@@ -217,12 +237,33 @@ internal class CustomEmojiStore(
         }
     }
 
-    /** Releases decoded custom-emoji bitmaps to [trim]'s share while preserving saved shortcode metadata. */
+    /**
+     * Gives each emoji that could not be decoded one more try, once the decoder no longer refuses its file. A file that
+     * fails again waits for the next [trimMemory], so a broken one neither flickers nor costs a decode every minute.
+     */
+    suspend fun retryFailedDecodes() {
+        timedRetries.collectLatest { keys ->
+            if (keys.isEmpty()) return@collectLatest
+            delay(FAILED_DECODE_RETRY_MS)
+            synchronized(cacheLock) {
+                retriedKeys.addAll(keys)
+                undrawableKeys.removeAll(keys)
+                publishEntries()
+            }
+        }
+    }
+
+    /**
+     * Releases decoded custom-emoji bitmaps to [trim]'s share while preserving saved shortcode metadata. An emoji that
+     * could not be decoded is tried again the next time it is drawn.
+     */
     fun trimMemory(trim: PresentationMemoryTrim) {
         trimGeneration.incrementAndGet()
         val targetBytes = trim.targetBytes(maxCacheBytes)
         synchronized(cacheLock) {
             artworkCache.trimToSize(targetBytes)
+            retriedKeys.removeAll(liveCacheKeys)
+            if (undrawableKeys.removeAll(liveCacheKeys)) publishEntries()
         }
     }
 
@@ -275,6 +316,10 @@ internal class CustomEmojiStore(
     /**
      * Decodes [file] off the main thread and caches it under [cacheKey], unless the entry was replaced or removed
      * meanwhile or a memory trim ran during the decode. The caller still receives the pixels in either case.
+     *
+     * A decode that gives nothing leaves the entry listed but marks it, so its shortcode is shown instead of a gap. The
+     * decoder also gives nothing when it was busy or had to restart, so [retryFailedDecodes] and [trimMemory] lift the
+     * mark again.
      */
     private suspend fun decodeAndCache(
         cacheKey: String,
@@ -282,58 +327,56 @@ internal class CustomEmojiStore(
     ): ImageBitmap? {
         synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return it }
         val capturedTrimGen = trimGeneration.get()
-        var undecodable = false
-        val decoded =
-            decodeSemaphore.withPermit {
-                synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
-                val stillLive = synchronized(cacheLock) { cacheKey in liveCacheKeys }
-                if (!stillLive) return@withPermit null
-                val image =
-                    withContext(Dispatchers.IO) {
-                        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
-                        if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
-                        decodeImage(bytes, domain())
-                    }
-                if (image == null) {
-                    undecodable = true
-                    return@withPermit null
+        return decodeSemaphore.withPermit {
+            synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
+            val stillLive = synchronized(cacheLock) { cacheKey in liveCacheKeys }
+            if (!stillLive) return@withPermit null
+            val image =
+                withContext(Dispatchers.IO) {
+                    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@withContext null
+                    if (bytes.isEmpty() || bytes.size > MAX_BYTES) return@withContext null
+                    decodeImage(bytes, domain())
                 }
-                synchronized(cacheLock) {
-                    if (cacheKey !in liveCacheKeys) return@withPermit null
-                    if (trimGeneration.get() == capturedTrimGen) {
-                        artworkCache.put(cacheKey, image)
-                    }
+            synchronized(cacheLock) {
+                if (cacheKey !in liveCacheKeys) return@withPermit null
+                if (image != null && trimGeneration.get() == capturedTrimGen) {
+                    artworkCache.put(cacheKey, image)
                 }
-                image
+                // Another copy may have decoded the same file while this one failed.
+                val drawn = image ?: artworkCache.get(cacheKey)
+                recordDecode(cacheKey, drawn != null)
+                drawn
             }
-        if (undecodable) dropUndecodable(cacheKey)
-        return decoded
-    }
-
-    /**
-     * Unlists the entry whose artwork under [cacheKey] decoded to nothing, so its shortcode stays plain text in
-     * messages, the composer and the picker, as a file that failed to decode at scan time always did.
-     */
-    private suspend fun dropUndecodable(cacheKey: String) {
-        mutex.withLock {
-            val remaining = emoji.entries.filterNot { (it.art as? EmojiArt.Deferred)?.key == cacheKey }
-            if (remaining.size != emoji.entries.size) publishEntries(remaining)
         }
     }
 
-    /** Publishes [entries] and evicts cached artwork for any entry that is no longer listed. */
-    private fun publishEntries(entries: List<CustomEmoji>) {
-        val nextKeys = entries.mapNotNullTo(HashSet(entries.size)) { (it.art as? EmojiArt.Deferred)?.key as? String }
+    /** Marks the file behind [cacheKey] when it could not be decoded, or unmarks it. The caller holds [cacheLock]. */
+    private fun recordDecode(
+        cacheKey: String,
+        decoded: Boolean,
+    ) {
+        if (decoded) retriedKeys.remove(cacheKey)
+        val changed = if (decoded) undrawableKeys.remove(cacheKey) else undrawableKeys.add(cacheKey)
+        if (changed) publishEntries()
+    }
+
+    /** Publishes [entries] with their marks. An entry that is no longer listed loses its artwork and mark. */
+    private fun publishEntries(entries: List<CustomEmoji> = emoji.entries) {
+        val nextKeys = entries.mapNotNullTo(HashSet(entries.size)) { it.cacheKey }
+        // A screen that already read the new store must hear about its first list.
+        if (!loaded) Snapshot.notifyObjectsInitialized()
         synchronized(cacheLock) {
             liveCacheKeys.clear()
             liveCacheKeys.addAll(nextKeys)
             for (cachedKey in artworkCache.keysSnapshot()) {
                 if (cachedKey !in nextKeys) artworkCache.remove(cachedKey)
             }
+            undrawableKeys.retainAll(nextKeys)
+            retriedKeys.retainAll(nextKeys)
+            val undrawable = entries.filter { it.cacheKey in undrawableKeys }.mapTo(HashSet()) { it.shortcode }
+            emoji = CustomEmojiSet(entries, undrawable = undrawable)
+            timedRetries.value = undrawableKeys - retriedKeys
         }
-        // A screen that already read the new store must hear about its first list.
-        if (!loaded) Snapshot.notifyObjectsInitialized()
-        emoji = CustomEmojiSet(entries)
     }
 
     /**
@@ -362,6 +405,9 @@ internal class CustomEmojiStore(
         const val DIRECTORY = "emoji"
         internal const val DEFAULT_ARTWORK_CACHE_MAX_BYTES = 8L * 1024L * 1024L
         private const val DECODE_CONCURRENCY = 2
+
+        /** Longer than the decoder refuses a file that failed, or the retry would be refused as well. */
+        internal const val FAILED_DECODE_RETRY_MS = MediaDecodePolicy.REFUSAL_TTL_MS + 1_000L
 
         /** Whether [file] has an emoji image extension, ignoring case like the sender does. */
         fun hasSendableExtension(file: File): Boolean = file.extension.lowercase(Locale.ROOT) in SENDABLE_EXTENSIONS
@@ -513,13 +559,14 @@ private fun imageExtension(
     }
 }
 
-/** The process-wide store, loaded on first use. */
+/** The process-wide store, loaded on first use. While shown, it gives failed emoji their timed retry. */
 @Composable
 internal fun rememberCustomEmojiStore(context: Context = LocalContext.current): CustomEmojiStore {
     val application = context.applicationContext as WhiteNoiseApplication
     val store = remember(application) { application.customEmojiStore }
     LaunchedEffect(store) {
         store.load()
+        store.retryFailedDecodes()
     }
     return store
 }
