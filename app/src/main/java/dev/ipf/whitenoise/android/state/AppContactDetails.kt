@@ -53,7 +53,7 @@ internal class AppContactDetails(
     internal var contactNicknameRevision by mutableIntStateOf(0)
         private set
 
-    /** Invalidates nickname-keyed projections after the sign-out clear removes an account's nicknames. */
+    /** Invalidates nickname-keyed projections after sign-out, or after a wipe removes an account's nicknames. */
     internal fun bumpContactNicknameRevision() {
         contactNicknameRevision += 1
     }
@@ -64,7 +64,7 @@ internal class AppContactDetails(
         nickname: String,
     ) {
         val account = contactNicknameAccountRefForAccess(host.activeAccountRef, host.accounts, accountIdHex) ?: return
-        // Reject instead of racing an in-flight sign-out clear: a write landing
+        // Reject instead of racing an in-flight wipe clear: a write landing
         // after the clearing commit would resurrect the account's contact data.
         if (host.isContactRefBeingCleared(account)) return
         val updated =

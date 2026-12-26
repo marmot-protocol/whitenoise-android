@@ -52,7 +52,7 @@ internal class BulkChatDepartureSuccessorTest : ComposerExpansionDestructiveLife
         }
         try {
             runBlocking {
-                val titles = GroupTitleCopy("", "", "Group")
+                val titles = GroupTitleCopy("", { "" }, "Group")
                 val request = PendingChatDeparture(emptyList(), chats, fixture.appState, titles)
                 val leave = bulkLeaveCallbacks(chats, ui, { true }, { false })
                 val delete = departureCallbacks(request, chats, ui, { true }, { false })

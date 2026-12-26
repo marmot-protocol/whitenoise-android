@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
 import dev.ipf.whitenoise.android.state.StateRecords
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 
@@ -75,6 +76,7 @@ internal object GlobalSearchTestFixtures {
     private const val ACCOUNT = "personal"
 
     /** A controller whose batches run as children of the test, with the given local hides, owner check and clock. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun TestScope.controller(
         reader: GlobalSearchTimelineReader,
         hidden: (String) -> Set<String>? = { emptySet() },
@@ -89,6 +91,7 @@ internal object GlobalSearchTestFixtures {
                 isCurrent = isCurrent,
                 nowMillis = nowMillis,
                 ioDispatcher = StandardTestDispatcher(testScheduler),
+                clock = testScheduler.timeSource,
             ),
     )
 
