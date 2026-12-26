@@ -195,6 +195,51 @@ class NotificationPostPacerTest {
             assertTrue("turn must be released after inline-resumed waiter finishes", pacer.awaitSlotWithin(500L))
         }
 
+    /** Cancelling awaitSlotWithin while its timer is shutting down after turn handoff still releases the turn. */
+    @Test
+    fun cancelledBoundedWaiterReleasesGrantedTurn() =
+        runBlocking {
+            val clock = AtomicLong(0L)
+            val holderInSleep = CompletableDeferred<Unit>()
+            val releaseHolder = CompletableDeferred<Unit>()
+            val timerStarted = CompletableDeferred<Unit>()
+            var cancelBounded: () -> Unit = {}
+            val pacer =
+                NotificationPostPacer(
+                    refillIntervalMillis = 10L,
+                    burstCapacity = 1,
+                    nowMillis = clock::get,
+                    sleep = { millis ->
+                        when {
+                            millis == 10L && holderInSleep.complete(Unit) -> {
+                                releaseHolder.await()
+                                clock.addAndGet(millis)
+                            }
+                            millis >= 500L -> {
+                                timerStarted.complete(Unit)
+                                try {
+                                    delay(millis)
+                                } finally {
+                                    cancelBounded()
+                                }
+                                clock.addAndGet(millis)
+                            }
+                            else -> clock.addAndGet(millis)
+                        }
+                    },
+                )
+            pacer.awaitSlot()
+            val holder = launch(Dispatchers.Default) { pacer.awaitSlot() }
+            withTimeout(5_000L) { holderInSleep.await() }
+            val bounded = launch(Dispatchers.Default) { pacer.awaitSlotWithin(500L) }
+            cancelBounded = { bounded.cancel() }
+            withTimeout(5_000L) { timerStarted.await() }
+            releaseHolder.complete(Unit)
+            holder.join()
+            bounded.join()
+            assertTrue("turn must remain free after post-grant cancellation", pacer.awaitSlotWithin(500L))
+        }
+
     /**
      * Replays the pacer's timing through the rate estimate Android sheds updates by, with the smoothing of Android
      * 14 and of Android 16. A busy chat's updates run at the paced rate, any number of first cards land at once,

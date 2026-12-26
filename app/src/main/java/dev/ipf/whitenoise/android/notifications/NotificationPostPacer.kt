@@ -120,27 +120,32 @@ class NotificationPostPacer(
                 if (deadline - nowMillis() <= 0L) return false
                 TurnWaiter().also(turnWaiters::addLast)
             }
-        return coroutineScope {
-            val timer =
-                launch {
-                    while (true) {
-                        val remaining = deadline - nowMillis()
-                        if (remaining <= 0L) {
-                            synchronized(turnLock) { waiter.signal.complete(Unit) }
-                            return@launch
+        var returned = false
+        try {
+            val granted =
+                coroutineScope {
+                    val timer =
+                        launch {
+                            while (true) {
+                                val remaining = deadline - nowMillis()
+                                if (remaining <= 0L) {
+                                    synchronized(turnLock) { waiter.signal.complete(Unit) }
+                                    return@launch
+                                }
+                                sleep(remaining)
+                            }
                         }
-                        sleep(remaining)
+                    try {
+                        waiter.signal.await()
+                        synchronized(turnLock) { waiter.granted }
+                    } finally {
+                        timer.cancel()
                     }
                 }
-            var granted = false
-            try {
-                waiter.signal.await()
-                granted = synchronized(turnLock) { waiter.granted }
-            } finally {
-                timer.cancel()
-                if (!granted) cancelTurnWaiter(waiter)
-            }
-            granted
+            returned = granted
+            return granted
+        } finally {
+            if (!returned) cancelTurnWaiter(waiter)
         }
     }
 
