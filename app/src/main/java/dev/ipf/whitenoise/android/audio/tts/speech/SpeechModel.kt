@@ -7,7 +7,7 @@ const val SPEECH_VERBALIZER_VERSION = 1
 const val SPEECH_PREPARATION_VERSION = 1
 const val SPEECH_PREPARATION_MAX_OUTPUT_CHARS = 32_000
 const val SPEECH_PREPARATION_MAX_NODES = 4_096
-private val SPOKEN_WORD_PATTERN = Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)*")
+private val SPOKEN_WORD_PATTERN = Regex("[\\p{L}\\p{N}]+(?:['’][\\p{L}]+)*+")
 
 enum class SpeechRole { Prose, InlineCode, CodeBlock, Diagram, Math }
 
@@ -117,7 +117,7 @@ data class PreparedUtterance(
 ) {
     val spokenWords: List<TtsTextRange> get() =
         SPOKEN_WORD_PATTERN
-            .findAll(engineText)
+            .scanAll(engineText)
             .map {
                 TtsTextRange(
                     it.range.first,

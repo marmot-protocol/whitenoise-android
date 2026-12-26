@@ -193,7 +193,7 @@ class DeviceManagementContentTest {
                 ) {
                     assertEquals(account, accountRef)
                     assertEquals(target.slotIdHex, slotIdHex)
-                    throw MarmotKitException.Runtime("device group refused: device_link_pending")
+                    throw MarmotKitException.Refused("device_link_pending")
                 }
             }
         val state =

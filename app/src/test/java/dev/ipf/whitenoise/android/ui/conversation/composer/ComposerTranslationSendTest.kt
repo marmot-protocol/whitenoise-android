@@ -182,6 +182,30 @@ class ComposerTranslationSendTest {
         composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
     }
 
+    /**
+     * A keyboard Send on the translation that waits only for the model check's read, with no recipient preview, is for
+     * that translation. Closing translate mode during the read ends it, so the source text never goes out in its place.
+     */
+    @Test
+    fun closingTranslateModeWhileTheModelCheckReadsSendsNothing() {
+        val translation = translateMode()
+        render(
+            translation,
+            agentModelGate = { outgoing ->
+                // The source text's recipients are known at once, the translation's are still being read.
+                composerModelSendCheckFor(outgoing, emptySet<String>().takeIf { outgoing == DRAFT }, 0L) { true }
+            },
+        )
+        composeRule.waitUntil { translation.outgoingFor(DRAFT) == "de:Hello" }
+        composeRule.onNode(hasSetTextAction()).performImeAction()
+        composeRule.runOnIdle {
+            assertTrue(sent.isEmpty())
+            translation.close()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals("the source text never goes out", emptyList<String>(), sent) }
+    }
+
     /** The preview stays idle during capture and refreshes the full editable draft after Paste. */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -363,7 +387,10 @@ class ComposerTranslationSendTest {
             settleMillis = 0L,
         ).also { it.toggle() }
 
-    /** Renders the real composer with [translation] supplied and every send path recorded into [sent]. */
+    /**
+     * Renders the real composer with [translation] supplied and every send path recorded into [sent], with an optional
+     * [agentRecipientPreview] and [agentModelGate].
+     */
     private fun render(
         translation: ComposerTranslationState,
         replyingTo: AppMessageRecordFfi? = null,
@@ -372,6 +399,7 @@ class ComposerTranslationSendTest {
         textState: ComposerTextState = ComposerTextState(TextFieldValue(DRAFT)),
         voice: VoiceRecordingController? = null,
         agentRecipientPreview: (@Composable (String) -> ComposerAgentRecipientPreview?)? = null,
+        agentModelGate: ComposerModelGate? = null,
     ) {
         composeRule.setContent {
             WhiteNoiseTheme {
@@ -396,6 +424,7 @@ class ComposerTranslationSendTest {
                         dictationGroupIdHex = GROUP,
                         composerTranslation = translation,
                         agentRecipientPreview = agentRecipientPreview,
+                        agentModelGate = agentModelGate,
                         textState = textState,
                     )
                 }

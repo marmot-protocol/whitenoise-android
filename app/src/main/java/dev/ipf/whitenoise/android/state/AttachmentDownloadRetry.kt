@@ -2,6 +2,21 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AttachmentTransferStateFfi
 
+/** Uses a per-attachment Retry guard unless a file-card gesture shares the viewer delivery fence. */
+internal fun AttachmentOpenCoordinator.retryActionGuard(
+    cacheKey: String,
+    fenceAcrossAttachments: Boolean,
+): () -> Boolean =
+    if (fenceAcrossAttachments) {
+        val token = beginUserAction()
+        val check: () -> Boolean = { isCurrentUserAction(token) }
+        check
+    } else {
+        val action = beginRetryAction(cacheKey)
+        val check: () -> Boolean = { isCurrentRetryAction(action) }
+        check
+    }
+
 /** Starts the native Retry shared by the chat card and a file library tap. */
 internal fun WhiteNoiseAppState.startAttachmentDownloadRetry(
     request: AttachmentTransferRequest,

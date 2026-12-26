@@ -30,9 +30,10 @@ internal fun PeerKeyMissingReview(
     feedback: (@Composable () -> Unit)? = null,
 ) {
     val name = warningDisplayName(contactName)
+    val pinned = notice.alert.pinnedPqKeyHashHex != null
     ConfirmDialog(
-        title = peerKeyTitle(missing = true, contactName),
-        message = peerKeyUpgradeText(notice, name),
+        title = peerKeyTitle(missing = true, contactName = contactName, pinned = pinned),
+        message = peerKeyMissingBody(pinned = pinned, name = name),
         identity = {
             feedback?.invoke()
             PeerKeyIdentity(IdentityFormatter.short(npub))
@@ -50,37 +51,18 @@ internal fun PeerKeyMissingReview(
     )
 }
 
-/**
- * The whole explanation. MDK had a quantum-safe key for a contact with a pinned one, so a device without it may not
- * be theirs, and the last line says to check with them.
- */
+/** Explains a missing quantum-safe key: routine update prompt, or device check when a key is already pinned. */
 @Composable
-private fun peerKeyUpgradeText(
-    notice: PeerKeyNotice,
+internal fun peerKeyMissingBody(
+    pinned: Boolean,
     name: String?,
 ): String =
-    listOfNotNull(
-        peerKeyUpgradeState(name),
-        peerKeyUpgradeStep(name, notice.held),
-        notice.alert.pinnedPqKeyHashHex?.let { stringResource(R.string.peer_key_upgrade_check) },
-    ).joinToString("\n\n")
-
-/** What is missing and what still protects the messages. [name] is already sanitized and isolated. */
-@Composable
-internal fun peerKeyUpgradeState(name: String?): String =
-    name?.let { stringResource(R.string.peer_key_upgrade_state_named, it) }
-        ?: stringResource(R.string.peer_key_upgrade_state_unnamed)
-
-/** What to ask the contact, and the way on without it when the notice is [held]. */
-@Composable
-private fun peerKeyUpgradeStep(
-    name: String?,
-    held: Boolean,
-): String {
-    val named = if (held) R.string.peer_key_upgrade_ask_or_continue_named else R.string.peer_key_upgrade_ask_named
-    val unnamed = if (held) R.string.peer_key_upgrade_ask_or_continue_unnamed else R.string.peer_key_upgrade_ask_unnamed
-    return name?.let { stringResource(named, it) } ?: stringResource(unnamed)
-}
+    if (pinned) {
+        stringResource(R.string.peer_key_pinned_missing_body)
+    } else {
+        name?.let { stringResource(R.string.peer_key_upgrade_state_named, it) }
+            ?: stringResource(R.string.peer_key_upgrade_state_unnamed)
+    }
 
 /** The contact's ID in a quiet line, left-to-right in every locale, since names can be copied. */
 @Composable
@@ -119,7 +101,8 @@ internal fun peerKeyNoticeDetail(
 ): String? =
     when {
         notice.held && !heldNoticeFitsDetail() -> null
-        notice.alert.observedPqKeyHashHex == null -> peerKeyUpgradeState(name)
+        notice.alert.observedPqKeyHashHex == null ->
+            peerKeyMissingBody(pinned = notice.alert.pinnedPqKeyHashHex != null, name = name)
         name != null -> stringResource(R.string.peer_key_changed_detail_named, name)
         else -> stringResource(R.string.peer_key_changed_detail_unnamed)
     }
