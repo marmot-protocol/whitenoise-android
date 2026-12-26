@@ -258,6 +258,7 @@ internal class PushTokenPreferences(
                 KEY_PUSH_WAKE_CATCH_UP_SEQUENCE,
                 KEY_WAKE_ATTEMPTS,
                 KEY_WAKE_RETRY_AT,
+                KEY_WAKE_REOPEN_REQUESTED,
             )
         val PUSH_KEYS =
             setOf(
@@ -272,6 +273,7 @@ internal class PushTokenPreferences(
                 KEY_PUSH_WAKE_CATCH_UP_SEQUENCE,
                 KEY_WAKE_ATTEMPTS,
                 KEY_WAKE_RETRY_AT,
+                KEY_WAKE_REOPEN_REQUESTED,
                 KEY_PENDING_CLEARS,
                 KEY_PENDING_DISABLES,
                 KEY_PENDING_RESTORES,
@@ -298,6 +300,7 @@ internal class PushTokenPreferences(
                 KEY_PENDING_FCM_TOKEN_DELETE,
                 KEY_PENDING_NATIVE_PUSH_REGISTRATION_SYNC,
                 KEY_PENDING_PUSH_WAKE_CATCH_UP,
+                KEY_WAKE_REOPEN_REQUESTED,
                 -> value is Boolean
                 KEY_NATIVE_PUSH_REGISTRATION_SYNC_ATTEMPTS,
                 KEY_WAKE_ATTEMPTS,

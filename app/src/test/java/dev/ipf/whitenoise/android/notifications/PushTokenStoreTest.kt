@@ -149,6 +149,53 @@ class PushTokenStoreTest {
         assertEquals(0L, store.pushWakeRetryDelay(1_000L))
     }
 
+    /** A wake or lifecycle edge during the cooldown owes one reopen that only the cooldown's end can spend, once. */
+    @Test
+    fun edgeDuringCooldownOwesOneReopenSpentOnlyAfterTheCooldown() {
+        val store = store()
+        assertTrue(store.recordPendingPushWakeCatchUp())
+        repeat(PUSH_WAKE_MAX_ATTEMPTS) { assertTrue(store.claimPushWakeAttempt(1_000L) != null) }
+
+        assertTrue(store.recordPendingPushWakeCatchUpAndAdmitEpisode(100_000L))
+        assertTrue(store.pushWakeReopenRequested())
+        assertTrue(store.reopenRequestedPushWakeEpisode(240_999L))
+        assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+
+        assertTrue(store.reopenRequestedPushWakeEpisode(241_000L))
+        assertEquals(0, store.pushWakeAttempts())
+        assertFalse(store.pushWakeReopenRequested())
+
+        repeat(PUSH_WAKE_MAX_ATTEMPTS) { assertTrue(store.claimPushWakeAttempt(241_000L) != null) }
+        assertTrue(store.reopenRequestedPushWakeEpisode(481_000L))
+        assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+
+        assertTrue(store.admitPushWakeEpisode(300_000L))
+        assertTrue(store.pushWakeReopenRequested())
+    }
+
+    /** Success, acknowledgement and an abandoned reservation each drop an owed reopen with the episode it belonged to. */
+    @Test
+    fun endedEpisodeDropsItsOwedReopen() {
+        val endings =
+            listOf<(PushTokenStore, PushWakeAttemptClaim) -> Boolean>(
+                { store, _ -> store.completePushWakeAttempt() },
+                { store, _ -> store.clearPendingPushWakeCatchUp(store.pendingPushWakeCatchUpGeneration()) },
+                { store, claim -> store.releasePushWakeAttempt(claim) },
+            )
+        for (end in endings) {
+            val store = store()
+            assertTrue(store.recordPendingPushWakeCatchUp())
+            repeat(PUSH_WAKE_MAX_ATTEMPTS - 1) { assertTrue(store.claimPushWakeAttempt(1_000L) != null) }
+            val finalClaim = requireNotNull(store.claimPushWakeAttempt(1_000L))
+            assertTrue(store.admitPushWakeEpisode(2_000L))
+            assertTrue(store.pushWakeReopenRequested())
+
+            assertTrue(end(store, finalClaim))
+
+            assertFalse(store.pushWakeReopenRequested())
+        }
+    }
+
     @Test
     fun setTokenAndLastTokenRoundTrip() {
         val store = store()

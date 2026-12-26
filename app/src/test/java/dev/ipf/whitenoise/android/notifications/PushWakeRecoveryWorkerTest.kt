@@ -86,6 +86,26 @@ class PushWakeRecoveryWorkerTest {
             assertTrue(store.pushWakeCatchUpPending())
         }
 
+    /** A worker that finds an owed reopen before the cooldown ends hands off to one successor without native work. */
+    @Test
+    fun owedReopenFoundDuringTheCooldownHandsOffWithoutNativeWork() =
+        runTest {
+            store.recordPendingPushWakeCatchUp()
+            repeat(PUSH_WAKE_MAX_ATTEMPTS) { assertTrue(store.claimPushWakeAttempt(500L) != null) }
+            assertTrue(store.admitPushWakeEpisode(900L))
+
+            assertEquals(Result.success(), execute { runs++ })
+            assertEquals(1, schedules)
+            assertEquals(
+                Result.retry(),
+                executePushWakeWork(0, { store }, { allowed }, { runs++ }, { false }, { 1_000L }),
+            )
+
+            assertEquals(0, runs)
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+            assertTrue(store.pushWakeReopenRequested())
+        }
+
     /** Repeated storage failures remain within a WorkSpec retry limit and cannot grow an append chain. */
     @Test
     fun bootstrapAndStorageErrorsCannotAppendForever() =

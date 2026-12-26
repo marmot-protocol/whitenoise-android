@@ -1,0 +1,11 @@
+# PushWakeExhaustedCooldownCoverageTest
+
+[Test](../../app/src/test/java/dev/ipf/whitenoise/android/notifications/PushWakeExhaustedCooldownCoverageTest.kt)
+
+## Invariant
+
+A push wake, unlock or network return that arrives while a spent push-wake episode cools down is never lost: it records one owed reopen, durable work is queued for the end of the cooldown (or, behind a running final attempt, for the moment that attempt ends), and when the cooldown ends that work reopens one episode with a fresh four-attempt budget and runs a real catch-up. Several such edges in one cooldown share one queued successor. Spent work with no external edge during its cooldown stays parked: internal scheduling and stray worker runs neither reopen it nor run native work, so a failing device never re-arms itself. A successful final attempt serves a wake that landed during it at once, without waiting out the cooldown that attempt pre-set. The store-level owed-reopen contract is also proved by [`PushTokenStoreTest`](../../app/src/test/java/dev/ipf/whitenoise/android/notifications/PushTokenStoreTest.kt) and the early-run handoff by [`PushWakeRecoveryWorkerTest`](../../app/src/test/java/dev/ipf/whitenoise/android/notifications/PushWakeRecoveryWorkerTest.kt).
+
+## Owning primitive or boundary
+
+`notifications/PushWakeEpisodeReopen.kt` with the admission paths in `PushTokenStore.kt`, `PushWakeRecoveryScheduler.kt`, `PushWakeRecoveryWorker.kt` and `PushWakeRecoveryCoordinator.kt`

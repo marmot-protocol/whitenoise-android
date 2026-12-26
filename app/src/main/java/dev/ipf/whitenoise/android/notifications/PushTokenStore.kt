@@ -188,7 +188,10 @@ class PushTokenStore(
                 .commit()
         }
 
-    /** Records a new wake and reopens an eligible exhausted episode in one durable transaction. */
+    /**
+     * Records a new wake and admits a spent episode in one durable transaction: after its cooldown the episode
+     * reopens, during it the wake records the one reopen that cooldown owes (#6391).
+     */
     @SuppressLint("ApplySharedPref")
     internal fun recordPendingPushWakeCatchUpAndAdmitEpisode(nowMs: Long): Boolean =
         synchronized(LOCK) {
@@ -203,12 +206,8 @@ class PushTokenStore(
                 .putLong(KEY_PUSH_WAKE_CATCH_UP_SEQUENCE, nextGeneration)
                 .putLong(KEY_PENDING_PUSH_WAKE_CATCH_UP_GENERATION, nextGeneration)
                 .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
-                .apply {
-                    if (pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS && pushWakeRetryDelay(nowMs) == 0L) {
-                        remove(KEY_WAKE_ATTEMPTS)
-                        remove(KEY_WAKE_RETRY_AT)
-                    }
-                }.commit()
+                .also { admitSpentPushWakeEpisodeLocked(it, nowMs) }
+                .commit()
         }
 
     /** Clears the current pending wake while retaining its sequence for future distinct wake identities. */
@@ -236,6 +235,7 @@ class PushTokenStore(
             .remove(KEY_PENDING_PUSH_WAKE_CATCH_UP)
             .remove(KEY_WAKE_ATTEMPTS)
             .remove(KEY_WAKE_RETRY_AT)
+            .remove(KEY_WAKE_REOPEN_REQUESTED)
             .commit()
 
     /** Returns the shared service/worker budget; changing owners never resets it. */
@@ -309,6 +309,8 @@ class PushTokenStore(
                     } else {
                         putLong(KEY_WAKE_RETRY_AT, claim.priorRetryAtMs)
                     }
+                    // The restored episode has attempts left, so a reopen owed to its spent state is void.
+                    remove(KEY_WAKE_REOPEN_REQUESTED)
                 }.commit()
         }
 
@@ -328,19 +330,19 @@ class PushTokenStore(
                 .edit()
                 .remove(KEY_WAKE_ATTEMPTS)
                 .remove(KEY_WAKE_RETRY_AT)
+                .remove(KEY_WAKE_REOPEN_REQUESTED)
                 .commit()
         }
 
-    /** Only an external wake/lifecycle edge may reopen an exhausted episode after its cooldown. */
+    /**
+     * Only an external wake/lifecycle edge may reopen a spent episode: after its cooldown at once, during it by
+     * recording the one reopen that cooldown owes (#6391). Internal scheduling never calls this.
+     */
     @SuppressLint("ApplySharedPref")
     internal fun admitPushWakeEpisode(nowMs: Long): Boolean =
         synchronized(LOCK) {
-            if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS || pushWakeRetryDelay(nowMs) > 0L) return@synchronized true
-            preferences
-                .edit()
-                .remove(KEY_WAKE_ATTEMPTS)
-                .remove(KEY_WAKE_RETRY_AT)
-                .commit()
+            if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS) return@synchronized true
+            preferences.edit().also { admitSpentPushWakeEpisodeLocked(it, nowMs) }.commit()
         }
 
     /** Interprets a legacy pending Boolean as the first generation until a newer durable wake is recorded. */

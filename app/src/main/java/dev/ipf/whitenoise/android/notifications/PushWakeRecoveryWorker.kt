@@ -16,7 +16,10 @@ class PushWakeRecoveryWorker(
     context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
-    /** Performs at most one native attempt and leaves exhausted/unavailable work for an external trigger. */
+    /**
+     * Performs at most one native attempt. Reopens a spent episode only when an edge during its cooldown owes it,
+     * and leaves other spent or unavailable work for an external trigger.
+     */
     override suspend fun doWork(): Result =
         executePushWakeWork(
             runAttemptCount = runAttemptCount,
@@ -31,13 +34,14 @@ class PushWakeRecoveryWorker(
                     (applicationContext as WhiteNoiseApplication).appState.runPushWakeRecoveryAttempt()
                 }
             },
-            schedule = { PushWakeRecoveryScheduler.schedule(applicationContext) },
+            schedule = { PushWakeRecoveryScheduler.schedule(applicationContext, caller = id) },
         )
 }
 
 /**
  * Testable worker lifetime contract, including an independent finite bound on storage/bootstrap failures.
  * Every non-fatal initialization/runtime exception consumes the same bounded retry budget.
+ * A reopen owed by a wake, unlock or network return during the exhausted cooldown is spent here once it ends (#6391).
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun executePushWakeWork(
@@ -52,7 +56,13 @@ internal suspend fun executePushWakeWork(
     return try {
         val store = loadStore()
         when {
-            !store.pushWakeCatchUpPending() || store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> Result.success()
+            // Spends an owed reopen once the cooldown has ended, before any budget check reads the episode.
+            !store.reopenRequestedPushWakeEpisode(nowMs()) -> {
+                PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
+                Result.retry()
+            }
+            !store.pushWakeCatchUpPending() -> Result.success()
+            store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
             store.pushWakeRetryDelay(nowMs()) > 0L -> Result.retry()
             !recoveryAllowed() -> Result.success()
             else -> finishPushWakeWork(store, recover, schedule, nowMs)
@@ -77,10 +87,25 @@ private suspend fun finishPushWakeWork(
     PushWakeDiagnostics.event(PushWakeEvent.WorkerStarted)
     recover()
     return when {
-        !store.pushWakeCatchUpPending() || store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> Result.success()
+        !store.pushWakeCatchUpPending() -> Result.success()
+        store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
         store.pushWakeRetryDelay(nowMs()) > 0L -> Result.retry()
         // A newer wake after success needs an immediate fresh successor, not an artificial debounce.
         schedule() -> Result.success()
         else -> Result.retry()
     }
 }
+
+/**
+ * Parks spent work for an external trigger. When an edge during the cooldown owes a reopen, hands it to one
+ * successor timed for the cooldown's end instead, since this run is still inside it.
+ */
+private fun parkSpentPushWake(
+    store: PushTokenStore,
+    schedule: () -> Boolean,
+): Result =
+    when {
+        !store.pushWakeReopenRequested() -> Result.success()
+        schedule() -> Result.success()
+        else -> Result.retry()
+    }

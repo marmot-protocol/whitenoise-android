@@ -560,7 +560,7 @@ internal class PushWakeRecoveryController(
         }
     }
 
-    /** Reopens an exhausted episode off-main before evaluating process and durable owners. */
+    /** Reopens a spent episode, or records the reopen its cooldown owes, off-main before evaluating owners. */
     internal fun resumePushWakeEpisodeFromLifecycle() {
         if (host.networkNotificationRecoverySuppressed) return
         val ownerIsCurrent = captureLifecycleOwner()

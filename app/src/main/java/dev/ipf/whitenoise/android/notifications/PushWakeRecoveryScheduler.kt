@@ -11,6 +11,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
@@ -18,15 +19,22 @@ import java.util.concurrent.TimeUnit
  * RUNNING includes the interval between doWork returning and its database completion.
  * A queued leaf reads the newest marker; otherwise append exactly one successor.
  * No worker returns failure: exhaustion is success with an unresolved durable marker.
+ * A spent episode queues work only for the reopen that a wake, unlock or network return during its cooldown owes,
+ * timed for the cooldown's end (#6391).
  */
 internal object PushWakeRecoveryScheduler {
     internal const val WORK_NAME = "push-wake-recovery"
     private val lock = Any()
 
-    /** Confirms a durable queued owner, or reports failure while retaining the obligation. Call off main. */
+    /**
+     * Confirms a durable queued owner, or reports failure while retaining the obligation. Call off main.
+     * A worker passes its own [caller] id so its RUNNING state does not count as another attempt in flight.
+     */
     fun schedule(
         context: Context,
         expedited: Boolean = false,
+        caller: UUID? = null,
+        nowMs: () -> Long = System::currentTimeMillis,
     ): Boolean =
         runCatching {
             schedule(
@@ -36,8 +44,10 @@ internal object PushWakeRecoveryScheduler {
                         .getInstance(context)
                         .getWorkInfosForUniqueWork(WORK_NAME)
                         .get()
+                        .filter { it.id != caller }
                         .map { it.state }
                 },
+                nowMs = nowMs,
                 enqueue = { delayMs ->
                     WorkManager
                         .getInstance(context)
@@ -58,17 +68,34 @@ internal object PushWakeRecoveryScheduler {
     internal fun schedule(
         store: PushTokenStore,
         states: () -> List<WorkInfo.State>,
+        nowMs: () -> Long = System::currentTimeMillis,
         enqueue: (Long) -> Unit,
     ): Boolean =
         synchronized(lock) {
             runCatching {
-                val exhausted = store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS
-                if (!store.pushWakeCatchUpPending() || exhausted) return@synchronized true
-                if (!hasQueuedPushWake(states())) enqueue(store.pushWakeRetryDelay(System.currentTimeMillis()))
+                if (!store.pushWakeRecoveryOwed()) return@synchronized true
+                val current = states()
+                if (!hasQueuedPushWake(current)) enqueue(pushWakeSuccessorDelayMs(store, current, nowMs()))
                 PushWakeDiagnostics.event(PushWakeEvent.Scheduled)
             }.onFailure { PushWakeDiagnostics.event(PushWakeEvent.ScheduleFailed) }.isSuccess
         }
 }
+
+/**
+ * A successor appended behind another running attempt while the budget is spent starts as soon as that attempt ends.
+ * Only its outcome decides whether a cooldown follows, and a success must not leave a newer wake waiting out the
+ * cooldown the final attempt pre-set. Any other successor waits out the stored backoff or cooldown.
+ */
+internal fun pushWakeSuccessorDelayMs(
+    store: PushTokenStore,
+    states: List<WorkInfo.State>,
+    nowMs: Long,
+): Long =
+    if (WorkInfo.State.RUNNING in states && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS) {
+        0L
+    } else {
+        store.pushWakeRetryDelay(nowMs)
+    }
 
 /** A running or finishing worker cannot promise to observe a newer generation. */
 internal fun hasQueuedPushWake(states: List<WorkInfo.State>): Boolean =
