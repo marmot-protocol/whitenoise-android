@@ -129,7 +129,7 @@ private suspend fun rememberThreadAncestors(
 }
 
 /** Looks up a parent, treating a message the native store no longer retains as missing rather than an error. */
-private suspend fun findRetainedThreadParent(
+internal suspend fun findRetainedThreadParent(
     id: String,
     find: suspend (String) -> TimelineMessageRecordFfi?,
 ): TimelineMessageRecordFfi? =

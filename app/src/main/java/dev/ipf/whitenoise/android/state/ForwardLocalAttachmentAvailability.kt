@@ -44,8 +44,8 @@ internal const val FORWARD_NATIVE_FRESHNESS_INTERVAL_MS = 60_000L
 
 /**
  * Waits [intervalMs] before the next periodic check of retained bytes, and longer while [lifecycle] is stopped, so a
- * hidden screen reads nothing. A check that came due meanwhile runs once the screen starts again. A null [lifecycle]
- * never holds the check back.
+ * hidden screen reads nothing. A check whose timer finished while the screen was stopped runs once the screen starts
+ * again. A null [lifecycle] never holds the check back.
  */
 internal suspend fun awaitNextForwardFreshnessCheck(
     intervalMs: Long,

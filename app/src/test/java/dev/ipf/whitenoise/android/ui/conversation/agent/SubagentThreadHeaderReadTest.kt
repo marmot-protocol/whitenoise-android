@@ -71,6 +71,16 @@ class SubagentThreadHeaderReadTest {
         await { shown.last() == null }
     }
 
+    /** A task MDK no longer retains (for example after expiring) leaves. */
+    @Test fun anExpiredTaskLeaves() {
+        openThread()
+
+        read = { null }
+        pageChanges()
+
+        await { shown.last() == null }
+    }
+
     /** Another thread never starts with the previous thread's task, even while its own read fails. */
     @Test fun anotherThreadStartsWithoutThePreviousTask() {
         openThread()

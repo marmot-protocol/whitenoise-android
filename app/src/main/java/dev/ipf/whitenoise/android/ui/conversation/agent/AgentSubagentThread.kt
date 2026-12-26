@@ -51,8 +51,10 @@ internal fun rememberSubagentThreadTask(
                 if (taskId == null || account == null) return@produceState
                 try {
                     runCatchingCancellable {
-                        controller.appState.marmotIo {
-                            retainedThreadParent(account, controller.group.groupIdHex, taskId)
+                        findRetainedThreadParent(taskId) { id ->
+                            controller.appState.marmotIo {
+                                retainedThreadParent(account, controller.group.groupIdHex, id)
+                            }
                         }
                     }.onSuccess { value = it?.subagentTaskInput() }
                 } finally {
