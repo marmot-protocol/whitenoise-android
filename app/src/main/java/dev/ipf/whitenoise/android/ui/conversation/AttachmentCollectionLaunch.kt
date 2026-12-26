@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Coordinates collection planning, handoff, recovery, and chunk launches.
+
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context

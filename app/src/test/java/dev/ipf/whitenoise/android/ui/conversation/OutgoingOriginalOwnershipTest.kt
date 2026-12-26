@@ -94,7 +94,9 @@ class OutgoingOriginalOwnershipTest {
             val composer = fixture.composerWith(slots, cameras)
 
             composer.sendWithCaption("holiday", { fixture.events += "accepted $it" }, keepPdfMetadata = emptySet())
-            awaitUntil("the send accepted") { "accepted true" in fixture.events && composer.pendingMediaSlots.isEmpty() }
+            awaitUntil("the send accepted") {
+                "accepted true" in fixture.events && composer.pendingMediaSlots.isEmpty()
+            }
             awaitAttachmentCollectionJournal()
 
             assertTrue("the camera photo is still readable", capture.isFile)

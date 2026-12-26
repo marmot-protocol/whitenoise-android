@@ -58,7 +58,9 @@ internal fun WhiteNoiseAppState.settleAccountWipeJournal(
 ): Boolean {
     val finished =
         when {
-            settlePendingVoiceOnly -> accountPrivateDone && journal.record(pending.copy(voicePending = false, signOutPending = false))
+            settlePendingVoiceOnly ->
+                accountPrivateDone &&
+                    journal.record(pending.copy(voicePending = false, signOutPending = false))
             !accountPrivateDone -> false
             !needsDeviceResidue -> journal.finish(cleanup.account)
             deviceEmpty == null -> {

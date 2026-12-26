@@ -59,8 +59,9 @@ internal fun estimatedPreparedPhotoBytes(
 }
 
 /**
- * Gives an [operation] that took unprepared photos its own copy of each one still in the picker, so the send survives the composer, the picker's grant and the process. A photo is read before the shared
- * write lock is taken, because a slow provider must not hold up other files.
+ * Gives an [operation] that took unprepared photos its own copy of each one still in the picker, so the send survives
+ * the composer, the picker's grant and the process. A photo is read before the shared write lock is taken, because a
+ * slow provider must not hold up other files.
  *
  * Send is held until this returns, so all the photos use what planning left of the send's one [shared] limit, of which
  * a photo gets only a part while others wait behind it. One that is not copied by then keeps its picker URI and is read
