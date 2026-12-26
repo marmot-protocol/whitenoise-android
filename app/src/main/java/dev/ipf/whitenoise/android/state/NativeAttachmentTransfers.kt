@@ -115,13 +115,14 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
     demandIntent: AttachmentDemandIntent = AttachmentDemandIntent.Join,
     diagnostics: AttachmentFetchDiagnostics? = null,
     ticket: Long,
+    redownloadUnreadableNative: Boolean = false,
     escalated: () -> Boolean = { false },
 ): AttachmentTransferRequest {
     val target =
         request.nativeTarget() ?: findNativeAttachment(request)?.target
             ?: throw AttachmentReferenceNotReadyException()
     val resolved = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
-    if (hasNativeAttachment(resolved)) return resolved
+    if (!redownloadUnreadableNative && hasNativeAttachment(resolved)) return resolved
 
     val ffiTarget = target.toFfi()
     diagnostics?.phase(
@@ -135,7 +136,8 @@ internal suspend fun WhiteNoiseAppState.acquireNativeAttachment(
         }
     val initialItem = initial.items.singleOrNull()
     initialItem?.let { diagnostics?.transferUpdate(it.state) }
-    if (initialItem?.state == AttachmentTransferStateFfi.READY && hasNativeAttachment(resolved)) return resolved
+    val readyLocally = initialItem?.state == AttachmentTransferStateFfi.READY && hasNativeAttachment(resolved)
+    if (!redownloadUnreadableNative && readyLocally) return resolved
 
     var demandRevision: NativeDemandRevision? = null
     var demandPolicyBlockReason: PolicyBlockReasonFfi? = null

@@ -21,30 +21,27 @@ private val DELIBERATE_RECOVERY_STATES =
  * engine has not projected the attachment's reference yet, [onReferenceNotReady] re-arms the download instead of
  * reporting a failure; by default that is the durable in-place download, which never opens the attachment.
  */
+@Suppress("LongParameterList") // Carries attachment identity, acceptance/failure callbacks, and fencing scope.
 internal fun ConversationController.retryAttachmentTransfer(
     messageIdHex: String,
     attachmentIndex: Int,
     onAccepted: () -> Unit,
     onReferenceNotReady: () -> Boolean = { requestAttachmentDownload(messageIdHex, attachmentIndex) },
+    fenceAcrossAttachments: Boolean = false,
     onFailure: (Throwable) -> Unit,
 ): Boolean {
     val request =
         attachmentTransferRequest(messageIdHex, attachmentIndex)
             ?.copy(sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex))
+            ?: return false
     val destination = attachmentOpenRequest(messageIdHex, attachmentIndex)
-    val duplicate = request?.let { it.cacheKey() in appState.attachmentUserActions.pendingRetries.value } == true
-    if (
-        request == null ||
-        !acceptsConversationActionOwner(request.accountRef, request.groupIdHex) ||
-        duplicate
-    ) {
-        return false
-    }
+    val ownsRetry = { acceptsConversationActionOwner(request.accountRef, request.groupIdHex) }
+    if (!ownsRetry() || request.cacheKey() in appState.attachmentUserActions.pendingRetries.value) return false
+    val isCurrent = appState.attachmentOpens.retryActionGuard(request.cacheKey(), fenceAcrossAttachments)
     val canDeliver = {
-        acceptsConversationActionOwner(request.accountRef, request.groupIdHex) &&
+        isCurrent() &&
             (destination == null || appState.attachmentOpens.isVisible(destination))
     }
-    val token = appState.attachmentOpens.beginUserAction()
     // A Retry changes the native phase, so the card reads it again; replaced rather than removed, see the read.
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
     attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
@@ -53,22 +50,28 @@ internal fun ConversationController.retryAttachmentTransfer(
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
-            attachmentTransfers.clearPendingCancellation(transferKey)
-            val current = appState.attachmentOpens.isCurrentUserAction(token)
-            if (current && canDeliver()) onAccepted()
+            if (ownsRetry()) {
+                attachmentTransfers.clearPendingCancellation(transferKey)
+                if (canDeliver()) onAccepted()
+            }
         },
-        onFailure = { failure ->
-            val current = appState.attachmentOpens.isCurrentUserAction(token)
-            if (current && canDeliver()) {
-                deliverAttachmentRetryFailure(
-                    failure,
-                    rearmDownload = { destination != null && onReferenceNotReady() },
-                    notify = {
+        onFailure = refusal@{ failure ->
+            if (!ownsRetry()) return@refusal
+            val deliver = canDeliver()
+            if (!deliver && failure is AttachmentReferenceNotReadyException) return@refusal
+            deliverAttachmentRetryFailure(
+                failure,
+                rearmDownload = { deliver && destination != null && onReferenceNotReady() },
+                notify = {
+                    // The native lane fences newer actions on this attachment. The gesture guard gates delivery.
+                    val failureState = failure.failedTransferState(automatic = false)
+                    attachmentTransfers.recordExplicitRetryFailure(transferKey, failureState)
+                    if (deliver) {
                         appState.present(R.string.media_couldnt_load)
                         onFailure(failure)
-                    },
-                )
-            }
+                    }
+                },
+            )
         },
     )
 }
@@ -168,13 +171,9 @@ internal fun ConversationController.performAttachmentUserAction(
                 onAccepted()
                 true
             },
-        ) { failure ->
-            attachmentTransfers.recordExplicitRetryFailure(
-                attachmentTransferKey(messageIdHex, attachmentIndex),
-                failure.failedTransferState(automatic = false),
-            )
-            onFailure()
-        }
+            fenceAcrossAttachments = true,
+            onFailure = { onFailure() },
+        )
     } else {
         onAccepted()
     }
@@ -228,7 +227,7 @@ internal fun attachmentFilePresentationState(
                         host == AttachmentTransferState.NotRetained && projected == AttachmentTransferState.Remote
                     // A retry refused before native replaced the old Cancelled sample must still show as failed.
                     val preserveExplicitFailure =
-                        host == AttachmentTransferState.Failed &&
+                        (host == AttachmentTransferState.Failed || host == AttachmentTransferState.StorageBlocked) &&
                             native.phase in PHASES_HIDING_EXPLICIT_FAILURE
                     if (preserveNotRetained || preserveExplicitFailure) host else projected
                 }

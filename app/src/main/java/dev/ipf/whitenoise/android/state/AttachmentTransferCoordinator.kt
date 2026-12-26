@@ -126,10 +126,9 @@ internal class AttachmentTransferCoordinator(
     }
 
     /**
-     * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. A pending
-     * Cancel is dropped because the retry superseded it, while an already unconfirmed Cancel stays visible so stale
-     * native progress does not override the explicit failure. A verified local copy (or an in-flight cache hit)
-     * still wins over the refusal.
+     * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. Retry
+     * supersedes any pending or unconfirmed Cancel result. A verified local copy (or an in-flight cache hit) still
+     * wins over the refusal.
      */
     fun recordExplicitRetryFailure(
         key: String,
@@ -138,10 +137,8 @@ internal class AttachmentTransferCoordinator(
         synchronized(lock) {
             if (active[key]?.isJoinable() == true) return
             states[key]?.takeUnless { it.value == AttachmentTransferState.Available }?.let { state ->
-                if (cancellationFlow(key).value != AttachmentCancellationState.Unconfirmed) {
-                    cancellations.remove(key)
-                    cancellationFlow(key).value = AttachmentCancellationState.None
-                }
+                cancellations.remove(key)
+                cancellationFlow(key).value = AttachmentCancellationState.None
                 publishCancelOrRetryState(key, state, failureState)
                 retireStateIfUnused(key)
             }

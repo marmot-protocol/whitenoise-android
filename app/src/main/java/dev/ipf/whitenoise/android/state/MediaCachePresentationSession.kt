@@ -72,6 +72,7 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
     attachmentIndex: Int,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     previewMediaType: String = "image/*",
+    tolerateBodyReadFailure: Boolean = false,
 ): ByteArray? {
     val account = boundAccountRef ?: return null
     val request =
@@ -82,8 +83,10 @@ internal suspend fun ConversationController.retainedNativeAttachmentBytes(
             attachmentIndex,
             sourceMessageIdHex = nativeAttachmentSourceId(messageIdHex),
         )
+    val onBodyReadFailure: (() -> Unit)? = if (tolerateBodyReadFailure) ({}) else null
+    @Suppress("MissingUseCall") // readRetainedAttachmentBytes closes the returned plaintext via useClosingOffMain.
     return appState.readRetainedAttachmentBytes(account, maxBytes, previewMediaType) {
-        appState.openNativeAttachment(request, maxBytes)
+        appState.openNativeAttachment(request, maxBytes, onBodyReadFailure = onBodyReadFailure)
     }
 }
 

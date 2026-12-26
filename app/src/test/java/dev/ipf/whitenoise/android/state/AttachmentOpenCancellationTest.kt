@@ -115,6 +115,21 @@ class AttachmentOpenCancellationTest {
             }
         }
 
+    /** Switching away from a non-chat surface (such as shared Media to Links) retires its pending Retry callbacks. */
+    @Test
+    fun retiringRetryActionsDiscardsPendingNullDestinationRetries() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            CoroutineScope(SupervisorJob() + dispatcher).cancelAfter { scope ->
+                val store = AttachmentDownloadIntentStore(preferences)
+                val coordinator = coordinator(store, scope, dispatcher)
+                val action = coordinator.beginRetryAction(REQUEST.cacheKey())
+                assertTrue(coordinator.isCurrentRetryAction(action))
+                coordinator.retireRetryActions()
+                assertFalse(coordinator.isCurrentRetryAction(action))
+            }
+        }
+
     /** Cancellation fences an already-claimed viewer before asynchronous persistence runs. */
     @Test
     fun cancelImmediatelyFencesClaimedDispatchAndLateRestore() =

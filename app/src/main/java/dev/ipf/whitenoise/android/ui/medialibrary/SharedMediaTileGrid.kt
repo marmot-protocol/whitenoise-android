@@ -150,6 +150,7 @@ internal fun BoxScope.SharedMediaGridTile(
                     select()
                 },
                 sender = tile.sender,
+                allowStillRetryWithoutMotion = true,
             )
         }
         SharedMediaTileCaption(tile, appState)

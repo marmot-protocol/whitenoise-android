@@ -26,6 +26,22 @@
         "test_ids": [
           "SET-030"
         ]
+      },
+      {
+        "surface": "Custom emoji kept listed after a failed decode",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/CustomEmojiStore.kt",
+        "anchor": "private suspend fun decodeAndCache(",
+        "test_ids": [
+          "SET-030"
+        ]
+      },
+      {
+        "surface": "Timed retry of an emoji that could not be decoded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/CustomEmojiStore.kt",
+        "anchor": "suspend fun retryFailedDecodes(",
+        "test_ids": [
+          "SET-030"
+        ]
       }
     ]
   },

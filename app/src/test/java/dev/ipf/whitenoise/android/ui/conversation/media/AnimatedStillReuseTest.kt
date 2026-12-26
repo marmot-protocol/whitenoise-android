@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -10,17 +11,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
@@ -68,8 +75,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A GIF or WebP that scrolls away and back shows its picture from memory and still plays when it moves (#5953). */
@@ -88,6 +97,10 @@ class AnimatedStillReuseTest {
     @Volatile
     private var holdStills = false
     private val stillsAllowed = CountDownLatch(1)
+
+    @Volatile
+    private var stillsFail = false
+    private var viewerOpens = 0
     private var shown by mutableStateOf(true)
     private var focused by mutableStateOf(true)
 
@@ -98,18 +111,19 @@ class AnimatedStillReuseTest {
         controller = fixture.groupController()
         fixture.enableAutomaticImages()
         showInlineTestConversation(fixture.state, MediaDownloadIntegrationFixture.GROUP)
+        openInlineTestChat(fixture.state)
         IsolatedMediaDecoder.installTestTransport(
             object : MediaDecodeTransport by animations {
-                /** Counts the still and returns red pixels. */
+                /** Counts the still and returns red pixels, or nothing while [stillsFail]. */
                 override fun decode(
                     bytes: ByteArray,
                     edge: Int,
                     oriented: Boolean,
                     operation: Int,
-                ): Bitmap {
+                ): Bitmap? {
                     stillDecodes.incrementAndGet()
                     check(!holdStills || stillsAllowed.await(WAIT_MS, TimeUnit.MILLISECONDS))
-                    return animations.pixels(Color.RED)
+                    return if (stillsFail) null else animations.pixels(Color.RED)
                 }
             },
         )
@@ -200,6 +214,130 @@ class AnimatedStillReuseTest {
         assertTrue(lookups.get() > FAILED_LOOKUPS)
     }
 
+    /** A transient failure in the pre-admission local read falls through to the regular resolver and fetches it. */
+    @Test
+    fun aRememberedGifWhoseLocalReadFailsIsFetchedToPlay() {
+        val lookups = AtomicInteger()
+        fixture.onLocalAssetProbe = { check(lookups.incrementAndGet() > FAILED_LOOKUPS + 1) { "Not started yet" } }
+        focused = false
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        verifyFileIsFetchedToPlay()
+    }
+
+    /** A retained READY descriptor whose body cannot be read does not loop and surfaces Retry without downloading. */
+    @Test
+    fun aRememberedGifWhoseRetainedBodyCannotBeReadShowsRetryWithoutDownloading() {
+        fixture.markRetainedBodyUnreadable(0)
+        focused = true
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        awaitRetry()
+        idleFrames()
+        assertEquals("MDK keeps READY rows intact, so no download starts", 0, fixture.calls.size)
+        assertTrue(fixture.nativeAssetReads.get() > 0)
+    }
+
+    /** A retained READY descriptor whose chunk returns available=false also settles on Retry without downloading. */
+    @Test
+    fun aRememberedGifWhoseRetainedChunkIsUnavailableShowsRetryWithoutDownloading() {
+        fixture.markRetainedChunkUnavailable(0)
+        focused = true
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        awaitRetry()
+        idleFrames()
+        assertEquals("MDK keeps READY rows intact, so no download starts", 0, fixture.calls.size)
+        assertTrue(fixture.nativeAssetReads.get() > 0)
+    }
+
+    /** While every lookup fails nothing can be fetched. The row then waits for a tap on Retry and does not loop. */
+    @Test
+    fun aRememberedGifThatCannotLoadWaitsForRetry() {
+        val lookups = AtomicInteger()
+        val broken = AtomicBoolean(true)
+        fixture.onLocalAssetProbe = {
+            lookups.incrementAndGet()
+            check(!broken.get()) { "Not started yet" }
+        }
+        focused = false
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        awaitRetry()
+        val asked = lookups.get()
+        idleFrames()
+        assertEquals("A failed row must not keep looking", asked, lookups.get())
+        assertEquals(0, fixture.calls.size)
+
+        broken.set(false)
+        retryButtons().onFirst().performClick()
+        verifyFileIsFetchedToPlay()
+    }
+
+    /** A failed GIF stays tap-only when another GIF releases the single inline animation slot. */
+    @Test
+    fun aFailedGifDoesNotAutoFetchWhenAnotherGifReleasesTheInlineSlot() {
+        var holderShown by mutableStateOf(true)
+        giphyByteCache.put(GIPHY.url, twoFrameGif())
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount {
+            androidx.compose.foundation.layout.Column {
+                if (holderShown) GiphyMessage()
+                Attachment("image/gif")
+            }
+        }
+        awaitPlaying(1)
+        failFetch(1)
+        awaitRetry()
+
+        composeRule.runOnIdle { holderShown = false }
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Freeing the inline slot must not auto-retry", 1, fixture.calls.size) }
+        retryButtons().assertCountEquals(1)
+
+        retryAsFetch(2)
+        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true }
+        retryButtons().assertCountEquals(0)
+    }
+
+    /** Offline, the picture offers Retry each time its file fails to load. Once the file arrives, the GIF plays. */
+    @Test
+    fun aRememberedGifWhoseFetchFailsOffersRetryUntilItPlays() {
+        focused = false
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        verifyRetryUntilItPlays()
+    }
+
+    /** An album tile offers the same Retry, and a tap beside it still opens the viewer. */
+    @Test
+    fun anAlbumGifWhoseFetchFailsOffersRetryUntilItPlays() {
+        focused = false
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { AlbumTile(overflowCount = 0) }
+        verifyRetryUntilItPlays {
+            composeRule.onNodeWithTag(TILE).performTouchInput { click(Offset(1f, 1f)) }
+            composeRule.runOnIdle {
+                assertEquals("The picture opens the viewer", 1, viewerOpens)
+                assertEquals("Only the button loads the file again", 1, fixture.calls.size)
+            }
+        }
+    }
+
+    /** The "+N" tile stands for the rest of its album, so it keeps its count and opens the viewer. */
+    @Test
+    fun theLastTileOfALongAlbumKeepsItsCountAfterAFailedFetch() {
+        focused = false
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { AlbumTile(overflowCount = 3) }
+        failFetch(1)
+        idleFrames()
+        composeRule.onNodeWithTag(TILE).performClick()
+        composeRule.runOnIdle { assertEquals(1, viewerOpens) }
+        retryButtons().assertCountEquals(0)
+    }
+
     /** A GIF that calls itself a JPEG still plays when another surface's picture of it reaches the waiting row. */
     @Test
     fun aMislabelledGifPlaysFromAPictureAnotherSurfaceDecoded() {
@@ -259,6 +397,31 @@ class AnimatedStillReuseTest {
         assertEquals(1, stillDecodes.get())
     }
 
+    /** A GIPHY picture whose GIF fails to load offers Retry over it, and a tap on it plays the GIF. */
+    @Test
+    fun aGiphyPictureWhoseLoadFailsOffersRetry() {
+        val still = DecodedAttachmentPresentation.Static(animations.pixels(Color.RED), animationDeferred = true)
+        giphyStills.put(GIPHY.url, still, giphyStills.generation)
+        mount { GiphyMessage() }
+        // Playback has to look for the GIF and miss it first.
+        idleFrames()
+        composeRule.runOnIdle {
+            stillsFail = true
+            giphyByteCache.put(GIPHY.url, twoFrameGif())
+            approveSessionGiphyIfOwned(controller, GIPHY.url)
+        }
+        awaitCondition { stillDecodes.get() == 1 }
+        awaitRetry()
+        composeRule.onNodeWithContentDescription(string(R.string.giphy_media_preview)).assertIsDisplayed()
+        composeRule.runOnIdle {
+            stillsFail = false
+            giphyByteCache.put(GIPHY.url, twoFrameGif())
+        }
+        retryButtons().onFirst().performClick()
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true }
+        retryButtons().assertCountEquals(0)
+    }
+
     /** Low memory and sign-out let go of the stills while a message still shows its own. */
     @Test
     fun clearingGiphyStillsLeavesAShownPictureUsable() {
@@ -295,6 +458,53 @@ class AnimatedStillReuseTest {
             animations.animations.lastOrNull()?.isRunning == true && animations.animations.count { it.isRunning } == 1
         }
     }
+
+    /**
+     * Fails the first fetch, checks [afterFailure], retries while still offline, and then lets the file arrive.
+     * Callers mount the row without focus, or playback would report the missing file too and load it once more.
+     */
+    private fun verifyRetryUntilItPlays(afterFailure: () -> Unit = {}) {
+        failFetch(1)
+        awaitRetry()
+        composeRule.onNodeWithContentDescription(FILE).assertIsDisplayed()
+        afterFailure()
+        retryAsFetch(2)
+        failFetch(2)
+        awaitRetry()
+        retryAsFetch(3)
+        composeRule.onNodeWithContentDescription(FILE).assertIsDisplayed()
+        composeRule.runOnIdle {
+            focused = true
+            fixture.calls.last().succeed(twoFrameGif())
+        }
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true }
+        retryButtons().assertCountEquals(0)
+    }
+
+    /** Taps Retry and waits until the button is gone while the nth fetch is still running. */
+    private fun retryAsFetch(count: Int) {
+        retryButtons().onFirst().performClick()
+        awaitCondition { fixture.calls.size == count }
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+    }
+
+    /** Waits for the nth fetch and fails it as a lost connection does. */
+    private fun failFetch(count: Int) {
+        awaitCondition { fixture.calls.size == count }
+        composeRule.runOnIdle { fixture.calls.last().fail(IOException("offline")) }
+    }
+
+    /** Lets a second of frames pass. */
+    private fun idleFrames() {
+        repeat(IDLE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        composeRule.waitForIdle()
+    }
+
+    /** Every Retry button on screen, one at most. */
+    private fun retryButtons() = composeRule.onAllNodesWithContentDescription(string(R.string.media_tap_to_retry))
+
+    /** Waits until the row offers Retry. */
+    private fun awaitRetry() = composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isNotEmpty() }
 
     /** Another account starts without the pictures the previous one decoded. */
     @Test
@@ -372,6 +582,21 @@ class AnimatedStillReuseTest {
             mine = false,
         )
 
+    /** The production album tile. */
+    @Composable
+    private fun AlbumTile(overflowCount: Int) =
+        MediaImageGridTile(
+            messageIdHex = MESSAGE,
+            attachmentIndex = 0,
+            reference = reference(0).copy(mediaType = "image/gif"),
+            controller = controller,
+            appState = fixture.state,
+            mine = false,
+            onTap = { viewerOpens++ },
+            overflowCount = overflowCount,
+            modifier = Modifier.size(240.dp).testTag(TILE),
+        )
+
     /** The production GIPHY row. */
     @Composable
     private fun GiphyMessage() =
@@ -413,6 +638,7 @@ class AnimatedStillReuseTest {
         val FILE = reference(0).fileName
         val GIPHY = RemoteGiphyMedia("https://media.giphy.com/media/returning/giphy.gif", null)
         const val ROW = "returning-row"
+        const val TILE = "album-tile"
         const val WAIT_MS = 10_000L
 
         /** One lookup for the first picture and one for the remembered one. */
@@ -420,5 +646,8 @@ class AnimatedStillReuseTest {
 
         /** A state change may need a frame to reach the composer before the frame that draws it. */
         const val MAX_FRAMES = 5
+
+        /** Long enough for a row that retries by itself to show it. */
+        const val IDLE_FRAMES = 60
     }
 }

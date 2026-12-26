@@ -640,31 +640,23 @@ class AttachmentTransferCoordinatorTest {
             unwinding.finish()
         }
 
-    /** Refusing Retry after an unconfirmed Cancel keeps Unconfirmed so stale native progress cannot hide Retry. */
+    /** A storage refusal supersedes an unconfirmed Cancel, even if the old Cancel later confirms. */
     @Test
-    fun refusedRetryAfterUnconfirmedCancelKeepsUnconfirmedOverStaleNativeProgress() =
+    fun storageRefusalSupersedesUnconfirmedCancelWhileTransferUnwinds() =
         withCoordinator { coordinator ->
             val state = coordinator.acquireState("file", initiallyAvailable = false)
             val unwinding = unwindingTransfer(coordinator)
             val acknowledge = coordinator.cancel("file")
             acknowledge(false)
-            coordinator.recordExplicitRetryFailure("file", AttachmentTransferState.Failed)
-
             assertEquals(AttachmentCancellationState.Unconfirmed, coordinator.cancellationState("file").value)
-            val staleNative =
-                NativeAttachmentProgress(
-                    phase = dev.ipf.marmotkit.AttachmentTransferStateFfi.DOWNLOADING,
-                    attempt = 1u,
-                    received = 10u,
-                    total = 100u,
-                    retryAt = null,
-                    reference = null,
-                )
-            assertEquals(
-                AttachmentTransferState.Failed,
-                attachmentFilePresentationState(state.value, staleNative, coordinator.cancellationState("file").value),
-            )
+            assertEquals(AttachmentTransferState.Failed, state.value)
+
+            coordinator.recordExplicitRetryFailure("file", AttachmentTransferState.StorageBlocked)
+            acknowledge(true)
             unwinding.finish()
+
+            assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+            assertEquals(AttachmentTransferState.StorageBlocked, state.value)
         }
 
     /** A verified cache hit started before a refused Retry still promotes to Available after unwind. */
@@ -713,7 +705,7 @@ class AttachmentTransferCoordinatorTest {
             }
         }
 
-    /** An accepted or rejected in-place retry clears an active Cancel claim while the card stays mounted. */
+    /** Clearing the Cancel claim after an accepted Retry also fences its late acknowledgement. */
     @Test
     fun clearPendingCancellationClearsUnconfirmedClaimForInPlaceRetry() =
         withCoordinator { coordinator ->

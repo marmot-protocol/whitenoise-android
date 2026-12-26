@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import java.text.BreakIterator
 import java.util.Locale
 
@@ -120,7 +121,7 @@ internal object TtsWordTimingEstimate {
         if (text.isBlank()) return emptyList()
         val shouted = isShoutedText(text)
         return TOKEN
-            .findAll(text)
+            .scanAll(text)
             .map { match ->
                 val token = text.substring(match.range.first, match.range.last + 1)
                 TtsWeightedToken(
