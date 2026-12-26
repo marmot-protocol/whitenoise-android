@@ -53,6 +53,16 @@ abstract class PushWakeCooldownTestHarness {
     private val runningWorkers = AtomicInteger()
     protected val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     protected val releaseNative = CountDownLatch(1)
+    protected val controllerSchedules = AtomicInteger()
+    protected val admissionHeld = CompletableDeferred<Unit>()
+
+    /** What the recovery host reports as the app's foreground state. */
+    @Volatile
+    protected var foreground = false
+
+    /** Once set, holds the controller's next clock read, the one a lifecycle admission makes, until it opens. */
+    @Volatile
+    protected var holdNextAdmission: CountDownLatch? = null
 
     @Volatile
     protected var onNativeCatchUp: () -> Unit = {}
@@ -71,8 +81,8 @@ abstract class PushWakeCooldownTestHarness {
             PushWakeRecoveryController(
                 pushTokenStore = store,
                 pushWakeStorageDispatcher = Dispatchers.Unconfined,
-                pushWakeNowMs = clock::get,
-                schedulePushWakeRecovery = { schedule() },
+                pushWakeNowMs = ::controllerNow,
+                schedulePushWakeRecovery = { schedule().also { controllerSchedules.incrementAndGet() } },
                 notificationScope = scope,
                 catchUpWindow = NotificationCatchUpWindow(clock = clock::get),
                 host = recoveryHost(),
@@ -119,6 +129,22 @@ abstract class PushWakeCooldownTestHarness {
                     manager.getWorkInfoById(request).get()?.state != WorkInfo.State.RUNNING
             }
         }
+    }
+
+    /**
+     * Fails three runs of one queued request, then fails the final attempt outside WorkManager, as the app or the
+     * service would, while that request waits to retry. Returns the request, with the cooldown just started.
+     */
+    protected suspend fun spendFinalAttemptBesideARetriedRequest(): UUID {
+        onNativeCatchUp = { throw IOException("relay unavailable") }
+        assertTrue(store.recordPendingPushWakeCatchUp())
+        assertTrue(schedule())
+        val request = unfinished().single().id
+        failRuns(request, PUSH_WAKE_MAX_ATTEMPTS - 1)
+        clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+        assertTrue(runCatching { controller.runPushWakeRecoveryAttempt() }.isFailure)
+        assertEquals(COOLDOWN_MS, store.pushWakeRetryDelay(clock.get()))
+        return request
     }
 
     /** Spends the four-attempt budget through the store and returns when the resulting cooldown ends. */
@@ -238,7 +264,7 @@ abstract class PushWakeCooldownTestHarness {
             override val activeAccountRef = "personal"
             override val runtimeGeneration = 1
             override val phase = AppPhase.Ready
-            override val appInForeground = false
+            override val appInForeground get() = foreground
             override val bootstrapCompleted = true
             override val networkNotificationRecoverySuppressed = false
             override val validatedConnectivityRecoveryGeneration = 1L
@@ -305,6 +331,41 @@ abstract class PushWakeCooldownTestHarness {
                 }
             }
         }
+    }
+
+    /**
+     * Runs each queued item as Android would once its backoff or delay has passed, until no push-wake work is left.
+     * No wake arrives in between, so every later attempt comes from work that was already queued.
+     */
+    protected suspend fun runUntilIdle() {
+        val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+        repeat(2 * PUSH_WAKE_MAX_ATTEMPTS) {
+            val due = unfinished().filter { it.state == WorkInfo.State.ENQUEUED }
+            if (due.isEmpty()) return
+            clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+            due.forEach { info ->
+                driver.setInitialDelayMet(info.id)
+                driver.setAllConstraintsMet(info.id)
+            }
+            awaitCondition { due.all(::ranOnce) }
+        }
+    }
+
+    /** True once the item [before] describes has finished, or is back in the queue after one more run. */
+    private fun ranOnce(before: WorkInfo): Boolean {
+        val after = manager.getWorkInfoById(before.id).get() ?: return true
+        val requeued = after.state != WorkInfo.State.RUNNING && after.runAttemptCount > before.runAttemptCount
+        return after.state.isFinished || requeued
+    }
+
+    /** The controller's clock: the scenario's [clock], after waiting once on [holdNextAdmission] when it is set. */
+    private fun controllerNow(): Long {
+        holdNextAdmission?.let { gate ->
+            holdNextAdmission = null
+            admissionHeld.complete(Unit)
+            gate.await(WAIT_MS, TimeUnit.MILLISECONDS)
+        }
+        return clock.get()
     }
 
     /** Waits for asynchronous WorkManager and coroutine settlement, never for the cooldown itself. */

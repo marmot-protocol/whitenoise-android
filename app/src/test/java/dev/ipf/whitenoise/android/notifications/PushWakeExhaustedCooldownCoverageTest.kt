@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.work.WorkInfo
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -14,7 +15,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A wake, unlock or network return during the four-minute exhausted cooldown reopens one episode when the cooldown
@@ -246,6 +249,84 @@ class PushWakeExhaustedCooldownCoverageTest : PushWakeCooldownTestHarness() {
             runDueWorkAndSettle()
 
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS + 1, nativeCatchUps.get())
+            assertFalse(store.pushWakeCatchUpPending())
+        }
+
+    /**
+     * Interleaving: one queued request fails three runs, an attempt outside WorkManager spends the final one while
+     * that request waits to retry, and a wake during the cooldown joins it. Android runs the request after the
+     * cooldown and the first fetch fails. A later attempt still runs and catches up, with no further wake.
+     */
+    @Test
+    fun aReopenFoundByARetriedRequestStillGetsLaterAttempts() =
+        runBlocking {
+            val request = spendFinalAttemptBesideARetriedRequest()
+            val cooldownEndsAt = clock.get() + COOLDOWN_MS
+
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
+            assertEquals(request, unfinished().single().id)
+
+            val fetches = AtomicInteger()
+            onNativeCatchUp = { if (fetches.getAndIncrement() == 0) throw IOException("relay unavailable") }
+            clock.set(cooldownEndsAt)
+            runUntilIdle()
+
+            assertEquals("no attempt ran after the first fetch failed", 2, fetches.get())
+            assertFalse(store.pushWakeCatchUpPending())
+        }
+
+    /**
+     * Interleaving: as above, but the wake arrives after the cooldown and reopens the episode at once. It queues its
+     * own successor instead of joining the request that has already retried, whose last run could make only one
+     * attempt. After a failed first fetch a later attempt still runs and catches up, with no further wake.
+     */
+    @Test
+    fun aWakeAfterTheCooldownNeverJoinsARetriedRequest() =
+        runBlocking {
+            val request = spendFinalAttemptBesideARetriedRequest()
+            clock.addAndGet(COOLDOWN_MS)
+
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
+            assertEquals(0, store.pushWakeAttempts())
+            val successor = unfinished().singleOrNull { it.id != request }
+            assertEquals("the wake joined the retried request", WorkInfo.State.BLOCKED, successor?.state)
+
+            val fetches = AtomicInteger()
+            onNativeCatchUp = { if (fetches.getAndIncrement() == 0) throw IOException("relay unavailable") }
+            runUntilIdle()
+
+            assertEquals("no attempt ran after the first fetch failed", 2, fetches.get())
+            assertFalse(store.pushWakeCatchUpPending())
+        }
+
+    /**
+     * Interleaving: a foreground activation during the cooldown passes its policy check, and its off-main admission
+     * waits while the app leaves the foreground and the background transfer finds nothing owed. The reopen that the
+     * admission then records still gets a durable successor, which catches up once the cooldown ends.
+     */
+    @Test
+    fun aReopenRecordedAfterTheBackgroundTransferStillGetsASuccessor() =
+        runBlocking {
+            val cooldownEndsAt = spendBudget()
+            clock.set(cooldownEndsAt - 60_000L)
+            val admission = CountDownLatch(1).also { holdNextAdmission = it }
+            foreground = true
+            val activation = scope.launch { controller.catchUpAfterForegroundActivation() }
+            withTimeout(WAIT_MS) { admissionHeld.await() }
+
+            foreground = false
+            controller.transferUnownedPushWakeRecovery()
+            awaitCondition { controllerSchedules.get() == 1 }
+            assertTrue(unfinished().isEmpty())
+            admission.countDown()
+            activation.join()
+
+            val successor = unfinished().singleOrNull()
+            assertEquals("the owed reopen has no durable successor", 60_000L, successor?.initialDelayMillis)
+            clock.set(cooldownEndsAt)
+            runDueWorkAndSettle()
+
+            assertEquals(1, nativeCatchUps.get())
             assertFalse(store.pushWakeCatchUpPending())
         }
 }
