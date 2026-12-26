@@ -27,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.Locale
+import java.util.concurrent.Executor
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -41,6 +42,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog = FakeTtsEngineCatalog(engines = emptyList()),
                 )
@@ -74,6 +77,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -96,6 +101,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -130,6 +137,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -271,7 +280,12 @@ class TtsEngineResolverTest {
     fun immediateInitFailureAfterCallbackShutsDownCandidate() =
         runTest {
             val factory = ImmediateStatusTtsFactory(TextToSpeech.ERROR)
-            val resolver = TtsEngineResolver(context, ttsFactory = factory)
+            val resolver = TtsEngineResolver(
+                    context,
+                    ttsFactory = factory,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
+                )
 
             val result = resolver.resolve()
 
@@ -284,7 +298,12 @@ class TtsEngineResolverTest {
     fun cancellationShutsDownPendingCandidate() =
         runTest {
             val factory = ControllableTtsFactory()
-            val resolver = TtsEngineResolver(context, ttsFactory = factory)
+            val resolver = TtsEngineResolver(
+                    context,
+                    ttsFactory = factory,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
+                )
 
             val resolution = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve() }
             resolution.cancelAndJoin()
@@ -299,6 +318,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -328,6 +349,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -392,6 +415,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -433,6 +458,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -484,6 +511,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog = FakeTtsEngineCatalog(engines, localDefault) { null },
                     bindableEngines = { engines.map { it.name }.toSet() },
@@ -514,6 +543,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     initTimeoutMs = 50L,
                 )
@@ -533,6 +564,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     initTimeoutMs = 5_000L,
                 )
@@ -562,6 +595,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     initTimeoutMs = 5_000L,
                 )
@@ -597,6 +632,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -630,6 +667,8 @@ class TtsEngineResolverTest {
             val resolver =
                 TtsEngineResolver(
                     context,
+                    setupOn = Executor(Runnable::run),
+                    shutdownOn = Executor(Runnable::run),
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
