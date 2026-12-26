@@ -91,14 +91,16 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
 private suspend fun ConversationController.readRosterAuthority(stillWanted: () -> Boolean): ManagementSnapshotRead {
     val visit = appState.accountSwitchHandoff.capture()
     val chats = conversationAccountRef?.let(appState.attachedChatList::forAccount)
-    val listing = chats?.let { ListedGroupRead(it, group.groupIdHex) }
-    return listing.use {
+
+    suspend fun read(listing: ListedGroupRead?): ManagementSnapshotRead =
         readManagementSnapshot(stillWanted) {
             appState.accountSwitchHandoff.isCurrent(visit) &&
                 chats === conversationAccountRef?.let(appState.attachedChatList::forAccount) &&
                 listing?.accepts() != false
         }
-    }
+
+    if (chats == null) return read(null)
+    return ListedGroupRead(chats, group.groupIdHex).use { read(it) }
 }
 
 /** Allows a fresh read only while the same controller, account and group still own the result. */
