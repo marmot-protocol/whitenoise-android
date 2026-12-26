@@ -135,6 +135,41 @@ class ReceiveContentImportCoverageTest {
         assertTrue(pasteDir.listFiles().isNullOrEmpty())
     }
 
+    /** The keyboard's read access is kept while its image is copied and handed back once, after the last read. */
+    @Test
+    fun accessIsHandedBackOnceAfterTheCopy() {
+        val copying = holdOpens()
+        var finished = 0
+        dropImport.import(listOf(dropUri(1)), 10, { 0 }, { true }, { finished++ }) { delivered += it }
+        awaitMain("the copy to start") { copying.entered.count == 0L }
+        assertEquals("the copy still needs the access", 0, finished)
+        copying.release.countDown()
+        finish()
+
+        assertEquals(1, delivered.single().localUris.size)
+        assertEquals(1, finished)
+    }
+
+    /** Leaving the screen, a stalled provider and a full shelf hand the access back too. */
+    @Test
+    fun accessIsHandedBackWhenNothingIsStaged() {
+        var finished = 0
+        dropImport.import(listOf(dropUri(1)), 1, { 1 }, { true }, { finished++ }) { delivered += it }
+        finish()
+        assertEquals("a full shelf", 1, finished)
+
+        val stalling = newImport(STALL_TIMEOUT_MS)
+        provider.onType = { stuck.await(WAIT_MS, TimeUnit.MILLISECONDS) }
+        stalling.import(listOf(dropUri(2)), 10, { 0 }, { true }, { finished++ }) { delivered += it }
+        finish(stalling)
+        assertEquals("a stalled provider", 2, finished)
+
+        provider.onType = { dropImport.cancel() }
+        dropImport.import(listOf(dropUri(3)), 10, { 0 }, { true }, { finished++ }) { delivered += it }
+        finish()
+        assertEquals("a closed screen", 3, finished)
+    }
+
     /** A drop takes only as many images as the combined attachment limit still allows. */
     @Test
     fun dropAdmitsOnlyWhatFitsTheCombinedLimit() {
@@ -371,11 +406,10 @@ class ReceiveContentImportCoverageTest {
     /** The synchronous receive-content decision must not reach a provider; the screen must not copy inline. */
     @Test
     fun receiverAndScreenKeepProviderIpcOffTheCallback() {
-        val pills =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerPills.kt")
-        val receiver = pills.functionBody("onReceive")
+        val conversation = "src/main/java/dev/ipf/whitenoise/android/ui/conversation"
+        val receiver = appModuleSource("$conversation/composer/ComposerImageReceiver.kt")
         listOf("safeGetType", "contentResolver", "openInputStream", "getType").forEach { call ->
-            assertFalse("receive-content listener calls $call", call in receiver)
+            assertFalse("the composer's image receiver calls $call", call in receiver)
         }
         val screen =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt") +

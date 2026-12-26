@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerImageOffer
 import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.ProviderReadResult
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeReceiveContentImageUri
@@ -48,8 +49,9 @@ internal data class ComposerImageDropResult(
  * provider is not asked again in the batch, so a hung keyboard or cloud provider cannot hold Send (#6385). Images
  * admitted by a batch still copying stay reserved, so concurrent drops cannot overfill the shelf.
  *
- * The drop's read grant is requested by Compose for the hosting activity and is never released by it, so it outlives
- * the callback; a grant lost with the activity surfaces as an unreadable image. A result is staged only while
+ * A paste's or drop's read grant is requested by Compose for the hosting activity and is never released by it, so it
+ * outlives the callback; a grant lost with the activity surfaces as an unreadable image. A keyboard's grant is held
+ * by the composer and given back through `onFinished`, once nothing is read any more. A result is staged only while
  * the import is still the conversation's owner. A [cancel], an owner change or a failed delivery deletes its copies,
  * and a copy that finishes after its read was given up is deleted when it arrives.
  */
@@ -118,19 +120,29 @@ internal class ComposerImageDropImport(
         if (copy != null) runCatching { discard(copy) }
     }
 
+    /** Imports one [offer] and releases it when the import ends. The other parameters are those of the import below. */
+    fun import(
+        offer: ComposerImageOffer,
+        maxItems: Int,
+        stagedCount: () -> Int,
+        isCurrent: () -> Boolean,
+        deliver: (ComposerImageDropResult) -> Unit,
+    ) = import(offer.uris, maxItems, stagedCount, isCurrent, offer.release, deliver)
+
     /**
      * Imports [uris] that the drop callback already claimed. Call on the main thread. [stagedCount] is the shelf's
      * current media and document count, [isCurrent] whether this conversation still owns the composer and [deliver]
-     * stages a result; all three run on the main thread.
+     * stages a result; all three run on the main thread. [onFinished] runs once, however the import ends.
      */
     fun import(
         uris: List<Uri>,
         maxItems: Int,
         stagedCount: () -> Int,
         isCurrent: () -> Boolean,
+        onFinished: () -> Unit = {},
         deliver: (ComposerImageDropResult) -> Unit,
     ) {
-        if (uris.isEmpty()) return
+        if (uris.isEmpty()) return onFinished()
         activeImports += 1
         // Undispatched, so the finally block runs even when the screen scope is already cancelled.
         importScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -172,6 +184,7 @@ internal class ComposerImageDropImport(
                 deliver(result)
                 staged = fit.toSet()
             } finally {
+                onFinished()
                 reservedSlots -= reservation
                 // The import stays active until its unstaged copies are gone, so nothing observes it half-cleaned.
                 try {
