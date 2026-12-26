@@ -273,11 +273,14 @@ internal fun buildPreparedAccountWipeCleanup(
     accountRef: String,
     shareAccount: String?,
     owed: Boolean,
+    signedOut: Boolean,
 ): AccountWipeCleanup {
+    val signOutPending = existing?.signOutPending == true || (existing?.voiceOnly == true && !existing.removed)
     val voicePending =
         (existing?.voiceOnly == true && existing.removed) ||
             existing?.voicePending == true ||
-            accountRef in unrecordedSignedOutVoiceCleanups
+            accountRef in unrecordedSignedOutVoiceCleanups ||
+            (signedOut && signOutPending)
     val editorPending = existing?.editorPending == true || accountRef in unrecordedWipedEditorCleanups
     return AccountWipeCleanup(
         account = accountRef,
@@ -285,7 +288,7 @@ internal fun buildPreparedAccountWipeCleanup(
         removed = owed,
         editorPending = editorPending,
         voicePending = voicePending,
-        signOutPending = existing?.signOutPending == true || (existing?.voiceOnly == true && !existing.removed),
+        signOutPending = signOutPending && !signedOut,
         deviceResiduePending = true,
     )
 }

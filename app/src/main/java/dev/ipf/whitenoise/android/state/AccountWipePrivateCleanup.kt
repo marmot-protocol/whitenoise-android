@@ -271,9 +271,11 @@ internal suspend fun WhiteNoiseAppState.prepareAccountWipeCleanup(
                         accountRef = accountRef,
                         shareAccount = shareAccount,
                         owed = owed,
+                        signedOut = accounts.any { it.label == accountRef && it.signedOut },
                     ).copy(
                         fcmTokenDelete = fcmTokenDelete,
-                        sessionRetired = retireSession || existing?.sessionRetired == true,
+                        // Only a confirmed prior removal can carry session-wide cleanup into an inactive wipe.
+                        sessionRetired = retireSession || (owed && existing?.sessionRetired == true),
                     )
                 journal.record(record).also { recorded ->
                     if (recorded) unrecordedAccountWipeRemovals -= accountRef

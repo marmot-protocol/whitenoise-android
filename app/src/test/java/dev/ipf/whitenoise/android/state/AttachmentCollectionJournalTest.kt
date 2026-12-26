@@ -414,21 +414,30 @@ class AttachmentCollectionJournalTest {
         assertFalse(copy.exists())
     }
 
-    /** A malformed record may still own files, so neither read nor sweep removes it. */
+    /** A malformed record may still own files until it is old and no live operation holds it. */
     @Test
-    fun malformedJournalRecordIsKeptOnReadAndSweep() {
+    fun onlyAStaleUnprotectedMalformedRecordExpires() {
         val journal = journal()
         val written = operation(id = "corrupt-op")
         assertTrue(journal.write(written))
         val file = folder.root.walkTopDown().single { it.isFile }
         file.writeText("{not-valid-json")
+        assertTrue(file.setLastModified(now))
 
         assertTrue(journal.read(written.accountRef, written.groupIdHex).isEmpty())
         assertTrue(file.exists())
 
-        now += 30 * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
+        now += MALFORMED_COLLECTION_RECORD_TTL_MS
         journal.sweepExpired()
         assertTrue(file.exists())
         assertNull(journal.originalNames())
+
+        now++
+        journal.sweepExpired(protectedIds = setOf(written.id))
+        assertTrue(file.exists())
+
+        journal.sweepExpired()
+        assertFalse(file.exists())
+        assertEquals(emptySet<String>(), journal.originalNames())
     }
 }

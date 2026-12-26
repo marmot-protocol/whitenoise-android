@@ -7,6 +7,7 @@ import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepStaleSharedMedia
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeFalse
 import org.junit.Test
@@ -24,12 +25,27 @@ class OutgoingMediaUnknownOwnershipTest {
     private val noBackup get() = context.noBackupFilesDir
     private val old = System.currentTimeMillis() - 30 * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
 
-    /** A truncated record keeps itself, its copies and the originals it may name. */
+    /** A freshly truncated record keeps itself, its copies and the originals it may name. */
     @Test
-    fun aMalformedRecordKeepsEveryOutgoingFile() {
+    fun aRecentMalformedRecordKeepsEveryOutgoingFile() {
         val files = seed()
         val record = record()
         record.writeText(record.readText().take(TRUNCATED_LENGTH))
+
+        runStartupSweep()
+
+        assertEquals(files, files.filter(File::exists))
+        assertEquals(true, record.exists())
+    }
+
+    /** A newer journal schema can still be valid for a newer app and keeps its files at every age. */
+    @Test
+    fun anUnknownRecordVersionKeepsEveryOutgoingFile() {
+        val files = seed()
+        val record = record()
+        val metadata = JSONObject(record.readText())
+        record.writeText(metadata.put("v", metadata.getInt("v") + 1).toString())
+        check(record.setLastModified(old))
 
         runStartupSweep()
 
@@ -71,6 +87,26 @@ class OutgoingMediaUnknownOwnershipTest {
             check(conversation.setReadable(true))
         }
         assertEquals(true, record().exists())
+    }
+
+    /** A folder that lists its records but refuses to look them up leaves their ownership unknown. */
+    @Test
+    fun anUninspectableRecordKeepsEveryOutgoingFile() {
+        val files = seed()
+        val record = record()
+        val conversation = checkNotNull(record.parentFile)
+        check(conversation.setExecutable(false))
+        try {
+            assumeFalse(record.isFile)
+            assertEquals(listOf(record.name), conversation.list()?.toList())
+
+            runStartupSweep()
+
+            assertEquals(files, files.filter(File::exists))
+        } finally {
+            check(conversation.setExecutable(true))
+        }
+        assertEquals(true, record.exists())
     }
 
     /** The two sweeps the app runs when it starts, in the same order. */

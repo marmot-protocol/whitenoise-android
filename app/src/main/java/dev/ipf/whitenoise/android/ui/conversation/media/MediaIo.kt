@@ -244,15 +244,17 @@ internal fun sweepStaleSharedMedia(
     runCatching { retireUnindexedLegacySharedAttachments(context) }
     sweepAgedSharedMedia(context, maxAgeMillis)
     runCatching {
-        val cutoff = System.currentTimeMillis() - maxAgeMillis
-        val pasteDir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE)
-        // A send journaled before the upgrade may still point here; unknown ownership keeps everything.
-        val kept = journaledOriginalNames(attachmentCollectionJournalDirectory(context.noBackupFilesDir))
-        if (kept != null && pasteDir.isDirectory) {
-            pasteDir.listFiles()?.forEach { entry ->
-                val owned = entry.name in kept || isCollectionDraftSource(entry.name)
-                if (entry.isFile && entry.lastModified() < cutoff && !owned) {
-                    runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
+        onAttachmentCollectionJournal {
+            val cutoff = System.currentTimeMillis() - maxAgeMillis
+            val pasteDir = java.io.File(context.cacheDir, MediaCacheDirs.COMPOSER_PASTE)
+            // A send journaled before the upgrade may still point here; unknown ownership keeps everything.
+            val kept = journaledOriginalNames(attachmentCollectionJournalDirectory(context.noBackupFilesDir))
+            if (kept != null && pasteDir.isDirectory) {
+                pasteDir.listFiles()?.forEach { entry ->
+                    val owned = entry.name in kept || isCollectionDraftSource(entry.name)
+                    if (entry.isFile && entry.lastModified() < cutoff && !owned) {
+                        runCatching { AttachmentPlaintextCache.deleteNowOrOnRelease(entry) }
+                    }
                 }
             }
         }
@@ -267,7 +269,7 @@ internal fun sweepStaleSharedMedia(
     runCatching { sweepOrphanedNostrVideoFiles(context.cacheDir) }
     runCatching { sweepOrphanedTranscriptSaves(context.cacheDir) }
     runCatching { sweepOrphanedVoiceDraftPlaybacks(context.cacheDir) }
-    runCatching { sweepAgedOutgoingOriginals(context) }
+    runCatching { onAttachmentCollectionJournal { sweepAgedOutgoingOriginals(context) } }
 }
 
 /**

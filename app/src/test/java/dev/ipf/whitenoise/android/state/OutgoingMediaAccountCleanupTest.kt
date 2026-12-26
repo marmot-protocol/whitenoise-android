@@ -7,11 +7,9 @@ import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
-import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
 import dev.ipf.whitenoise.android.media.deleteUnkeptOriginals
 import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
 import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
-import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.ui.conversation.media.createImageCaptureFile
 import dev.ipf.whitenoise.android.ui.conversation.media.fileProviderUri
@@ -31,6 +29,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlin.coroutines.resumeWithException
@@ -50,8 +49,8 @@ class OutgoingMediaAccountCleanupTest {
     fun startupFinishesAnInterruptedWipe() =
         runBlocking {
             val original = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val leaving = seed(LEAVING, 'a')
-            val surviving = seed(SURVIVING, 'b')
+            val leaving = seed(LEAVING)
+            val surviving = seed(SURVIVING)
             val legacy = seedLegacyCache()
             val shareAccount = account(LEAVING).accountIdHex
             assertTrue(original.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
@@ -67,8 +66,8 @@ class OutgoingMediaAccountCleanupTest {
     fun startupFinishesAnInterruptedSignOut() =
         runBlocking {
             val original = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val leaving = seed(LEAVING, 'a')
-            val surviving = seed(SURVIVING, 'b')
+            val leaving = seed(LEAVING)
+            val surviving = seed(SURVIVING)
             val legacy = seedLegacyCache()
             original.prepareSignOutCleanup(LEAVING)
 
@@ -78,21 +77,25 @@ class OutgoingMediaAccountCleanupTest {
             assertPresent(surviving.journaled + legacy.journaled)
         }
 
-    /** A survivor's send cannot be journaled between cleanup reading ownership and deleting. */
+    /**
+     * A survivor's send cannot be journaled between cleanup reading ownership and deleting, and one whose capture
+     * that deletion took is refused.
+     */
     @Test
     fun aSurvivorsAdmissionWaitsForTheCleanupDeletion() {
         val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-        val admitted = seed(SURVIVING, 'b')
+        val admitted = seed(SURVIVING)
         val late = requireNotNull(createImageCaptureFile(context)).apply { writeText("late") }
         val send = sentEarly(SURVIVING, fileProviderUri(context, late), id = "op-late")
-        val admission = Thread { state.attachmentCollections.start(send) }
+        var accepted: Boolean? = null
+        val admission = Thread { accepted = state.attachmentCollections.start(send) }
         var admittedDuringDeletion = false
 
         assertTrue(
             state.deleteDepartingOutgoingMedia(LEAVING) { directory, kept ->
                 if (admission.state == Thread.State.NEW) {
                     admission.start()
-                    admission.join(ADMISSION_WAIT_MS)
+                    awaitParkedOrFinished(admission)
                     admittedDuringDeletion = !admission.isAlive
                 }
                 deleteUnkeptOriginals(directory, kept)
@@ -102,7 +105,123 @@ class OutgoingMediaAccountCleanupTest {
 
         assertFalse("the admission ran inside the cleanup", admittedDuringDeletion)
         assertFalse("the admission finished", admission.isAlive)
+        assertFalse("the cleanup left the unjournaled capture in place", late.exists())
+        assertEquals("a send without its capture was accepted", false, accepted)
+        assertFalse(send.id in state.attachmentCollections.operations.value)
+        val recorded = AttachmentCollectionJournal(noBackup).read(SURVIVING, "group")
+        assertFalse(recorded.any { it.id == send.id })
         assertPresent(admitted.journaled)
+        assertEquals(listOf("capture", "copy"), admitted.journaled.map(File::readText))
+    }
+
+    /** A send already waiting for its first write when cleanup reads ownership keeps its capture and is accepted. */
+    @Test
+    fun aWaitingAdmissionKeepsItsCapture() {
+        val state = appState(listOf(account(LEAVING), account(SURVIVING)))
+        val capture = requireNotNull(createImageCaptureFile(context)).apply { writeText("late") }
+        val send = sentEarly(SURVIVING, fileProviderUri(context, capture), id = "op-waiting")
+        val release = CountDownLatch(1)
+        val gate = Thread { onAttachmentCollectionJournal { release.await() } }
+        val cleanup =
+            Thread {
+                state.attachmentCollections.withJournaledOriginals { kept ->
+                    deleteUnkeptOriginals(checkNotNull(capture.parentFile), checkNotNull(kept))
+                }
+            }
+        var accepted: Boolean? = null
+        val admission = Thread { accepted = state.attachmentCollections.start(send) }
+        val threads = listOf(gate, cleanup, admission)
+        try {
+            threads.forEach {
+                it.start()
+                awaitParkedOrFinished(it)
+                assertEquals(Thread.State.WAITING, it.state)
+            }
+        } finally {
+            release.countDown()
+            threads.forEach { it.join(TIMEOUT_MS) }
+        }
+
+        assertTrue(threads.none(Thread::isAlive))
+        assertEquals(true, accepted)
+        assertEquals("late", capture.readText())
+        val recorded = AttachmentCollectionJournal(noBackup).read(SURVIVING, "group")
+        assertEquals(listOf(send.id), recorded.map { it.id })
+    }
+
+    /** A wipe stopped before native removal does not widen a later inactive wipe of the same account. */
+    @Test
+    fun anInterruptedActiveWipeDoesNotWidenALaterInactiveWipe() =
+        runBlocking {
+            val both = listOf(account(LEAVING), account(SURVIVING))
+            val state = appState(both)
+            val leaving = seed(LEAVING)
+            val legacy = seedLegacyCache()
+            val shareAccount = account(LEAVING).accountIdHex
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+
+            forgetLiveSharedPlaintextWipes()
+            val restarted = appState(both, activeAccountRef = SURVIVING)
+            assertTrue(restarted.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = false))
+            restarted.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false)
+
+            assertGone(leaving.journaled + leaving.loose)
+            assertPresent(legacy.journaled + legacy.loose)
+        }
+
+    @Test
+    fun anInterruptedSignOutDoesNotWidenALaterInactiveWipe() {
+        runBlocking { assertInactiveWipeKeepsLegacyAfterSignOutIntent(interruptedActiveWipe = false) }
+    }
+
+    @Test
+    fun interruptedActiveWipeAndSignOutDoNotWidenALaterInactiveWipe() =
+        runBlocking { assertInactiveWipeKeepsLegacyAfterSignOutIntent(interruptedActiveWipe = true) }
+
+    private suspend fun assertInactiveWipeKeepsLegacyAfterSignOutIntent(interruptedActiveWipe: Boolean) {
+        val both = listOf(account(LEAVING), account(SURVIVING))
+        val state = appState(both)
+        val leaving = seed(LEAVING)
+        val legacy = seedLegacyCache()
+        val shareAccount = account(LEAVING).accountIdHex
+        if (interruptedActiveWipe) {
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+        }
+        assertTrue(state.prepareSignOutCleanup(LEAVING))
+
+        forgetLiveSharedPlaintextWipes()
+        val restarted = appState(both, activeAccountRef = SURVIVING)
+        assertTrue(restarted.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = false))
+        restarted.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false)
+
+        assertGone(leaving.journaled + leaving.loose)
+        assertPresent(legacy.journaled + legacy.loose)
+    }
+
+    @Test
+    fun aConfirmedSignOutStillRetiresLegacyMediaDuringAnInactiveWipe() =
+        runBlocking {
+            val leaving = account(LEAVING)
+            val survivor = account(SURVIVING)
+            val state = appState(listOf(leaving, survivor))
+            val legacy = seedLegacyCache()
+            assertTrue(state.prepareSignOutCleanup(LEAVING))
+
+            val restarted = appState(listOf(account(LEAVING, signedOut = true), survivor), activeAccountRef = SURVIVING)
+            assertTrue(restarted.prepareAccountWipeCleanup(LEAVING, leaving.accountIdHex, retireSession = false))
+            restarted.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false)
+
+            assertGone(legacy.loose)
+            assertPresent(legacy.journaled)
+        }
+
+    /** Waits until [thread] parks on the journal queue or a latch, or finishes without waiting. */
+    private fun awaitParkedOrFinished(thread: Thread) {
+        val deadline = System.currentTimeMillis() + TIMEOUT_MS
+        while (thread.isAlive && thread.state != Thread.State.WAITING) {
+            check(System.currentTimeMillis() < deadline) { "thread never parked" }
+            Thread.sleep(POLL_MS)
+        }
     }
 
     /** Signing out of the active account keeps what another account's send still needs. */
@@ -110,8 +229,8 @@ class OutgoingMediaAccountCleanupTest {
     fun signOutKeepsTheSurvivorsJournaledPhotos() =
         runBlocking {
             val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val leaving = seed(LEAVING, 'a')
-            val surviving = seed(SURVIVING, 'b')
+            val leaving = seed(LEAVING)
+            val surviving = seed(SURVIVING)
 
             assertTrue(state.wipeSignedOutMedia(LEAVING))
 
@@ -124,8 +243,8 @@ class OutgoingMediaAccountCleanupTest {
     fun activeWipeKeepsTheSurvivorsJournaledPhotos() =
         runBlocking {
             val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val leaving = seed(LEAVING, 'a')
-            val surviving = seed(SURVIVING, 'b')
+            val leaving = seed(LEAVING)
+            val surviving = seed(SURVIVING)
 
             state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = true)
 
@@ -138,8 +257,8 @@ class OutgoingMediaAccountCleanupTest {
     fun inactiveWipeDoesNotReportPhotosItDeletes() =
         runBlocking {
             val state = appState(listOf(account(SURVIVING), account(LEAVING)))
-            val leaving = seed(LEAVING, 'a')
-            val surviving = seed(SURVIVING, 'b')
+            val leaving = seed(LEAVING)
+            val surviving = seed(SURVIVING)
 
             assertNull(state.wipeDecryptedMediaFromDisk(LEAVING, retireSession = false))
 
@@ -152,7 +271,7 @@ class OutgoingMediaAccountCleanupTest {
     fun signOutReportsAnUndeletableCopy() =
         runBlocking {
             val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val copy = seed(LEAVING, 'a').journaled.last()
+            val copy = seed(LEAVING).journaled.last()
             val directory = checkNotNull(copy.parentFile)
             assertTrue(directory.setWritable(false))
             try {
@@ -171,7 +290,7 @@ class OutgoingMediaAccountCleanupTest {
     fun anUnreadableSurvivorRecordKeepsPhotosAndFailsTheWipe() =
         runBlocking {
             val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val surviving = seed(SURVIVING, 'b')
+            val surviving = seed(SURVIVING)
             val record =
                 File(noBackup, "attachment_collections")
                     .walkTopDown()
@@ -186,12 +305,50 @@ class OutgoingMediaAccountCleanupTest {
             }
         }
 
+    /** After a damaged record expires, a different account can finish its sign-out before reopening. */
+    @Test
+    fun anExpiredMalformedSurvivorRecordLetsAnotherAccountFinishSignOut() =
+        runBlocking {
+            val original = appState(listOf(account(LEAVING), account(SURVIVING)))
+            val leaving = seed(LEAVING)
+            val surviving = seed(SURVIVING)
+            val damagedCapture = requireNotNull(createImageCaptureFile(context)).apply { writeText("damaged source") }
+            val damaged = sentEarly(SURVIVING, fileProviderUri(context, damagedCapture), id = "damaged")
+            var now = System.currentTimeMillis()
+            val journal =
+                AttachmentCollectionJournal(
+                    noBackup,
+                    clock = { now },
+                    draftSources = CollectionDraftSourceFiles(context),
+                )
+            assertTrue(journal.write(damaged))
+            val record =
+                attachmentCollectionJournalDirectory(noBackup).walkTopDown().single {
+                    it.name == "${journalHash(damaged.id)}.json"
+                }
+            record.writeText("{truncated")
+            assertTrue(record.setLastModified(now))
+            assertTrue(original.prepareSignOutCleanup(LEAVING))
+            val restarted = appState(listOf(account(LEAVING, signedOut = true), account(SURVIVING)))
+
+            assertFalse(restarted.clearWipedDrafts(LEAVING, reportFailure = false))
+            assertPresent(surviving.journaled + leaving.journaled.first() + damagedCapture)
+
+            now += MALFORMED_COLLECTION_RECORD_TTL_MS + 1
+            AttachmentCollectionRegistry(journal).sweepExpired()
+
+            assertTrue(restarted.clearWipedDrafts(LEAVING))
+            assertNull(restarted.readAccountWipeCleanup { pendingFor(LEAVING) })
+            assertGone(leaving.journaled + leaving.loose + record)
+            assertPresent(surviving.journaled)
+        }
+
     /** A restart between saving the wipe intent and the native wipe keeps the signed-in account's queued send. */
     @Test
     fun restartBeforeTheNativeWipeKeepsTheQueuedSend() =
         runBlocking {
             val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val leaving = seed(LEAVING, 'a')
+            val leaving = seed(LEAVING)
             val shareAccount = account(LEAVING).accountIdHex
             assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
             assertTrue(recordSharedPlaintextWipe(context, LEAVING))
@@ -208,7 +365,7 @@ class OutgoingMediaAccountCleanupTest {
     fun aRefusedSignOutAfterARefusedWipeKeepsTheQueuedSend() =
         runBlocking {
             val state = appState(listOf(account(LEAVING), account(SURVIVING)))
-            val leaving = seed(LEAVING, 'a')
+            val leaving = seed(LEAVING)
             val shareAccount = account(LEAVING).accountIdHex
             assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
             assertTrue(state.prepareSignOutCleanup(LEAVING))
@@ -258,26 +415,34 @@ class OutgoingMediaAccountCleanupTest {
     )
 
     /** A send holding unprepared photos (a capture and a collection copy), plus a capture no record names. */
-    private fun seed(
-        account: String,
-        hex: Char,
-    ): Seeded {
+    private fun seed(account: String): Seeded {
         val capture = requireNotNull(createImageCaptureFile(context)).apply { writeText("capture") }
         val loose = requireNotNull(createImageCaptureFile(context)).apply { writeText("loose") }
-        val name = "${sharedPlaintextPrefix(context, account)}collection-${"$hex".repeat(32)}-0.jpg"
-        val copy = File(OutgoingMediaDirs.collections(noBackup).apply { mkdirs() }, name).apply { writeText("copy") }
-        assertTrue(AttachmentCollectionJournal(noBackup).write(sentEarly(account, fileProviderUri(context, capture))))
+        val operation = sentEarly(account, fileProviderUri(context, capture))
+        val copy =
+            CollectionDraftSourceFiles(context).fileFor(context, operation, position = 0, suffix = ".jpg").apply {
+                parentFile?.mkdirs()
+                writeText("copy")
+            }
+        assertTrue(AttachmentCollectionJournal(noBackup).write(operation))
         return Seeded(journaled = listOf(capture, copy), loose = listOf(loose))
     }
 
     /** Older builds' cache captures: one a survivor's send names, and one no record names. */
     private fun seedLegacyCache(): Seeded {
-        val directory = File(context.cacheDir, MediaCacheDirs.CAMERA).apply { mkdirs() }
-        val named = File(directory, "capture_101.jpg").apply { writeText("survivor") }
-        val loose = File(directory, "capture_102.jpg").apply { writeText("loose") }
-        val uri = Uri.parse("content://${context.packageName}.fileprovider/camera/${named.name}")
-        assertTrue(AttachmentCollectionJournal(noBackup).write(sentEarly(SURVIVING, uri, id = "op-legacy")))
-        return Seeded(journaled = listOf(named), loose = listOf(loose))
+        val journal = AttachmentCollectionJournal(noBackup)
+        val folders = listOf(MediaCacheDirs.CAMERA to "capture", MediaCacheDirs.COMPOSER_PASTE to "paste")
+        val (named, loose) =
+            folders
+                .map { (folder, prefix) ->
+                    val directory = File(context.cacheDir, folder).apply { mkdirs() }
+                    val capture = File(directory, "${prefix}_101.jpg").apply { writeText("survivor") }
+                    val spare = File(directory, "${prefix}_102.jpg").apply { writeText("loose") }
+                    val uri = Uri.parse("content://${context.packageName}.fileprovider/$folder/${capture.name}")
+                    assertTrue(journal.write(sentEarly(SURVIVING, uri, id = "op-legacy-$prefix")))
+                    capture to spare
+                }.unzip()
+        return Seeded(journaled = named, loose = loose)
     }
 
     private fun sentEarly(
@@ -322,14 +487,17 @@ class OutgoingMediaAccountCleanupTest {
         signedOut = signedOut,
     )
 
-    private fun appState(accounts: List<AccountSummaryFfi>): WhiteNoiseAppState {
+    private fun appState(
+        accounts: List<AccountSummaryFfi>,
+        activeAccountRef: String = LEAVING,
+    ): WhiteNoiseAppState {
         val state =
             WhiteNoiseAppState(
                 context = context,
                 draftStore = DraftStore.forContext(context),
                 accountIdHexResolver = { null },
                 accounts = accounts,
-                activeAccountRef = LEAVING,
+                activeAccountRef = activeAccountRef,
             )
         val runtime = WhiteNoiseAppState::class.java.getDeclaredField("marmotRuntime").apply { isAccessible = true }
         runtime.set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
@@ -367,6 +535,5 @@ class OutgoingMediaAccountCleanupTest {
         const val SURVIVING = "surviving"
         const val TIMEOUT_MS = 20_000L
         const val POLL_MS = 10L
-        const val ADMISSION_WAIT_MS = 500L
     }
 }

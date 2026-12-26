@@ -19,7 +19,6 @@ import dev.ipf.whitenoise.android.core.exceedsOutgoingMessageLimit
 import dev.ipf.whitenoise.android.share.ImportedShareShelf
 import dev.ipf.whitenoise.android.share.ImportedShareShelfProjection
 import dev.ipf.whitenoise.android.share.PrivateShareFiles
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -157,13 +156,12 @@ internal class ConversationStagedAttachments(
      * earlier send's claim alone. [onCaptionSettled] retains independent caption ownership when a
      * rejected attempt is later accepted through its failed bubble's Retry action.
      */
-    @Suppress("LongParameterList") // Caption, callbacks, PDF consent, model choices, and admission share one claim.
+    @Suppress("LongParameterList") // Caption, callbacks, PDF consent, and admission share one claim.
     fun sendWithCaption(
         caption: String,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
         keepPdfMetadata: Set<Uri>,
-        releasedModelChoices: AgentModelPromptChoices? = null,
         admission: StagedSendAdmission = StagedSendAdmission(draftCaption = caption),
         onShown: () -> Unit = {},
     ) {
@@ -186,7 +184,6 @@ internal class ConversationStagedAttachments(
                 preparedImageAttachments = mediaDraftState.preparedAttachments(),
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
-                releasedModelChoices = releasedModelChoices,
                 unpreparedPhotos = unprepared,
                 admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
@@ -289,7 +286,6 @@ internal class ConversationStagedAttachments(
                 if (!sameRoute() || !sameShelf() || !stillApproved) {
                     attempt.settle(false)
                 } else {
-                    val models = caption.released?.choices
                     val admission =
                         StagedSendAdmission(
                             draftCaption = caption.draftText,
@@ -297,7 +293,7 @@ internal class ConversationStagedAttachments(
                             handover = handover,
                         )
                     val shown = attempt::markShown
-                    sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, models, admission, shown)
+                    sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, admission, shown)
                 }
             }
         }

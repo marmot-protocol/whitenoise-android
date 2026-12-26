@@ -345,7 +345,7 @@ class MediaReplyDraftAdmissionCoverageTest {
         val composerBar = appModuleSource("$CONVERSATION/composer/ComposerBar.kt").functionBody("ComposerBar")
         assertTrue(
             "ComposerBar must pass pre-translation acceptanceToken.text into submissionFor",
-            "modelCheck.submissionFor(outgoing, released, acceptanceToken.text" in composerBar,
+            "modelCheck.submissionFor(outgoing, acceptanceToken.text" in composerBar,
         )
         val stagedSource = appModuleSource("$CONVERSATION/ConversationStagedAttachments.kt")
         val confirmBody = stagedSource.functionBody("confirmAndSend")

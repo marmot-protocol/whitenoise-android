@@ -122,8 +122,9 @@ internal fun preparedPhotoPreviews(
         }
 
 /**
- * Deletes composer presentation copies off the main thread, clearing every media temp file only when [empty]. The
- * cleanup stops once a later composer writes a file, which the age sweep or an account wipe then covers.
+ * Deletes composer presentation copies off the main thread, also sweeping camera and paste files when [empty].
+ * Cleanup stops once a later composer writes a file. A later cleanup, account wipe or cache clear can remove any
+ * native draft presentation copies left behind.
  */
 internal fun releaseDraftPresentationFiles(
     context: Context,

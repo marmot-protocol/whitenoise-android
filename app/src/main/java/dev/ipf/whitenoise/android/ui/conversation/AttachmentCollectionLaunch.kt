@@ -9,7 +9,6 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionChunkState
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
@@ -54,7 +53,6 @@ internal data class CollectionSendRequest(
     val preparedDocuments: Map<Uri, PendingAttachment> = emptyMap(),
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
-    val releasedModelChoices: AgentModelPromptChoices? = null,
     /** The declared types of the photos Send took before the composer prepared them, by slot id. */
     val unpreparedPhotos: Map<String, String> = emptyMap(),
     val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
@@ -77,7 +75,7 @@ private fun CollectionSendRequest.documentsFor(operation: AttachmentCollectionOp
         .mapNotNull { (originalUri, item) -> preparedDocuments[originalUri]?.let { Uri.parse(item.uri) to it } }
         .toMap()
 
-/** Keeps prepared inputs and a held model on the first run, while a recovered run rebuilds from the journal. */
+/** Keeps prepared inputs on the first run, while a recovered run rebuilds from the journal. */
 private fun CollectionSendRequest.startRun(
     operation: AttachmentCollectionOperation,
     epoch: Long,
@@ -92,7 +90,6 @@ private fun CollectionSendRequest.startRun(
         documentsFor(operation).withoutStoredFiles(),
         draftClear,
         keepPdfMetadata = keptPdfUris(operation),
-        releasedModelChoices = releasedModelChoices,
     )
 
 /** What MDK knows about a chunk token after the process that recorded it ended. */

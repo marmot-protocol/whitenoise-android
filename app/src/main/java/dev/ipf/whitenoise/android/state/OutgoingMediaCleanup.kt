@@ -40,9 +40,9 @@ internal fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(
         check(records && copies && originals) { "outgoing media cleanup incomplete" }
     }
 
-/** Whether this cleanup belongs to a retired session, whose older cache files must go too. */
+/** Whether this cleanup belongs to a retired session. A pending sign-out cannot widen a destructive wipe. */
 internal val AccountWipeCleanup.retiresSession: Boolean
-    get() = sessionRetired || voiceOnly || voicePending || signOutPending
+    get() = sessionRetired || voiceOnly || voicePending || (signOutPending && !deviceResiduePending)
 
 /**
  * Saves the plain sign-out obligation (voice drafts and outgoing media) before native sign-out, so a restart that

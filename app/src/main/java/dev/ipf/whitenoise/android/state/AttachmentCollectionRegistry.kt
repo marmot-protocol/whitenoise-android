@@ -38,8 +38,8 @@ internal class AttachmentCollectionRegistry(
     fun now(): Long = clock()
 
     /**
-     * Adds [operation] and journals it; false when the journal could not hold it, and the operation is removed
-     * again. Blocks on the journal, so it is called off the main thread.
+     * Adds [operation] and journals it; false when the journal could not hold it or cleanup already deleted a camera,
+     * paste or copied file it reads, and the operation is removed again. Blocks on the journal. Call off Main.
      */
     fun start(
         operation: AttachmentCollectionOperation,
@@ -53,7 +53,7 @@ internal class AttachmentCollectionRegistry(
                 if (!canStart() || (admission != null && !admissions.accept(admission, operation))) return false
                 val old = state.value[operation.id]
                 state.update { it + (operation.id to provisional) }
-                old to journaled { journal.write(operation) }
+                old to journaled { journal.holdsSources(operation) && journal.write(operation) }
             }
         val written = effect.get()
         return synchronized(lock) {
@@ -169,13 +169,18 @@ internal class AttachmentCollectionRegistry(
         }
 
     /**
-     * Runs [effect] on the journal thread with the originals still named after every queued effect, or null when
-     * unreadable, so no send can be journaled between that read and a deletion. Blocks; call from I/O, and do not
-     * call back into the registry from [effect].
+     * Runs [effect] on the journal thread with the originals still named after every queued effect and those of
+     * sends waiting for their first write, or null when unreadable. No send can be journaled between that read and a
+     * deletion. Blocks; call from I/O, and do not call back into the registry from [effect].
      */
     fun <T> withJournaledOriginals(effect: (Set<String>?) -> T): T =
         onAttachmentCollectionJournal {
-            effect(journal.originalNames())
+            val admitting =
+                state.value.values
+                    .filter { it.admitting }
+                    .flatMap { it.items }
+            // Keeping a name too many is harmless, so any URI's last segment counts.
+            effect(journal.originalNames()?.plus(admitting.map { it.uri.substringAfterLast('/') }))
         }
 
     /**

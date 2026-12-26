@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
+import android.net.Uri
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
@@ -16,8 +17,10 @@ internal fun isCollectionDraftSource(name: String): Boolean = sourceName.matches
 internal class CollectionDraftSourceFiles(
     noBackupDirectory: File,
     private val cacheDirectory: File,
+    private val fileAuthority: String? = null,
 ) {
-    constructor(context: Context) : this(context.noBackupFilesDir, context.cacheDir)
+    constructor(context: Context) :
+        this(context.noBackupFilesDir, context.cacheDir, "${context.packageName}.fileprovider")
 
     private val root = OutgoingMediaDirs.collections(noBackupDirectory)
 
@@ -26,6 +29,32 @@ internal class CollectionDraftSourceFiles(
 
     /** Where camera and paste originals a record may point to are kept, now and by older builds. */
     private val originalRoots = OutgoingMediaDirs.originals(cacheDirectory, noBackupDirectory).map { it.second }
+
+    /** Where each of the file provider's outgoing path names leads; keep in step with `file_paths.xml`. */
+    private val providerRoots =
+        mapOf(
+            OutgoingMediaDirs.ROOT to OutgoingMediaDirs.root(noBackupDirectory),
+            MediaCacheDirs.CAMERA to File(cacheDirectory, MediaCacheDirs.CAMERA),
+            MediaCacheDirs.COMPOSER_PASTE to File(cacheDirectory, MediaCacheDirs.COMPOSER_PASTE),
+        )
+
+    /**
+     * Whether every item of [operation] that reads one of this app's outgoing files still finds it. Other providers'
+     * URIs are theirs to keep, so they always count.
+     */
+    fun holdsSources(operation: AttachmentCollectionOperation): Boolean =
+        operation.cleanupOnly ||
+            operation.items.all { item ->
+                outgoingFile(item.uri)?.let { file -> file.isFile && file.canRead() } != false
+            }
+
+    /** The outgoing file behind [uri], or null when it is not one of this app's. */
+    private fun outgoingFile(uri: String): File? {
+        val parsed = Uri.parse(uri).takeIf { it.scheme == "content" && it.authority == fileAuthority } ?: return null
+        val segments = parsed.pathSegments
+        val directory = providerRoots[segments.firstOrNull()] ?: return null
+        return File(directory, segments.drop(1).joinToString("/"))
+    }
 
     /** Names the copy so both the collection journal and existing account wipe can release it. */
     fun fileFor(

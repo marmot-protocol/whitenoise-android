@@ -287,8 +287,8 @@ private class CameraCaptureFixture(
         composeRule.runOnIdle {
             assertFalse("protected content must be uncomposed", composed)
             assertTrue("production draft cleanup must execute", draftDisposals > 0)
-            if (emptyComposer) assertFalse("unrelated abandoned camera files still clean up", abandoned.exists())
         }
+        if (emptyComposer) composeRule.waitUntil(5_000) { !abandoned.exists() }
     }
 
     private fun deliverWhileSuspended() {
