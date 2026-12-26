@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Область обрезки</string>
+    <string name="identity_crop_move_left">Сдвинуть фото влево</string>
+    <string name="identity_crop_move_right">Сдвинуть фото вправо</string>
+    <string name="identity_crop_move_up">Сдвинуть фото вверх</string>
+    <string name="identity_crop_move_down">Сдвинуть фото вниз</string>
+    <string name="identity_crop_moved_left">Сдвинуто влево</string>
+    <string name="identity_crop_moved_right">Сдвинуто вправо</string>
+    <string name="identity_crop_moved_up">Сдвинуто вверх</string>
+    <string name="identity_crop_moved_down">Сдвинуто вниз</string>
+</resources>

@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">Por que nem todas as conversas estão aqui?</string>
     <string name="linked_chat_sync_title_not_syncing">Conversas não sincronizadas</string>
-    <string name="linked_chat_sync_how">Como funcionam as conversas em vários dispositivos</string>
+    <string name="linked_chat_sync_how">Como os dispositivos vinculados recebem suas conversas</string>
     <string name="linked_chat_sync_update_title">Todos precisam atualizar</string>
     <string name="linked_chat_sync_update_detail">Conversas antigas podem incluir dispositivos vinculados quando todos os membros atualizarem o White Noise.</string>
     <string name="linked_chat_sync_admin_title">Depois, a ativação é automática</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">Conversas novas permitem dispositivos vinculados</string>
     <string name="linked_chat_sync_new_detail">Conversas novas com contatos atualizados incluem seus dispositivos vinculados quando “Adicionar a todas as minhas conversas” está ativado.</string>
     <string name="linked_chats_adding_keep_open">Mantenha o White Noise aberto enquanto suas conversas sincronizam.</string>
-    <string name="linked_chats_missing_title">Faltam conversas antigas?</string>
-    <string name="linked_chats_missing_detail">Alguém nas suas conversas antigas talvez ainda precise atualizar o White Noise. Um administrador também pode permitir dispositivos vinculados.</string>
-    <string name="linked_chats_why">Por quê?</string>
+    <string name="linked_chats_missing_title">Algumas conversas antigas podem não estar aqui</string>
+    <string name="linked_chats_missing_detail">Alguém nessas conversas pode precisar atualizar o White Noise primeiro.</string>
+    <string name="linked_chats_why">Saiba mais</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d conversa neste dispositivo ainda não pode adicionar dispositivos vinculados.</item>
         <item quantity="other">%1$d conversas neste dispositivo ainda não podem adicionar dispositivos vinculados.</item>

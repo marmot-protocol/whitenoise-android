@@ -390,6 +390,13 @@ internal class DeviceLinkRequestWatcher(
         synchronized(stateLock) { queue = queue.close() }
     }
 
+    /** Closes [request] only if it is still the presented request, so a late failure never dismisses a newer one. */
+    fun closeIfPresented(request: DeviceLinkRequest) {
+        synchronized(stateLock) {
+            if (queue.presented?.id == request.id) queue = queue.close()
+        }
+    }
+
     private fun publish(
         next: Map<String, DeviceLinkSnapshotFfi>,
         persistRecords: Boolean = true,

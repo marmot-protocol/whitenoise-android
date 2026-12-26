@@ -25,6 +25,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
+import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
+import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 
@@ -105,18 +107,21 @@ private fun LazyListScope.linkedDeviceDetailRows(
     if (device.removalPending) {
         item(key = "removing") { SettingsCallout(stringResource(R.string.linked_devices_removal_pending)) }
     }
-    item(key = "hero") { LinkedDeviceHero(device, name) }
+    item(key = "hero") { LinkedDeviceMetadataHeader(device, name) }
     item(key = "rename") {
         SettingsGroup {
-            linkRow(
-                "rename",
-                R.string.device_detail_rename,
-                onRename,
-                iconRes = R.drawable.ic_edit,
-                explanationRes = R.string.device_detail_rename_detail,
-                modifier = Modifier.testTag(DEVICE_DETAIL_RENAME_TAG),
-                enabled = editable,
-            )
+            row("rename") { context ->
+                SettingsLink(
+                    context = context,
+                    title = stringResource(R.string.device_detail_rename),
+                    subtitle = name,
+                    onClick = onRename,
+                    modifier = Modifier.testTag(DEVICE_DETAIL_RENAME_TAG),
+                    explanation = stringResource(R.string.device_detail_rename_detail),
+                    enabled = editable,
+                    leading = { SettingsLeadingIcon(R.drawable.ic_edit) },
+                )
+            }
         }
     }
     item(key = "settings") { LinkedDeviceSettingsGroup(device, editable, onSettings) }
@@ -174,7 +179,7 @@ private fun LinkedDeviceSettingsGroup(
             device.keepWhileInactive,
             { onSettings(LinkedDeviceSettingsPatch(keepWhileInactive = it)) },
             iconRes = R.drawable.ic_schedule,
-            explanationRes = R.string.device_detail_keep_detail,
+            explanationRes = R.string.device_detail_keep_explanation,
             subtitleRes = R.string.device_detail_keep_detail,
             modifier = Modifier.testTag(DEVICE_DETAIL_KEEP_TAG),
             enabled = editable,
@@ -210,12 +215,14 @@ private fun RenameDeviceDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSave(name) },
-                enabled = tooLong == null,
+                onClick = { closeNow { onSave(name) } },
+                enabled = tooLong == null && acceptsInput,
                 modifier = Modifier.testTag(DEVICE_DETAIL_RENAME_SAVE_TAG),
             ) { Text(stringResource(R.string.save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+        dismissButton = {
+            TextButton(onClick = dismiss, enabled = acceptsInput) { Text(stringResource(R.string.cancel)) }
+        },
     )
 }
 

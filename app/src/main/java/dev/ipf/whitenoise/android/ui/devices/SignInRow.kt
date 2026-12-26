@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowContext
 import dev.ipf.whitenoise.android.ui.settings.SettingsRowDefaults
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
@@ -125,7 +126,7 @@ private fun SignInQuestion(
                 modifier
                     .fillMaxWidth()
                     .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                    .padding(top = WhiteNoiseSpacing.NoticeHorizontalInset),
+                    .padding(top = Dimens.spaceMd, bottom = Dimens.spaceXs),
             horizontalArrangement = Arrangement.spacedBy(SettingsRowDefaults.LeadingContentGap),
         ) {
             SettingsLeadingIcon(R.drawable.ic_device)
@@ -136,7 +137,10 @@ private fun SignInQuestion(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodyMedium,
                 )
-                FlowRow(Modifier.align(Alignment.End)) { answers() }
+                FlowRow(
+                    modifier = Modifier.align(Alignment.End),
+                    horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs, Alignment.End),
+                ) { answers() }
             }
         }
     }
@@ -167,6 +171,7 @@ internal fun RejectSignInDialog(
         onConfirm = onReject,
         onDismiss = onDismiss,
         confirmTag = SIGN_IN_REJECT_CONFIRM_TAG,
+        protectInput = true,
     )
 }
 

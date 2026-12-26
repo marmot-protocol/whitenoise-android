@@ -1,27 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">设备</string>
     <string name="settings_search_alias_linked_devices">已关联设备|关联设备</string>
     <string name="group_account_devices_title">已关联设备</string>
-    <string name="linked_devices_detail">从关联设备发送的消息，在你所有的关联设备上都会显示为你发送的消息。</string>
     <string name="linked_devices_this_device">此设备</string>
-    <string name="linked_devices_other_devices">其他设备</string>
-    <string name="linked_devices_removing">正在移除</string>
     <string name="linked_devices_unnamed">未命名设备</string>
     <string name="linked_devices_linked_on">关联于 %1$s</string>
-    <string name="linked_devices_last_active">上次活动：%1$s</string>
-    <string name="linked_devices_no_activity_seen">尚未看到活动</string>
-    <string name="linked_devices_status_inactive">已标记为不活跃</string>
+    <string name="linked_devices_status_inactive">不活跃</string>
     <string name="linked_devices_status_leaving">正在退出登录</string>
     <string name="linked_devices_status_moved">已移至另一组设备</string>
     <string name="linked_devices_judged_inactive">30 天没有活动</string>
     <string name="linked_devices_removal_pending">移除进行中</string>
     <string name="linked_devices_empty">此账户尚未关联任何设备。</string>
-    <string name="linked_devices_no_others">没有关联其他设备。</string>
     <string name="linked_devices_load_failed">无法加载已关联设备。显示的内容可能已过时。</string>
     <string name="linked_devices_loading">正在加载已关联设备…</string>
     <string name="explanation_linked_devices_hub">显示与此账户关联的设备。</string>
-    <string name="explanation_linked_device_row">“上次活动”表示你的另一台设备上次看到这台设备运行的时间。它现在可能已离线。</string>
+    <string name="explanation_linked_device_row">“活跃于”表示你的另一台设备上次看到这台设备运行的时间。它现在可能已离线。</string>
     <string name="group_account_devices_enable">允许已关联设备</string>
     <string name="group_account_devices_enable_detail">允许每位成员自己的已关联设备无需管理员即可加入此聊天。此设置无法关闭。</string>
     <string name="group_account_devices_confirm_title">要在此聊天中允许已关联设备吗？</string>
@@ -33,7 +27,7 @@
     <string name="group_account_devices_need_replacement">此聊天中有一台设备需要先重新加入。</string>
     <string name="group_account_devices_limit">有人在此聊天中的设备过多。</string>
     <string name="toast_couldnt_enable_account_devices">无法允许已关联设备</string>
-    <string name="device_unlinked_title">此设备已被取消关联</string>
+    <string name="device_unlinked_title">设备已解除关联</string>
     <string name="device_unlinked_detail">你的另一台设备已解除此设备与 %1$s 的关联。要在这里重新使用此账号，请先从此设备移除该账号，然后登录并关联。</string>
     <string name="device_unlinked_wiped_detail">你的另一台设备已解除这台设备与 %1$s 的关联，因此该账号的聊天和数据已从这台设备删除。</string>
     <string name="device_unlinked_wiped_partial_detail">你的另一台设备已解除这台设备与 %1$s 的关联，因此该账号的聊天已从这台设备删除，但部分清理未完成。</string>
@@ -112,9 +106,10 @@
     <string name="device_detail_rename">重命名</string>
     <string name="device_detail_rename_detail">此设备在你所有设备上显示的名称。</string>
     <string name="device_detail_keep">不活跃时保留</string>
-    <string name="device_detail_keep_detail">你的设备不会因其不活跃而自动移除它。你仍可手动移除它，它也仍可退出登录。</string>
-    <string name="device_detail_add_to_chats_detail">你的设备可以把此设备添加到此账户所在的聊天中。关闭后，它不会退出已加入的聊天。</string>
-    <string name="device_detail_bring_history_detail">适用于此设备今后被添加到的聊天。不会为已加入的聊天发送记录。</string>
+    <string name="device_detail_keep_detail">不活跃时不要自动移除此设备。</string>
+    <string name="device_detail_keep_explanation">你的设备不会因其不活跃而自动移除它。你仍可手动移除它，它也仍可退出登录。</string>
+    <string name="device_detail_add_to_chats_detail">关闭此项不会将其从已加入的聊天中移除。</string>
+    <string name="device_detail_bring_history_detail">为此设备之后加入的聊天共享历史消息。</string>
     <string name="device_detail_remove">移除设备</string>
     <string name="device_detail_remove_detail">将此设备从你的已关联设备和所有聊天中移除。该设备上的账户会退出登录。</string>
     <string name="device_detail_remove_confirm">要移除 %1$s 吗？它将解除关联并退出账号。你的其他设备会尽可能将它从聊天中移除。</string>
@@ -128,16 +123,16 @@
     <string name="device_repair_busy">你的设备仍在应用之前的更改。请晚些时候再试。</string>
     <string name="device_action_failed">无法更改此设备</string>
     <string name="devices_closed_chats">未与已关联设备共享的聊天：%1$d</string>
-    <string name="devices_closed_chats_detail">这些聊天中可能仍有人需要更新 White Noise。</string>
     <string name="devices_leftover_chats">仍包含已移除设备的聊天：%1$d</string>
     <string name="devices_leftover_chats_detail">需要由聊天管理员在这些聊天中移除该设备。</string>
     <string name="devices_key_refresh_overdue">请让 White Noise 保持打开并联网，以便他人能继续将此设备添加到新聊天。</string>
-    <string name="devices_stalled">此设备已停止与你的其他设备同步。重新关联此设备即可解决。</string>
+    <string name="devices_key_refresh_notice_title">保持 White Noise 打开并联网</string>
     <string name="device_repair_confirm_again">打开“设置”中的“设备”，然后点按“重新关联此设备”。</string>
     <string name="device_repair_try_link_again">连接已重置。请尝试重新关联设备以完成修复。</string>
     <string name="devices_repair">重新关联此设备</string>
     <string name="devices_repair_confirm">你的聊天和消息会保留在这里。当前关联将被永久移除，因此之后请完成重新关联。</string>
     <string name="sign_ins_section">待确认的登录</string>
+    <string name="sign_ins_status_checking">正在检查…</string>
     <string name="sign_ins_check">检查登录</string>
     <string name="sign_ins_check_detail">立即查找此账户的其他登录。</string>
     <string name="sign_ins_check_failed">无法检查登录。下方列表可能已过时。</string>
@@ -149,7 +144,7 @@
     <string name="sign_in_question_before">这台设备是你的吗？</string>
     <string name="sign_in_reject_title">是其他人登录的吗？</string>
     <string name="sign_in_link_there">要关联，请只在该设备上开始。如果是 Android 设备，请打开“设置 → 个人资料 → 设备”，然后点按“关联此设备”。如果是 iPhone，请打开“设置 → 设备”，然后点按“关联到另一台设备”。如果是电脑，请打开“Account &amp; devices → Linked devices → Link to another device → Start linking”。在这里停留在“聊天”，然后在这里比较表情符号来批准。</string>
-    <string name="sign_in_link_here">要关联该设备，请点按上方的“关联此设备”。</string>
+    <string name="sign_in_link_here">要关联该设备，请打开“已关联设备”并点按“关联此设备”。</string>
     <string name="sign_in_previously_linked">该设备以前在这里关联过。</string>
     <string name="sign_in_reject">不是我本人</string>
     <string name="sign_in_linked_elsewhere">已在另一台设备上关联</string>
@@ -162,27 +157,26 @@
     <string name="compromise_warning_rejected">一台你不认识的设备使用你的私钥登录了。</string>
     <string name="compromise_warning_foreign_key">可能有人正在使用你的私钥接收本应发给此设备的聊天邀请。</string>
     <string name="compromise_warning_dismiss">隐藏</string>
-    <string name="compromise_warning_dismiss_detail">在此设备上隐藏此警告。这不会保护你的私钥。</string>
     <string name="device_move_section">正在移动此设备</string>
     <string name="device_move_waiting">正在等待其他设备添加</string>
     <string name="device_move_joining">正在加入其他设备</string>
     <string name="device_move_made">此设备已移至其他设备</string>
     <string name="device_move_failed">移动未完成。此设备仍信任之前的设备。</string>
     <string name="device_move_title">移动此设备</string>
-    <string name="device_move_detail">将这台设备切换到此账号下的另一组关联设备。设备上的聊天会保留。</string>
+    <string name="device_move_detail">切换到另一个设备组。聊天会保留在此。</string>
     <string name="device_move_old_sibling">%1$s 仍在你之前的那组设备中。要把它带过来，请从那台设备发起关联。</string>
     <string name="device_move_old_sibling_unnamed">有一台设备仍在你之前的那组设备中。要把它带过来，请从那台设备发起关联。</string>
     <string name="device_move_dismiss">关闭提醒</string>
     <string name="device_move_dismiss_detail">隐藏此提醒，不会关联或移除该设备。</string>
     <string name="device_move_overridden">你曾拒绝的部分设备在那里已经关联，因此仍保持关联。</string>
     <string name="link_offer_title">要关联此设备吗？</string>
-    <string name="link_offer_detail">如果你在其他设备上使用这个账号，可以关联这台设备，在这里查看你的聊天。你需要比对两台设备上的表情符号。</string>
+    <string name="link_offer_detail">如果你在另一台设备上使用此账号，立即关联即可在两台设备上使用你的聊天。</string>
     <string name="link_offer_reminder">关联此设备，即可看到你其他设备上的聊天。</string>
     <string name="link_request_default_label">新设备</string>
     <string name="device_move_advanced">高级</string>
     <string name="setup_device_link_next">登录后，你可以关联这台设备，接收其他设备上的聊天。</string>
     <string name="unlinked_account_remove_for">从此设备移除 %1$s</string>
-    <string name="unlinked_account_remove_detail">这台设备已解除关联。移除账号只会删除此账号在本设备上的聊天和数据。其他设备的数据会保留。请重新登录以关联这台设备。</string>
+    <string name="unlinked_account_remove_detail">移除此账号，然后重新登录以关联。本地聊天将在此删除；你的其他设备不受影响。</string>
     <string name="unlinked_account_remove_confirm">从此设备移除</string>
     <string name="unlinked_account_remove_failed">无法将该账户从此设备移除。请重试。</string>
     <string name="unlinked_account_removed">已将该账户从此设备移除</string>
@@ -218,12 +212,11 @@
     </plurals>
     <string name="link_request_expired_attempt">%1$s 有设备尝试关联。</string>
     <string name="link_consent_requested_at">请求时间：%1$s</string>
-    <string name="link_consent_access">新设备可以读取新旧消息，并以你的名义发送消息。</string>
-    <string name="link_consent_scam">White Noise 不会联系你要求关联设备或核对表情符号。如果有人要求你这么做，那是诈骗。</string>
+    <string name="link_consent_access">新设备可以阅读你的聊天并以你的名义发送消息。</string>
+    <string name="link_consent_scam">有人要求你这样做吗？请拒绝。这是诈骗。只关联你拿在手上的设备。</string>
     <string name="link_consent_on_call">你正在通话。诈骗者常在电话里指导受害者关联设备。</string>
     <string name="link_consent_with_me">新设备就在我手边</string>
-    <string name="link_consent_did_not_start">这不是我发起的</string>
-    <string name="link_consent_someone_asked">有人要求我这么做</string>
+    <string name="link_consent_wait_seconds">请等待 %1$d 秒…</string>
     <string name="link_consent_unlock">解锁这部手机以核对表情符号</string>
     <string name="link_consent_relocked">White Noise 离开屏幕后已重新锁定。请解锁以核对表情符号。</string>
     <string name="link_device_auth_title">验证身份以关联此设备</string>
@@ -252,4 +245,35 @@
     <string name="link_request_blocked_if_yours">如果这是你的设备，请在该设备的 White Noise 中移除此个人资料及其聊天。仅退出登录是不够的。然后重新登录即可关联。</string>
     <string name="link_request_blocked_if_not">如果不是你的设备，可能有人掌握了你的私钥。</string>
     <string name="link_activity_ended_link_failed">关联未完成</string>
+    <string name="linked_devices_title">已关联设备</string>
+    <string name="linked_devices_your_devices">你的设备</string>
+    <string name="linked_devices_active_on">活跃于 %1$s</string>
+    <string name="devices_key_refresh_notice_detail">否则，新聊天可能无法送达此设备。</string>
+    <string name="devices_stalled_strip">此设备已停止同步</string>
+    <string name="devices_stalled_action">重新关联</string>
+    <string name="device_repair_confirm_in_screen">点击“重新关联”以完成修复。</string>
+    <string name="devices_repair_detail">重置此设备的关联。聊天会保留在此。</string>
+    <string name="compromise_strip_title">你的私钥可能已泄露</string>
+    <string name="compromise_strip_action">查看步骤</string>
+    <string name="compromise_dialog_title">保护你的账号</string>
+    <string name="compromise_dialog_hide_disclaimer">隐藏此警告并不能保护你的私钥。</string>
+    <string name="compromise_dialog_keep">保留警告</string>
+    <string name="compromise_dialog_hide">隐藏警告</string>
+    <string name="devices_chats_not_on_linked">未同步到已关联设备的聊天</string>
+    <string name="sign_ins_status_none">未发现</string>
+    <string name="sign_ins_status_check_failed">无法检查 · 重试</string>
+    <string name="link_consent_title">批准设备关联？</string>
+    <string name="link_consent_decline">拒绝</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="other">%1$d 项待检查</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="other">已移除的设备仍在 %1$d 个聊天中</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="other">%1$d 条待确认</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="other">%1$d 条待确认 · 无法刷新</item>
+    </plurals>
 </resources>
