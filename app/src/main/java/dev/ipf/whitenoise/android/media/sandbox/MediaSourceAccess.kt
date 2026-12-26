@@ -94,7 +94,8 @@ internal class MediaSourceAccess(
 
     /**
      * Registers a watchdog that runs at [deadline], an [android.os.SystemClock.elapsedRealtime] instant, serializing
-     * lazy timer creation against retirement for every source type.
+     * lazy timer creation against retirement for every source type. Returns null, with no watchdog, when the source is
+     * retired or the deadline has already passed, so a read that expired before this point never calls its provider.
      * Provider work and cancellation calls execute outside the registration monitor.
      */
     private fun registerTimeout(
@@ -104,14 +105,11 @@ internal class MediaSourceAccess(
         // The close transition and lazy executor creation/registration share this monitor.
         // No lock is held over provider work or cancellation RPCs.
         synchronized(this) {
-            if (closed) {
+            val remainingMs = deadline - android.os.SystemClock.elapsedRealtime()
+            if (closed || remainingMs <= 0L) {
                 null
             } else {
-                sourceWatchdog.schedule(
-                    Runnable(block),
-                    (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L),
-                    TimeUnit.MILLISECONDS,
-                )
+                sourceWatchdog.schedule(Runnable(block), remainingMs, TimeUnit.MILLISECONDS)
             }
         }
 
@@ -222,33 +220,6 @@ internal class MediaSourceAccess(
     }
 
     /**
-     * Copies nonempty provider bytes within the image staging byte budget and before [deadline], the
-     * [android.os.SystemClock.elapsedRealtime] instant at which the read's limit, counted from admission, ends.
-     * A blocking read can outlive the deadline; provider cancellation is handled by the watchdog.
-     */
-    private fun copyBoundedSource(
-        source: java.io.InputStream,
-        writer: java.io.OutputStream,
-        deadline: Long,
-    ): Boolean {
-        val chunk = ByteArray(MediaDecodePolicy.STAGING_CHUNK_BYTES)
-        var total = 0L
-        var count = source.read(chunk)
-        while (count > 0) {
-            total += count
-            if (total > MediaDecodePolicy.MAX_INPUT_BYTES ||
-                android.os.SystemClock.elapsedRealtime() > deadline
-            ) {
-                return false
-            }
-            writer.write(chunk, 0, count)
-            count = source.read(chunk)
-        }
-        // Checked here too, because the timer that cancels the read can itself be held up by another provider.
-        return count < 0 && total > 0L && android.os.SystemClock.elapsedRealtime() <= deadline
-    }
-
-    /**
      * Stages caller-owned bytes and borrows the resulting descriptor only for [block].
      * This helper does not impose its own byte-array size limit.
      */
@@ -335,6 +306,33 @@ internal class MediaSourceAccess(
     companion object {
         private val providerAdmission = ProviderAdmission()
     }
+}
+
+/**
+ * Copies nonempty provider bytes within the image staging byte budget and before [deadline], the
+ * [android.os.SystemClock.elapsedRealtime] instant at which the read's limit, counted from admission, ends.
+ * A blocking read can outlive the deadline; provider cancellation is handled by the watchdog.
+ */
+private fun copyBoundedSource(
+    source: java.io.InputStream,
+    writer: java.io.OutputStream,
+    deadline: Long,
+): Boolean {
+    val chunk = ByteArray(MediaDecodePolicy.STAGING_CHUNK_BYTES)
+    var total = 0L
+    var count = source.read(chunk)
+    while (count > 0) {
+        total += count
+        if (total > MediaDecodePolicy.MAX_INPUT_BYTES ||
+            android.os.SystemClock.elapsedRealtime() > deadline
+        ) {
+            return false
+        }
+        writer.write(chunk, 0, count)
+        count = source.read(chunk)
+    }
+    // Checked here too, because the timer that cancels the read can itself be held up by another provider.
+    return count < 0 && total > 0L && android.os.SystemClock.elapsedRealtime() <= deadline
 }
 
 /** Kernel access mode (`O_RDONLY`, `O_WRONLY` or `O_RDWR`) of [input], or null when it cannot be read. */

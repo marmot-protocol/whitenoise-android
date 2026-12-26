@@ -42,6 +42,7 @@ class SilentPhotoProviderCoverageTest {
     private val provider = SilentProvider()
     private val threads = mutableListOf<Thread>()
     private val results = CopyOnWriteArrayList<String?>()
+    private val failures = CopyOnWriteArrayList<Throwable>()
 
     /** Registers the provider all photos of a test come from. */
     @Before
@@ -137,6 +138,21 @@ class SilentPhotoProviderCoverageTest {
         assertEquals(listOf(null), results.toList())
     }
 
+    /**
+     * A read whose limit passes while it waits to set its timer ends there: it starts no timer that could cancel it
+     * and never calls the provider.
+     */
+    @Test
+    fun aReadPastItsLimitBeforeItsTimerNeverCallsTheProvider() {
+        val sources = MediaSourceAccess(context, providerDeadlineMs = PAUSED_DEADLINE_MS)
+        val reader = startPausedRead("first", sources, pauseMs = PAUSED_DEADLINE_MS)
+
+        reader.join(WAIT_MS)
+        assertEquals("the provider is never called", emptyList<String>(), provider.opened.toList())
+        assertEquals("no timer cancels the read", emptyList<String>(), failures.map { it.javaClass.simpleName })
+        assertEquals(listOf(null), results.toList())
+    }
+
     /** Given-up reads keep a thread each, so only a few may exist, and reading works again when they return. */
     @Test
     fun silentReadsStayBounded() {
@@ -187,10 +203,13 @@ class SilentPhotoProviderCoverageTest {
     private fun startRead(
         name: String,
         sources: MediaSourceAccess,
-    ): Thread = Thread { results += runCatching { read(name, sources = sources) }.getOrNull() }.also {
-        threads += it
-        it.start()
-    }
+    ): Thread =
+        Thread {
+            results += runCatching { read(name, sources = sources) }.onFailure(failures::add).getOrNull()
+        }.also {
+            threads += it
+            it.start()
+        }
 
     /** Starts reading a photo that never finishes and waits until the provider has the call. */
     private fun startSilentRead(
