@@ -186,7 +186,6 @@ internal suspend fun seedPreparedChunk(
                 visualFailureToast = visualFailureToast,
             )
         val caption = run.caption.takeIf { chunk.carriesCaption }
-        val choices = run.releasedModelChoices.takeIf { chunk.carriesCaption }
         seeded =
             sender
                 .seedPreparedAttachments(
@@ -196,7 +195,6 @@ internal suspend fun seedPreparedChunk(
                     replyTarget = null,
                     replyVersion = 0L,
                     presentationId = operation.presentationId(chunk),
-                    releasedModelChoices = choices,
                 ).singleOrNull()
     } finally {
         withContext(NonCancellable) {

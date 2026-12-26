@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.share.PrivateShareSendLease
-import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
@@ -52,7 +51,6 @@ internal class CollectionRun(
     private val pickScope: String? = null,
     /** PDFs the person chose to send with their metadata, for this run only; a resumed run asks again. */
     val keepPdfMetadata: Set<Uri> = emptySet(),
-    val releasedModelChoices: AgentModelPromptChoices? = null,
 ) {
     /**
      * The pick an item's slot id or document URI is drafted under: unchanged for a send from the composer, scoped to
