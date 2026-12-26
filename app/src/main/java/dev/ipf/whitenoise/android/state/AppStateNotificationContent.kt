@@ -534,11 +534,11 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
             null
         } else {
             {
-                if (!appLock.screenVisible) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
-                stored?.takeUnless { appLock.screenVisible }?.let { row ->
+                if (!appLock.coversApp) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
+                stored?.takeUnless { appLock.coversApp }?.let { row ->
                     val picture =
                         durableAvatar(row.asset, account, acquireMissing = false, domain = row.domain)
-                            ?.takeUnless { appLock.screenVisible }
+                            ?.takeUnless { appLock.coversApp }
                     if (picture != null && contact != null) {
                         notificationContactRowPictures.record(account, contact, row.asset)
                     }
@@ -570,13 +570,13 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex
-    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.screenVisible } } }
+    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.coversApp } } }
         ?: if (groupId == null || key == null) {
             null
         } else {
             {
                 when {
-                    appLock.screenVisible -> null
+                    appLock.coversApp -> null
                     !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
                     else ->
                         runCatchingCancellable {
@@ -622,7 +622,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     receivedAtElapsedMs: Long,
     onWritten: () -> Unit = {},
 ): Boolean {
-    val redactContent = appLock.screenVisible
+    val redactContent = appLock.coversApp
     val onNotificationWritten = {
         onWritten()
         noteNotificationWritten(update, receivedAtElapsedMs)
@@ -631,7 +631,7 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     var postedRedacted = redactContent
     // Lock activation can race the suspending presenter setup. Retry only
     // as a redacted card, under the same generation and eligibility gates.
-    if (!posted && !redactContent && appLock.screenVisible) {
+    if (!posted && !redactContent && appLock.coversApp) {
         postedRedacted = true
         posted = showRedactedNotificationUpdate(update, firstPost, onNotificationWritten)
     }
@@ -1126,7 +1126,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
 ): NotificationFirstPost {
     val stage = notificationFirstPostContentCoordinator.startStage()
     val result =
-        if (shouldPost && !appLock.screenVisible) {
+        if (shouldPost && !appLock.coversApp) {
             notificationFirstPostContentCoordinator.resolve(stage) {
                 coroutineScope {
                     val avatar =
@@ -1174,7 +1174,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
  * current at each write.
  */
 internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpdateFfi): PreWarmedNotificationAvatars {
-    if (appLock.screenVisible) return PreWarmedNotificationAvatars(null, null)
+    if (appLock.coversApp) return PreWarmedNotificationAvatars(null, null)
     val senderUrl =
         profiles.cachedAvatarUrl(update.sender.accountIdHex) ?: update.sender.pictureUrl
     val item = notificationChatListItem(update)
