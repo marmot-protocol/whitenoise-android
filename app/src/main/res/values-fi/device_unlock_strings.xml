@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Lukituksen avaaminen peruttiin. Mitään ei muutettu.</string>
+    <string name="device_unlock_interrupted">Lukituksen avaaminen keskeytyi. Yritä uudelleen.</string>
+    <string name="device_unlock_failed">Lukituksen avaamista ei voitu vahvistaa. Yritä uudelleen.</string>
+</resources>

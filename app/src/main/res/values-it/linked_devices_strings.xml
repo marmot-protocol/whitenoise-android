@@ -75,6 +75,8 @@
     <string name="link_device_ended_rejected">Questo accesso è stato rifiutato su uno dei tuoi dispositivi.</string>
     <string name="link_device_ended_link_failed">Il collegamento non è terminato. Il dispositivo potrebbe restare in elenco per un po’.</string>
     <string name="link_device_action_failed">Impossibile completare questo passaggio del collegamento</string>
+    <string name="link_device_lost_detail">Il collegamento è stato interrotto. Chiudi la vecchia richiesta sull’altro dispositivo, poi riprova.</string>
+    <string name="link_device_read_failed">Impossibile verificare se questo dispositivo è in fase di collegamento. Non è stato annullato nulla.</string>
     <string name="link_device_comparison_ready">Completa il collegamento di questo dispositivo.</string>
     <string name="link_device_in_progress">Collegamento in corso</string>
     <string name="link_request_title">Collegare un nuovo dispositivo?</string>
@@ -225,6 +227,7 @@
     <string name="link_consent_did_not_start">Non ho avviato io la richiesta</string>
     <string name="link_consent_someone_asked">Qualcuno mi ha chiesto di farlo</string>
     <string name="link_consent_unlock">Sblocca questo telefono per confrontare le emoji</string>
+    <string name="link_consent_relocked">Bloccato di nuovo perché White Noise ha lasciato lo schermo. Sblocca per confrontare le emoji.</string>
     <string name="link_device_auth_title">Conferma la tua identità per collegare questo dispositivo</string>
     <string name="device_move_auth_title">Conferma la tua identità per spostare questo dispositivo</string>
     <string name="device_detail_remove_auth_title">Conferma la tua identità per rimuovere questo dispositivo</string>

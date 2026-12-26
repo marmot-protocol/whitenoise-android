@@ -5,9 +5,17 @@ import android.app.Activity
 import android.hardware.biometrics.BiometricPrompt
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,8 +30,6 @@ import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
-import dev.ipf.marmotkit.LinkedDeviceFfi
-import dev.ipf.marmotkit.LinkedDeviceStatusFfi
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.marmotkit.SignInResponseFfi
 import dev.ipf.marmotkit.UnrecognizedSignInFfi
@@ -31,9 +37,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.appModuleFile
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
-import dev.ipf.whitenoise.android.state.DeviceLinkChoices
 import dev.ipf.whitenoise.android.state.DeviceLinkController
-import dev.ipf.whitenoise.android.state.DeviceLinkNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementController
 import dev.ipf.whitenoise.android.state.LinkedDeviceManagementNative
 import dev.ipf.whitenoise.android.state.LinkedDeviceSettingsPatch
@@ -44,6 +48,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -80,7 +86,7 @@ class DeviceLinkAuthCoverageTest {
         assertTrue("verifyExpectedAuthCipher(" in verifyFn)
         val rememberFn = gateSource.functionBody("rememberDeviceLinkActionAuth")
         assertTrue("onDispose(gate::cancel)" in rememberFn)
-        assertTrue("Lifecycle.Event.ON_STOP" in rememberFn)
+        assertTrue("LifecycleEventEffect(Lifecycle.Event.ON_STOP) { gate.interrupt() }" in rememberFn)
         assertTrue("auth.authorize(" in gateSource.functionBody("authorizeDeviceLinkStart"))
 
         val routeSource = appModuleSource(LINKED_DEVICES_ROUTE)
@@ -93,7 +99,11 @@ class DeviceLinkAuthCoverageTest {
         val offerSteps = appModuleSource(DEVICE_LINK_OFFER).functionBody("DeviceLinkOfferSteps")
         assertTrue("rememberLinkedDevicesAuth(" in offerSteps)
         assertTrue("authorizeDeviceLinkStart(" in offerSteps)
-        assertTrue("onStartNewLink = { authorizeDeviceLinkStart(" in offerSteps)
+        assertTrue("onStartNewLink = startNewLink" in offerSteps)
+        assertTrue("failureMessage = unlockFailure?.failureMessage" in offerSteps)
+        val consentGate = appModuleSource(CONSENT).functionBody("DeviceLinkConsentGate")
+        assertTrue("LifecycleEventEffect(Lifecycle.Event.ON_STOP)" in consentGate)
+        assertTrue("device.interrupt()" in consentGate)
     }
 
     /** No production source outside DeviceLinkAuthGate may invoke DeviceLinkController.start() ungated. */
@@ -167,8 +177,7 @@ class DeviceLinkAuthCoverageTest {
         mountConsentGate(lifecycleOwner, harness)
 
         composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
-        val actionFailed = composeRule.activity.getString(R.string.link_device_action_failed)
-        composeRule.onNodeWithText(actionFailed).assertIsDisplayed()
+        composeRule.onNodeWithText(string(R.string.app_lock_auth_unavailable)).assertIsDisplayed()
         composeRule.onNodeWithText("Comparison").assertDoesNotExist()
 
         harness.failKeystore = false
@@ -185,15 +194,15 @@ class DeviceLinkAuthCoverageTest {
     @Test
     fun startingNewLinkOrMoveRequiresAuthWhileReturningToInProgressDoesNot() =
         runTest {
-            val native = FakeDeviceLinkNative()
+            val native = ScriptedDeviceLinkNative()
             val controller =
                 DeviceLinkController(ACCOUNT, native).apply {
                     refreshRoster()
                     refreshLink()
                 }
             val opened = mutableListOf<LinkedDevicesPage>()
-            var unavailableCount = 0
-            val authHarness = ScriptedAuthHarness(composeRule.activity, onUnavailable = { unavailableCount++ })
+            val failures = mutableListOf<CredentialOutcome>()
+            val authHarness = ScriptedAuthHarness(composeRule.activity, onFailed = { failures += it })
             val actions =
                 linkedDevicesActions(this, controller, deviceManagement(FakeManagementNative()), authHarness.gate) {
                     opened += it
@@ -209,7 +218,7 @@ class DeviceLinkAuthCoverageTest {
             authHarness.failKeystore = true
             actions.onLinkThisDevice()
             advanceUntilIdle()
-            assertEquals(1, unavailableCount)
+            assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Unavailable), failures)
             assertEquals(0, native.startCalls)
 
             authHarness.failKeystore = false
@@ -234,8 +243,12 @@ class DeviceLinkAuthCoverageTest {
     fun moveUsesMoveTitleAndUnenrolledDeviceProceedsDirectly() =
         runTest {
             val native =
-                FakeDeviceLinkNative().apply {
-                    devices = listOf(ffiDevice("self", isThisDevice = true), ffiDevice("tablet", isThisDevice = false))
+                ScriptedDeviceLinkNative().apply {
+                    devices =
+                        listOf(
+                            ffiLinkedDevice("self", isThisDevice = true),
+                            ffiLinkedDevice("tablet", isThisDevice = false),
+                        )
                 }
             val controller =
                 DeviceLinkController(ACCOUNT, native).apply {
@@ -265,8 +278,8 @@ class DeviceLinkAuthCoverageTest {
             shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.HIDE_OVERLAY_WINDOWS)
             val managementNative = FakeManagementNative()
             val management = deviceManagement(managementNative)
-            var unavailableCount = 0
-            val authHarness = ScriptedAuthHarness(composeRule.activity, onUnavailable = { unavailableCount++ })
+            val failures = mutableListOf<CredentialOutcome>()
+            val authHarness = ScriptedAuthHarness(composeRule.activity, onFailed = { failures += it })
 
             composeRule.setContent {
                 WhiteNoiseTheme {
@@ -295,7 +308,7 @@ class DeviceLinkAuthCoverageTest {
             composeRule.onNodeWithTag(DEVICE_DETAIL_REMOVE_CONFIRM_TAG).performClick()
             composeRule.waitForIdle()
             advanceUntilIdle()
-            assertEquals(1, unavailableCount)
+            assertEquals(listOf(CredentialOutcome.Cancelled, CredentialOutcome.Unavailable), failures)
             assertTrue(managementNative.removedSlots.isEmpty())
 
             // Enrolled device: confirm removal and authenticate with biometric -> MDK remove runs.
@@ -369,6 +382,143 @@ class DeviceLinkAuthCoverageTest {
             assertEquals(2, repairedCallbacks)
         }
 
+    /**
+     * Every consent unlock that does not succeed names its own reason in a polite live region and keeps the emoji
+     * hidden: cancel, lockout, timeout, an unavailable sensor, a system cancel, a failed key check and a stop that
+     * finds the prompt still open, as a dark mode change does (#6219).
+     */
+    @Test
+    fun consentGateNamesEveryUnlockThatDoesNotSucceed() {
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val harness = ScriptedAuthHarness(composeRule.activity)
+        mountConsentGate(lifecycleOwner, harness)
+        val locked = string(R.string.app_lock_auth_locked)
+        val failures: List<Pair<() -> Unit, String>> =
+            listOf(
+                { harness.deliverCancel() } to "Unlock was cancelled. Nothing changed.",
+                { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT) } to locked,
+                { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT) } to
+                    string(R.string.app_lock_auth_timed_out),
+                { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT) } to locked,
+                { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) } to
+                    string(R.string.app_lock_auth_unavailable),
+                { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_CANCELED) } to INTERRUPTED,
+                { harness.deliverForgedSuccess() } to "Couldn’t confirm the unlock. Try again.",
+                { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) } to INTERRUPTED,
+            )
+
+        failures.forEach { (fail, reason) ->
+            composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
+            composeRule.runOnUiThread(fail)
+            composeRule.onNode(politeLiveRegionSaying(reason), useUnmergedTree = true).assertIsDisplayed()
+            composeRule.onNodeWithText("Comparison").assertDoesNotExist()
+        }
+    }
+
+    /**
+     * A prompt cut short because the activity was recreated, as a dark mode change does, still names the interruption
+     * on the recreated page, and the old prompt's late success approves nothing (#6219).
+     */
+    @Test
+    fun consentGateKeepsTheReasonWhenTheActivityIsRecreatedDuringThePrompt() {
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val harness = ScriptedAuthHarness(composeRule.activity)
+        val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Comparing(fixtureCode()))
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { ConsentGateUnderTest(lifecycleOwner, harness, state) }
+
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
+        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME) }
+
+        composeRule.onNode(politeLiveRegionSaying(INTERRUPTED), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.runOnUiThread { harness.deliverSuccess(BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC) }
+        composeRule.onNodeWithText("Comparison").assertDoesNotExist()
+    }
+
+    /**
+     * Compare, competing, compare for one request keeps its finished unlock, so the same emoji need no second
+     * prompt. Leaving the app still locks the approval again, and the page says why (#6219).
+     */
+    @Test
+    fun consentGateKeepsTheUnlockWhileCompetingRequestsComeAndGo() {
+        val lifecycleOwner = FakeLifecycleOwner(Lifecycle.State.RESUMED)
+        val harness = ScriptedAuthHarness(composeRule.activity)
+        val state = mutableStateOf<DeviceLinkPromptStateFfi>(DeviceLinkPromptStateFfi.Comparing(fixtureCode()))
+        mountConsentGate(lifecycleOwner, harness, state)
+        composeRule.onNodeWithTag(DEVICE_LINK_WITH_ME_TAG).performClick()
+        composeRule.runOnUiThread { harness.deliverSuccess(BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC) }
+        composeRule.onNodeWithText("Comparison").assertIsDisplayed()
+
+        composeRule.runOnIdle { state.value = DeviceLinkPromptStateFfi.CompetingRequests }
+        composeRule.onNodeWithText(LOCKED_CONTENT).assertIsDisplayed()
+        composeRule.runOnIdle { state.value = DeviceLinkPromptStateFfi.Comparing(fixtureCode()) }
+        composeRule.onNodeWithText("Comparison").assertIsDisplayed()
+        assertEquals(1, harness.launches)
+
+        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_STOP) }
+        composeRule.runOnUiThread { lifecycleOwner.handleEvent(Lifecycle.Event.ON_RESUME) }
+        composeRule.onNodeWithText("Comparison").assertDoesNotExist()
+        val relocked = "Locked again when White Noise left the screen. Unlock to compare emoji."
+        composeRule.onNode(politeLiveRegionSaying(relocked), useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    /**
+     * Starting a link reports each unlock that does not go through with its own reason: cancel, lockout, timeout, an
+     * unavailable sensor, a failed key check and a stop that finds the prompt still open. None starts a link, and a
+     * success that arrives after the stop starts nothing either (#6219).
+     */
+    @Test
+    fun startingALinkReportsEveryUnlockThatDoesNotGoThrough() =
+        runTest {
+            val native = ScriptedDeviceLinkNative()
+            val controller =
+                DeviceLinkController(ACCOUNT, native).apply {
+                    refreshRoster()
+                    refreshLink()
+                }
+            val failures = mutableListOf<CredentialOutcome>()
+            val harness = ScriptedAuthHarness(composeRule.activity, onFailed = { failures += it })
+            val management = deviceManagement(FakeManagementNative())
+            val actions = linkedDevicesActions(this, controller, management, harness.gate) {}
+            val attempts: List<Pair<() -> Unit, CredentialOutcome>> =
+                listOf(
+                    { harness.deliverCancel() } to CredentialOutcome.Cancelled,
+                    { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT) } to CredentialOutcome.LockedOut,
+                    { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT) } to CredentialOutcome.TimedOut,
+                    { harness.deliverError(BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) } to
+                        CredentialOutcome.Unavailable,
+                    { harness.deliverForgedSuccess() } to CredentialOutcome.Failed,
+                    { harness.gate.interrupt() } to CredentialOutcome.Interrupted,
+                )
+
+            attempts.forEach { (fail, outcome) ->
+                actions.onLinkThisDevice()
+                fail()
+                advanceUntilIdle()
+                assertEquals(outcome, failures.last())
+            }
+            harness.deliverSuccess(BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC)
+            advanceUntilIdle()
+
+            assertEquals(attempts.map { it.second }, failures)
+            assertEquals(failures.size, failures.mapNotNull { it.failureMessage }.toSet().size)
+            assertEquals(0, native.startCalls)
+        }
+
+    /** Every framework prompt error names a reason the user sees, and none allows the action (#6219). */
+    @Test
+    fun everyPromptErrorNamesAReason() {
+        BiometricPrompt::class.java.fields
+            .filter { it.name.startsWith("BIOMETRIC_ERROR_") && it.type == Int::class.javaPrimitiveType }
+            .forEach { field ->
+                val outcome = credentialPromptErrorOutcome(field.getInt(null))
+                assertFalse(field.name, outcome.allowsAction)
+                assertNotNull(field.name, outcome.failureMessage)
+            }
+    }
+
     /** Action gate cancels pending prompts cleanly and rejects late callbacks once ownership ends. */
     @Test
     fun actionGateRejectsLateCallbacksAfterCancelOrOwnershipLoss() {
@@ -387,32 +537,46 @@ class DeviceLinkAuthCoverageTest {
         assertEquals(0, verified)
     }
 
+    /** Shows [ConsentGateUnderTest] for a request whose state is [state]. */
     private fun mountConsentGate(
         lifecycleOwner: FakeLifecycleOwner,
         harness: ScriptedAuthHarness,
+        state: State<DeviceLinkPromptStateFfi> = mutableStateOf(DeviceLinkPromptStateFfi.Comparing(fixtureCode())),
     ) {
-        val prompt =
-            DeviceLinkPromptFfi(
-                promptId = "prompt-1",
-                slotIdHex = null,
-                requestedAt = 1u,
-                state = DeviceLinkPromptStateFfi.Comparing(fixtureCode()),
-            )
-        composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
-                    DeviceLinkConsentGate(
-                        prompt = prompt,
-                        profile = DeviceLinkConsentProfile("Work", "work", null),
-                        stillCurrent = { true },
-                        onClose = {},
-                        onReport = {},
-                        createPrompt = { harness.createPromptFor(it) },
-                    ) { Text("Comparison") }
-                }
+        composeRule.setContent { ConsentGateUnderTest(lifecycleOwner, harness, state) }
+    }
+
+    /**
+     * The approving device's consent gate for one request, owned by [lifecycleOwner] and unlocking through [harness].
+     * Its content says "Comparison" only while it may approve, and [LOCKED_CONTENT] while the request is not comparing.
+     */
+    @Composable
+    private fun ConsentGateUnderTest(
+        lifecycleOwner: FakeLifecycleOwner,
+        harness: ScriptedAuthHarness,
+        state: State<DeviceLinkPromptStateFfi>,
+    ) {
+        WhiteNoiseTheme {
+            CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                DeviceLinkConsentGate(
+                    prompt = DeviceLinkPromptFfi("prompt-1", null, 1u, state.value),
+                    profile = DeviceLinkConsentProfile("Work", "work", null),
+                    stillCurrent = { true },
+                    onClose = {},
+                    onReport = {},
+                    createPrompt = { harness.createPromptFor(it) },
+                ) { canApprove -> Text(if (canApprove()) "Comparison" else LOCKED_CONTENT) }
             }
         }
     }
+
+    /** The node that announces [text] politely to TalkBack when it appears or changes. */
+    private fun politeLiveRegionSaying(text: String): SemanticsMatcher =
+        SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite) and
+            hasAnyDescendant(hasText(text))
+
+    /** The English text of [id]. */
+    private fun string(id: Int): String = composeRule.activity.getString(id)
 
     private fun deviceManagement(native: FakeManagementNative): DeviceManagement =
         DeviceManagement(
@@ -422,12 +586,16 @@ class DeviceLinkAuthCoverageTest {
 
     private class ScriptedAuthHarness(
         private val activity: Activity,
-        private val onUnavailable: () -> Unit = {},
+        private val onFailed: (CredentialOutcome) -> Unit = {},
         private val canCommit: () -> Boolean = { true },
     ) {
         var available: Boolean = true
         var failKeystore: Boolean = false
         val requestedTitles = mutableListOf<Int>()
+
+        /** How many system prompts were shown. */
+        var launches = 0
+            private set
         private var boundCrypto: BiometricPrompt.CryptoObject? = null
         private var callback: BiometricPrompt.AuthenticationCallback? = null
 
@@ -439,6 +607,7 @@ class DeviceLinkAuthCoverageTest {
                     if (failKeystore) error("keystore unavailable") else encryptCipher()
                 },
                 authenticate = { _, crypto, _, cb ->
+                    launches++
                     boundCrypto = crypto
                     callback = cb
                 },
@@ -451,7 +620,7 @@ class DeviceLinkAuthCoverageTest {
                     createPromptFor(activity)
                 },
                 canCommit = canCommit,
-                onUnavailable = onUnavailable,
+                onFailed = onFailed,
             )
 
         fun deliverSuccess(authenticationType: Int) {
@@ -468,44 +637,13 @@ class DeviceLinkAuthCoverageTest {
         }
 
         fun deliverCancel() {
-            callback!!.onAuthenticationError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED, "cancelled")
-        }
-    }
-
-    private class FakeDeviceLinkNative : DeviceLinkNative {
-        var startCalls = 0
-        var snapshot = DeviceLinkSnapshotFfi(null, emptyList(), emptyList(), false)
-        var devices = listOf(ffiDevice("self", isThisDevice = true))
-
-        override suspend fun deviceLinkSnapshot(accountRef: String) = snapshot
-
-        override suspend fun linkedDevices(accountRef: String) = devices
-
-        override suspend fun startDeviceLink(accountRef: String): DeviceLinkSnapshotFfi {
-            startCalls++
-            return snapshot
+            deliverError(BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED)
         }
 
-        override suspend fun confirmDeviceLinkMatch(accountRef: String) = snapshot
-
-        override suspend fun cancelDeviceLink(accountRef: String) = snapshot
-
-        override suspend fun linkDevice(
-            accountRef: String,
-            promptId: String,
-            choices: DeviceLinkChoices,
-        ) = snapshot
-
-        override suspend fun declineDeviceLink(
-            accountRef: String,
-            promptId: String,
-        ) = snapshot
-
-        override suspend fun dismissDeviceGroupMoveSibling(
-            accountRef: String,
-            moveId: String,
-            slotIdHex: String,
-        ) = snapshot
+        /** Ends the last prompt with the framework's [errorCode]. */
+        fun deliverError(errorCode: Int) {
+            callback!!.onAuthenticationError(errorCode, "error $errorCode")
+        }
     }
 
     private class FakeManagementNative : LinkedDeviceManagementNative {
@@ -578,7 +716,10 @@ class DeviceLinkAuthCoverageTest {
 
     private companion object {
         const val ACCOUNT = "npub-test"
+        const val LOCKED_CONTENT = "Comparison locked"
+        const val INTERRUPTED = "Unlock was interrupted. Try again."
         const val AUTH_GATE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt"
+        const val CONSENT = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkConsent.kt"
         const val DEVICE_LINK_OFFER = "src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkOffer.kt"
         const val LINKED_DEVICES_ROUTE = "src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesRoute.kt"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
@@ -596,25 +737,5 @@ class DeviceLinkAuthCoverageTest {
                 .getDeclaredConstructor(BiometricPrompt.CryptoObject::class.java, Int::class.javaPrimitiveType)
                 .apply { isAccessible = true }
                 .newInstance(crypto, authenticationType)
-
-        fun ffiDevice(
-            slot: String,
-            isThisDevice: Boolean,
-        ) = LinkedDeviceFfi(
-            slotIdHex = slot,
-            isThisDevice = isThisDevice,
-            label = if (isThisDevice) "Pixel" else "Tablet",
-            client = "White Noise",
-            platform = "Android",
-            linkedAt = 1u,
-            linkedBySlotIdHex = null,
-            status = LinkedDeviceStatusFfi.ACTIVE,
-            addToAllChats = true,
-            bringHistory = true,
-            keepWhileInactive = false,
-            lastActiveAt = null,
-            inactive = false,
-            removalPending = false,
-        )
     }
 }

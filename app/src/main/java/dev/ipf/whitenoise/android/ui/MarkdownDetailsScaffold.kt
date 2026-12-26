@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.DisclosureChevron
+import dev.ipf.whitenoise.android.ui.conversation.agent.agentDisclosure
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 private val LocalMarkdownDisclosurePrefix = staticCompositionLocalOf { "" }
@@ -55,7 +55,7 @@ internal fun MarkdownDetailsScaffold(
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
-                .clickable { expansion[statePath] = !expanded }
+                .agentDisclosure(expandable = true, expanded) { expansion[statePath] = !expanded }
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

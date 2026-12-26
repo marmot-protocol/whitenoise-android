@@ -106,15 +106,6 @@
     ],
     "settings_controls": [
       {
-        "surface": "string:bytes_count",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
-        "anchor": "R.string.bytes_count",
-        "test_ids": [
-          "MED-010",
-          "MED-056"
-        ]
-      },
-      {
         "surface": "string:save",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
         "anchor": "R.string.save",
@@ -233,6 +224,16 @@
         "anchor": "actions::save",
         "test_ids": [
           "MED-108"
+        ]
+      },
+      {
+        "surface": "Readable file size in the text reader",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/TextAttachmentReader.kt",
+        "anchor": "formatFileSize(LocalContext.current, it)",
+        "test_ids": [
+          "MED-010",
+          "MED-056",
+          "MED-117"
         ]
       }
     ]
