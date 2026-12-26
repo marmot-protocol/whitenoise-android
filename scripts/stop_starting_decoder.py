@@ -41,15 +41,26 @@ look() {
   state= born= uid=
   read -r line < /proc/$pid/stat || return
   set -- ${line##*) }; state=$1; shift 19; born=$1
-  while read -r key value rest; do [ "$key" = Uid: ] && uid=$value; done < /proc/$pid/status
+  while read -r key value rest; do if [ "$key" = Uid: ]; then uid=$value; break; fi; done < /proc/$pid/status
 }
 until=$((SECONDS + 2)); hits=; failed=0
 while [ -z "$hits" ] && [ $SECONDS -lt $until ]; do
   log=$(logcat -b events -d -v epoch -T @SINCE@ -s am_proc_start) || { failed=1; break; }
-  hits=$(echo "$log" | grep -F '[0,' | grep -F ',@PACKAGE@:' | grep -F ':@LANE@_')
+  # Starting a pipeline per poll can take longer than the decoder needs to attach.
+  case "$log" in
+    *',@PACKAGE@:'*':@LANE@_'*)
+      count=0
+      while IFS= read -r event; do
+        case "$event" in
+          *'[0,'*',@PACKAGE@:'*':@LANE@_'*) hits=$event; count=$((count + 1)); echo "$event" ;;
+        esac
+      done <<EOF
+$log
+EOF
+      ;;
+  esac
 done
-echo "$hits"
-if [ $(echo "$hits" | grep -c .) = 1 ]; then
+if [ "${count:-0}" = 1 ]; then
   rest=${hits#*\[0,}; pid=${rest%%,*}; rest=${rest#*,}; want=${rest%%,*}; tries=0; sent=1
   look
   while [ "$uid" != $want ] && [ -n "$born" ] && [ $tries -lt 50 ]; do sleep 0.01; look; tries=$((tries + 1)); done
@@ -59,11 +70,14 @@ if [ $(echo "$hits" | grep -c .) = 1 ]; then
     while [ $sent = 0 ] && [ "$state" != T ] && [ -n "$born" ] && [ $tries -lt 50 ]; do
       sleep 0.01; look; tries=$((tries + 1))
     done
-    if [ "$uid $born" = "$before" ]; then
-      setsid sh -c 'sleep @RESUME@; read -r line < /proc/$0/stat; set -- $1 ${line##*) }
-        [ "$1" = "${21}" ] && kill -CONT $0' $pid $born < /dev/null > /dev/null 2>&1 &
-    else
-      kill -CONT $pid
+    if [ $sent = 0 ] && [ "$uid $born" = "$before" ]; then
+      setsid sh -c 'sleep @RESUME@
+        expected=$1; owner=$2
+        while read -r key value rest; do if [ "$key" = Uid: ]; then uid=$value; break; fi; done < /proc/$0/status
+        read -r line < /proc/$0/stat || exit
+        set -- ${line##*) }
+        [ "$uid" = "$owner" ] && [ "$1" = T ] && [ "$expected" = "${20}" ] && kill -CONT $0' \
+        $pid $born $want < /dev/null > /dev/null 2>&1 &
     fi
   fi
   echo "STOP $pid $want sent=$sent before=${before% *},${before#* } after=$uid,$born state=$state"
