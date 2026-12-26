@@ -64,6 +64,58 @@ class KernelProcessWitnessTest {
         assertFalse(witness.confirmedGone())
     }
 
+    /** A worker that never named itself is observed by the PIDs Android recorded, and may never answer a request. */
+    @Test
+    fun recordedProcessesAreWatchedUntilNoneIsLeft() {
+        val present = mutableSetOf(1, 201, 202)
+        val witness = witnessOf(present)
+        assertTrue(witness.watchStopped(listOf(201, 202)))
+        assertFalse(witness.identified())
+        assertFalse(witness.acceptsUid(101))
+        assertFalse(witness.acceptsCaller(101, 201))
+        present -= 201
+        assertFalse(witness.confirmedGone())
+        present -= 202
+        assertTrue(witness.confirmedGone())
+    }
+
+    /** Recorded PIDs prove nothing when they are unusable or when the kernel hides even init from this app. */
+    @Test
+    fun unusableRecordedProcessesAreNotWatched() {
+        for (pids in listOf(emptyList(), listOf(0), listOf(-1, 201), listOf(200))) {
+            val witness = witnessOf(setOf(1))
+            assertFalse(witness.watchStopped(pids))
+            assertFalse(witness.confirmedGone())
+        }
+        val blind = witnessOf(emptySet())
+        assertFalse(blind.watchStopped(listOf(201)))
+        assertFalse(blind.confirmedGone())
+    }
+
+    /** The worker's own identity outranks the record: a different named process must be gone as well. */
+    @Test
+    fun aNamedProcessIsObservedBesideTheRecordedOne() {
+        val present = mutableSetOf(1, 202)
+        val named = witnessOf(present)
+        assertTrue(named.admit(101, 202))
+        assertTrue(named.identified())
+        assertFalse(named.watchStopped(listOf(201)))
+
+        val late = witnessOf(present)
+        assertTrue(late.watchStopped(listOf(201)))
+        assertTrue(late.admit(101, 202))
+        assertFalse(late.confirmedGone())
+        present -= 202
+        assertTrue(late.confirmedGone())
+        assertTrue(named.confirmedGone())
+    }
+
+    /** A witness for UID 100 and PID 200 whose kernel knows exactly the processes in [present]. */
+    private fun witnessOf(present: Set<Int>) =
+        KernelProcessWitness(100, 200) { pid, _ ->
+            throw ErrnoException("kill", if (pid in present) OsConstants.EPERM else OsConstants.ESRCH)
+        }
+
     /** Binder Death And Account Replacement Wait For Kernel Absence And Cleanup. */
     @Test
     fun binderDeathAndAccountReplacementWaitForKernelAbsenceAndCleanup() {
