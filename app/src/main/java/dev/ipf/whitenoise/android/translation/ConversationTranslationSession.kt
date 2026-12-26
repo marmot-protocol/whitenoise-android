@@ -67,7 +67,9 @@ internal val LocalConversationTranslation = staticCompositionLocalOf<Conversatio
  * 4. Leaving the screen cancels unfinished work and keeps results. Paging keeps a translated transcript and a caption
  *    beside it. An edit, a removal, a deadline and a deleted transcript end what they concern, wherever it is.
  * 5. A reply suggests the language that all its translated parts share, on screen or not, also those that only made
- *    room or were paged out. When they differ it suggests none. What rule 4 ended no longer counts.
+ *    room or were paged out. When they differ, or nothing can be translated into the one they share, it suggests none.
+ *    Only a reply without any known language takes that of the chat's recent messages. A part says nothing while it is
+ *    not translated, when its language was not recognized, and once rule 4 ended it.
  */
 internal class ConversationTranslationSession(
     private val scope: CoroutineScope,
@@ -280,6 +282,32 @@ private suspend fun identifyIncoming(
         null
     }
 
+/** What several translated texts say about the language to answer in. */
+internal sealed interface SharedLanguage {
+    /** Every text whose language is known is written in [code], also when nothing can be translated into it. */
+    data class One(
+        val code: String,
+    ) : SharedLanguage
+
+    /** The texts are written in different languages, so none of them speaks for all. */
+    data object Conflicting : SharedLanguage
+
+    /** No text has a known language. */
+    data object Unknown : SharedLanguage
+
+    companion object {
+        /** Compares the known [languages] of the texts. */
+        fun of(languages: Collection<String>): SharedLanguage {
+            val different = languages.toSet()
+            return when (different.size) {
+                0 -> Unknown
+                1 -> One(different.single())
+                else -> Conflicting
+            }
+        }
+    }
+}
+
 /** The languages of one selected reply's parts, kept without their text for the parts that are no longer cached. */
 internal class ReplyLanguageEvidence {
     private var replyId: String? = null
@@ -347,17 +375,17 @@ internal class ReplyLanguageEvidence {
         acknowledge(messageIds)
     }
 
-    /** The one language that the parts of [messageId] share, retained or still [cached], or null when they differ. */
+    /** The language of the parts of [messageId], retained or still [cached]. */
     fun forReply(
         messageId: String?,
         cached: Map<TranslationSource, TranslationRendition> = emptyMap(),
-    ): String? {
+    ): SharedLanguage {
         val known = if (messageId == replyId) languages.toMutableMap() else mutableMapOf()
         cached.forEach { (source, rendition) ->
             val language = rendition.sourceLanguage
             if (source.messageId == messageId && counts(source) && language != null) known[source.recording] = language
         }
-        return known.values.distinct().singleOrNull()
+        return SharedLanguage.of(known.values)
     }
 
     /** Drop the evidence while keeping the currently selected reply. */
@@ -367,14 +395,31 @@ internal class ReplyLanguageEvidence {
     }
 }
 
-/** A reply can name an older message, while chat-wide evidence must be live and recent. */
+/**
+ * The language to offer for the reader's own text, or null to let them choose. The selected reply decides whenever
+ * anything is known about its language, also when that leaves no language to offer. Otherwise the recent messages of
+ * the chat decide.
+ */
 internal fun ConversationTranslationSession.suggestedTarget(
     replyId: String?,
     nowSeconds: ULong = TimeUnit.MILLISECONDS.toSeconds(System.currentTimeMillis()).toULong(),
 ): String? {
     if (!isCurrent) return null
+    val language =
+        when (val reply = replyLanguage.forReply(replyId, renditions)) {
+            is SharedLanguage.One, SharedLanguage.Conflicting -> reply
+            SharedLanguage.Unknown -> recentLanguage(replyId, nowSeconds)
+        }
+    return (language as? SharedLanguage.One)?.code?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+}
+
+/** A reply can name an older message, while the evidence of the chat's other messages must be live and recent. */
+private fun ConversationTranslationSession.recentLanguage(
+    replyId: String?,
+    nowSeconds: ULong,
+): SharedLanguage {
     val recent = (nowSeconds - minOf(nowSeconds, SUGGESTION_MAX_AGE_SECONDS))..nowSeconds
-    val recentLanguage =
+    return SharedLanguage.of(
         renditions.entries
             .filter { it.value.rowComposed }
             .mapNotNull { (source, rendition) ->
@@ -383,11 +428,8 @@ internal fun ConversationTranslationSession.suggestedTarget(
                         source.incomingRecordedAt in recent &&
                         source.messageId != replyId
                 }
-            }.distinct()
-            .singleOrNull()
-    return sequenceOf(replyLanguage.forReply(replyId, renditions), recentLanguage)
-        .filterNotNull()
-        .firstOrNull(OfflineTranslatorLanguageCatalog::supportsTarget)
+            },
+    )
 }
 
 private const val SUGGESTION_MAX_AGE_SECONDS = 86_400uL

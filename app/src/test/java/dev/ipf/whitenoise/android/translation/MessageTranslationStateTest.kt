@@ -71,7 +71,8 @@ class MessageTranslationStateTest {
             val unsupported = recent.copy(messageId = "unsupported", text = "nn")
             session.request(unsupported)
             runCurrent()
-            assertEquals("fr", session.suggestedTarget(unsupported.messageId, now))
+            // Nothing can be translated into the reply's language, and another message's would be the wrong one.
+            assertNull(session.suggestedTarget(unsupported.messageId, now))
             assertNull(session.suggestedTarget(null, now))
 
             session.replyLanguage.select(old.messageId)
