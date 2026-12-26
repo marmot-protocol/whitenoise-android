@@ -239,6 +239,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
             override val capabilityFallbackRequests
                 get() = this@NotificationStreamForegroundService.capabilityFallbackRequests
 
+            /** Answers with the same check that boot, app updates and sticky restarts ask (#6381). */
             override suspend fun keepConnectedMayRun() = canKeepConnected(appState.backgroundConnectionEnabled)
 
             override suspend fun durablePushSyncPending() = durablePushSyncPending(applicationContext)
