@@ -461,7 +461,11 @@ class TranslationSessionRulesTest {
 
         /** The row [index] of the stretch before the message. */
         private fun olderRow(index: Int) =
-            timelineRecord(rowId(900 + index), timelineAt = 1uL + index.toULong(), plaintext = "$RECENT text")
+            timelineRecord(
+                rowId(900 + index),
+                timelineAt = 1uL + index.toULong(),
+                plaintext = "$RECENT text",
+            )
 
         /** The sender edits the caption. */
         suspend fun edit() {
@@ -512,7 +516,8 @@ class TranslationSessionRulesTest {
         /** The reader translates a message of today that is on screen, wherever the reply is. */
         private fun translateRecent() {
             val tracked = session.trackedSources.mapTo(hashSetOf(MESSAGE)) { it.messageId }
-            val recent = controller.timeline.first { it.record.messageIdHex !in tracked }.record.messageIdHex
+            val recentRow = controller.timeline.first { it.record.messageIdHex !in tracked }
+            val recent = recentRow.record.messageIdHex
             session.translateMessage(listOf(controller.translationSource(recent, NOW_SECONDS)))
             settle()
         }
