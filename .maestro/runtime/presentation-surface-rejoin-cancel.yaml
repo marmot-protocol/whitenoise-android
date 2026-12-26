@@ -3,23 +3,23 @@ name: presentation-surface-rejoin-cancel
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible:
-    text: Restore offer from Fixture inviter
-- tapOn: Restore offer from Fixture inviter
+    text: Review restore from Fixture inviter
+- tapOn: Review restore from Fixture inviter
 - assertVisible:
     text: Restore this group\?
 - assertVisible:
     text: Only restore if you trust them.*
 - back
 - assertVisible:
-    text: Restore offer from Fixture inviter
+    text: Review restore from Fixture inviter
 - assertNotVisible:
     text: Restore this group\?
-- tapOn: Restore offer from Fixture inviter
+- tapOn: Review restore from Fixture inviter
 - assertVisible:
     text: Restore this group\?
 - back
 - assertVisible:
-    text: Restore offer from Fixture inviter
+    text: Review restore from Fixture inviter
 - assertNotVisible:
     text: Restore this group\?
 - back

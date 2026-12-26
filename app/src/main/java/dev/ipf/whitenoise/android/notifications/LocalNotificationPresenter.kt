@@ -122,7 +122,8 @@ class LocalNotificationPresenter(
             dismissalRetryDelay,
             activeNotificationsProvider,
         )
-    private val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement, interactions)
+    internal val reconciler =
+        ConversationNotificationContentReconciler(context, publisher, retirement, interactions, postPacer)
     private val replyCompletion = NotificationReplyCompletion(context, publisher)
     private val senderNameRefresh =
         NotificationSenderNameRefresh(
@@ -930,10 +931,8 @@ class LocalNotificationPresenter(
         primaryNotification: Notification,
         buildRetry: (() -> Notification)?,
     ): Boolean {
-        fun postAttempt(
-            notification: Notification,
-            mustBeLive: Boolean,
-        ): NotificationCardWriteResult =
+        var posted = primaryNotification
+        val postAttempt: (Notification, Boolean) -> NotificationCardWriteResult = { notification, mustBeLive ->
             publisher.postNotificationSafely(
                 notificationManager,
                 plan.tag,
@@ -943,23 +942,22 @@ class LocalNotificationPresenter(
                 mustBeLive = mustBeLive,
                 hiddenShortcut = plan.hiddenShortcut,
                 finalPostAllowed = plan.finalPostAllowed,
+                onOutgoingBuilt = { posted = it },
             )
-
-        var result = postAttempt(primaryNotification, mustBeLive = plan.mustBeLive)
+        }
+        val cancel = { publisher.cancelNotification(notificationManager, plan.tag, plan.id) }
+        var result = postAttempt(primaryNotification, plan.mustBeLive)
         if (result == NotificationCardWriteResult.FAILED) {
-            publisher.cancelNotification(notificationManager, plan.tag, plan.id)
+            cancel()
             if (buildRetry != null && plan.showStillAllowed()) {
-                // This attempt owns the cancellation above, so a rewrite need not find its card live;
-                // generation and dismissal gates still apply (#3712).
-                result = postAttempt(buildRetry(), mustBeLive = false)
-                if (result == NotificationCardWriteResult.FAILED) {
-                    publisher.cancelNotification(notificationManager, plan.tag, plan.id)
-                }
+                posted = buildRetry()
+                result = postAttempt(posted, false)
+                if (result == NotificationCardWriteResult.FAILED) cancel()
             }
         }
         if (result != NotificationCardWriteResult.WRITTEN) return false
         awaitShowBarrier(ConversationCardBarrier.AFTER_WRITE, plan.tag, plan.id)
-        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, plan.tag, plan.id)
+        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, posted)
     }
 
     /**

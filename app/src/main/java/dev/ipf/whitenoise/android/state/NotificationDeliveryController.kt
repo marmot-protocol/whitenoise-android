@@ -183,6 +183,13 @@ internal class NotificationDeliveryController(
     var backgroundConnectionEnabled by mutableStateOf(BackgroundConnectionPreferences.isEnabled(appContext))
         internal set
 
+    /** Set while the kept connection's service could not start and waits for its next try (#6352). */
+    internal var connectionStalled by mutableStateOf(false)
+
+    /** True while the user's Keep Connected choice is on but nothing is running for it. */
+    val backgroundConnectionStalled: Boolean
+        get() = backgroundConnectionEnabled && connectionStalled
+
     var notificationDeliveryModeBusy by mutableStateOf(false)
         internal set
 
@@ -265,7 +272,7 @@ internal class NotificationDeliveryController(
 
     /**
      * Repairs legacy dual-on and capability-loss states without changing rendering preferences.
-     * Capability restoration never changes a settled persistent-delivery choice.
+     * When Push works again it replaces an automatic fallback, never a connection the user chose (#6352).
      */
     internal suspend fun reconcileNotificationDeliveryMode(): Boolean {
         withContext(pushWakeStorageDispatcher) {
@@ -277,13 +284,15 @@ internal class NotificationDeliveryController(
         return if (settings == null) {
             syncNativePushRegistrationIfEnabled()
         } else {
+            val wantsPush = if (backgroundConnectionEnabled) connectionReplacesPush else settings.nativePushEnabled
+            val pushAvailable = nativePushCapability().isAvailable
             val desired =
-                if (settings.nativePushEnabled && !backgroundConnectionEnabled && nativePushCapability().isAvailable) {
+                if (wantsPush && pushAvailable) {
                     NotificationDeliveryMode.Fcm
                 } else {
                     NotificationDeliveryMode.Local
                 }
-            applyMode(desired, enableRendering = false)
+            applyMode(desired, enableRendering = false, pushAvailable = pushAvailable)
         }
     }
 
@@ -310,6 +319,7 @@ internal class NotificationDeliveryController(
                     owner = owner,
                     mode = plan.mode,
                     applyDeviceWideMode = true,
+                    pushAvailable = plan.pushAvailable,
                 )
                 handedOff = true
                 true
@@ -375,33 +385,20 @@ internal class NotificationDeliveryController(
     }
 
     /**
-     * Reconcile the background-connection preference when the foreground
-     * service fails to come up. `start()` returns true the moment the start
-     * intent is *queued*, before `onStartCommand` runs — so an Android 14+
-     * foreground-start rejection inside the service can't be seen by the
-     * enable path and would otherwise leave the toggle stuck "on" while no
-     * service runs. The service calls this from its failure branch so the
-     * UI reflects reality and surfaces the same toast as the synchronous
-     * rejection path, for every entry point (toggle, app-foreground, resume).
-     * Main-thread only (invoked from `onStartCommand`). See #164.
+     * Android refused the foreground service after `start()` had already returned true, so the
+     * synchronous path could not see it (#164). The user's choice stays on: the next app return, reboot
+     * or update starts the service again (#6352). Settings show that it is not running meanwhile.
+     * Main-thread only (invoked from `onStartCommand`).
      */
     fun onBackgroundConnectionStartRejected() {
         assertMainThread { "onBackgroundConnectionStartRejected" }
         if (!backgroundConnectionEnabled) return
-        updateBackgroundConnectionPreference(false)
+        connectionStalled = true
         host.present(
             R.string.toast_couldnt_keep_connected,
             R.string.toast_android_blocked_foreground_service,
             copyable = true,
         )
-    }
-
-    /** Reconcile a user-owned foreground connection after supervised runtime retries exhaust. */
-    fun onBackgroundConnectionRuntimeExhausted() {
-        assertMainThread { "onBackgroundConnectionRuntimeExhausted" }
-        if (!backgroundConnectionEnabled) return
-        updateBackgroundConnectionPreference(false)
-        appStateDebug { "background connection runtime retries exhausted" }
     }
 
     /** Returns the first unmet native-push prerequisite without reaching later SDKs. */
@@ -573,8 +570,10 @@ internal class NotificationDeliveryController(
         }
     }
 
+    /** Stores the setting. A changed one is the person's own choice, so it ends the memory of replaced Push. */
     private fun updateBackgroundConnectionPreference(enabled: Boolean) {
         if (!enabled) nativePushFallback.invalidateAll()
+        if (backgroundConnectionEnabled != enabled) forgetReplacedPush()
         backgroundConnectionEnabled = enabled
         BackgroundConnectionPreferences.setEnabled(appContext, enabled)
         appStateDebug { "background connection enabled=$enabled" }

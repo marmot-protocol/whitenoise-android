@@ -19,9 +19,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 
 /**
  * A yes/no confirmation on the app dialog; a destructive confirm takes the error role, and [dismissLabel] replaces
@@ -129,7 +129,7 @@ private fun ConfirmationBody(
 ) {
     Column(
         modifier.fadingVerticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
     ) {
         val headingModifier = Modifier.semantics { heading() }
         if (title != null) {

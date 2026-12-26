@@ -438,9 +438,9 @@
         ]
       },
       {
-        "surface": "R.string.toast_app_lock_screen_lock_required",
+        "surface": "Device authentication setting says why an unlock did not go through",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
-        "anchor": "R.string.toast_app_lock_screen_lock_required",
+        "anchor": "rememberDeviceCredentialChallenge(R.string.require_device_authentication) { appState.present(it) }",
         "test_ids": [
           "SEC-002"
         ]

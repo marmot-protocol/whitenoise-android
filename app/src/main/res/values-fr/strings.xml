@@ -244,8 +244,8 @@
     <string name="invite">Inviter</string>
     <string name="new_chat">Nouveau chat</string>
     <string name="error_not_white_noise_profile_qr">Ce code QR n’est pas un profil White Noise.</string>
-    <string name="error_missing_key_package">Aucune clé de discussion utilisable n’a été trouvée pour cette personne. Demandez-lui d’installer ou de mettre à jour White Noise et de l’ouvrir, puis réessayez.</string>
-    <string name="error_missing_key_package_for">Aucune clé de discussion utilisable n’a été trouvée pour %1$s. Demandez-lui d’installer ou de mettre à jour White Noise et de l’ouvrir, puis réessayez.</string>
+    <string name="error_missing_key_package">Demandez à cette personne d’installer ou de mettre à jour White Noise et de l’ouvrir, puis réessayez.</string>
+    <string name="error_missing_key_package_for">Demandez à %1$s d’installer ou de mettre à jour White Noise et de l’ouvrir, puis réessayez.</string>
     <string name="invite_to_white_noise">Inviter sur White Noise</string>
     <string name="invite_friends">Inviter des amis</string>
     <string name="invite_message">Rejoignez-moi sur White Noise. Pas de numéro de téléphone. Pas de surveillance. Juste une vraie confidentialité. Téléchargez ici : https://www.whitenoise.chat/download</string>
@@ -519,12 +519,18 @@
     <string name="forward_payload_too_large">Ces pièces jointes sont trop volumineuses pour être transférées ensemble</string>
     <string name="forward_failed_expired">La pièce jointe a expiré avant de pouvoir être transférée</string>
     <string name="forward_failed_session_changed">Le compte a changé. Fermez et réessayez.</string>
-    <string name="forward_failed_after_partial">%1$s · %2$d messages envoyés sur %3$d</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · %2$d/%3$d message envoyé</item>
+        <item quantity="other">%1$s · %2$d/%3$d messages envoyés</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Transféré vers %1$d discussion</item>
         <item quantity="other">Transféré vers %1$d discussions</item>
     </plurals>
-    <string name="forward_partial_summary">Transféré vers %1$d discussions sur %2$d</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Transféré vers %1$d/%2$d discussion</item>
+        <item quantity="other">Transféré vers %1$d/%2$d discussions</item>
+    </plurals>
     <string name="forward_failed_summary">Impossible de transférer vers les discussions sélectionnées</string>
     <string name="forward_start_failed">Impossible de démarrer le transfert. Fermez et réessayez.</string>
     <string name="forward_restore_discarded">Impossible de restaurer en toute sécurité le transfert inachevé, il a donc été abandonné</string>
@@ -779,7 +785,10 @@
     <string name="event">Événement</string>
     <string name="ref">Réf</string>
     <string name="size">Taille</string>
-    <string name="bytes_count">%1$d octets</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d octet</item>
+        <item quantity="other">%1$d octets</item>
+    </plurals>
     <string name="local">Locale</string>
     <string name="relay">Relais</string>
     <string name="unknown">Groupe inconnu</string>
@@ -858,6 +867,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Vous n’êtes plus admin d’un groupe</string>
     <string name="background_connection_notification_title">White Noise est connecté</string>
     <string name="background_connection_notification_text">Écoute des messages</string>
+    <string name="background_connection_stalled_title">White Noise n\'est pas connecté</string>
+    <string name="background_connection_stalled_text">Les nouveaux messages peuvent ne pas arriver. Nouvelle tentative en cours.</string>
     <string name="background_connection_notification_hint">Appuyez longuement pour masquer cette notification</string>
     <string name="notification_channel_background_connection">Connexion en arrière-plan</string>
     <string name="notification_channel_background_connection_description">Maintient White Noise connecté pour les notifications locales</string>
@@ -995,7 +1006,10 @@
     <string name="toast_notification_permission_denied">Autorisation de notification refusée</string>
     <string name="toast_signed_out">Déconnexion</string>
     <string name="group_title_invite_from">Invitation de %1$s</string>
-    <string name="group_title_people_count">Groupe de %1$d personnes</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Groupe de %1$d personne</item>
+        <item quantity="other">Groupe de %1$d personnes</item>
+    </plurals>
     <string name="just_you">Juste vous</string>
     <string name="one_member">1 membre</string>
     <plurals name="members_count">
@@ -1058,6 +1072,7 @@
     <string name="notification_delivery_push">Notifications push</string>
     <string name="notification_delivery_push_detail">Utilise les serveurs de Google (Firebase Cloud Messaging) pour réveiller brièvement White Noise, qui vérifie alors les messages en toute sécurité.</string>
     <string name="notification_delivery_local_detail">Maintient une connexion permanente tant que les notifications sont activées.</string>
+    <string name="notification_delivery_local_stalled">Non connecté pour le moment. White Noise continue d\'essayer.</string>
     <string name="notification_device_policy">État de l’appareil</string>
     <string name="notification_device_policy_detail">L’autorisation détermine si les alertes s’affichent. La politique de batterie peut retarder la réception dans les deux modes. Actualisé à votre retour ici.</string>
     <string name="notification_permission_status">Autorisation des notifications</string>
@@ -1110,7 +1125,10 @@
         <item quantity="other">Cela masque %1$d messages dans la discussion pour ce profil sur cet appareil. Les autres peuvent toujours les voir.</item>
     </plurals>
     <string name="batch_delete_complete">Messages sélectionnés retirés</string>
-    <string name="batch_delete_failure_progress">%1$d messages sélectionnés sur %2$d ont été retirés</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">%1$d/%2$d message sélectionné a été retiré</item>
+        <item quantity="other">%1$d/%2$d messages sélectionnés ont été retirés</item>
+    </plurals>
     <string name="batch_delete_failures_local">Échecs du retrait local : %1$d</string>
     <string name="batch_delete_failures_everyone">Échecs de la suppression pour tous : %1$d</string>
     <string name="batch_delete_failures_mixed">Échecs du retrait local : %1$d · Échecs de la suppression pour tous : %2$d</string>
@@ -2143,7 +2161,10 @@
     <string name="setup_title">Configurer le compte</string>
     <string name="setup_working">Vérification de votre compte…</string>
     <string name="setup_stage_label">Étape %1$d sur %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d sur %2$d étapes terminées</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d sur %2$d étape terminée</item>
+        <item quantity="other">%1$d sur %2$d étapes terminées</item>
+    </plurals>
     <string name="setup_stage_time_help">Certains contrôles prennent plus de temps.</string>
     <string name="setup_stage_unavailable">Progression de l\'étape de configuration indisponible</string>
     <string name="setup_acknowledge_single_device">J’ai compris — continuer</string>
@@ -2292,10 +2313,11 @@
     <string name="onboarding_recover_setup_explanation">White Noise ne peut pas terminer la configuration de connexion enregistrée pour ce profil. La réinitialisation efface cette configuration et déconnecte le profil sur cet appareil. Ce qui a déjà été publié sur les relais y reste. La réinitialisation n’envoie rien de nouveau.\n\nAvant de réinitialiser la configuration, assurez-vous d’avoir la clé privée de ce profil ou d’avoir accès à son application de signature. Vous en aurez besoin pour vous reconnecter.</string>
     <string name="onboarding_recover_setup_success">Configuration effacée. Reconnectez-vous pour configurer ce profil.</string>
     <string name="onboarding_recover_setup_failed">Impossible de réinitialiser la configuration. Réessayez.</string>
-    <string name="group_recovery_automatic_failed">Impossible de rétablir la synchronisation du groupe.</string>
-    <string name="group_recovery_pending_reinvites">Certaines invitations font l’objet de nouvelles tentatives automatiques.</string>
-    <string name="group_recovery_failed_reinvites">Certaines invitations n’ont pas pu être restaurées. Réinvitez ces personnes depuis les détails du groupe.</string>
-    <string name="group_recovery_review_invitation_from">Offre de récupération de %1$s</string>
+    <string name="group_recovery_automatic_failed">Échec de la récupération automatique.</string>
+    <string name="group_recovery_title">Récupération du groupe</string>
+    <string name="group_recovery_pending_reinvites">Nouvelle tentative des invitations en attente.</string>
+    <string name="group_recovery_failed_reinvites">Certaines invitations ont échoué. Invitez ces personnes à nouveau dans les détails du groupe.</string>
+    <string name="group_recovery_review_invitation_from">Examiner la restauration de %1$s</string>
     <string name="group_recovery_check_failed">Impossible de vérifier la récupération du groupe. Réessayez.</string>
     <string name="group_convergence_parked">Cette discussion ne se synchronise plus. Les messages que vous envoyez attendront qu’elle soit à jour.</string>
     <string name="group_sync_details">Détails de synchronisation</string>
@@ -2307,7 +2329,8 @@
     <string name="group_convergence_retry_failed">Impossible de relancer la synchronisation de cette discussion. Réessayez plus tard.</string>
     <string name="group_history_may_be_incomplete">Certains messages plus anciens de cette discussion sont peut-être manquants.</string>
     <string name="group_history_before_rejoin">Vous avez rejoint cette discussion à nouveau. Des messages antérieurs à votre retour sont peut-être manquants.</string>
-    <string name="account_history_may_be_incomplete">Certains messages de ce compte sont peut-être manquants. White Noise n’a pas pu confirmer que tous les messages sont arrivés.</string>
+    <string name="account_history_may_be_incomplete">White Noise n’a pas pu confirmer que chaque message est arrivé.</string>
+    <string name="account_history_may_be_incomplete_title">Certains messages manquent peut-être</string>
     <string name="history_notice_dismiss_failed">Impossible de fermer cet avis sur l’historique. Réessayez.</string>
     <string name="group_rejoin_title">Récupérer ce groupe ?</string>
     <string name="group_rejoin_invited_by">De %1$s\n%2$s</string>
@@ -2584,10 +2607,10 @@
     <string name="chat_list_delete_stopped_detail">\u2068%1$d suppressions confirmées sur %2$d. Réessayez Supprimer de cet appareil pour vérifier le résultat. Si l\'échec persiste, redémarrez l\'application.\u2069</string>
     <string name="group_image_destination_refused_detail">La destination du téléversement a été bloquée par les règles de sécurité réseau. Vérifiez votre serveur de téléversement et vos paramètres réseau, puis réessayez.</string>
     <string name="group_svg_rejected_detail">Impossible de préparer ce SVG. Choisissez un SVG simple, un PNG ou un JPEG.</string>
-    <string name="error_invalid_key_package">La clé de discussion publiée pour cette personne n’a pas pu être validée. Demandez-lui de mettre à jour White Noise et de publier une nouvelle clé de discussion, puis réessayez.</string>
-    <string name="error_invalid_key_package_for">La clé de discussion publiée pour %1$s n’a pas pu être validée. Demandez-lui de mettre à jour White Noise et de publier une nouvelle clé de discussion, puis réessayez.</string>
-    <string name="error_incompatible_key_package">La clé de discussion de cette personne est incompatible. Demandez-lui de mettre à jour et d’ouvrir White Noise, puis réessayez.</string>
-    <string name="error_incompatible_key_package_for">La clé de discussion de %1$s est incompatible. Demandez à cette personne de mettre à jour et d’ouvrir White Noise, puis réessayez.</string>
+    <string name="error_invalid_key_package">Cette personne doit mettre à jour et ouvrir White Noise, puis réessayez.</string>
+    <string name="error_invalid_key_package_for">%1$s doit mettre à jour et ouvrir White Noise, puis réessayez.</string>
+    <string name="error_incompatible_key_package">Cette personne doit mettre à jour White Noise pour rejoindre cette discussion. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
+    <string name="error_incompatible_key_package_for">%1$s doit mettre à jour White Noise pour rejoindre cette discussion. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
     <string name="new_message_copy_inbox_instructions">Copier les instructions</string>
     <string name="new_message_inbox_instructions">Je n’ai pas pu démarrer une discussion avec toi sur White Noise. Peux-tu vérifier tes relais de réception dans les paramètres de White Noise et me dire quand je peux réessayer ?</string>
     <string name="error_missing_member_inbox">Aucun relais de réception utilisable pour cette personne. Demandez-lui de vérifier ses relais de réception dans les paramètres de White Noise, puis réessayez.</string>
@@ -2696,8 +2719,8 @@
     <string name="share_connect_save_to_gallery">Enregistrer dans la galerie</string>
     <string name="media_storage_blocked_short">Espace de stockage insuffisant</string>
     <string name="media_storage_blocked">Espace de stockage insuffisant. Libérez de l’espace, puis touchez pour réessayer.</string>
-    <string name="error_obsolete_key_package">Cette personne doit mettre à jour White Noise avant de pouvoir être ajoutée. Demandez-lui de mettre à jour l’app et de l’ouvrir, puis réessayez.</string>
-    <string name="error_obsolete_key_package_for">%1$s doit mettre à jour White Noise avant de pouvoir être ajouté·e. Demandez-lui de mettre à jour l’app et de l’ouvrir, puis réessayez.</string>
+    <string name="error_obsolete_key_package">Cette personne doit mettre à jour White Noise avant d’être ajoutée. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
+    <string name="error_obsolete_key_package_for">%1$s doit mettre à jour White Noise avant d’être ajouté·e. Demandez-lui de le mettre à jour et de l’ouvrir, puis réessayez.</string>
     <string name="error_directory_lookup_incomplete">Nous n’avons pas pu vérifier entièrement si cette personne peut être ajoutée. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_directory_lookup_incomplete_for">Nous n’avons pas pu vérifier entièrement si %1$s peut être ajouté·e. Vérifiez votre connexion, puis réessayez.</string>
     <string name="error_message_not_editable">Ce message ne peut plus être modifié.</string>

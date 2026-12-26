@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.applyChatListSearchAndFilter
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.core.chatRowTitle
@@ -45,9 +46,9 @@ class GroupRenameChatListProjectionTest {
             assertEquals(listOf(item.id), sortChatListItems(chats.items).map { it.id })
             assertEquals(
                 listOf(item.id),
-                applyChatListSearchAndFilter(chats.items, "Saturday", appState, GroupTitleCopy.Default).map { it.id },
+                searchDefaultCopy(chats.items, "Saturday", appState).map { it.id },
             )
-            assertTrue(applyChatListSearchAndFilter(chats.items, OLD_NAME, appState, GroupTitleCopy.Default).isEmpty())
+            assertTrue(searchDefaultCopy(chats.items, OLD_NAME, appState).isEmpty())
             chats.onCleared()
         }
 
@@ -182,6 +183,7 @@ class GroupRenameChatListProjectionTest {
                     rawQuery = "",
                     appState = appState,
                     titleCopy = GroupTitleCopy.Default,
+                    messageCopy = MessageTextCopy.Default,
                     folderChatIds = setOf(GROUP_ID.lowercase()),
                 )
             assertEquals(NEW_NAME, chatListItemDisplayTitle(folderScoped.single(), appState, GroupTitleCopy.Default))
@@ -525,7 +527,17 @@ class GroupRenameChatListProjectionTest {
         assertTrue(item.group.name.isBlank())
         assertEquals(null, item.sanitizedNamedTitle)
         assertTrue(chatListItemDisplayTitle(item, appState, GroupTitleCopy.Default) != OLD_NAME)
-        assertTrue(applyChatListSearchAndFilter(chats.items, OLD_NAME, appState, GroupTitleCopy.Default).isEmpty())
+        assertTrue(searchDefaultCopy(chats.items, OLD_NAME, appState).isEmpty())
+    }
+
+    /** Searches [items] for [query] with the default English title and message copy. */
+    private fun searchDefaultCopy(
+        items: List<ChatListItem>,
+        query: String,
+        appState: WhiteNoiseAppState,
+    ): List<ChatListItem> {
+        val messageCopy = MessageTextCopy.Default
+        return applyChatListSearchAndFilter(items, query, appState, GroupTitleCopy.Default, messageCopy)
     }
 
     /** Runs the chat list's one-frame recompute debounce so its projection is current. */

@@ -373,16 +373,22 @@ class AppStateSendLockCoverageTest {
 
     @Test
     fun retentionSweepOutcomeKeepsDiskEvictionTagScoped() {
-        val body = appStateFunctionBody("processRetentionSweepOutcome", sourceFile = retentionSweepSource())
+        val source = retentionSweepSource()
+        val outcomesBody = appStateFunctionBody("applyRetentionSweepOutcomes", sourceFile = source)
+        val evictionBody = appStateFunctionBody("evictExpiredRetentionMedia", sourceFile = source)
         assertTrue(
             "pruned groups must dismiss tray cards only when rows were actually pruned",
-            Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(body),
+            Regex("""prunedMessages\s*>\s*0uL""").containsMatchIn(outcomesBody),
+        )
+        assertTrue(
+            "retention sweep outcomes must evict expired media for pruned groups",
+            "evictExpiredRetentionMedia(" in outcomesBody,
         )
         assertTrue(
             "disk eviction must stay ciphertext-tag scoped; only the in-memory tier may drop the whole group slice",
-            "removeMediaDiskCacheTags(expiredCiphertextSha256)" in body &&
-                "removeMediaDiskCacheEntry(" !in body &&
-                "diskMediaCache.remove(" !in body,
+            "removeMediaDiskCacheTags(expiredCiphertextSha256)" in evictionBody &&
+                "removeMediaDiskCacheEntry(" !in evictionBody &&
+                "diskMediaCache.remove(" !in evictionBody,
         )
     }
 
@@ -410,7 +416,7 @@ class AppStateSendLockCoverageTest {
             "foreground sweeps must run the engine sweep with their own group's outcome handled in place",
             Regex(
                 """appState\.runRetentionSweep\s*\(\s*account\s*,\s*nowMillis\s*,\s*""" +
-                    """handledGroupIdHex\s*=\s*group\.groupIdHex\s*\)""",
+                    """handledGroupIdHex\s*=\s*group\.groupIdHex\s*[,)]""",
             ).containsMatchIn(body),
         )
         assertFalse(

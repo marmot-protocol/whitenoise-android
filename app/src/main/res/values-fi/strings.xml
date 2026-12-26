@@ -295,8 +295,8 @@
     <string name="invite">Kutsu</string>
     <string name="new_chat">Uusi keskustelu</string>
     <string name="error_not_white_noise_profile_qr">Tämä QR-koodi ei sisällä White Noisen profiilia.</string>
-    <string name="error_missing_key_package">Tälle henkilölle ei löytynyt käyttökelpoista avainpakettia. Pyydä häntä asentamaan tai päivittämään White Noise ja avaamaan se, ja yritä sitten uudelleen.</string>
-    <string name="error_missing_key_package_for">Käyttäjälle %1$s ei löytynyt käyttökelpoista avainpakettia. Pyydä häntä asentamaan tai päivittämään White Noise ja avaamaan se, ja yritä sitten uudelleen.</string>
+    <string name="error_missing_key_package">Pyydä tätä henkilöä asentamaan tai päivittämään White Noise ja avaamaan se, ja yritä sitten uudelleen.</string>
+    <string name="error_missing_key_package_for">Pyydä käyttäjää %1$s asentamaan tai päivittämään White Noise ja avaamaan se, ja yritä sitten uudelleen.</string>
     <string name="invite_to_white_noise">Kutsu White Noiseen</string>
     <string name="invite_friends">Kutsu ystäviä</string>
     <string name="invite_message">Liity seuraani White Noiseen. Ei puhelinnumeroa. Ei valvontaa. Vain todellista yksityisyyttä. Lataa se täältä: https://www.whitenoise.chat/download</string>
@@ -623,12 +623,18 @@
     <string name="forward_payload_too_large">Nämä liitteet ovat yhdessä liian suuria välitettäviksi</string>
     <string name="forward_failed_expired">Liite vanheni ennen kuin se voitiin välittää</string>
     <string name="forward_failed_session_changed">Tili vaihtui. Sulje ja yritä uudelleen.</string>
-    <string name="forward_failed_after_partial">%1$s · Lähetetty %2$d/%3$d viestiä</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · Lähetetty %2$d/%3$d viesti</item>
+        <item quantity="other">%1$s · Lähetetty %2$d/%3$d viestiä</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Välitetty %1$d keskusteluun</item>
         <item quantity="other">Välitetty %1$d keskusteluun</item>
     </plurals>
-    <string name="forward_partial_summary">Välitetty %1$d/%2$d keskusteluun</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Välitetty %1$d/%2$d keskusteluun</item>
+        <item quantity="other">Välitetty %1$d/%2$d keskusteluun</item>
+    </plurals>
     <string name="forward_failed_summary">Valittuihin keskusteluihin ei voitu välittää</string>
     <string name="forward_start_failed">Välittämistä ei voitu aloittaa. Sulje ja yritä uudelleen.</string>
     <string name="forward_restore_discarded">Keskeneräistä välitystä ei voitu palauttaa turvallisesti, joten se hylättiin</string>
@@ -1034,7 +1040,10 @@
     <string name="event">Tapahtuma</string>
     <string name="ref">Viite</string>
     <string name="size">Koko</string>
-    <string name="bytes_count">%1$d tavua</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d tavu</item>
+        <item quantity="other">%1$d tavua</item>
+    </plurals>
     <string name="local">Paikallinen</string>
     <string name="relay">Rele</string>
     <string name="unknown">Tuntematon</string>
@@ -1115,6 +1124,8 @@
     <string name="notification_reacted">reagoi %1$s</string>
     <string name="background_connection_notification_title">White Noise on yhdistetty</string>
     <string name="background_connection_notification_text">Kuunnellaan viestejä</string>
+    <string name="background_connection_stalled_title">White Noise ei ole yhteydessä</string>
+    <string name="background_connection_stalled_text">Uudet viestit eivät ehkä saavu. Yritetään uudelleen.</string>
     <string name="background_connection_notification_hint">Piilota tämä ilmoitus painamalla pitkään</string>
     <string name="notification_channel_background_connection">Taustayhteys</string>
     <string name="notification_channel_background_connection_description">Pitää White Noisen yhdistettynä paikallisia ilmoituksia varten</string>
@@ -1256,7 +1267,10 @@
     <string name="toast_notification_permission_denied">Ilmoituslupa evätty</string>
     <string name="toast_signed_out">Kirjautunut ulos</string>
     <string name="group_title_invite_from">Kutsu käyttäjältä %1$s</string>
-    <string name="group_title_people_count">%1$d hengen ryhmä</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">%1$d hengen ryhmä</item>
+        <item quantity="other">%1$d hengen ryhmä</item>
+    </plurals>
     <string name="just_you">Vain sinä</string>
     <string name="unnamed_group">Nimetön ryhmä</string>
     <string name="conversation_unavailable">Keskustelu ei ole saatavilla</string>
@@ -1266,10 +1280,11 @@
     <string name="onboarding_recover_setup_explanation">White Noise ei voi jatkaa tämän profiilin tallennettua käyttöönottoa loppuun. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa profiilin ulos tältä laitteelta. Releissä jo julkaistut tiedot jäävät sinne. Nollaus ei lähetä mitään uutta.\n\nVarmista ennen nollausta, että sinulla on profiilin yksityinen avain tai pääsy sen allekirjoitussovellukseen. Tarvitset jommankumman kirjautuaksesi uudelleen sisään.</string>
     <string name="onboarding_recover_setup_success">Käyttöönotto nollattu. Kirjaudu uudelleen sisään ottaaksesi profiilin käyttöön.</string>
     <string name="onboarding_recover_setup_failed">Käyttöönoton nollaus ei onnistunut. Yritä uudelleen.</string>
-    <string name="group_recovery_automatic_failed">Ryhmän synkronointia ei voitu palauttaa.</string>
-    <string name="group_recovery_pending_reinvites">Joitakin kutsuja yritetään uudelleen automaattisesti.</string>
-    <string name="group_recovery_failed_reinvites">Joitakin kutsuja ei voitu palauttaa. Kutsu kyseiset henkilöt uudelleen ryhmän tiedoista.</string>
-    <string name="group_recovery_review_invitation_from">Palautustarjous käyttäjältä %1$s</string>
+    <string name="group_recovery_automatic_failed">Automaattinen palautus epäonnistui.</string>
+    <string name="group_recovery_title">Ryhmän palautus</string>
+    <string name="group_recovery_pending_reinvites">Odottavia kutsuja yritetään uudelleen.</string>
+    <string name="group_recovery_failed_reinvites">Osa kutsuista epäonnistui. Kutsu heidät uudelleen ryhmän tiedoista.</string>
+    <string name="group_recovery_review_invitation_from">Tarkista palautus käyttäjältä %1$s</string>
     <string name="group_recovery_check_failed">Ryhmän palautusta ei voitu tarkistaa. Yritä uudelleen.</string>
     <string name="group_convergence_parked">Tämän keskustelun synkronointi pysähtyi. Lähettämäsi viestit odottavat, kunnes se on ajan tasalla.</string>
     <string name="group_sync_details">Synkronoinnin tiedot</string>
@@ -1281,7 +1296,8 @@
     <string name="group_convergence_retry_failed">Keskustelun synkronointia ei voitu yrittää uudelleen. Yritä myöhemmin uudelleen.</string>
     <string name="group_history_may_be_incomplete">Osa tämän keskustelun aiemmista viesteistä saattaa puuttua.</string>
     <string name="group_history_before_rejoin">Liityit tähän keskusteluun uudelleen. Ennen uudelleenliittymistä lähetettyjä viestejä voi puuttua.</string>
-    <string name="account_history_may_be_incomplete">Tältä tililtä saattaa puuttua viestejä. White Noise ei voinut vahvistaa, että kaikki viestit saapuivat.</string>
+    <string name="account_history_may_be_incomplete">White Noise ei voinut vahvistaa, että kaikki viestit saapuivat.</string>
+    <string name="account_history_may_be_incomplete_title">Osa viesteistä saattaa puuttua</string>
     <string name="private_key_reminder_title">Tallenna yksityinen avaimesi</string>
     <string name="private_key_reminder_body">Jos menetät tämän puhelimen, avaimesi on ainoa tapa säilyttää tämä identiteetti ja yhteystietosi.</string>
     <string name="private_key_reminder_save">Tallenna avain</string>
@@ -1361,6 +1377,7 @@
     <string name="notification_delivery_push">Push-ilmoitukset</string>
     <string name="notification_delivery_push_detail">Käyttää Googlen palvelimia (Firebase Cloud Messaging) herättämään White Noisen hetkeksi, minkä jälkeen se tarkistaa viestit turvallisesti.</string>
     <string name="notification_delivery_local_detail">Pitää yhteyden jatkuvasti auki, kun ilmoitukset ovat päällä.</string>
+    <string name="notification_delivery_local_stalled">Ei yhteyttä juuri nyt. White Noise yrittää edelleen.</string>
     <string name="notification_sounds_vibration">Äänet ja värinä</string>
     <string name="notification_delivery_battery">Toimitus ja akku</string>
     <string name="notification_delivery_value_push">Push</string>
@@ -1426,7 +1443,10 @@
         <item quantity="other">Tämä piilottaa %1$d viestiä tämän profiilin keskustelunäkymästä tällä laitteella. Muut voivat edelleen nähdä ne.</item>
     </plurals>
     <string name="batch_delete_complete">Valitut viestit poistettu</string>
-    <string name="batch_delete_failure_progress">%1$d/%2$d valitusta viestistä poistettu</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">%1$d/%2$d valitusta viestistä poistettu</item>
+        <item quantity="other">%1$d/%2$d valitusta viestistä poistettu</item>
+    </plurals>
     <string name="batch_delete_failures_local">Paikalliset poistot epäonnistuivat: %1$d</string>
     <string name="batch_delete_failures_everyone">Poistot kaikilta epäonnistuivat: %1$d</string>
     <string name="batch_delete_failures_mixed">Paikalliset poistot epäonnistuivat: %1$d · Poistot kaikilta epäonnistuivat: %2$d</string>
@@ -2266,7 +2286,10 @@
     <string name="setup_title">Tilin käyttöönotto</string>
     <string name="setup_working">Yhdistetään tiliäsi…</string>
     <string name="setup_stage_label">Vaihe %1$d/%2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d/%2$d vaihetta valmiina</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d/%2$d vaihe valmiina</item>
+        <item quantity="other">%1$d/%2$d vaihetta valmiina</item>
+    </plurals>
     <string name="setup_stage_time_help">Jotkin tarkistukset kestävät pidempään.</string>
     <string name="setup_stage_unavailable">Käyttöönoton edistyminen ei ole saatavilla</string>
     <string name="setup_acknowledge_single_device">Ymmärrän, jatka</string>
@@ -2679,10 +2702,10 @@
     <string name="chat_list_delete_stopped_detail">\u2068%1$d/%2$d poistoa vahvistettu. Tarkista tulos valitsemalla ”Poista tältä laitteelta” uudelleen. Jos virhe toistuu, käynnistä sovellus uudelleen.\u2069</string>
     <string name="group_image_destination_refused_detail">Verkon suojaussäännöt estivät lähetyskohteen. Tarkista lähetyspalvelimesi ja verkkoasetuksesi ja yritä sitten uudelleen.</string>
     <string name="group_svg_rejected_detail">Tätä SVG-kuvaa ei voitu valmistella. Valitse yksinkertainen SVG-, PNG- tai JPEG-kuva.</string>
-    <string name="error_invalid_key_package">Tämän henkilön julkaisemaa avainpakettia ei voitu vahvistaa. Pyydä häntä päivittämään White Noise ja julkaisemaan uusi avainpaketti ja yritä sitten uudelleen.</string>
-    <string name="error_invalid_key_package_for">Käyttäjän %1$s julkaisemaa avainpakettia ei voitu vahvistaa. Pyydä häntä päivittämään White Noise ja julkaisemaan uusi avainpaketti ja yritä sitten uudelleen.</string>
-    <string name="error_incompatible_key_package">Tämän henkilön avainpaketti ei ole yhteensopiva. Pyydä häntä päivittämään ja avaamaan White Noise ja yritä sitten uudelleen.</string>
-    <string name="error_incompatible_key_package_for">Käyttäjän %1$s avainpaketti ei ole yhteensopiva. Pyydä häntä päivittämään ja avaamaan White Noise ja yritä sitten uudelleen.</string>
+    <string name="error_invalid_key_package">Tämän henkilön täytyy päivittää ja avata White Noise, ja yritä sitten uudelleen.</string>
+    <string name="error_invalid_key_package_for">Käyttäjän %1$s täytyy päivittää ja avata White Noise, ja yritä sitten uudelleen.</string>
+    <string name="error_incompatible_key_package">Tämän henkilön täytyy päivittää White Noise liittyäkseen keskusteluun. Pyydä häntä päivittämään ja avaamaan se, ja yritä sitten uudelleen.</string>
+    <string name="error_incompatible_key_package_for">Käyttäjän %1$s täytyy päivittää White Noise liittyäkseen keskusteluun. Pyydä häntä päivittämään ja avaamaan se, ja yritä sitten uudelleen.</string>
     <string name="new_message_copy_inbox_instructions">Kopioi ohjeet</string>
     <string name="new_message_inbox_instructions">En voinut aloittaa keskustelua kanssasi White Noisessa. Voisitko tarkistaa saapuvien viestien releesi White Noisen asetuksista ja kertoa, kun voin yrittää uudelleen?</string>
     <string name="error_missing_member_inbox">Tällä henkilöllä ei ole käyttökelpoista saapuvien viestien relettä. Pyydä häntä tarkistamaan saapuvien viestien releensä White Noisen asetuksista ja yritä sitten uudelleen.</string>
@@ -2782,8 +2805,8 @@
     <string name="notification_push_cleanup_unknown">Aiempaa push-asetusten siivousta ei ole vahvistettu, joten rekisteröinti on keskeytetty. Uusi yritys tarkistaa tallennetun tilan poistamatta sitä.</string>
     <string name="media_storage_blocked_short">Tallennustila ei riitä</string>
     <string name="media_storage_blocked">Tallennustila ei riitä. Vapauta tilaa ja yritä uudelleen napauttamalla.</string>
-    <string name="error_obsolete_key_package">Tämän henkilön täytyy päivittää White Noise ennen kuin hänet voidaan lisätä. Pyydä häntä päivittämään ja avaamaan sovellus ja yritä sitten uudelleen.</string>
-    <string name="error_obsolete_key_package_for">Käyttäjän %1$s täytyy päivittää White Noise ennen kuin hänet voidaan lisätä. Pyydä häntä päivittämään ja avaamaan sovellus ja yritä sitten uudelleen.</string>
+    <string name="error_obsolete_key_package">Tämän henkilön täytyy päivittää White Noise ennen lisäämistä. Pyydä häntä päivittämään ja avaamaan se, ja yritä sitten uudelleen.</string>
+    <string name="error_obsolete_key_package_for">Käyttäjän %1$s täytyy päivittää White Noise ennen lisäämistä. Pyydä häntä päivittämään ja avaamaan se, ja yritä sitten uudelleen.</string>
     <string name="error_directory_lookup_incomplete">Ei voitu tarkistaa loppuun, voiko tämän henkilön lisätä. Tarkista yhteys ja yritä sitten uudelleen.</string>
     <string name="error_directory_lookup_incomplete_for">Ei voitu tarkistaa loppuun, voiko käyttäjän %1$s lisätä. Tarkista yhteys ja yritä sitten uudelleen.</string>
     <string name="error_message_not_editable">Tätä viestiä ei voi enää muokata.</string>

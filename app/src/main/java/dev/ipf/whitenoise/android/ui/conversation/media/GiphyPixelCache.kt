@@ -39,7 +39,7 @@ internal fun rememberCachedGiphyBytes(
 ): ByteArray? {
     val cacheRevision by giphyByteCache.revisions.collectAsStateWithLifecycle()
     val cached = remember(url, retryToken, cacheRevision) { url?.let(giphyByteCache::get) }
-    LaunchedEffect(identity, url, cached == null, animationSource.fileArrived) {
+    LaunchedEffect(identity, url, cached == null, animationSource.fileArrived, animationSource.playbackStarted) {
         val evictedBeforeStart = cached == null && animationSource.fileArrived && !animationSource.playbackStarted
         if (url != null && evictedBeforeStart) {
             animationSource.reportMissingFile()

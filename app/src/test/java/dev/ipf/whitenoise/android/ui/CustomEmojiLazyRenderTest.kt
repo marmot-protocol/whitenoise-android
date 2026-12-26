@@ -480,8 +480,11 @@ class CustomEmojiLazyRenderTest {
         composeRule.runOnIdle { ownerEpoch = 1 }
         composeRule.waitForIdle()
         releaseRetry.countDown()
-        composeRule.waitForIdle()
-        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        // Wait for owner 0's IO decode to release retryOwner and owner 1's timed retry to fire.
+        awaitRendered({ "decodes=${decodes.get()} undrawable=${store.emoji.undrawable}" }) {
+            composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+            store.cachedArtworkCount == 1
+        }
         awaitArtwork(store)
     }
 

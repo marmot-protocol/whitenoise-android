@@ -15,7 +15,7 @@ import dev.ipf.whitenoise.android.ui.settings.EraseResumeResult
 import dev.ipf.whitenoise.android.ui.settings.RawKeyExportAuthentication
 import dev.ipf.whitenoise.android.ui.settings.launchEraseAllAppData
 import dev.ipf.whitenoise.android.ui.settings.launchFinishEraseAllCleanup
-import dev.ipf.whitenoise.android.ui.settings.requestEraseAllAppData
+import dev.ipf.whitenoise.android.ui.settings.requestAfterDeviceCredential
 import dev.ipf.whitenoise.android.ui.settings.resumeEraseAllAppData
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
@@ -626,22 +626,24 @@ class EraseAllAppDataTest {
         assertEquals(R.string.toast_couldnt_clear_app_data, (state.toast?.title as? AppText.Resource)?.resId)
     }
 
+    /** With App Lock on, a confirmed wipe starts only once the device credential is accepted, never before. */
     @Test
     fun withDeviceAuthenticationRequiredNothingStartsUntilTheCredentialIsAccepted() {
         var pending: (() -> Unit)? = null
         val challenge = RawKeyExportAuthentication { onAuthenticated -> pending = onAuthenticated }
         var launches = 0
-        requestEraseAllAppData(needsAuthentication = true, challenge = challenge) { launches++ }
+        requestAfterDeviceCredential(needsAuthentication = true, challenge = challenge) { launches++ }
         assertEquals("a cancelled or refused check never calls back", 0, launches)
         pending!!.invoke()
         assertEquals(1, launches)
     }
 
+    /** With App Lock off, a confirmed wipe starts at once and never asks for the device credential. */
     @Test
     fun withoutDeviceAuthenticationTheConfirmedEraseStartsAtOnce() {
         val challenge = RawKeyExportAuthentication { error("no challenge without device authentication") }
         var launches = 0
-        requestEraseAllAppData(needsAuthentication = false, challenge = challenge) { launches++ }
+        requestAfterDeviceCredential(needsAuthentication = false, challenge = challenge) { launches++ }
         assertEquals(1, launches)
     }
 

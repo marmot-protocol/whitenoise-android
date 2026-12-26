@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">先保存你的私钥？</string>
+    <string name="sign_out_and_wipe_backup_body">White Noise 没有此账户私钥已保存副本的记录。清除会删除此设备上存储的密钥，没有副本你将无法再登录此账户。</string>
+    <string name="sign_out_and_wipe_backup_wipe">不保存直接清除</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">White Noise 没有你的私钥已保存副本的记录。没有副本你将无法再登录此账户，过往群组、消息和媒体也将从此设备消失。</string>
+    <string name="sign_out_and_wipe_auth_title">验证身份以清除此账户</string>
+</resources>

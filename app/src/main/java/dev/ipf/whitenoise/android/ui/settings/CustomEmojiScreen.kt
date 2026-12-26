@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +41,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEmptyState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+import dev.ipf.whitenoise.android.ui.common.openDocumentOrNotify
+import dev.ipf.whitenoise.android.ui.common.pickImageOrNotify
 import dev.ipf.whitenoise.android.ui.conversation.media.BoundedDocumentRead
 import dev.ipf.whitenoise.android.ui.conversation.media.queryDisplayName
 import dev.ipf.whitenoise.android.ui.conversation.media.readBoundedDocument
@@ -393,7 +394,10 @@ private data class EmojiPickers(
     val file: () -> Unit,
 )
 
-/** Creates photo and file pickers whose results are delivered only to the account and runtime that launched them. */
+/**
+ * Creates photo and file pickers whose results are delivered only to the account and runtime that launched them. A
+ * launch that finds no picker app says so and clears the launching owner, since no result will follow (#6392).
+ */
 @Composable
 private fun rememberEmojiPickers(
     appState: WhiteNoiseAppState,
@@ -415,11 +419,11 @@ private fun rememberEmojiPickers(
     return EmojiPickers(
         photo = {
             pickerOwner = identity
-            photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            if (!photos.pickImageOrNotify(appState)) pickerOwner = null
         },
         file = {
             pickerOwner = identity
-            files.launch(arrayOf("image/*"))
+            if (!files.openDocumentOrNotify(arrayOf("image/*"), appState)) pickerOwner = null
         },
     )
 }

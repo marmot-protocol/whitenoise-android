@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
@@ -41,6 +40,8 @@ import dev.ipf.whitenoise.android.state.groupCreateFailureDetail
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.IdentityImageCropFlow
+import dev.ipf.whitenoise.android.ui.common.openDocumentOrNotify
+import dev.ipf.whitenoise.android.ui.common.pickImageOrNotify
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
 import dev.ipf.whitenoise.android.ui.common.rememberImageUploadPreview
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
@@ -427,14 +428,14 @@ private fun NewGroupSetupAccountScreen(
                     if (detailsEditableNow()) {
                         imageFailureScope.clear()
                         imageError = false
-                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        photoPicker.pickImageOrNotify(appState)
                     }
                 },
                 onFiles = {
                     if (detailsEditableNow()) {
                         imageFailureScope.clear()
                         imageError = false
-                        filePicker.launch(arrayOf("image/*"))
+                        filePicker.openDocumentOrNotify(arrayOf("image/*"), appState)
                     }
                 },
                 onWeb = {

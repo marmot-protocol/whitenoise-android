@@ -43,7 +43,10 @@
     <!-- The folder a command ran in. %1$s is the path. -->
     <string name="agent_tool_cwd">In %1$s</string>
     <!-- The agent shortened a command's output. %1$d is the full number of characters. -->
-    <string name="agent_tool_output_cut">Output shortened. Full length: %1$d characters.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Output shortened. Full length: %1$d character.</item>
+        <item quantity="other">Output shortened. Full length: %1$d characters.</item>
+    </plurals>
     <!-- The agent left out some file changes because the update was too large. -->
     <plurals name="agent_tool_diffs_cut">
         <item quantity="one">%1$d more file left out</item>
@@ -210,7 +213,5 @@
     <string name="agent_model_follow_up">Follow up in current turn</string>
     <!-- Uses the current model that the agent reported. %1$s is the model name. -->
     <string name="agent_model_use_current">Use %1$s</string>
-    <!-- Accepts the model the agent reported and sends the draft held for it. %1$s is the model name. -->
-    <string name="agent_model_send_with_current">Send with %1$s</string>
     <string name="agent_model_send_wait">Check the agent’s model before sending</string>
 </resources>
