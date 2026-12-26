@@ -67,7 +67,8 @@ internal fun GroupDetailsOverview(
     actions: GroupDetailsActions,
 ) {
     val isDm = inputs.sheets.isDm
-    val encryptionStatus = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
+    val encryption = rememberChatEncryptionStatus(inputs.sheets.appState, inputs.sheets.controller)
+    val encryptionStatus = encryption.status
     var headerBottom by inputs.headerBottomState
     val showHeaderIdentity by inputs.showHeaderIdentityState
     WhiteNoiseScaffold(
@@ -104,7 +105,7 @@ internal fun GroupDetailsOverview(
                         GroupPeopleAndContentGroup(inputs)
                     }
                     GroupDetailsOverviewLifecycle(inputs, actions)
-                    ChatEncryptionFooterSlot(encryptionStatus, inputs.sheets.controller)
+                    ChatEncryptionFooterSlot(encryptionStatus, inputs.sheets.controller, loading = encryption.loading)
                 }
             }
         }

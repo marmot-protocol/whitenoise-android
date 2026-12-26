@@ -139,6 +139,12 @@ internal suspend fun ConversationController.groupMlsStateSilently(): AppGroupMls
     }.getOrNull()
 }
 
+/** Resolved encryption status for this visit alongside whether the fresh MLS read is still running. */
+internal data class ChatEncryptionStatusState(
+    val status: ChatEncryptionStatus?,
+    val loading: Boolean,
+)
+
 /**
  * Loads MDK MLS state silently for eligible active chats even when Developer mode is off so Chat/Group Info
  * can show proven quantum-safe status, preserving cached state across transient read failures while
@@ -149,18 +155,29 @@ internal fun rememberChatEncryptionStatus(
     appState: WhiteNoiseAppState,
     controller: ConversationController,
     loadMlsState: suspend () -> AppGroupMlsStateFfi? = controller::groupMlsStateSilently,
-): ChatEncryptionStatus? {
+): ChatEncryptionStatusState {
     val group = controller.group
     val owner = Triple(controller, appState.activeAccountRef, appState.runtimeGeneration)
     val eligible = isEligibleForActiveEncryptionStatus(group, controller.isSelfMember)
     var mlsState by remember(owner, group.groupIdHex) { mutableStateOf<AppGroupMlsStateFfi?>(null) }
+    var settled by remember(owner, group.groupIdHex) { mutableStateOf(false) }
     LaunchedEffect(owner, group.groupIdHex, eligible) {
         if (eligible) {
-            val loaded = loadMlsState()
-            if (loaded != null) mlsState = loaded
+            settled = false
+            try {
+                val loaded = loadMlsState()
+                if (loaded != null) mlsState = loaded
+            } finally {
+                settled = true
+            }
+        } else {
+            settled = true
         }
     }
-    return resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState)
+    return ChatEncryptionStatusState(
+        status = resolveChatEncryptionStatus(group, controller.isSelfMember, mlsState),
+        loading = eligible && !settled,
+    )
 }
 
 /**
@@ -234,17 +251,21 @@ internal fun ChatEncryptionStatusSection(
 }
 
 /**
- * The line below the chat controls. Until MDK answers for this visit, and when the chat turns out not to be
- * quantum-safe, only its height is kept: nothing is drawn or read aloud, and nothing moves when the answer arrives.
+ * The line below the chat controls. While MDK's fresh read for this visit is still running, only its height is kept so
+ * nothing moves when a quantum-safe line arrives. Once the read settles without a quantum-safe line, the slot drops so
+ * classical or unavailable chats leave no blank gap.
  */
 @Composable
 internal fun ChatEncryptionFooterSlot(
     status: ChatEncryptionStatus?,
     controller: ConversationController,
+    loading: Boolean = false,
 ) {
+    val reserve =
+        loading && status == null && isEligibleForActiveEncryptionStatus(controller.group, controller.isSelfMember)
     if (status == ChatEncryptionStatus.QUANTUM_SAFE) {
         ChatEncryptionStatusSection(status)
-    } else if (status == null && isEligibleForActiveEncryptionStatus(controller.group, controller.isSelfMember)) {
+    } else if (reserve) {
         Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
             QuantumSafeChatFooter(ChatEncryptionStatus.QUANTUM_SAFE, Modifier)
         }

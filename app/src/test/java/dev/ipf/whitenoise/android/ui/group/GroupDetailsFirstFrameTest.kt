@@ -69,8 +69,9 @@ class GroupDetailsFirstFrameTest {
     @Test fun encryptionLineKeepsItsPlaceAndClaimsNothingUntilItIsRead() {
         val controller = overviewController { enabled }
         var status by mutableStateOf<ChatEncryptionStatus?>(null)
+        var loading by mutableStateOf(true)
         compose.setUiOtherContent {
-            Column(Modifier.testTag("slot")) { ChatEncryptionFooterSlot(status, controller) }
+            Column(Modifier.testTag("slot")) { ChatEncryptionFooterSlot(status, controller, loading = loading) }
         }
         val title = context.getString(R.string.chat_encryption_quantum_safe_title)
         val reserved = slotHeight()
@@ -79,10 +80,38 @@ class GroupDetailsFirstFrameTest {
         compose.onNodeWithText(title).assertDoesNotExist()
         compose.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertDoesNotExist()
 
-        compose.runOnIdle { status = ChatEncryptionStatus.QUANTUM_SAFE }
+        compose.runOnIdle {
+            status = ChatEncryptionStatus.QUANTUM_SAFE
+            loading = false
+        }
 
         compose.onNodeWithText(title).assertExists()
         assertEquals(reserved, slotHeight())
+    }
+
+    /** Once an eligible chat's MLS read settles as classical or unavailable, the reserved footer gap drops. */
+    @Test fun settledNonQuantumSafeChatDropsReservedEncryptionSlot() {
+        val controller = overviewController { enabled }
+        val gate = kotlinx.coroutines.CompletableDeferred<dev.ipf.marmotkit.AppGroupMlsStateFfi?>()
+        compose.setUiOtherContent {
+            val encryption = rememberChatEncryptionStatus(controller.appState, controller) { gate.await() }
+            Column(Modifier.testTag("slot")) {
+                ChatEncryptionFooterSlot(encryption.status, controller, loading = encryption.loading)
+            }
+        }
+        assertTrue(slotHeight() > 0)
+
+        compose.runOnIdle {
+            gate.complete(
+                dev.ipf.whitenoise.android.state
+                    .groupConversationSnapshotFixture("Design", admin = true)
+                    .details
+                    .mlsState
+                    .copy(encryptionStatus = dev.ipf.marmotkit.GroupEncryptionStatusFfi.CLASSICAL),
+            )
+        }
+        compose.waitUntil { slotHeight() == 0 }
+        assertEquals(0, slotHeight())
     }
 
     /** A chat that can never show the line reserves nothing for it. */
@@ -90,7 +119,7 @@ class GroupDetailsFirstFrameTest {
         val controller = overviewController { enabled }
         controller.applyGroupStateForTest(controller.group.copy(leaveRequestPending = true))
         compose.setUiOtherContent {
-            Column(Modifier.testTag("slot")) { ChatEncryptionFooterSlot(null, controller) }
+            Column(Modifier.testTag("slot")) { ChatEncryptionFooterSlot(null, controller, loading = true) }
         }
         assertEquals(0, slotHeight())
     }
