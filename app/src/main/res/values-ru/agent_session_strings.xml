@@ -131,6 +131,5 @@
     <string name="agent_model_follow_up_selected">Сообщение продолжит текущий ход агента %1$s. Модель %2$s будет использована в следующем ходе.</string>
     <string name="agent_model_follow_up">Продолжить текущий ход</string>
     <string name="agent_model_use_current">Использовать %1$s</string>
-    <string name="agent_model_send_with_current">Отправить с моделью %1$s</string>
     <string name="agent_model_send_wait">Проверьте модель агента перед отправкой</string>
 </resources>

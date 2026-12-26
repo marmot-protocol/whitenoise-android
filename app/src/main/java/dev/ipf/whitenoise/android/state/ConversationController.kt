@@ -512,7 +512,7 @@ class ConversationController(
         internal set
     private var replySelection by mutableStateOf<AppMessageRecordFfi?>(null)
 
-    /** Distinguishes a new selection of the same message from the reply an in-flight send captured, observably. */
+    /** Tells a new selection of the same message from a captured reply. State, so the recipient preview follows it. */
     internal var replySelectionVersion by mutableLongStateOf(0L)
         private set
 
@@ -2632,9 +2632,9 @@ class ConversationController(
                 previousFrame = previousFrame,
                 nextFrame = installed?.frame,
             )
-        val prepared = preparation.value
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
+        val prepared = excludeConfirmedMissingRows(preparation.value, preparationGeneration)
         val commitStartedAt = windowApplyNanoTime()
         recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
         val fastExtend = canUseFastExtendCommit(snapshot, prepared)

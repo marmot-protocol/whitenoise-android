@@ -94,7 +94,7 @@ internal suspend fun ConversationController.presentRoleChangeFailure(
     operationCode: String,
 ): Boolean {
     val shown =
-        withRosterChangeAuthority(owner, refresh = true, unavailable = false, retrySuperseded = true) {
+        withRosterChangeAuthority(owner, refresh = true, unavailable = false) {
             authoritativeAdminRoleMatches(change)
         }
     if (groupChangeStillSending(failure, shown)) {

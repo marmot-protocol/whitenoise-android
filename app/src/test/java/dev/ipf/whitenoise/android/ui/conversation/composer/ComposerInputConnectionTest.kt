@@ -28,7 +28,7 @@ class ComposerInputConnectionTest {
     private val target = RecordingConnection()
     private var accepted = TextFieldValue("First mispelled", TextRange(15))
     private val origin = ComposerImeSelection { accepted }
-    private val input = ComposerInputConnection(target, origin)
+    private val input = ComposerInputConnection(target, origin, ComposerImageReceiver({ false }, { null }))
 
     /**
      * Backward keyboard ranges inside a mention preserve the IME's exact selection so Gboard does not reset its input

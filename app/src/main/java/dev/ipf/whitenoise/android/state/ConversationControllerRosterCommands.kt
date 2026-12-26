@@ -28,17 +28,19 @@ internal fun ConversationController.rosterAdmissionOwner(title: Int): GroupRoste
     return owner
 }
 
-@Suppress("TooGenericExceptionCaught")
-internal class QueuedRosterChangedException : IllegalStateException("Roster authority changed after consent")
+/** Stops a member change before it is sent: the group changed under it, or could not be read when [unread]. */
+internal class QueuedRosterChangedException(
+    val unread: Boolean = false,
+) : IllegalStateException(if (unread) "Roster authority not read" else "Roster authority changed after consent")
 
 /** Repeated caution attempts reuse the exact reviewed targets; only a current owner sees a late refusal. */
 internal suspend fun ConversationController.recheckQueuedRosterConsent(
     owner: GroupRosterQueueOwner,
     valid: suspend ConversationController.() -> Boolean,
 ): Boolean {
-    val stillValid = withRosterChangeAuthority(owner, refresh = true, unavailable = false, block = valid)
-    if (!stillValid && ownsRosterChange(owner)) throw QueuedRosterChangedException()
-    return stillValid
+    val stillValid = withRosterChangeAuthority<Boolean?>(owner, refresh = true, unavailable = null, block = valid)
+    if (stillValid != true && ownsRosterChange(owner)) throw QueuedRosterChangedException(unread = stillValid == null)
+    return stillValid == true
 }
 
 /** Supplies current group authority under the commit lock, including after the originating route closes. */
@@ -46,15 +48,14 @@ internal suspend fun <T> ConversationController.withRosterChangeAuthority(
     owner: GroupRosterQueueOwner,
     refresh: Boolean,
     unavailable: T,
-    retrySuperseded: Boolean = false,
     block: suspend ConversationController.() -> T,
 ): T {
     val stillWanted = { ownsRosterChange(owner) }
     return when {
         !stillWanted() -> unavailable
-        !controllerCleared && refreshRemovalAuthority(refresh, stillWanted, retrySuperseded) -> block()
+        !controllerCleared && (!refresh || refreshRosterAuthority(stillWanted)) -> block()
         controllerCleared && stillWanted() ->
-            withReplacementRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)
+            withReplacementRosterAuthority(owner, stillWanted, unavailable, block)
         else -> unavailable
     }
 }
@@ -64,18 +65,17 @@ private suspend fun <T> ConversationController.withReplacementRosterAuthority(
     owner: GroupRosterQueueOwner,
     stillWanted: () -> Boolean,
     unavailable: T,
-    retrySuperseded: Boolean,
     block: suspend ConversationController.() -> T,
 ): T {
     val mounted =
         appState.conversationControllers.newestMatching(owner.accountRef, group.groupIdHex)?.takeIf {
             it !== this && !it.controllerCleared && it.ownsRosterChange(owner)
         }
-    if (mounted != null && mounted.refreshRemovalAuthority(true, stillWanted, retrySuperseded)) return mounted.block()
+    if (mounted != null && mounted.refreshRosterAuthority(stillWanted)) return mounted.block()
     return if (mounted != null && !mounted.controllerCleared) {
         unavailable
     } else {
-        withDetachedRosterAuthority(owner, stillWanted, unavailable, retrySuperseded, block)
+        withDetachedRosterAuthority(owner, stillWanted, unavailable, block)
     }
 }
 
@@ -84,7 +84,6 @@ private suspend fun <T> ConversationController.withDetachedRosterAuthority(
     owner: GroupRosterQueueOwner,
     stillWanted: () -> Boolean,
     unavailable: T,
-    retrySuperseded: Boolean,
     block: suspend ConversationController.() -> T,
 ): T {
     val detached =
@@ -97,7 +96,7 @@ private suspend fun <T> ConversationController.withDetachedRosterAuthority(
             invitePlansReader = invitePlansReader,
         )
     return try {
-        if (detached.refreshRemovalAuthority(true, stillWanted, retrySuperseded)) detached.block() else unavailable
+        if (detached.refreshRosterAuthority(stillWanted)) detached.block() else unavailable
     } finally {
         detached.onCleared()
     }

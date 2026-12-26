@@ -8,6 +8,7 @@
     <string name="explanation_account_keys_reveal">在此畫面上顯示或隱藏您的私鑰，不會複製或分享。</string>
     <string name="explanation_account_keys_sign_out">在此裝置上登出該個人檔案。群組、歷史記錄和草稿會保留，您可以從帳號選擇器重新登入。</string>
     <string name="explanation_account_keys_wipe">從此裝置永久移除該帳號，包括訊息、群組加密資料和已儲存的金鑰。重新登入需要已儲存的金鑰副本，之前的群組將會遺失。</string>
+    <string name="explanation_account_keys_wipe_signer">從此裝置永久移除該帳號，包括訊息和群組加密資料。簽名器保管你的金鑰，你可以透過它重新登入，但之前的群組將會遺失。</string>
     <string name="explanation_account_keys_signout_invitation_keys">開啟後，登出時會從中繼站移除您已發布的邀請金鑰，因此在您登出期間，沒有人能邀請您加入新群組。</string>
     <string name="explanation_settings_profile_row">開啟此個人檔案的「分享與連線」。點按簡短金鑰可複製完整公開金鑰。</string>
     <string name="explanation_settings_profile_picture">開啟此大頭貼的選項。</string>

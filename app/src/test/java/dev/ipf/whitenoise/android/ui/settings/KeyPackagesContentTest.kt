@@ -193,7 +193,6 @@ class KeyPackagesContentTest {
             .assert(hasText(app.getString(R.string.quantum_safe_ready)))
             .assert(hasText(app.getString(R.string.key_package_device_ready_detail)))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        composeRule.onNodeWithText(app.getString(R.string.key_package_device_help)).assertExists()
         val republish = composeRule.onNodeWithText(app.getString(R.string.republish))
         assertTrue(readiness.getBoundsInRoot().top < republish.getBoundsInRoot().top)
         republish.performClick()

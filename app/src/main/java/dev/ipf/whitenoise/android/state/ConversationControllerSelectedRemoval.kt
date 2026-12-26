@@ -22,12 +22,14 @@ private sealed interface SelectedRemovalOutcome {
 
     /**
      * [remaining] of the selected people are still in the group, or null when the list could not be read again.
-     * [failure] is what native reported, and [stillAdmin] whether the account may still remove members.
+     * [failure] is what native reported, and [stillAdmin] whether the account may still remove members. With
+     * [authorityUncertain] no read settled this change, so the next one reads the group first.
      */
     data class Settled(
         val remaining: List<String>?,
         val stillAdmin: Boolean = true,
         val failure: Throwable? = null,
+        val authorityUncertain: Boolean = false,
     ) : SelectedRemovalOutcome
 }
 
@@ -55,7 +57,11 @@ private data class SelectedRemovalCall(
     /** Whether MDK took the change, by its reply or, when that was lost, by [everyoneGone] from the list. */
     fun stillSending(everyoneGone: Boolean): Boolean =
         reply == SelectedRemovalReply.KEPT ||
-            (sent.isNotEmpty() && failure != null && groupChangeStillSending(failure, shown = everyoneGone))
+            (!nothingSent && failure != null && groupChangeStillSending(failure, shown = everyoneGone))
+
+    /** Whether MDK certainly has no change: it was never asked, or the group question stopped the call it had held. */
+    val nothingSent: Boolean
+        get() = sent.isEmpty() || failure is QueuedRosterChangedException
 }
 
 /** The selected people still in the group and the account's rights, from one fresh read. */
@@ -93,14 +99,14 @@ internal suspend fun ConversationController.removeSelectedMembers(
     return removed
 }
 
-/** One entry settles as one result. While it is unresolved, the next change reads the member list first. */
-private fun SelectedRemovalOutcome.queueResult(): GroupRosterChangeResult {
-    val remaining = (this as? SelectedRemovalOutcome.Settled)?.remaining
-    return GroupRosterChangeResult(
-        confirmed = listOf(remaining?.isEmpty() == true),
-        authorityUncertain = remaining == null && this != SelectedRemovalOutcome.Declined,
-    )
-}
+/** One entry settles as one result. While it is unresolved or unread, the next change reads the member list first. */
+private fun SelectedRemovalOutcome.queueResult(): GroupRosterChangeResult =
+    when (this) {
+        SelectedRemovalOutcome.Declined -> GroupRosterChangeResult(listOf(false))
+        SelectedRemovalOutcome.StillSending -> GroupRosterChangeResult(listOf(false), authorityUncertain = true)
+        is SelectedRemovalOutcome.Settled ->
+            GroupRosterChangeResult(listOf(remaining?.isEmpty() == true), authorityUncertain)
+    }
 
 /** Holds the group's commit lock from the fresh read of rights and members to the result of the change. */
 private suspend fun ConversationController.removeTogether(
@@ -126,22 +132,32 @@ private suspend fun ConversationController.attemptSelectedRemoval(
     owner: GroupRosterQueueOwner,
     selected: List<String>,
 ): SelectedRemovalOutcome {
+    val unread = QueuedRosterChangedException(unread = true)
     val call =
         runCatchingCancellable {
-            withRosterChangeAuthority(owner, true, SelectedRemovalCall(), retrySuperseded = true) {
+            withRosterChangeAuthority(owner, true, SelectedRemovalCall(failure = unread)) {
                 sendSelectedRemoval(this@attemptSelectedRemoval, owner, selected)
             }
         }.getOrElse { SelectedRemovalCall(failure = it) }
     if (call.reply == SelectedRemovalReply.REMOVED) return SelectedRemovalOutcome.Settled(emptyList())
+    // A group that could not be read before sending has already used up its reads, so it is not read again here.
     val readBack =
-        withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null, retrySuperseded = true) {
-            SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
+        if ((call.failure as? QueuedRosterChangedException)?.unread == true) {
+            null
+        } else {
+            withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null) {
+                SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
+            }
         }
     return when {
         call.stillSending(readBack?.remaining?.isEmpty() == true) -> SelectedRemovalOutcome.StillSending
-        // Nothing was sent, so an unreadable list leaves nothing in doubt.
+        // When nothing was sent nobody was removed, but only a read can make the next change certain.
         readBack == null ->
-            SelectedRemovalOutcome.Settled(selected.takeIf { call.sent.isEmpty() }, failure = call.failure)
+            SelectedRemovalOutcome.Settled(
+                remaining = selected.takeIf { call.nothingSent },
+                failure = call.failure,
+                authorityUncertain = true,
+            )
         call.failure is MarmotKitException.MemberNotInGroup && readBack.remaining.size in 1..<call.sent.size ->
             attemptSelectedRemoval(owner, readBack.remaining)
         else -> SelectedRemovalOutcome.Settled(readBack.remaining, readBack.stillAdmin, call.failure)
@@ -252,7 +268,8 @@ private fun ConversationController.presentSettledRemoval(
         when {
             outcome.remaining == null -> R.string.toast_group_member_change_unconfirmed
             !outcome.stillAdmin -> R.string.group_change_reason_not_admin
-            outcome.failure != null && outcome.failure !is QueuedRosterChangedException -> R.string.error_try_again
+            (outcome.failure as? QueuedRosterChangedException)?.unread == false -> R.string.toast_group_roster_changed
+            outcome.failure != null -> R.string.error_try_again
             else -> R.string.toast_group_roster_changed
         }
     val failure = outcome.failure

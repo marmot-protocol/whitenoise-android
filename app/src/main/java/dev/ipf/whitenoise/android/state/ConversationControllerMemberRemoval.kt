@@ -5,6 +5,8 @@ import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
+private const val REMOVE_OPERATION = "GROUP_REMOVE_MEMBER"
+
 /**
  * Removes [member] after its reviewed change reaches the app-owned roster queue. Returns whether that is done, and
  * calls [onStillSending] first when it is not because MDK keeps the change and publishes it later.
@@ -45,12 +47,7 @@ private suspend fun ConversationController.removeQueuedMembers(
         var attempted = emptyList<String>()
         try {
             runCatchingCancellable {
-                withRosterChangeAuthority(
-                    owner,
-                    refreshAuthorityBeforeCommit || refreshAuthority,
-                    null,
-                    retrySuperseded = refreshAuthority,
-                ) {
+                withRosterChangeAuthority(owner, refreshAuthorityBeforeCommit || refreshAuthority, null) {
                     val selected =
                         targets.distinctBy(String::lowercase).filter { authoritativeAdministrationTarget(it) != null }
                     if (selected.isEmpty()) return@withRosterChangeAuthority rejectedRemovals(targets)
@@ -67,7 +64,9 @@ private suspend fun ConversationController.removeQueuedMembers(
                 }?.also { result ->
                     if (ownsRosterChange(owner)) presentRemovalFailure(result)
                 } ?: rejectedRemovals(targets, authorityUncertain = true).also {
-                    if (ownsRosterChange(owner)) presentRosterChanged(R.string.toast_couldnt_remove_member)
+                    if (ownsRosterChange(owner)) {
+                        presentRosterRefusal(R.string.toast_couldnt_remove_member, REMOVE_OPERATION, unread = true)
+                    }
                 }
             }.getOrElse { failure -> handleRemovalFailure(owner, targets, attempted, failure) }
         } catch (_: GroupChangeDeclinedException) {
@@ -84,7 +83,9 @@ private suspend fun ConversationController.handleRemovalFailure(
 ): GroupRosterChangeResult =
     when (failure) {
         is QueuedRosterChangedException -> {
-            if (ownsRosterChange(owner)) presentRosterChanged(R.string.toast_couldnt_remove_member)
+            if (ownsRosterChange(owner)) {
+                presentRosterRefusal(R.string.toast_couldnt_remove_member, REMOVE_OPERATION, failure.unread)
+            }
             rejectedRemovals(targets, authorityUncertain = true)
         }
         else -> reconcileRemovalFailure(owner, targets, attempted, failure)
@@ -137,7 +138,7 @@ private suspend fun ConversationController.reconcileRemovalFailure(
             if (result.authorityUncertain) R.string.toast_group_member_change_unconfirmed else R.string.error_try_again
         recordMutationFailure(
             title = R.string.toast_couldnt_remove_member,
-            operationCode = "GROUP_REMOVE_MEMBER",
+            operationCode = REMOVE_OPERATION,
             throwable = failure,
             detail = AppText.Resource(detail),
         )
@@ -152,7 +153,7 @@ private suspend fun ConversationController.reconcileRemovalFailure(
 private fun ConversationController.presentRemovalFailure(result: GroupRosterChangeResult) {
     if (!result.failed) return
     if (result.authorityUncertain && result.stillSending.none { it }) {
-        presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, "GROUP_REMOVE_MEMBER")
+        presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, REMOVE_OPERATION)
     } else {
         presentRosterChanged(R.string.toast_couldnt_remove_member)
     }

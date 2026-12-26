@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
@@ -81,7 +80,6 @@ import dev.ipf.whitenoise.android.core.typedReplyMediaFallback
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ComposerShortcut
 import dev.ipf.whitenoise.android.state.EnterKeyBehavior
-import dev.ipf.whitenoise.android.state.HeldAgentModelPrompt
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.composerToolbarShown
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
@@ -184,7 +182,7 @@ internal fun ComposerBar(
     // Rail actions of the inline emoji keyboard; each button is hidden while its callback is null.
     onBrowseEmojiSets: (() -> Unit)? = null,
     onOpenEmojiSettings: (() -> Unit)? = null,
-    onPasteImageUris: ((List<Uri>) -> Unit)? = null,
+    onPasteImages: ((ComposerImageOffer) -> Unit)? = null,
     voiceRecordingController: dev.ipf.whitenoise.android.audio.VoiceRecordingController? = null,
     voiceReview: VoiceRecordingReview? = null,
     dictationController: ConversationDictationController? = null,
@@ -661,21 +659,19 @@ internal fun ComposerBar(
     val activeTranslation = translation?.takeIf { it.active }
     val finishControlMorph = LocalFinishControlMorph.current
     val modelCheck = remember { ComposerModelSendHolder() }
-    val submit: (HeldAgentModelPrompt?) -> Unit = submit@{ released ->
+    val submitMessage: () -> Unit = submit@{
         if (textState.agentAnswerPending || dictationMustFinish()) return@submit
         finishControlMorph()
         // An IME can commit text and request Send before the next composition.
         // Eligibility and submission must use the same live editor content.
         val acceptanceToken = textState.acceptanceToken()
         // Translate mode sends only a current translation of this exact text, never the source text instead.
-        val outgoing = translation.outgoingForSubmission(acceptanceToken.text, released?.outgoing) ?: return@submit
+        val outgoing = translation.outgoingForSubmission(acceptanceToken.text) ?: return@submit
         val sendsAttachments = hasPendingAttachments && editingMessageId == null
         if (!composerSendGoesOut(acceptanceToken.text, sendsAttachments, attachmentSendEnabled())) return@submit
         val recipientPreview = modelCheck.recipientPreview
-        if (!modelCheck.admitsTap(outgoing, textState)) return@submit
-        val prompt =
-            modelCheck.submissionFor(outgoing, released, acceptanceToken.text, recipientPreview)
-                ?: return@submit
+        if (modelCheck.refuses(outgoing) || !modelCheck.admitsTap(outgoing, textState)) return@submit
+        val prompt = modelCheck.submissionFor(outgoing, acceptanceToken.text, recipientPreview) ?: return@submit
         if (sendsAttachments && onSendAttachments != null) {
             attachmentSendInFlight = true
             var dispatched = false
@@ -722,8 +718,7 @@ internal fun ComposerBar(
             }
         }
     }
-    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck, submit)
-    val submitMessage = { submit(null) }
+    ComposerModelSendObserver(agentModelGate, agentRecipientPreview, textState, translation, modelCheck, submitMessage)
     val agentCommandState = remember(draftKey, draftAccountRef, draftGroupIdHex) { ComposerAgentCommandState() }
 
     /** Updates the active text owner and publishes a draft only when this is not an edit. */
@@ -1479,8 +1474,8 @@ internal fun ComposerBar(
                             onPickFromGallery = onPickFromGallery,
                             onPickDocument = onPickDocument,
                             canReceiveContent = guards.canReceiveContent,
-                            onPasteImageUris =
-                                onPasteImageUris?.takeIf {
+                            onPasteImages =
+                                onPasteImages?.takeIf {
                                     editingMessageId == null && !isRecordingVoice && voiceReviewClip == null
                                 },
                             onDictation = dictationLauncher,

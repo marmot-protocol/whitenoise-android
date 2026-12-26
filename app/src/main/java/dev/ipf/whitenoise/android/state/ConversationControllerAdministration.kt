@@ -29,6 +29,7 @@ internal fun ConversationController.authoritativeAdministrationTarget(targetMemb
     }
 }
 
+/** Reports a member change that was not sent because the group no longer allows it or has lost the member. */
 internal fun ConversationController.presentRosterChanged(
     @StringRes title: Int,
 ) {
@@ -38,6 +39,22 @@ internal fun ConversationController.presentRosterChanged(
             report = "White Noise error report\noperation=GROUP_ROSTER_UPDATE\nerror=STALE_STATE",
         )
     appState.present(title, R.string.toast_group_roster_changed)
+}
+
+/**
+ * Reports a member change that was not sent: the group changed under it, or with [unread] no read of the group could
+ * be applied, which says nothing about the group and only asks the user to try again.
+ */
+internal fun ConversationController.presentRosterRefusal(
+    @StringRes title: Int,
+    operationCode: String,
+    unread: Boolean,
+) {
+    if (unread) {
+        recordMutationFailure(title, operationCode, QueuedRosterChangedException(unread = true))
+    } else {
+        presentRosterChanged(title)
+    }
 }
 
 /** Keeps a returned but unverifiable member change visible in Details and Members. */
@@ -188,15 +205,11 @@ internal suspend fun ConversationController.reconcileInitialAdminInvite(
     admins: List<String>,
     excludePlanIds: Set<String>? = emptySet(),
 ): List<String>? {
-    val beforeRead = mutationPresentation.groupAuthorityEpoch
-    if (!refreshManagementState() || mutationPresentation.groupAuthorityEpoch == beforeRead || !membersVerified) {
-        return null
-    }
+    if (!refreshRosterAuthority() || !membersVerified) return null
     var rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
     val planMatch = queuedInPlans(refs - rostered.toSet(), admins, excludePlanIds)
     if (planMatch.settledInPlan) {
-        val beforeRecheck = mutationPresentation.groupAuthorityEpoch
-        if (refreshManagementState() && mutationPresentation.groupAuthorityEpoch != beforeRecheck && membersVerified) {
+        if (refreshRosterAuthority() && membersVerified) {
             rostered = refs.filter { ref -> members.any { it.memberIdHex.equals(ref, ignoreCase = true) } }
         }
     }
@@ -226,31 +239,6 @@ internal fun ConversationController.applyManagementSnapshot(
         }
         applied && managementState != null
     }
-
-/** Called inside the existing commit lock; a failed read never reuses the previous permission frontier. */
-internal suspend fun ConversationController.refreshRemovalAuthority(
-    refresh: Boolean,
-    ownsPresentation: () -> Boolean,
-    retrySuperseded: Boolean = false,
-): Boolean {
-    if (!refresh) return true
-    return ownsPresentation() &&
-        run {
-            val epoch = mutationPresentation.groupAuthorityEpoch
-            when (readRosterAuthority(ownsPresentation)) {
-                ManagementSnapshotRead.APPLIED ->
-                    mutationPresentation.groupAuthorityEpoch != epoch && ownsPresentation()
-                ManagementSnapshotRead.SUPERSEDED ->
-                    retrySuperseded &&
-                        refreshRemovalAuthority(
-                            refresh = true,
-                            ownsPresentation = ownsPresentation,
-                            retrySuperseded = false,
-                        )
-                ManagementSnapshotRead.UNAVAILABLE -> false
-            }
-        }
-}
 
 /**
  * Why ordinary outbound work is refused right now, or null when it may proceed: a blocked leave, or a group that is

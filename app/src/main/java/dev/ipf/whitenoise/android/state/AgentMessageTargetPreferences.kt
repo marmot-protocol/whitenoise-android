@@ -1,9 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.SharedPreferences
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.setValue
 
 /** Local per-chat choice of which agent's mention the composer prepends to typed group messages. */
 internal class AgentMessageTargetPreferences(
@@ -11,17 +8,12 @@ internal class AgentMessageTargetPreferences(
 ) {
     private val mutationLock = Any()
 
-    // Snapshot state read with every target, so a composition that reads a target, such as a held Send's owner, sees
-    // each saved change.
-    private var revision by mutableLongStateOf(0L)
-
-    /** The saved target of [accountRef]'s chat [groupIdHex], read so that a composition sees later changes. */
+    /** The saved target of [accountRef]'s chat [groupIdHex]. */
     fun targetPubkeyHex(
         accountRef: String?,
         groupIdHex: String,
     ): String? {
         val key = chatKey(accountRef, groupIdHex) ?: return null
-        revision
         return synchronized(mutationLock) {
             normalizedPubkeyHex(runCatching { preferences.getString(key, null) }.getOrNull())
         }
@@ -38,7 +30,6 @@ internal class AgentMessageTargetPreferences(
         synchronized(mutationLock) {
             preferences.edit().apply { if (normalized == null) remove(key) else putString(key, normalized) }.apply()
         }
-        revision += 1L
     }
 
     fun clearGroup(
@@ -64,7 +55,6 @@ internal class AgentMessageTargetPreferences(
             if (!hasNew && oldTarget != null) editor.putString(newKey, oldTarget)
             check(editor.commit()) { "agent message target move not saved" }
         }
-        revision += 1L
     }
 
     fun chatGroupIds(accountRef: String?): Set<String> {

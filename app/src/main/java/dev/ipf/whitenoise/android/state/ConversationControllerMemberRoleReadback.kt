@@ -40,7 +40,7 @@ internal suspend fun ConversationController.failedAdminChange(
     return GroupRosterChangeResult(listOf(false))
 }
 
-private const val ADMIN_UPDATE_OPERATION = "GROUP_MEMBER_ADMIN_UPDATE"
+internal const val ADMIN_UPDATE_OPERATION = "GROUP_MEMBER_ADMIN_UPDATE"
 
 /** Preserves the original cause and distinguishes an unreadable outcome after native handoff. */
 private fun ConversationController.recordAdminChangeFailure(
