@@ -23,20 +23,35 @@ private val originalName = Regex("""(?:capture|paste)_-?[0-9]+\.[a-zA-Z0-9]+""")
 
 /**
  * Camera and paste files that records at or under [directory] still point to, so cleanup of composer files and age
- * sweeps leave them for their send; [excluding] skips one record. Null when any folder or record cannot be read,
- * because ownership is then unknown and the caller must not delete on the strength of this answer.
+ * sweeps leave them for their send; [excluding] skips one record or folder. Null when any folder or record cannot be
+ * read or a record is malformed, because ownership is then unknown and the caller must not delete on the strength of
+ * this answer.
  */
 internal fun journaledOriginalNames(
     directory: File,
     excluding: File? = null,
 ): Set<String>? =
+    mentionedOriginalNames(directory, excluding) { file, bytes ->
+        // A half-written temporary file never owned a send by itself, so only committed records must decode.
+        if (file.extension == "json") decodeCollectionOperation(bytes)
+    }
+
+/** Every original named in the files' text, or null when a read or [verify] fails. */
+private fun mentionedOriginalNames(
+    directory: File,
+    excluding: File? = null,
+    verify: (File, ByteArray) -> Unit = { _, _ -> },
+): Set<String>? =
     runCatching {
         directory
             .walkBottomUp()
             .onFail { _, failure -> throw failure }
-            .filter { it.isFile && it != excluding }
-            .flatMap { file -> originalName.findAll(file.readText()).map { it.value } }
-            .toSet()
+            .filter { it.isFile && (excluding == null || !it.startsWith(excluding)) }
+            .flatMap { file ->
+                val bytes = file.readBytes()
+                verify(file, bytes)
+                originalName.findAll(String(bytes, StandardCharsets.UTF_8)).map { it.value }
+            }.toSet()
     }.getOrNull()
 
 /** The folder under `noBackupFilesDir` that holds every collection record. */
@@ -86,7 +101,10 @@ internal class AttachmentCollectionJournal(
         }.isSuccess
     }
 
-    /** Every live operation recorded for one conversation, oldest first; expired or malformed records go. */
+    /**
+     * Every live operation recorded for one conversation, oldest first. Expired records go; a malformed one stays,
+     * because what it owns is unknown.
+     */
     @Synchronized
     fun read(
         accountRef: String,
@@ -112,7 +130,9 @@ internal class AttachmentCollectionJournal(
                         deleteRecord(file)
                         null
                     }
-                    RecordReadOutcome.Unreadable -> null
+                    RecordReadOutcome.Malformed,
+                    RecordReadOutcome.Unreadable,
+                    -> null
                 }
             }.sortedBy { it.createdAtMs }
     }
@@ -123,9 +143,10 @@ internal class AttachmentCollectionJournal(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
+        keepOriginals: Boolean = false,
     ) {
         val file = fileFor(accountRef, groupIdHex, operationId)
-        val released = journaledOriginalNames(file).orEmpty()
+        val released = if (keepOriginals) emptySet() else journaledOriginalNames(file).orEmpty()
         deleteRecord(file)
         releaseOriginals(released)
     }
@@ -147,7 +168,10 @@ internal class AttachmentCollectionJournal(
     @Synchronized
     fun originalNames(): Set<String>? = journaledOriginalNames(root)
 
-    /** Deletes expired or malformed records across conversations, retaining [protectedIds] and unreadable files. */
+    /**
+     * Deletes expired records across conversations, retaining [protectedIds]. A malformed or unreadable record stays
+     * and keeps its copies, however old it is.
+     */
     @Synchronized
     fun sweepExpired(protectedIds: Set<String> = emptySet()) {
         val now = clock()
@@ -156,10 +180,9 @@ internal class AttachmentCollectionJournal(
             if (file.extension == "json" && file.nameWithoutExtension in held) return@forEach
             when (readRecoverable(file, now)) {
                 is RecordReadOutcome.Valid -> held += file.nameWithoutExtension
-                RecordReadOutcome.Unreadable -> {
-                    val lastWrite = file.lastModified()
-                    if (lastWrite > 0L && now - lastWrite <= ttlMs) held += file.nameWithoutExtension
-                }
+                RecordReadOutcome.Malformed,
+                RecordReadOutcome.Unreadable,
+                -> held += file.nameWithoutExtension
                 RecordReadOutcome.Removable -> deleteRecord(file)
             }
         }
@@ -184,6 +207,7 @@ internal class AttachmentCollectionJournal(
             when (val read = readCollectionRecord(file, readFileBytes)) {
                 is RecordReadOutcome.Valid -> read.operation
                 RecordReadOutcome.Removable,
+                RecordReadOutcome.Malformed,
                 RecordReadOutcome.Unreadable,
                 -> return read
             }
@@ -210,13 +234,20 @@ internal class AttachmentCollectionJournal(
         file.delete()
     }
 
-    /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
+    /**
+     * Releases every original before removing the enclosing account or conversation metadata. While an original
+     * cannot be deleted, or another record's ownership is unknown, the records stay so a retry still knows its name.
+     */
     private fun deleteRecordsUnder(directory: File): Boolean {
-        val released = journaledOriginalNames(directory).orEmpty()
+        if (!directory.exists()) return true
+        // Over-counting is safe here, so a damaged record of the leaving owner still names what it can.
+        val named = mentionedOriginalNames(directory) ?: return false
+        if (named.isNotEmpty()) {
+            val shared = journaledOriginalNames(root, excluding = directory) ?: return false
+            if (draftSources?.deleteOriginals(named - shared) == false) return false
+        }
         directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
-        val deleted = directory.deleteRecursively() && !directory.exists()
-        releaseOriginals(released)
-        return deleted
+        return directory.deleteRecursively() && !directory.exists()
     }
 
     /** Deletes the [released] originals no other record names; keeps them all when another record is unreadable. */
@@ -250,6 +281,8 @@ private sealed interface RecordReadOutcome {
 
     data object Removable : RecordReadOutcome
 
+    data object Malformed : RecordReadOutcome
+
     data object Unreadable : RecordReadOutcome
 }
 
@@ -264,7 +297,7 @@ private fun readCollectionRecord(
         try {
             val bytes = readFileBytes(file)
             runCatching { decodeCollectionOperation(bytes) }.getOrNull()?.let(RecordReadOutcome::Valid)
-                ?: RecordReadOutcome.Removable
+                ?: RecordReadOutcome.Malformed
         } catch (_: IOException) {
             RecordReadOutcome.Unreadable
         } catch (_: SecurityException) {

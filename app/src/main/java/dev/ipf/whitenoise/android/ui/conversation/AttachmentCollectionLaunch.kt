@@ -68,6 +68,13 @@ private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOpe
         .filter { (originalUri, _) -> originalUri in keepPdfMetadata }
         .mapTo(mutableSetOf()) { (_, item) -> Uri.parse(item.uri) }
 
+/** The prepared documents keyed by the URI [operation] now reads each one from. */
+private fun CollectionSendRequest.documentsFor(operation: AttachmentCollectionOperation): Map<Uri, PendingAttachment> =
+    documentUris
+        .zip(operation.items.drop(imageSlots.size))
+        .mapNotNull { (originalUri, item) -> preparedDocuments[originalUri]?.let { Uri.parse(item.uri) to it } }
+        .toMap()
+
 /** Keeps prepared inputs and a held model on the first run, while a recovered run rebuilds from the journal. */
 private fun CollectionSendRequest.startRun(
     operation: AttachmentCollectionOperation,
@@ -80,7 +87,7 @@ private fun CollectionSendRequest.startRun(
         epoch,
         caption,
         preparedImages.withoutStoredFiles(),
-        preparedDocuments.withoutStoredFiles(),
+        documentsFor(operation).withoutStoredFiles(),
         draftClear,
         keepPdfMetadata = keptPdfUris(operation),
         releasedModelChoices = releasedModelChoices,

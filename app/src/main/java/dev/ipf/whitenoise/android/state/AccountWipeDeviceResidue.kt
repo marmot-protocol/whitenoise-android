@@ -58,7 +58,7 @@ internal fun WhiteNoiseAppState.settleAccountWipeJournal(
 ): Boolean {
     val finished =
         when {
-            settlePendingVoiceOnly -> accountPrivateDone && journal.record(pending.copy(voicePending = false))
+            settlePendingVoiceOnly -> accountPrivateDone && journal.record(pending.copy(voicePending = false, signOutPending = false))
             !accountPrivateDone -> false
             !needsDeviceResidue -> journal.finish(cleanup.account)
             deviceEmpty == null -> {
@@ -122,6 +122,7 @@ internal fun AccountWipeCleanup.isOnlyDeviceResidue(): Boolean =
     deviceResidueOnly &&
         !editorPending &&
         !voicePending &&
+        !signOutPending &&
         !fcmTokenDelete &&
         shareAccount.isNullOrBlank()
 
@@ -260,7 +261,7 @@ internal fun isRetryEligible(
     when {
         cleanup.voiceOnly -> cleanup.account !in signedIn
         cleanup.account !in present -> true
-        else -> cleanup.voicePending && cleanup.account !in signedIn
+        else -> (cleanup.voicePending || cleanup.signOutPending) && cleanup.account !in signedIn
     }
 
 /** Builds the durable pre-removal wipe-journal record, preserving owed cleanup and setting `deviceResiduePending`. */
@@ -281,6 +282,7 @@ internal fun buildPreparedAccountWipeCleanup(
         removed = owed,
         editorPending = editorPending,
         voicePending = voicePending,
+        signOutPending = existing?.signOutPending == true || (existing?.voiceOnly == true && !existing.removed),
         deviceResiduePending = true,
     )
 }

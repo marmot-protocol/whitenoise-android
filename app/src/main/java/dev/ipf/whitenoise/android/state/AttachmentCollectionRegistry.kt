@@ -112,8 +112,14 @@ internal class AttachmentCollectionRegistry(
         return next to effect
     }
 
-    /** Forgets one operation and its record, after an explicit discard or a lost destination. */
-    fun discard(operationId: String) {
+    /**
+     * Forgets one operation and its record, after an explicit discard or a lost destination. [keepOriginals] rolls
+     * back a send the composer never handed over, whose camera and paste files its shelf still shows.
+     */
+    fun discard(
+        operationId: String,
+        keepOriginals: Boolean = false,
+    ) {
         synchronized(lock) {
             val removed = state.value[operationId]?.takeIf { it.canDiscard } ?: return
             if (removed.needsStoredDraftCleanup) {
@@ -131,7 +137,7 @@ internal class AttachmentCollectionRegistry(
             }
             state.update { it - operationId }
             journaled {
-                journal.delete(removed.accountRef, removed.groupIdHex, removed.id)
+                journal.delete(removed.accountRef, removed.groupIdHex, removed.id, keepOriginals)
                 true
             }
         }

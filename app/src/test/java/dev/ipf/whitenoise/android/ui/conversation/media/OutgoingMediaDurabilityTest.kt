@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.clearLastAccountDeviceResidue
 import dev.ipf.whitenoise.android.state.journaledOriginalNames
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.withChunkState
+import dev.ipf.whitenoise.android.ui.conversation.releaseDraftPresentationFiles
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -212,6 +213,24 @@ class OutgoingMediaDurabilityTest {
         assertFalse(discarded.exists())
         assertTrue(shared.exists())
     }
+
+    /** Closing a chat dispatches temp-file and journal cleanup off the caller's main thread. */
+    @Test
+    fun releaseDraftPresentationFilesRunsOffMainThread() =
+        runBlocking {
+            val capture = requireNotNull(createImageCaptureFile(context))
+            assertTrue(capture.exists())
+            val mainThread = Thread.currentThread()
+            var cleanupThread: Thread? = null
+            val job =
+                releaseDraftPresentationFiles(context = context, empty = true) { appContext ->
+                    cleanupThread = Thread.currentThread()
+                    clearMediaTempFiles(appContext)
+                }
+            job.join()
+            assertFalse(capture.exists())
+            assertTrue(cleanupThread != null && cleanupThread != mainThread)
+        }
 
     /** A paste an older build left in the cache, last written at [modifiedMs]. */
     private fun legacyPaste(modifiedMs: Long): File {

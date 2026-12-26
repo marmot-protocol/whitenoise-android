@@ -190,6 +190,8 @@ internal class ConversationStagedAttachments(
                 unpreparedPhotos = unprepared,
                 admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
+                    // Ownership moves on acceptance even when the shelf changed and keeps its picks.
+                    mediaDraftState.leaveOriginalsToSend(owner.appState, sendingMedia)
                     val sameShelf =
                         pendingMediaSlots == sendingMedia && pendingDocumentUris == sendingDocuments
                     if (lateSettlement) {
@@ -249,6 +251,7 @@ internal class ConversationStagedAttachments(
         pendingMediaSlots = pendingMediaSlots.filterNot { it.id in acceptedIds }
         pendingDocumentUris =
             removeAcceptedDocumentOccurrences(pendingDocumentUris, sendingDocuments)
+        owner.appState.releaseReplacedOriginals(sendingMedia, pendingMediaSlots)
     }
 
     /**

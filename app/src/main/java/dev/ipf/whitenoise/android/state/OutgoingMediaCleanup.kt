@@ -29,25 +29,23 @@ internal fun WhiteNoiseAppState.deleteDepartingOutgoingMedia(accountRef: String)
 
 /**
  * Saves the plain sign-out obligation (voice drafts and outgoing media) before native sign-out, so a restart that
- * finds the account signed out or gone still finishes it. Unconfirmed, it never runs for a signed-in account.
+ * finds the account signed out or gone still finishes it. Unconfirmed, it never runs for a signed-in account. False
+ * when no record a restart can read was committed, so native sign-out must not be called.
  */
-internal suspend fun WhiteNoiseAppState.prepareSignOutCleanup(account: String) {
+internal suspend fun WhiteNoiseAppState.prepareSignOutCleanup(account: String): Boolean =
     withContext(NonCancellable + Dispatchers.IO) {
         accountWipeCleanupMutex.withLock {
             val journal = accountWipeCleanupJournal()
             val existing = journal.pendingFor(account)
-            // An unreadable record may hold a confirmed removal, which signing in finishes; leave it in place.
-            if (existing == null && journal.hasRecord(account)) return@withLock
-            val record =
-                when {
-                    existing == null -> AccountWipeCleanup(account, shareAccount = null, voiceOnly = true)
-                    existing.voiceOnly -> existing
-                    else -> existing.copy(voicePending = true)
-                }
-            if (!journal.record(record)) appStateDebug { "could not save the sign-out cleanup obligation" }
+            when {
+                // An unreadable record may hold a confirmed removal, which signing in finishes; leave it in place.
+                existing == null && journal.hasRecord(account) -> false
+                existing == null -> journal.record(AccountWipeCleanup(account, shareAccount = null, voiceOnly = true))
+                existing.voiceOnly -> true
+                else -> journal.record(existing.copy(signOutPending = true))
+            }
         }
     }
-}
 
 /** Settles the saved sign-out obligation once its cleanup ran; an incomplete one is kept as confirmed for a retry. */
 internal suspend fun WhiteNoiseAppState.settleSignOutCleanup(
@@ -66,20 +64,23 @@ internal suspend fun WhiteNoiseAppState.settleSignOutCleanup(
                 if (existing.voiceOnly) {
                     journal.finish(account)
                 } else {
-                    journal.record(existing.copy(voicePending = false))
+                    journal.record(existing.copy(voicePending = false, signOutPending = false))
                 }
             if (settled) unrecordedSignedOutVoiceCleanups -= account
         }
     }
 }
 
-/** Saves the outgoing-media sign-out obligation and records the pending push disable before native sign-out. */
+/**
+ * Saves the sign-out obligation and records the pending push disable before native sign-out. Returns whether the
+ * disable was recorded, or null when the obligation could not be saved and sign-out must stop.
+ */
 internal suspend fun WhiteNoiseAppState.prepareSignOutAndPushDisable(
     account: String,
     storageDispatcher: kotlinx.coroutines.CoroutineDispatcher,
     recordDisable: () -> Boolean,
-): Boolean {
-    prepareSignOutCleanup(account)
+): Boolean? {
+    if (!prepareSignOutCleanup(account)) return null
     return withContext(storageDispatcher) { runCatching(recordDisable).getOrDefault(false) }
 }
 
@@ -89,7 +90,8 @@ internal fun WhiteNoiseAppState.needsActivationWipeCleanup(
     pending: AccountWipeCleanup?,
     unreadable: Boolean,
 ): Boolean {
-    val interruptedSignOut = pending?.voiceOnly == true && accounts.any { it.label == account && it.signedOut }
+    val signingOut = pending?.voiceOnly == true || pending?.signOutPending == true
+    val interruptedSignOut = signingOut && accounts.any { it.label == account && it.signedOut }
     val pendingRecord = pending?.removed == true || pending?.voicePending == true
     return unreadable || pendingRecord || interruptedSignOut
 }

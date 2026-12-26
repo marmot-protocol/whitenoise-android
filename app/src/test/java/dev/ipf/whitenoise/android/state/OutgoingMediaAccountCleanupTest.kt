@@ -5,7 +5,11 @@ import android.net.Uri
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.OutgoingMediaDirs
+import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
+import dev.ipf.whitenoise.android.media.recoverSharedPlaintextWipes
 import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.ui.conversation.media.createImageCaptureFile
@@ -152,6 +156,72 @@ class OutgoingMediaAccountCleanupTest {
             }
         }
 
+    /** A restart between saving the wipe intent and the native wipe keeps the signed-in account's queued send. */
+    @Test
+    fun restartBeforeTheNativeWipeKeepsTheQueuedSend() =
+        runBlocking {
+            val state = appState(listOf(account(LEAVING), account(SURVIVING)))
+            val leaving = seed(LEAVING, 'a')
+            val shareAccount = account(LEAVING).accountIdHex
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+            assertTrue(recordSharedPlaintextWipe(context, LEAVING))
+            forgetLiveSharedPlaintextWipes()
+
+            recoverSharedPlaintextWipes(context) { _, error -> throw AssertionError(error) }
+
+            assertPresent(leaving.journaled)
+            assertEquals(1, AttachmentCollectionJournal(noBackup).read(LEAVING, "group").size)
+        }
+
+    /** A refused wipe followed by a refused sign-out never turns into a purge when the account is opened again. */
+    @Test
+    fun aRefusedSignOutAfterARefusedWipeKeepsTheQueuedSend() =
+        runBlocking {
+            val state = appState(listOf(account(LEAVING), account(SURVIVING)))
+            val leaving = seed(LEAVING, 'a')
+            val shareAccount = account(LEAVING).accountIdHex
+            assertTrue(state.prepareAccountWipeCleanup(LEAVING, shareAccount, retireSession = true))
+            assertTrue(state.prepareSignOutCleanup(LEAVING))
+
+            assertTrue(state.clearWipedDrafts(LEAVING))
+
+            assertPresent(leaving.journaled + leaving.loose)
+            assertEquals(false, state.readAccountWipeCleanup { pendingFor(LEAVING) }?.voicePending)
+        }
+
+    /** A legacy camera file that cannot be deleted keeps the record and the obligation until a retry removes it. */
+    @Test
+    fun anUndeletableLegacyCameraFileIsRetriedBeforeSignOutSettles() =
+        runBlocking {
+            val state = appState(listOf(account(LEAVING), account(SURVIVING)))
+            val legacy = File(File(context.cacheDir, MediaCacheDirs.CAMERA), "capture_42.jpg")
+            val child = File(legacy, "child")
+            assertTrue(legacy.mkdirs())
+            child.writeText("held")
+            val uri = Uri.parse("content://${context.packageName}.fileprovider/camera/${legacy.name}")
+            assertTrue(AttachmentCollectionJournal(noBackup).write(sentEarly(LEAVING, uri)))
+            assertTrue(state.prepareSignOutCleanup(LEAVING))
+
+            assertFalse(state.wipeSignedOutMedia(LEAVING))
+            assertTrue(legacy.exists())
+            assertEquals(setOf(legacy.name), AttachmentCollectionJournal(noBackup).originalNames())
+
+            child.delete()
+            recover(appState(listOf(account(LEAVING, signedOut = true), account(SURVIVING))))
+
+            assertFalse(legacy.exists())
+        }
+
+    /** Drops the in-process ownership of pending wipes, as a new process starts without it. */
+    private fun forgetLiveSharedPlaintextWipes() {
+        val field =
+            Class
+                .forName("dev.ipf.whitenoise.android.media.SharedPlaintextFilesKt")
+                .getDeclaredField("pendingLiveWipes")
+                .apply { isAccessible = true }
+        (field.get(null) as MutableSet<*>).clear()
+    }
+
     private class Seeded(
         val journaled: List<File>,
         val loose: List<File>,
@@ -233,6 +303,10 @@ class OutgoingMediaAccountCleanupTest {
         ) { proxy, method, arguments ->
             when (method.name) {
                 "listAccounts" -> listOf(account(SURVIVING))
+                "accountNip65Relays" -> {
+                    val account = arguments?.firstOrNull() as? String ?: ""
+                    if (account == SURVIVING) emptyList<String>() else throw MarmotKitException.UnknownAccount(account)
+                }
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "OutgoingMediaAccountCleanupMarmotFake"

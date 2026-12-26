@@ -30,6 +30,11 @@ internal data class AccountWipeCleanup(
     val editorPending: Boolean = false,
     /** An earlier plain sign-out still owes voice-draft and media deletion even if this wipe fails or crashes. */
     val voicePending: Boolean = false,
+    /**
+     * A plain sign-out was asked for but not confirmed. It deletes nothing until the account is signed out, so a
+     * refused sign-out keeps its drafts and queued photos.
+     */
+    val signOutPending: Boolean = false,
     /** Last-signer wipe still owes durable FCM token invalidation once native removal commits (#5129). */
     val fcmTokenDelete: Boolean = false,
     /** Wipe still owes last-account device-wide diagnostics and notification-emoji cleanup (#5398). */
@@ -67,6 +72,7 @@ internal class AccountWipeCleanupJournal(
                         .put("voiceOnly", cleanup.voiceOnly)
                         .put("editorPending", cleanup.editorPending)
                         .put("voicePending", cleanup.voicePending)
+                        .put("signOutPending", cleanup.signOutPending)
                         .put("fcmTokenDelete", cleanup.fcmTokenDelete)
                         .put("deviceResiduePending", cleanup.deviceResiduePending)
                         .put("deviceResidueOnly", cleanup.deviceResidueOnly)
@@ -197,6 +203,7 @@ internal class AccountWipeCleanupJournal(
                     voiceOnly = value.optBoolean("voiceOnly", false),
                     editorPending = value.optBoolean("editorPending", false),
                     voicePending = value.optBoolean("voicePending", false),
+                    signOutPending = value.optBoolean("signOutPending", false),
                     fcmTokenDelete = value.optBoolean("fcmTokenDelete", false),
                     deviceResiduePending = value.optBoolean("deviceResiduePending", false),
                     deviceResidueOnly = value.optBoolean("deviceResidueOnly", false),
@@ -292,6 +299,8 @@ internal suspend fun WhiteNoiseAppState.discardRejectedAccountWipeCleanup(
                 // A confirmed earlier removal still owes its cleanup, so only an unconfirmed record is dropped.
                 when {
                     journal.owesConfirmedCleanup(accountRef) -> true
+                    !voicePending && existing?.signOutPending == true ->
+                        journal.record(AccountWipeCleanup(accountRef, null, voiceOnly = true))
                     voicePending ->
                         journal
                             .record(AccountWipeCleanup(accountRef, null, removed = true, voiceOnly = true))
@@ -317,7 +326,7 @@ internal suspend fun WhiteNoiseAppState.recordSignedOutVoiceCleanup(account: Str
             val existing = journal.pendingFor(account)
             if (existing != null && !existing.voiceOnly && existing.removed) return@withLock
             val record =
-                existing?.takeUnless { it.voiceOnly }?.copy(voicePending = true)
+                existing?.takeUnless { it.voiceOnly }?.copy(voicePending = true, signOutPending = false)
                     ?: AccountWipeCleanup(account, shareAccount = null, removed = true, voiceOnly = true)
             if (journal.record(record)) {
                 unrecordedSignedOutVoiceCleanups -= account

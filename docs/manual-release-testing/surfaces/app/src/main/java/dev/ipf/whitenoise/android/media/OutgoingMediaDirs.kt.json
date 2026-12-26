@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/OutgoingMediaDirs.kt",
         "anchor": "internal object OutgoingMediaDirs",
         "test_ids": [
-          "MED-118"
+          "MED-122"
         ]
       }
     ]

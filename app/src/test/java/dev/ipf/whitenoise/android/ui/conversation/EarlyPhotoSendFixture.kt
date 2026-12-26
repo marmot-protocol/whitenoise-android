@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.collectionLifecycleController
 import dev.ipf.whitenoise.android.state.finishMediaFixture
 import dev.ipf.whitenoise.android.state.notificationChatListRow
 import dev.ipf.whitenoise.android.ui.conversation.media.DEFAULT_PROVIDER_READ_TIMEOUT_MS
+import dev.ipf.whitenoise.android.ui.conversation.media.PendingCameraCaptureFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -167,11 +168,15 @@ internal class EarlyPhotoFixture(
         onRejected = { events += "rejected" },
     )
 
-    /** A composer holding [slots], with the real draft state already working through them. */
-    fun composerWith(slots: List<PendingMediaSlot>): ConversationStagedAttachments {
+    /** A composer holding [slots], with the real draft state already working through them and holding [cameras]. */
+    fun composerWith(
+        slots: List<PendingMediaSlot>,
+        cameras: PendingCameraCaptureFiles? = null,
+    ): ConversationStagedAttachments {
         val context = state.appContext
         val messages = PhotoEditorMessages("", "", "", "")
-        val draftState = ConversationMediaDraftState(state, controller, context, state.mutationsScope, messages)
+        val draftState =
+            ConversationMediaDraftState(state, controller, context, state.mutationsScope, messages, cameras)
         draftState.updateInputs(slots, emptyList(), account)
         draftState.prepareMissingAttachments()
         val media = mutableStateOf(slots)

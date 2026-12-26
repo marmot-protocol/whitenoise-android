@@ -340,7 +340,7 @@ class AttachmentCollectionJournalTest {
         assertTrue(folder.root.walkTopDown().none { it.isFile })
     }
 
-    /** A transient I/O read failure preserves valid sources within TTL and expires them once stale. */
+    /** An I/O read failure leaves ownership unknown, so neither the record nor its sources expire. */
     @Test
     fun transientReadFailurePreservesJournalRecordAndDraftSourcesAcrossReadAndSweep() {
         now = 2L * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
@@ -384,7 +384,8 @@ class AttachmentCollectionJournalTest {
         failReads = true
         now += ATTACHMENT_COLLECTION_JOURNAL_TTL_MS + 1_000L
         journal.sweepExpired()
-        assertFalse("persistently unreadable journal past TTL must stop protecting draft source", draftSource.exists())
+        assertTrue("an unreadable record keeps its copy however old it is", draftSource.exists())
+        assertTrue(journalFile.exists())
     }
 
     /** Only the operation still holds photos Send took early, so neither its record nor its copies expire. */
@@ -413,9 +414,9 @@ class AttachmentCollectionJournalTest {
         assertFalse(copy.exists())
     }
 
-    /** Malformed JSON records are still cleaned up on read and sweep. */
+    /** A malformed record may still own files, so neither read nor sweep removes it. */
     @Test
-    fun malformedJournalRecordIsRemovedOnReadAndSweep() {
+    fun malformedJournalRecordIsKeptOnReadAndSweep() {
         val journal = journal()
         val written = operation(id = "corrupt-op")
         assertTrue(journal.write(written))
@@ -423,12 +424,11 @@ class AttachmentCollectionJournalTest {
         file.writeText("{not-valid-json")
 
         assertTrue(journal.read(written.accountRef, written.groupIdHex).isEmpty())
-        assertFalse(file.exists())
+        assertTrue(file.exists())
 
-        assertTrue(journal.write(written))
-        val second = folder.root.walkTopDown().single { it.isFile }
-        second.writeText("{also-corrupt")
+        now += 30 * ATTACHMENT_COLLECTION_JOURNAL_TTL_MS
         journal.sweepExpired()
-        assertFalse(second.exists())
+        assertTrue(file.exists())
+        assertNull(journal.originalNames())
     }
 }

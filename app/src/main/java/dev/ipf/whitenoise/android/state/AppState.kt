@@ -3484,7 +3484,7 @@ class WhiteNoiseAppState private constructor(
         val recorded =
             prepareSignOutAndPushDisable(account, pushWakeStorageDispatcher) {
                 pushTokenStore.recordPendingDisable(account)
-            }
+            } ?: return NativeSignOutAttempt(null, nativeFalse = false)
         if (runtime == null) {
             return NativeSignOutAttempt(
                 if (recorded) Result.failure(IllegalStateException("Native runtime unavailable")) else null,

@@ -24,9 +24,17 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.media.PreparedPhotoPreview
 import dev.ipf.whitenoise.android.ui.conversation.media.clearMediaTempFiles
 import dev.ipf.whitenoise.android.ui.conversation.media.editor.PhotoEditorStateHolder
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.UUID
+
+private val draftMediaCleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 internal data class PhotoEditorMessages(
     val animationNotEditable: String,
@@ -109,15 +117,21 @@ internal fun preparedPhotoPreviews(
             )
         }
 
-/** Deletes composer presentation copies, clearing every media temp file only when the draft is [empty]. */
+/** Deletes composer presentation copies off the main thread, clearing every media temp file only when [empty]. */
 internal fun releaseDraftPresentationFiles(
     context: Context,
     empty: Boolean,
-) {
-    if (empty) {
-        clearMediaTempFiles(context)
-    } else {
-        runCatching { File(context.cacheDir, "composer_paste/native_drafts").deleteRecursively() }
+    scope: CoroutineScope = draftMediaCleanupScope,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    clearTempFiles: (Context) -> Unit = ::clearMediaTempFiles,
+): Job {
+    val appContext = context.applicationContext ?: context
+    return scope.launch(dispatcher) {
+        if (empty) {
+            clearTempFiles(appContext)
+        } else {
+            runCatching { File(appContext.cacheDir, "composer_paste/native_drafts").deleteRecursively() }
+        }
     }
 }
 
