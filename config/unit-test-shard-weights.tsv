@@ -2123,7 +2123,6 @@ dev/ipf/whitenoise/android/ui/conversation/composer/ComposerExplanationEdgeTest	
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerInputConnectionTest	0.4
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerKeystrokeRecompositionTest	2.2
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerMentionLayoutTest	1.9
-dev/ipf/whitenoise/android/ui/conversation/composer/ComposerModelHeldSendTest	0.3
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerMotionHandoffTest	1.0
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerReplyMediaKindTest	0.1
 dev/ipf/whitenoise/android/ui/conversation/composer/ComposerResizeHandleTest	0.3
