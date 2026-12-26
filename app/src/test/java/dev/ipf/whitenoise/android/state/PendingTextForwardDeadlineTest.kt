@@ -1,9 +1,15 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardAvailability
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardOverlayState
+import dev.ipf.whitenoise.android.ui.conversation.messages.overlayState
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubbleForwardAvailability
 import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -11,16 +17,20 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+import java.util.concurrent.TimeUnit
 
 /**
  * Part of the [RestoredForwardSourceCoverageTest] gate (#6383): a disappearing text still being sent has no deadline
- * from MDK yet, so its forward takes the local deadline its row hides at, and a send past that deadline is refused.
+ * from MDK yet, so its forward takes the local deadline its row hides at, a send past that deadline is refused, and an
+ * open picker closes at it on its own timer.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -85,6 +95,53 @@ class PendingTextForwardDeadlineTest {
             advanceUntilIdle()
             assertTrue("a send that reaches MDK at the deadline must publish nothing", transport.published.isEmpty())
         }
+    }
+
+    /**
+     * A picker opened on a pending disappearing text closes at the deadline it captured, on the bubble's own timer,
+     * without waiting for a sweep or a timeline change to hide the row.
+     */
+    @Test
+    fun anOpenPickerOnAPendingTextClosesAtItsCapturedDeadline() {
+        val conversation =
+            createForwardLocalProbeController(
+                controllers = controllers,
+                overrideRecords = listOf(timelineRecord("a1".repeat(32), 2uL, plaintext = "anchor")),
+            ) { emptyList() }
+        // Sent long enough ago that its row hides two seconds from now.
+        val sentAt = forwardEpochSecondsNow() - RETENTION_SECONDS + 2uL
+        val pending = pendingSend(conversation, sentAt)
+        conversation.optimisticMessages[pending.id] = pending
+        var availability: MessageBubbleForwardAvailability? = null
+        var snapshot by mutableStateOf<ForwardMessagePayload?>(null)
+        var overlay: MessageBubbleForwardOverlayState? = null
+        composeRule.setContent {
+            val current =
+                rememberMessageBubbleForwardAvailability(
+                    item = pending,
+                    editState = null,
+                    deleted = false,
+                    invalidated = false,
+                    persistedFailure = false,
+                    attachments = MessageAttachmentSet(emptyList(), emptyList()),
+                    controller = conversation,
+                    appState = conversation.appState,
+                )
+            availability = current
+            overlay = snapshot?.let { current.overlayState(false, true, it, deleted = false) }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { snapshot = requireNotNull(availability).resolvePayload() }
+        composeRule.waitForIdle()
+        assertEquals(sentAt + RETENTION_SECONDS, snapshot?.expiresAtSeconds)
+        assertTrue("the picker opens before the deadline", requireNotNull(overlay).pickerVisible)
+        composeRule.runOnIdle { ShadowSystemClock.advanceBy(3, TimeUnit.SECONDS) }
+        composeRule.mainClock.advanceTimeBy(3_000L)
+        composeRule.waitForIdle()
+        assertFalse(
+            "an open picker must close at its pending text's captured deadline",
+            requireNotNull(overlay).pickerVisible,
+        )
     }
 
     /** An own text send to [conversation] that MDK has not confirmed, sent at [sentAt] under a disappearing policy. */

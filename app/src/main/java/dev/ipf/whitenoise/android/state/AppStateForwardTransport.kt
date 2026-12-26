@@ -249,7 +249,8 @@ internal fun WhiteNoiseAppState.forwardTransport(
          * convergence, matching the attachment fixture's contract; stalled and rejected publishes are resolved from
          * the token's status instead. [beforeAdmission] runs on the native lane right before a new admission's call,
          * so a message MDK already owns is counted as sent and a deadline that passes while the admission waits for
-         * the lane still stops it (#6383).
+         * the lane still stops it. It also runs before a rejected token is reported, so a message that was never sent
+         * reports its passed deadline first (#6383).
          */
         @Suppress("LongParameterList")
         private suspend fun publishOne(
@@ -267,6 +268,7 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     token = token,
                     probe = { detachedNative { localSendStatus(account, targetGroupIdHex, token) } },
                     beforeAdmit = ::requireDestinationAccount,
+                    beforeRejection = beforeAdmission,
                     admit = {
                         detachedNative {
                             beforeAdmission()

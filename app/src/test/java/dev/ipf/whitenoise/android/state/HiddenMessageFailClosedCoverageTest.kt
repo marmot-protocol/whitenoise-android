@@ -129,6 +129,7 @@ class HiddenMessageFailClosedCoverageTest {
                 "state/ConversationInitialTimeline.kt",
                 "state/ForwardLocalAttachmentAvailability.kt",
                 "state/ForwardOffWindowLookup.kt",
+                "state/ForwardTextSourceValidation.kt",
                 "state/HiddenMessageStoreRecovery.kt",
                 "state/NotificationCandidateGate.kt",
                 "state/ProfileGroupLastMessageLookup.kt",

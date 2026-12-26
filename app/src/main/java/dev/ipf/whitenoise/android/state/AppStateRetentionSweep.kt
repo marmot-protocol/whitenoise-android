@@ -42,13 +42,15 @@ suspend fun WhiteNoiseAppState.sweepExpiredDisappearingMessages() {
  * One account's background sweep, run to completion once it is admitted. MDK reports a committed prune only once, so
  * a cancellation between that commit and its report (a schedule cancelled by an unlink, say) would discard the only
  * list of what to evict and leave the pruned messages' decrypted copies on disk. The caller still checks for
- * cancellation between accounts.
+ * cancellation between accounts. Once the sweep's outcomes are applied, even after a failed sweep, it clears the
+ * account's saved forward if a source deadline has passed (#6383).
  */
 internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
     accountRef: String,
     nowMillis: Long,
 ) {
     withContext(NonCancellable) { runRetentionSweep(accountRef, nowMillis) }
+    retireExpiredPendingForward(accountRef, nowMillis)
 }
 
 /**
@@ -57,10 +59,7 @@ internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
  * [handledGroupIdHex] is skipped and its outcome returned instead, so an
  * open conversation's controller can process its own group against the
  * loaded timeline's precise cache keys. Returns null when the sweep
- * failed or no group matched [handledGroupIdHex]. After the engine
- * sweep, even a failed one, and after its outcomes are applied, it also
- * clears the account's saved forward once a source deadline has passed
- * (#6383).
+ * failed or no group matched [handledGroupIdHex].
  */
 internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     accountRef: String,
@@ -78,19 +77,18 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
             retentionWakes.pruneFailed(accountRef)
             appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
         }.getOrNull()
-    // The forward cleanup waits on the store lane, so it runs after the prune's notification fence, never before it.
-    if (report == null) {
-        retireExpiredPendingForward(accountRef, nowMillis)
-        return null
-    }
+            ?: return null
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()
     return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)
-        .also { retireExpiredPendingForward(accountRef, nowMillis) }
 }
 
-/** Clears [accountRef]'s saved forward once a saved source deadline passes, and logs a failure for the next sweep. */
-private suspend fun WhiteNoiseAppState.retireExpiredPendingForward(
+/**
+ * Clears [accountRef]'s saved forward once a saved source deadline passes, and logs a failure for the next sweep. It
+ * waits on the forward store, so each sweep calls it only after applying its own outcomes, which a busy store then
+ * cannot hold back (#6383).
+ */
+internal suspend fun WhiteNoiseAppState.retireExpiredPendingForward(
     accountRef: String,
     nowMillis: Long,
 ) {
