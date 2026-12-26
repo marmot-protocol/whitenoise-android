@@ -2683,6 +2683,7 @@ class WhiteNoiseAppState private constructor(
                 notificationDelivery.notificationDeliveryModeMutex.withLock {
                     notificationDelivery.nativePushSyncMutex.withLock {
                         withContext(Dispatchers.IO) { runtime.marmot.shutdownAndClose() }
+                        friendsOnMarmot.detachRuntime()
                         clearMarmotRuntime(runtime)
                     }
                 }
@@ -3624,6 +3625,7 @@ class WhiteNoiseAppState private constructor(
         wipedRef: String,
         wipedShareAccount: String? = accounts.firstOrNull { it.label == wipedRef }?.accountIdHex,
     ): AccountWipeCompletion? {
+        if (!awaitNativeStartBeforeWipe(wipedRef)) return null
         val knownGroupIds = captureAccountKnownGroupIds(wipedRef) ?: return null
         var admitted = false
         return runCatchingCancellable {

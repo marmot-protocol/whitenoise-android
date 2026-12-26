@@ -114,6 +114,9 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
         onboarding: ((String) -> OnboardingSnapshotFfi?)? = null,
         onNotificationSettings: (String) -> Unit = {},
         onAccountsAfterStart: () -> Unit = {},
+        onAccountsRead: () -> Unit = {},
+        onNip46Resume: ((String) -> Boolean)? = null,
+        onWipe: (String) -> Unit = {},
         wipeCompletes: Boolean = true,
         receiverHeld: Boolean = false,
         prepare: (NotificationBootstrapTestFixture) -> Unit = {},
@@ -130,6 +133,8 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
             localDisplayName = null,
             onRuntimeStart = { onRuntimeStart(stored) },
             onListAccountsAfterStart = onAccountsAfterStart,
+            onListAccounts = onAccountsRead,
+            onNip46Resume = onNip46Resume,
             onOnboardingSnapshot = onboarding,
             onUserProfile = { null },
             onNotificationSettings = {
@@ -138,6 +143,7 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
             },
             onSignOutAccount = { stored.signOut(it) },
             onSignOutAndWipe = { label ->
+                onWipe(label)
                 if (wipeCompletes) stored.removeAll { it.label == label }
                 wipeOutcome(wipeCompletes)
             },
@@ -156,6 +162,9 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
             }
         }
     }
+
+    /** Blocks a native fixture thread while [held] is true, and fails instead of waiting forever. */
+    protected fun blockWhile(held: () -> Boolean) = runBlocking { withTimeout(TIMEOUT_MS) { while (held()) delay(1L) } }
 
     /** Waits for [reached], which must not depend on what the test still holds. */
     protected suspend fun awaitMeanwhile(

@@ -1,5 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
+import android.content.Context
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.BlockListSubscriptionInterface
+import dev.ipf.whitenoise.android.amber.AMBER_CERT
+import dev.ipf.whitenoise.android.amber.Nip55
+import dev.ipf.whitenoise.android.amber.installSigner
+import dev.ipf.whitenoise.android.notifications.sha256Hex
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotRequest
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotRequests
+import dev.ipf.whitenoise.android.ui.chats.newchat.FriendsOnMarmotWorker
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SETUP_TEST_ACCOUNT
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CompletableDeferred
@@ -7,6 +20,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
@@ -21,9 +35,11 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Chats already on the device open while `Marmot.start()` still runs, and only for an account that may show them. */
+@Suppress("LargeClass") // Consolidates the 43 native-start early-open regression cases under one fixture.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTestBase() {
@@ -344,7 +360,7 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
                 if (!chosen.isCompleted) {
                     val before = fixture.appState.accountSwitchHandoff.capture()
                     chosen.complete(async { select(fixture, SETUP_TEST_ACCOUNT) })
-                    while (fixture.appState.accountSwitchHandoff.isCurrent(before)) Thread.sleep(1L)
+                    blockWhile { fixture.appState.accountSwitchHandoff.isCurrent(before) }
                 }
             }
             fixture.allowRuntimeStart()
@@ -404,7 +420,7 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
                 if (startupPicksOther && !chosen.isCompleted) {
                     val before = handoff.capture()
                     chosen.complete(async { select(fixture, THIRD) })
-                    while (handoff.isCurrent(before)) Thread.sleep(1L)
+                    blockWhile { handoff.isCurrent(before) }
                 }
             }
             fixture.allowRuntimeStart()
@@ -565,6 +581,196 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
         }
     }
 
+    /** The account picker's read discards the one startup made, which must not decide what stays open. */
+    @Test
+    fun anAccountSignedOutDuringNativeStartIsLeftWhileTheAccountPickerReads() {
+        val reads = AtomicInteger()
+        val startupRead = CountDownLatch(1)
+        val pickerRead = CountDownLatch(1)
+        withHeldStart(
+            listOf(account()),
+            onRuntimeStart = { it.signOut(SELF) },
+            onAccountsAfterStart = {
+                when (reads.incrementAndGet()) {
+                    1 -> startupRead.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    2 -> pickerRead.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            awaitMeanwhile("startup reads the accounts") { reads.get() == 1 }
+            val picker = async { fixture.onMain { fixture.appState.refreshAccounts() } }
+            awaitMeanwhile("the picker reads the accounts") { reads.get() == 2 }
+            startupRead.countDown()
+            bootstrap.await()
+            assertNull(fixture.appState.activeAccountRef)
+            assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+            assertFalse(SELF in memory)
+            pickerRead.countDown()
+            picker.await()
+            assertNull(fixture.appState.activeAccountRef)
+        }
+    }
+
+    /** The device-wide Amber preference of an older install says nothing about which account it signs for. */
+    @Test
+    fun aRemotePairingWithOnlyALegacyAmberPreferenceWaitsForNativeStart() =
+        withHeldStart(
+            listOf(account(external = true)),
+            onNip46Resume = { true },
+            prepare = {
+                context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
+                context
+                    .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString(Nip55.PREFS_KEY_PACKAGE, Nip55.AMBER_PACKAGE)
+                    .commit()
+            },
+        ) { fixture, bootstrap ->
+            assertStaysLoading(fixture)
+            assertEquals(0, fixture.signerRegistrationCalls.get())
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals("no Amber replaces the remote signer", 0, fixture.signerRegistrationCalls.get())
+        }
+
+    /** An account that cannot sign here may still have a remote pairing that only native start restores. */
+    @Test
+    fun aSecondaryReadOnlyAccountWaitsForNativeStart() =
+        withHeldStart(
+            listOf(account(), AccountSummaryFfi(OTHER, OTHER, false, false, false, false, false)),
+        ) { fixture, bootstrap ->
+            assertStaysLoading(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+
+    /** A start that fails closes the runtime, but its listed accounts keep their Friends on Marmot checks. */
+    @Test
+    fun aFailedNativeStartKeepsSavedFriendsOnMarmotChecks() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val starts = AtomicInteger()
+        val requests = FriendsOnMarmotRequests(context)
+        val scope = sha256Hex("follow-availability\u0000$SELF\u0000$SELF")
+        val receipt = FriendsOnMarmotRequest.new()
+        val workManager = WorkManager.getInstance(context)
+        val scheduled = {
+            workManager
+                .getWorkInfosForUniqueWork(FriendsOnMarmotWorker.workName(scope, receipt.token))
+                .get()
+                .map { it.state }
+        }
+        withHeldStart(
+            listOf(account()),
+            onRuntimeStart = { _ -> if (starts.incrementAndGet() == 1) error("synthetic start failure") },
+            prepare = {
+                runBlocking {
+                    requests.write(scope, receipt)
+                    FriendsOnMarmotWorker.enqueue(workManager, scope, receipt.token)
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue(fixture.appState.phase is AppPhase.Failed)
+            fixture.onMain { delay(SETTLE_MS) }
+            assertEquals(receipt.token, requests.read(scope)?.pendingToken)
+            assertEquals(listOf(WorkInfo.State.ENQUEUED), scheduled())
+            fixture.retryBootstrap()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(receipt.token, requests.read(scope)?.pendingToken)
+            assertEquals(listOf(WorkInfo.State.ENQUEUED), scheduled())
+        }
+    }
+
+    /** "Later" still reading the accounts when startup fails must leave the error and Retry on screen. */
+    @Test
+    fun laterFinishingAfterStartupFailedKeepsTheError() {
+        val hold = AtomicBoolean()
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(), account(SETUP_TEST_ACCOUNT)),
+            onboarding = ::unfinishedSetup,
+            onAccountsRead = {
+                if (hold.compareAndSet(true, false)) {
+                    reading.countDown()
+                    release.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+            prepare = { failTheFirstStepBehindNativeStart(it) },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            openSetup(fixture)
+            hold.set(true)
+            val later = async { runCatching { fixture.onMain { fixture.appState.accountSetup.later() } } }
+            awaitMeanwhile("Later reads the accounts") { reading.count == 0L }
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue(fixture.appState.phase is AppPhase.Failed)
+            release.countDown()
+            later.await()
+            assertTrue("the error and Retry stay", fixture.appState.phase is AppPhase.Failed)
+            fixture.retryBootstrap()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+    }
+
+    /** Erase All App Data wipes the inactive account first, which must wait for native start as well. */
+    @Test
+    fun erasingEveryAccountWaitsForNativeStart() {
+        val wiped = CopyOnWriteArrayList<String>()
+        withHeldStart(listOf(account(), account(OTHER)), onWipe = { wiped.add(it) }) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val erase = async { fixture.onMain { fixture.appState.eraseEveryAccount() } }
+            delay(SETTLE_MS)
+            assertEquals("no native wipe runs during native start", emptyList<String>(), wiped.toList())
+            fixture.allowRuntimeStart()
+            withTimeout(TIMEOUT_MS) { erase.await() }
+            bootstrap.await()
+            assertEquals(listOf(OTHER, SELF), wiped.toList())
+        }
+    }
+
+    /** The old list can still be closing when Retry has a new runtime, which must get its own subscription. */
+    @Test
+    fun aBlockListStillClosingDoesNotKeepTheNewRuntimeFromSubscribing() {
+        val starts = AtomicInteger()
+        val opens = AtomicInteger()
+        val closed = CountDownLatch(1)
+        withHeldStart(
+            listOf(account()),
+            onRuntimeStart = { _ -> if (starts.incrementAndGet() == 1) error("synthetic start failure") },
+            prepare = {
+                it.appState.liveSubscriptionOverrides.blockList = { _ ->
+                    if (opens.incrementAndGet() == 1) {
+                        object : BlockListSubscriptionInterface by endedBlockList(), AutoCloseable {
+                            override fun close() {
+                                closed.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                            }
+                        }
+                    } else {
+                        endedBlockList()
+                    }
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.onMain { fixture.appState.bindBlockListMirror(SELF) }
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            fixture.retryBootstrap()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            awaitMeanwhile("the new runtime subscribes") { opens.get() == 2 }
+            closed.countDown()
+        }
+    }
+
     /** A job cancelled before its first step never runs its body, yet startup and a wipe wait for its result. */
     @Test
     fun aNativeStartCancelledBeforeItRunsStillReportsAResult() =
@@ -619,7 +825,7 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             val appState = fixture.appState
             awaitPhase(fixture, AppPhase.Ready)
             val wipe = async { fixture.onMain { appState.signOutAndWipeActiveAccount() } }
-            withTimeout(TIMEOUT_MS) { while (!appState.networkNotificationRecoverySuppressed) delay(1L) }
+            delay(SETTLE_MS)
             assertFalse("the wipe waits for native start", wipe.isCompleted)
             fixture.allowRuntimeStart()
             assertEquals(wiped, withTimeout(TIMEOUT_MS) { wipe.await() }?.native?.localCleanup?.completed)

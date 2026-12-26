@@ -10,6 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -265,3 +267,17 @@ internal suspend fun WhiteNoiseAppState.completeStartupAfterNativeStart() {
     val left = leaveAccountEndedByNativeStart(::refreshAccountSnapshot, ::completeStartupAfterNativeStart)
     if (!left) completeReceiverGatedStartup()
 }
+
+/**
+ * Starts or joins bootstrap and returns once the app left [AppPhase.Bootstrapping], without waiting for native start.
+ * Stored chats are readable from then on. Returning or cancelling only ends this wait, never the bootstrap itself.
+ */
+internal suspend fun WhiteNoiseAppState.awaitLocalReady() =
+    coroutineScope {
+        val bootstrap = launch { bootstrap() }
+        // Polled: a process without a visible screen may not deliver snapshot change notifications.
+        while (phase == AppPhase.Bootstrapping && !bootstrap.isCompleted) delay(LOCAL_READY_POLL_MILLIS)
+        bootstrap.cancel()
+    }
+
+private const val LOCAL_READY_POLL_MILLIS = 16L

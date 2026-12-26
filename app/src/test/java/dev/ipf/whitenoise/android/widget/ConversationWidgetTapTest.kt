@@ -11,12 +11,16 @@ import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.parseNotificationTarget
+import dev.ipf.whitenoise.android.state.AppPhase
+import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteHarness
 import dev.ipf.whitenoise.android.ui.share.testAccount
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -108,6 +112,34 @@ class ConversationWidgetTapTest {
         assertEquals(NotificationTarget(ACCOUNT, successor, null, NotificationTargetKind.MESSAGE), handedOff(root))
     }
 
+    /** A cold tap needs the stored chats, not the native start that still opens every account's worker. */
+    @Test fun aColdTapDoesNotWaitForNativeStart() =
+        runBlocking {
+            val account = "11".repeat(32)
+            NotificationBootstrapTestFixture(
+                context = context,
+                initiallyBlockRuntimeStartSynchronously = true,
+                accounts = listOf(testAccount(account, account)),
+                emitStartupNotification = false,
+                localDisplayName = null,
+                onUserProfile = { null },
+                onPresentedChatList = { emptyList() },
+            ).use { fixture ->
+                try {
+                    withTimeout(TAP_TIMEOUT_MS) { fixture.onMain { fixture.appState.awaitWidgetTapReadiness() } }
+
+                    assertEquals(AppPhase.Ready, fixture.appState.phase)
+                    assertFalse(fixture.appState.bootstrapCompleted)
+                    assertEquals(1, fixture.runtimeStartCalls.get())
+                } finally {
+                    fixture.allowRuntimeStart()
+                }
+                // The tap only stopped waiting; the bootstrap it joined still finishes.
+                fixture.bootstrap()
+                assertTrue(fixture.appState.bootstrapCompleted)
+            }
+        }
+
     /**
      * Taps a row of widget [WIDGET] for [ACCOUNT]'s chat while the app is not running. [whileStarting] runs during
      * the wait for the app to start, which then lists only [listed].
@@ -164,6 +196,7 @@ class ConversationWidgetTapTest {
     private companion object {
         const val ACCOUNT = "account"
         const val WIDGET = 7
+        const val TAP_TIMEOUT_MS = 4_000L
         val GROUP = NotificationRouteHarness.SHARED_GROUP
     }
 }

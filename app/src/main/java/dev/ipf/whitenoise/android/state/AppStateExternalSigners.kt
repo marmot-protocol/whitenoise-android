@@ -48,17 +48,22 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
     registerAmberSigners(externalAccounts.filter { it.accountIdHex !in remote })
 }
 
-/** Whether no account's signer depends on native start: it signs here, or Amber is saved for it on this device. */
-internal suspend fun WhiteNoiseAppState.signsWithoutNativeStart(stored: List<AccountSummaryFfi>): Boolean {
-    val external = stored.filter { it.externalSigning && !it.unlinked }
-    if (external.isEmpty()) return true
-    return withContext(Dispatchers.IO) {
-        external.all {
-            !isRememberedRemoteSignerAccount(it.accountIdHex) &&
-                Nip55.savedSignerPackage(appContext, it.accountIdHex) != null
+/**
+ * Whether every account's signer is positively known before native start: it signs here, or this device saved Amber
+ * for that account. The device-wide Amber preference of older installs identifies no account, and an account that
+ * cannot sign may still have a remote pairing only MDK knows, so both wait for start.
+ */
+internal suspend fun WhiteNoiseAppState.signsWithoutNativeStart(stored: List<AccountSummaryFfi>): Boolean =
+    withContext(Dispatchers.IO) {
+        stored.filterNot { it.unlinked }.all {
+            if (it.externalSigning) {
+                !isRememberedRemoteSignerAccount(it.accountIdHex) &&
+                    Nip55.hasOwnSignerBinding(appContext, it.accountIdHex)
+            } else {
+                it.localSigning
+            }
         }
     }
-}
 
 /**
  * Hands MDK the callback of every Amber account. One that fails is logged and does not stop the others. [onTaken]

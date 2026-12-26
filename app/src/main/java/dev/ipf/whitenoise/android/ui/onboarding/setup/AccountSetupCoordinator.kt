@@ -239,7 +239,11 @@ internal class AccountSetupCoordinator(
     /** Leaves publications intact and returns to the previous usable account or sign-in screen. */
     suspend fun later() {
         close()
+        val runtime = app.captureHostPerformanceRuntimeOwner()?.runtime
         app.refreshAccounts()
+        // A start that failed during the read closed this runtime, and its error and Retry stay on screen.
+        val replaced = app.captureHostPerformanceRuntimeOwner()?.runtime !== runtime
+        if (replaced || app.phase is AppPhase.Failed || controller != null) return
         val returnToOnboarding = app.activeAccountRef == null || app.firstRunChats.nickname != null
         onPhaseChange(if (returnToOnboarding) AppPhase.Onboarding else AppPhase.Ready)
     }

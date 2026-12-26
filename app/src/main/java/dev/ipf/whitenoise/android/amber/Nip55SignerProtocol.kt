@@ -140,6 +140,12 @@ object Nip55 {
         accountPubkey: String,
     ): String? = Nip55SignerBindings.savedSignerPackage(context, accountPubkey)
 
+    /** Whether [accountPubkey] has its own saved signer, ignoring the device-wide preference of older installs. */
+    internal fun hasOwnSignerBinding(
+        context: Context,
+        accountPubkey: String,
+    ): Boolean = Nip55SignerBindings.hasOwnSignerBinding(context, accountPubkey)
+
     /** Pinned signing-certificate digest of [accountPubkey]'s saved signer, or null before it is pinned. */
     internal fun savedSignerCertificate(
         context: Context,

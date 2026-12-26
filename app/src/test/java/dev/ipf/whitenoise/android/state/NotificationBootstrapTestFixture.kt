@@ -149,6 +149,7 @@ internal class NotificationBootstrapTestFixture(
     private val onCreateIdentity: (() -> AccountSummaryFfi)? = null,
     private val onRuntimeStart: (() -> Unit)? = null,
     private val onListAccountsAfterStart: (() -> Unit)? = null,
+    private val onListAccounts: (() -> Unit)? = null,
     private val onUserProfile: ((accountIdHex: String) -> UserProfileMetadataFfi?)? = null,
     private val onChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
     private val onPresentedChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
@@ -445,6 +446,7 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "createIdentity" -> checkNotNull(onCreateIdentity) { "Unexpected identity creation" }.invoke()
                 "listAccounts" -> {
+                    onListAccounts?.invoke()
                     if (runtimeStarted.get()) onListAccountsAfterStart?.invoke()
                     accounts.toList()
                 }

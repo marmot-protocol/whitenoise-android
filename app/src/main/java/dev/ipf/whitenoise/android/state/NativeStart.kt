@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Cohesive native startup lifecycle and stored-chats early-open helpers.
+
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
@@ -197,7 +199,7 @@ private suspend fun WhiteNoiseAppState.storedChatsMayOpen(stored: List<AccountSu
     val remembered = stored.firstOrNull { it.label == activeAccountRef } ?: return false
     return remembered.isSignedInSigningAccount() &&
         accountSetup.eligible(remembered) &&
-        clearWipedDrafts(remembered.label, reportFailure = false) &&
+        !hasPendingWipedDrafts(remembered.label) &&
         signsWithoutNativeStart(stored)
 }
 
@@ -253,6 +255,19 @@ internal fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
 }
 
 /**
+ * Holds a wipe of [accountRef] until a pending native start returned, whatever its result. Returns false when the
+ * runtime or that account changed meanwhile, so the wipe no longer has the target it was asked for.
+ */
+internal suspend fun WhiteNoiseAppState.awaitNativeStartBeforeWipe(accountRef: String): Boolean {
+    if (nativeStart.isFinished()) return true
+    val runtime = marmotOrNull()
+    val accountId = { accounts.firstOrNull { it.label == accountRef }?.accountIdHex }
+    val captured = accountId()
+    nativeStart.join()
+    return runtime === marmotOrNull() && captured == accountId()
+}
+
+/**
  * Reads the accounts again once native start returned, and leaves the shown account if start signed it out or removed
  * it. Returns whether it did. Opening what comes next has then run [awaitPostActivationWork] where that is needed.
  * This comes before any wait for the notification receiver or a signer app, so the chats do not stay open meanwhile.
@@ -262,8 +277,12 @@ internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
     awaitPostActivationWork: suspend () -> Unit,
 ): Boolean {
     if (!nativeStart.openedStoredChats) return false
+    // A newer read, such as the account picker's, discards this one. Only an accepted read may decide what stays open.
+    do {
+        val before = accountListLifetime.capture()
+        refresh()
+    } while (accountListLifetime.capture() != before + 1)
     nativeStart.openedStoredChats = false
-    refresh()
     renewStartupUnreadRefresh()
     // The selected account, when the list just read no longer has it signed in.
     val endedAccountStillShown = {

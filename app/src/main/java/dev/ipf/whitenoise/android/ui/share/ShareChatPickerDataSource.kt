@@ -280,7 +280,7 @@ private fun rememberDestinationBlockListMirror(
     }
     LaunchedEffect(mirror, appState, selectedAccountRef, hasBlockListSource, retryRevision) {
         if (hasBlockListSource) {
-            mirror.bind(selectedAccountRef, appState::openBlockListSubscription)
+            mirror.bind(selectedAccountRef, open = appState::openBlockListSubscription)
         }
     }
     return mirror

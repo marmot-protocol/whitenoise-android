@@ -87,6 +87,9 @@ internal class BlockListMirror {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var job: Job? = null
 
+    /** The runtime the running mirror reads, so a later runtime replaces it. */
+    private var owner: Any? = null
+
     @Volatile
     private var atomicSnapshot = BlockListStateSnapshot()
     private var composeSnapshot by mutableStateOf(BlockListStateSnapshot())
@@ -164,12 +167,17 @@ internal class BlockListMirror {
         userAccountIdHex: String?,
     ): Boolean = automaticHoldFor(accountRef, userAccountIdHex) != null
 
-    /** Replaces any running mirror with one bound to [accountRef]; a null account only stops the current one. */
+    /**
+     * Replaces any running mirror with one bound to [accountRef]; a null account only stops the current one. A running
+     * mirror of the same account is kept only while [owner], the runtime it reads, is unchanged.
+     */
     fun bind(
         accountRef: String?,
+        owner: Any? = null,
         open: (accountRef: String) -> BlockListSubscriptionInterface,
     ) {
-        if (accountRef == this.accountRef && job?.isActive == true) return
+        if (accountRef == this.accountRef && owner === this.owner && job?.isActive == true) return
+        this.owner = owner
         if (accountRef == null) {
             stop()
             return
@@ -294,7 +302,8 @@ internal fun WhiteNoiseAppState.hasBlockListSource(): Boolean {
  */
 internal fun WhiteNoiseAppState.bindBlockListMirror(accountRef: String?) {
     runtimeMirrors.blocks.onListReady = ::warmStoredPicturesOfCurrentChats
-    runtimeMirrors.blocks.bind(accountRef, ::openBlockListSubscription)
+    val runtime = captureHostPerformanceRuntimeOwner()?.runtime
+    runtimeMirrors.blocks.bind(accountRef, runtime, ::openBlockListSubscription)
     syncTrustedFetchPolicy(accountRef)
 }
 
