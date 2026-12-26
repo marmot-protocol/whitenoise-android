@@ -506,16 +506,21 @@ class PushWakeExhaustedCooldownCoverageTest {
             }
 
             /** Drains the pending wake as the production runtime start does, then counts the start. */
-            override suspend fun ensureNotificationRuntimeStarted() =
-                controller.drainPendingPushWakeCatchUpIfNeeded().also { runtimeStarts.incrementAndGet() }
+            override suspend fun ensureNotificationRuntimeStarted(): Boolean {
+                val drained = controller.drainPendingPushWakeCatchUpIfNeeded()
+                runtimeStarts.incrementAndGet()
+                return drained
+            }
 
             override suspend fun syncNativePushRegistrationIfEnabled() = true
         }
     }
 
     /** Reads every unfinished push-wake work item from the real database. */
-    private fun unfinished(): List<WorkInfo> =
-        manager.getWorkInfosForUniqueWork(PushWakeRecoveryScheduler.WORK_NAME).get().filter { !it.state.isFinished }
+    private fun unfinished(): List<WorkInfo> {
+        val infos = manager.getWorkInfosForUniqueWork(PushWakeRecoveryScheduler.WORK_NAME).get()
+        return infos.filter { !it.state.isFinished }
+    }
 
     /**
      * Meets the network constraint, and optionally the initial delay, of every queued item, then waits until each of
@@ -531,7 +536,14 @@ class PushWakeExhaustedCooldownCoverageTest {
             if (initialDelayMet) driver.setInitialDelayMet(id)
             driver.setAllConstraintsMet(id)
         }
-        if (settle) awaitCondition { due.all { manager.getWorkInfoById(it).get()?.state?.isFinished == true } }
+        if (settle) {
+            awaitCondition {
+                due.all { id ->
+                    val state = manager.getWorkInfoById(id).get()?.state
+                    state?.isFinished == true
+                }
+            }
+        }
     }
 
     /** Waits for asynchronous WorkManager and coroutine settlement, never for the cooldown itself. */

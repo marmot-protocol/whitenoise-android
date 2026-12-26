@@ -11,7 +11,9 @@ internal const val KEY_WAKE_REOPEN_REQUESTED = "push_wake_reopen_requested"
 
 /** True while a spent episode owes one new episode to a wake or lifecycle edge that arrived during its cooldown. */
 internal fun PushTokenStore.pushWakeReopenRequested(): Boolean =
-    synchronized(PushTokenStore.LOCK) { preferences.getBoolean(KEY_WAKE_REOPEN_REQUESTED, false) }
+    synchronized(PushTokenStore.LOCK) {
+        preferences.getBoolean(KEY_WAKE_REOPEN_REQUESTED, false)
+    }
 
 /** True when a pending wake can still be served: attempts remain, or an edge during the cooldown owes a new episode. */
 internal fun PushTokenStore.pushWakeRecoveryOwed(): Boolean =

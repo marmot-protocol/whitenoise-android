@@ -120,7 +120,10 @@ internal fun pushWakeSuccessorDelayMs(
  * during its fourth run, or an older install, can leave one behind, so it never owns a newer wake or an owed reopen.
  */
 private fun ownsPushWake(info: WorkInfo): Boolean =
-    info.state != WorkInfo.State.ENQUEUED || info.runAttemptCount < PUSH_WAKE_MAX_ATTEMPTS
+    when (info.state) {
+        WorkInfo.State.ENQUEUED -> info.runAttemptCount < PUSH_WAKE_MAX_ATTEMPTS
+        else -> true
+    }
 
 /** A running or finishing worker cannot promise to observe a newer generation. */
 internal fun hasQueuedPushWake(states: List<WorkInfo.State>): Boolean =
