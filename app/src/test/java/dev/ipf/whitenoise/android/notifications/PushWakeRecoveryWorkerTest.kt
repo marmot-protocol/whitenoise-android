@@ -86,14 +86,95 @@ class PushWakeRecoveryWorkerTest {
             assertTrue(store.pushWakeCatchUpPending())
         }
 
-    /** Repeated storage failures remain within a WorkSpec retry limit and cannot grow an append chain. */
+    /** A worker that finds an owed reopen before the cooldown ends hands off to one successor without native work. */
+    @Test
+    fun owedReopenFoundDuringTheCooldownHandsOffWithoutNativeWork() =
+        runTest {
+            store.recordPendingPushWakeCatchUp()
+            repeat(PUSH_WAKE_MAX_ATTEMPTS) { assertTrue(store.claimPushWakeAttempt(500L) != null) }
+            assertTrue(store.admitPushWakeEpisode(900L))
+
+            assertEquals(Result.success(), execute { runs++ })
+            assertEquals(1, schedules)
+            assertEquals(
+                Result.retry(),
+                executePushWakeWork(0, { store }, { allowed }, { runs++ }, { false }, { 1_000L }),
+            )
+
+            assertEquals(0, runs)
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
+            assertTrue(store.pushWakeReopenRequested())
+        }
+
+    /** A failed attempt that spends the budget parks rather than retrying, and hands on a reopen a wake owed. */
+    @Test
+    fun failedFinalAttemptParksInsteadOfRetrying() =
+        runTest {
+            store.recordPendingPushWakeCatchUp()
+            repeat(PUSH_WAKE_MAX_ATTEMPTS - 1) { assertTrue(store.claimPushWakeAttempt(500L) != null) }
+
+            val result =
+                execute {
+                    assertTrue(store.claimPushWakeAttempt(1_000L) != null)
+                    assertTrue(store.admitPushWakeEpisode(1_000L))
+                    throw IOException("relay unavailable")
+                }
+
+            assertEquals(Result.success(), result)
+            assertEquals(1, schedules)
+            assertTrue(store.pushWakeReopenRequested())
+        }
+
+    /**
+     * A backoff left by a failed attempt waits within the request while it has a run left. On its last run, which the
+     * run cap would end without reading the store, the episode's remaining attempts go to a fresh request, whether the
+     * run found the backoff waiting or its own attempt failed and threw.
+     */
+    @Test
+    fun aBackoffOnTheLastRunGoesToAFreshRequest() =
+        runTest {
+            store.recordPendingPushWakeCatchUp()
+            assertTrue(store.claimPushWakeAttempt(900L) != null)
+            assertTrue(store.deferPushWakeRetry(900L))
+
+            assertEquals(Result.retry(), execute(PUSH_WAKE_MAX_ATTEMPTS - 2) { runs++ })
+            assertEquals(Result.success(), execute(PUSH_WAKE_MAX_ATTEMPTS - 1) { runs++ })
+            assertEquals(0, runs)
+            assertEquals(1, schedules)
+
+            store.recordPendingPushWakeCatchUp()
+            val thrown =
+                executePushWakeWork(PUSH_WAKE_MAX_ATTEMPTS - 1, { store }, { allowed }, {
+                    assertTrue(store.claimPushWakeAttempt(40_000L) != null)
+                    assertTrue(store.deferPushWakeRetry(40_000L))
+                    throw IOException("relay unavailable")
+                }, {
+                    schedules++
+                    true
+                }, { 40_000L })
+
+            assertEquals(Result.success(), thrown)
+            assertEquals(2, schedules)
+            assertEquals(2, store.pushWakeAttempts())
+        }
+
+    /**
+     * Failures before any attempt retry within each request, and each run cap hands the pending episode on, but every
+     * hand-off spends the persisted budget, so the chain stops after [PUSH_WAKE_MAX_HANDOFFS] fresh requests and leaves
+     * the episode pending for the next external edge.
+     */
     @Test
     fun bootstrapAndStorageErrorsCannotAppendForever() =
         runTest {
             store.recordPendingPushWakeCatchUp()
-            repeat(4) { attempt -> assertEquals(Result.retry(), execute(attempt) { error("failure") }) }
-            assertEquals(Result.success(), execute(4) { error("must not run") })
-            assertEquals(0, schedules)
+            repeat(PUSH_WAKE_MAX_HANDOFFS + 1) {
+                repeat(PUSH_WAKE_MAX_ATTEMPTS) { attempt ->
+                    assertEquals(Result.retry(), execute(attempt) { error("failure") })
+                }
+                assertEquals(Result.success(), execute(PUSH_WAKE_MAX_ATTEMPTS) { error("must not run") })
+            }
+            assertEquals(PUSH_WAKE_MAX_HANDOFFS, schedules)
+            assertEquals(0, store.pushWakeAttempts())
             assertTrue(store.pushWakeCatchUpPending())
         }
 
@@ -117,7 +198,7 @@ class PushWakeRecoveryWorkerTest {
             assertEquals(0, schedules)
         }
 
-    /** Store construction failures retry the same WorkSpec four times without appending successors. */
+    /** Store construction failures retry the same WorkSpec four times, then end it at the run cap without appending. */
     @Test
     fun storeInitializationFailureHasIndependentFiniteBound() =
         runTest {
@@ -139,7 +220,7 @@ class PushWakeRecoveryWorkerTest {
                 Result.success(),
                 executePushWakeWork(
                     runAttemptCount = PUSH_WAKE_MAX_ATTEMPTS,
-                    loadStore = { error("exhaustion must not reopen storage") },
+                    loadStore = { throw IOException("keystore still unavailable") },
                     recoveryAllowed = { error("exhaustion must not evaluate eligibility") },
                     recover = { error("exhaustion must not recover") },
                     schedule = { error("exhaustion must not append") },

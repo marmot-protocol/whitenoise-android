@@ -9,8 +9,11 @@ import kotlinx.coroutines.withContext
 /** Received priority is policy; original priority is diagnostic evidence only. */
 internal enum class PushWakePriority { High, Normal, Unknown }
 
-/** Terminal dispatch acknowledgement; failures never masquerade as durable handoffs. */
-internal enum class PushWakeDispatch { Owner, Service, Scheduled, PersistenceFailed, ScheduleFailed, Exhausted }
+/**
+ * Terminal dispatch acknowledgement; failures never masquerade as durable handoffs. A wake during the exhausted
+ * cooldown is Scheduled: it owes one reopen, queued for the cooldown's end (#6391).
+ */
+internal enum class PushWakeDispatch { Owner, Service, Scheduled, PersistenceFailed, ScheduleFailed }
 
 /** Shared callback boundary, with injectable ownership and platform dispatch seams. */
 internal class PushWakeRecoveryCoordinator(
@@ -36,7 +39,6 @@ internal class PushWakeRecoveryCoordinator(
                 PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
                 PushWakeDispatch.PersistenceFailed
             }
-            store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> PushWakeDispatch.Exhausted
             ready && acceptOwner() -> {
                 PushWakeDiagnostics.event(PushWakeEvent.OwnerAccepted)
                 PushWakeDispatch.Owner
