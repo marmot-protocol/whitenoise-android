@@ -4,11 +4,32 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "PicturePermission.mayRequest",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ChatPicturePermission.kt",
+        "anchor": "fun PicturePermission.mayRequest(",
+        "test_ids": [
+          "PRO-022",
+          "PRO-024"
+        ]
+      },
+      {
         "surface": "WithPicturePermission",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ChatPicturePermission.kt",
         "anchor": "fun WithPicturePermission(",
         "test_ids": [
-          "PRO-022"
+          "PRO-022",
+          "PRO-024"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "The permission every screen of the app starts from",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/common/ChatPicturePermission.kt",
+        "anchor": "fun rememberPeoplePictures(",
+        "test_ids": [
+          "PRO-022",
+          "PRO-024"
         ]
       }
     ]

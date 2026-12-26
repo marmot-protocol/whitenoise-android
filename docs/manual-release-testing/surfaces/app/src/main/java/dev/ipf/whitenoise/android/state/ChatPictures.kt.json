@@ -9,7 +9,8 @@
         "anchor": "internal data class ChatPictures(",
         "test_ids": [
           "PRO-021",
-          "PRO-022"
+          "PRO-022",
+          "PRO-024"
         ]
       }
     ]

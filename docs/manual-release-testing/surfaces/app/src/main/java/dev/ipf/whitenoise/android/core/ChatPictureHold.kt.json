@@ -4,12 +4,13 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Pictures of an unanswered invitation or a left chat",
+        "surface": "Pictures of an unanswered invitation, a left chat or one the user was removed from",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/core/ChatPictureHold.kt",
         "anchor": "private fun withholdsPictures(",
         "test_ids": [
           "PRO-021",
-          "PRO-022"
+          "PRO-022",
+          "PRO-024"
         ]
       }
     ]
