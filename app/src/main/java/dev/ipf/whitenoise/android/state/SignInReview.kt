@@ -110,7 +110,19 @@ internal class SignInReviewController(
             val items = read { native.compromiseWarning(accountRef) }
             val fresh = read { native.startedFresh(accountRef) }
             if (!current) return
-            if (signIns != null && checks == checksBefore) list = list.copy(signIns = signIns, loaded = true)
+            if (checks == checksBefore) {
+                list =
+                    when {
+                        signIns != null ->
+                            list.copy(
+                                signIns = signIns,
+                                loaded = true,
+                                checkFailed = if (list.loaded) list.checkFailed else false,
+                            )
+                        !list.loaded -> list.copy(checkFailed = true)
+                        else -> list
+                    }
+            }
             if (items != null) warning = items
             if (fresh != null) startedFresh = fresh
         }

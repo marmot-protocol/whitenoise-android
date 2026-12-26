@@ -95,6 +95,32 @@ class SignInReviewControllerTest {
             assertTrue(controller.startedFresh)
         }
 
+    /** A failed initial local read surfaces a retryable failure and clears it once a check or refresh succeeds. */
+    @Test
+    fun aFailedInitialRefreshMarksFailureAndRecoversOnCheckOrRefresh() =
+        runTest {
+            val native = Native()
+            native.listed = { throw MarmotKitException.TransportClosed() }
+            val controller = SignInReviewController(ACCOUNT, native)
+            controller.refresh()
+            assertFalse(controller.list.loaded)
+            assertTrue(controller.list.checkFailed)
+
+            controller.check()
+            assertTrue(controller.list.loaded)
+            assertFalse(controller.list.checkFailed)
+            assertEquals(listOf("a", "b"), controller.list.signIns.map { it.slotIdHex })
+
+            val second = SignInReviewController(ACCOUNT, native)
+            second.refresh()
+            assertTrue(second.list.checkFailed)
+            native.listed = { listOf(signIn("c")) }
+            second.refresh()
+            assertTrue(second.list.loaded)
+            assertFalse(second.list.checkFailed)
+            assertEquals(listOf("c"), second.list.signIns.map { it.slotIdHex })
+        }
+
     /** A relay check that fails keeps the listed sign-ins and marks the failure; it is not "no sign-ins". */
     @Test
     fun aFailedCheckKeepsTheListAndMarksTheFailure() =

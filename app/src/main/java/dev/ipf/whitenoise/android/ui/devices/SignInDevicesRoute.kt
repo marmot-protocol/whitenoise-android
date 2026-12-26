@@ -79,7 +79,8 @@ internal fun SignInDevicesRequestEffect(
         if (!appState.canRouteDevices(request) || !appState.devicesAccountEligible(request)) return@LaunchedEffect
         if (request.isStaleLinkReport(appState.activeAccountRef, appState.runtimeGeneration)) return@LaunchedEffect
         val openReview =
-            request.linkReportGeneration != null ||
+            request.openReview ||
+                request.linkReportGeneration != null ||
                 appState.signInAlerts.snapshot(request.accountRef)?.tier == SignInAlertTier.Review
         if (openReview) {
             appState.signInAlerts.requestSignInReview(request.accountRef, appState.runtimeGeneration)

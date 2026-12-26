@@ -28,6 +28,7 @@ internal fun resolveStageProgress(state: AccountSetupState): StageProgressSummar
     val rawCurrent = state.currentStep
     val hideAutoSingleDevice =
         linkedDevicesAvailable() &&
+            !state.singleDeviceManualOnReadyOrCompleted &&
             (rawCurrent?.step != OnboardingStepFfi.SINGLE_DEVICE || state.autoSingleDeviceHiddenInProgress)
     val steps =
         if (hideAutoSingleDevice) allSteps.filterNot { it.step == OnboardingStepFfi.SINGLE_DEVICE } else allSteps
@@ -160,6 +161,18 @@ internal val AccountSetupState.optionalMetadataPending: Boolean
  */
 internal val AccountSetupState.autoAcknowledgeSingleDevice: Boolean
     get() = !busy && autoAckEligibleIgnoringBusy
+
+/** Whether Stage 5 was manually confirmed (unknown/incomplete discovery or non-routine finding) and stays counted. */
+private val AccountSetupState.singleDeviceManualOnReadyOrCompleted: Boolean
+    get() {
+        val snapshot = snapshot ?: return false
+        val step = snapshot.steps.firstOrNull { it.step == OnboardingStepFfi.SINGLE_DEVICE } ?: return false
+        if (step.status != OnboardingStatusFfi.PASSED && step.status != OnboardingStatusFfi.SKIPPED) return false
+        val notice = snapshot.singleDeviceNotice
+        val manualNotice =
+            notice != null && (!notice.discoveryComplete || notice.discovery == OnboardingDeviceDiscoveryFfi.UNKNOWN)
+        return manualNotice || step.findings.any { it.issue !in routineDeviceFindings }
+    }
 
 /** Whether Stage 5 is still checking discovery or qualifies for silent auto-ack, keeping 5-stage progress steady. */
 private val AccountSetupState.autoSingleDeviceHiddenInProgress: Boolean

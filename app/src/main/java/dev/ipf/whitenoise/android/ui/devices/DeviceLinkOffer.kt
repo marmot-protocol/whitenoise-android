@@ -198,7 +198,7 @@ internal fun DeviceLinkOfferDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = dismiss, enabled = acceptsInput) {
+            TextButton(onClick = { closeNow(onNotNow) }, enabled = acceptsInput) {
                 Text(stringResource(R.string.link_request_not_now))
             }
         },

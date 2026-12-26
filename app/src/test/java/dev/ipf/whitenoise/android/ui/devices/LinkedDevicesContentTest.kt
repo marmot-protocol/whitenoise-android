@@ -14,6 +14,10 @@ import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
 import dev.ipf.marmotkit.LinkChatProgressFfi
 import dev.ipf.marmotkit.LinkedDeviceStatusFfi
+import dev.ipf.marmotkit.MarmotKitException.TransportClosed
+import dev.ipf.marmotkit.SignInResponseFfi
+import dev.ipf.marmotkit.UnrecognizedSignInFfi
+import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkNative
@@ -32,6 +36,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.profile.ProfileReadiness
 import dev.ipf.whitenoise.android.ui.settings.AccountHubGroup
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Rule
@@ -320,6 +325,74 @@ class LinkedDevicesContentTest {
         scopeKey.value = "account-b" to 1
         compose.waitForIdle()
         compose.onNodeWithText(context.getString(R.string.compromise_dialog_title)).assertDoesNotExist()
+    }
+
+    /** A failed first local sign-in read keeps Check enabled on SignInReviewPage and recovers in place. */
+    @Test fun failedInitialSignInReadEnablesRetryOnSignInReviewPageAndRecovers() {
+        val account = "personal"
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { "aa".repeat(32) },
+                accounts = listOf(UiOtherFixtures.account(account, "aa".repeat(32))),
+                activeAccountRef = account,
+            )
+        app.signInAlerts.clearSignInReview()
+        val recovered =
+            UnrecognizedSignInFfi(
+                slotIdHex = "slot-recovered",
+                client = "White Noise Linux",
+                appearedAt = 1u,
+                lastSeenAt = 2u,
+                beforeThisDevice = false,
+                signedIn = true,
+                state = UnrecognizedSignInStateFfi.PROMPT,
+                linkedBySlotIdHex = null,
+                previouslyLinkedHere = false,
+                otherPqKey = false,
+            )
+        val signInNative =
+            object : SignInReviewNative {
+                override suspend fun unrecognizedSignIns(accountRef: String) = throw TransportClosed()
+
+                override suspend fun checkSignIns(accountRef: String): List<UnrecognizedSignInFfi> = listOf(recovered)
+
+                override suspend fun answerSignIn(
+                    accountRef: String,
+                    slotIdHex: String,
+                    response: SignInResponseFfi,
+                ) = Unit
+
+                override suspend fun compromiseWarning(accountRef: String): List<CompromiseWarningItemFfi> = emptyList()
+
+                override suspend fun dismissCompromiseWarning(accountRef: String) = Unit
+
+                override suspend fun startedFresh(accountRef: String): Boolean = false
+
+                override suspend fun startFresh(accountRef: String) = Unit
+            }
+        val controller = DeviceLinkController(account, inertProxy(DeviceLinkNative::class.java))
+        val signIns = SignInReviewController(account, signInNative)
+        runBlocking { signIns.refresh() }
+        val management =
+            DeviceManagement(
+                LinkedDeviceManagementController(account, inertProxy(LinkedDeviceManagementNative::class.java)),
+                signIns,
+            )
+        app.signInAlerts.requestSignInReview(account, app.runtimeGeneration)
+        compose.setContent {
+            WhiteNoiseTheme {
+                LinkedDevicesPages(app, controller, management, onBack = {}, onOpenChat = null)
+            }
+        }
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_CHECK_TAG).assertIsEnabled().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertDoesNotExist()
+        compose.onNodeWithTag("sign_ins.row.slot-recovered").assertIsDisplayed()
+        compose.onNodeWithText("White Noise Linux", substring = true).assertIsDisplayed()
     }
 
     @Suppress("UNCHECKED_CAST")

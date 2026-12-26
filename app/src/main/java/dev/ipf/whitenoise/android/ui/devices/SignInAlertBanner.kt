@@ -56,7 +56,9 @@ internal fun SignInAlertChatListNotice(appState: WhiteNoiseAppState) {
         tier = snapshot.tier,
         warning = snapshot.warning,
         hiding = hiding,
-        onReview = { appState.signInAlerts.requestDevices(accountRef) },
+        onReview = {
+            appState.signInAlerts.requestDevices(accountRef, openReview = snapshot.tier == SignInAlertTier.Review)
+        },
         onHide = {
             hiding = true
             scope.launch {

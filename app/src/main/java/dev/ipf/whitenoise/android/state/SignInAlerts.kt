@@ -58,6 +58,7 @@ internal data class SignInDevicesRequest(
     val id: Long,
     val accountOpened: Boolean = false,
     val linkReportGeneration: Int? = null,
+    val openReview: Boolean = false,
 ) {
     /** A report may wait for unlock, but a profile or runtime change cancels its handoff. */
     fun isStaleLinkReport(
@@ -209,6 +210,7 @@ internal class SignInAlerts(
     fun requestDevices(
         accountRef: String,
         linkReportGeneration: Int? = null,
+        openReview: Boolean = false,
     ) {
         synchronized(lock) {
             if (linkReportGeneration == null || devicesRequest == null) {
@@ -218,6 +220,7 @@ internal class SignInAlerts(
                         accountRef,
                         ++requests,
                         linkReportGeneration = linkReportGeneration,
+                        openReview = openReview,
                     )
             }
         }

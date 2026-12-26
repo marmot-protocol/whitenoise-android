@@ -17,11 +17,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.CompromiseWarningItemFfi
+import dev.ipf.marmotkit.CompromiseWarningReasonFfi
 import dev.ipf.marmotkit.DeviceLinkEmojiFfi
 import dev.ipf.marmotkit.DeviceLinkPromptFfi
 import dev.ipf.marmotkit.DeviceLinkPromptStateFfi
 import dev.ipf.marmotkit.DeviceLinkSnapshotFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.UnrecognizedSignInFfi
+import dev.ipf.marmotkit.UnrecognizedSignInStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
@@ -152,7 +156,7 @@ class DeviceLinkReviewGateTest {
                         scope.launch {
                             reviewLinkRequestOnOtherProfile(
                                 watcher = watcher,
-                                accountRef = request.accountRef,
+                                request = request,
                                 accounts = { accounts },
                                 activateAccount = { false },
                             )
@@ -168,6 +172,52 @@ class DeviceLinkReviewGateTest {
         assertNotNull(watcher.queue.notice)
         compose.onNodeWithText(COMPARISON).assertDoesNotExist()
     }
+
+    /** A late failed profile switch for an earlier request must never dismiss a newer presented request. */
+    @Test fun lateFailedProfileSwitchDoesNotDismissReplacementRequest() =
+        runBlocking {
+            val secondPrompt =
+                DeviceLinkPromptFfi(
+                    promptId = "p2",
+                    slotIdHex = null,
+                    requestedAt = 2uL,
+                    state = DeviceLinkPromptStateFfi.Preparing,
+                )
+            var currentPrompt = prompt()
+            val localWatcher =
+                DeviceLinkRequestWatcher(readSnapshot = { account ->
+                    if (account == "b") {
+                        DeviceLinkSnapshotFfi(null, listOf(currentPrompt), emptyList())
+                    } else {
+                        DeviceLinkSnapshotFfi(null, emptyList(), emptyList())
+                    }
+                })
+            localWatcher.refresh(accounts)
+            val firstRequest = requireNotNull(localWatcher.queue.notice)
+            localWatcher.open(firstRequest)
+
+            val switchResult = CompletableDeferred<Boolean>()
+            val pendingSwitch =
+                launch {
+                    reviewLinkRequestOnOtherProfile(
+                        watcher = localWatcher,
+                        request = firstRequest,
+                        accounts = { accounts },
+                        activateAccount = { switchResult.await() },
+                    )
+                }
+            // User dismisses the first request and opens a different request before the old switch returns false.
+            localWatcher.close()
+            currentPrompt = secondPrompt
+            localWatcher.refresh(accounts)
+            val replacement = requireNotNull(localWatcher.queue.notice)
+            assertEquals("p2", replacement.promptId)
+            localWatcher.open(replacement)
+
+            switchResult.complete(false)
+            pendingSwitch.join()
+            assertEquals("p2", localWatcher.queue.presented?.promptId)
+        }
 
     /** Not now on another profile's dialog closes immediately even if a profile switch finishes mid-animation. */
     @Test fun notNowOnOtherProfileClosesImmediatelyBeforeProfileSwitchCompletes() {
@@ -263,18 +313,6 @@ class DeviceLinkReviewGateTest {
      */
     @Test fun chatListDevicesOverlayClosesAndDoesNotStealSignInReviewFromSettings() {
         val account = "personal"
-        val native =
-            Proxy.newProxyInstance(
-                MarmotInterface::class.java.classLoader,
-                arrayOf(MarmotInterface::class.java),
-            ) { proxy, method, arguments ->
-                when (method.name) {
-                    "toString" -> "OverlaySignInReviewTestProxy"
-                    "hashCode" -> System.identityHashCode(proxy)
-                    "equals" -> proxy === arguments?.firstOrNull()
-                    else -> error("Simulated unavailable call: ${method.name}")
-                }
-            } as MarmotInterface
         val summary = AccountSummaryFfi(account, "aa".repeat(32), true, false, false, true, false)
         val app =
             WhiteNoiseAppState(
@@ -283,7 +321,7 @@ class DeviceLinkReviewGateTest {
                 accountIdHexResolver = { summary.accountIdHex },
                 accounts = listOf(summary),
                 activeAccountRef = account,
-                initialMarmotRuntime = AppMarmotRuntime("overlay-signin-review-test", native),
+                initialMarmotRuntime = AppMarmotRuntime("overlay-signin-review-test", inertNativeProxy()),
                 marmotIoDispatcher = Dispatchers.Unconfined,
             )
         app.signInAlerts.clearSignInReview()
@@ -321,6 +359,76 @@ class DeviceLinkReviewGateTest {
         compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertDoesNotExist()
         assertNull(app.signInAlerts.signInReviewRequest)
     }
+
+    /** Review notification opens Sign-ins to review even when cache is unloaded or Compromise coexists. */
+    @Test fun reviewNotificationOpensSignInReviewWhenCacheUnloadedOrCompromiseCoexists() {
+        val account = "review-notif-personal"
+        val summary = AccountSummaryFfi(account, "bb".repeat(32), true, false, false, true, false)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { summary.accountIdHex },
+                accounts = listOf(summary),
+                activeAccountRef = account,
+                initialMarmotRuntime = AppMarmotRuntime("review-notif-route-test", inertNativeProxy()),
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        app.signInAlerts.wipe(account, summary.accountIdHex)
+        var settingsDevicesOpen by mutableStateOf(false)
+        compose.setContent {
+            WhiteNoiseTheme {
+                SignInDevicesRequestEffect(app, onOpen = { settingsDevicesOpen = true })
+                if (settingsDevicesOpen) LinkedDevicesScreen(app, onBack = { settingsDevicesOpen = false })
+            }
+        }
+
+        // Case 1: Alert cache is unloaded (snapshot == null); Review notification still lands on Sign-ins to review.
+        assertNull(app.signInAlerts.snapshot(account))
+        app.signInAlerts.requestDevices(account, openReview = true)
+        val unloadedReq = requireNotNull(app.signInAlerts.devicesRequest)
+        app.signInAlerts.updateDevicesRequest(unloadedReq, unloadedReq.copy(accountOpened = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertIsDisplayed()
+
+        // Case 2: Compromise coexists, yet tapping the Review notification still lands on Sign-ins to review.
+        settingsDevicesOpen = false
+        compose.waitForIdle()
+        val warning = CompromiseWarningItemFfi(CompromiseWarningReasonFfi.REJECTED_SIGN_IN, "slot-c", null, 1u)
+        val pending =
+            UnrecognizedSignInFfi(
+                "slot-r",
+                "White Noise",
+                1u,
+                2u,
+                false,
+                true,
+                UnrecognizedSignInStateFfi.PROMPT,
+                null,
+                false,
+                false,
+            )
+        app.signInAlerts.publish(account, summary.accountIdHex, listOf(pending), listOf(warning))
+        app.signInAlerts.requestDevices(account, openReview = true)
+        val coexistReq = requireNotNull(app.signInAlerts.devicesRequest)
+        app.signInAlerts.updateDevicesRequest(coexistReq, coexistReq.copy(accountOpened = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertIsDisplayed()
+        app.signInAlerts.wipe(account, summary.accountIdHex)
+    }
+
+    private fun inertNativeProxy(): MarmotInterface =
+        Proxy.newProxyInstance(
+            MarmotInterface::class.java.classLoader,
+            arrayOf(MarmotInterface::class.java),
+        ) { proxy, method, arguments ->
+            when (method.name) {
+                "toString" -> "InertNativeTestProxy"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === arguments?.firstOrNull()
+                else -> error("Simulated unavailable call: ${method.name}")
+            }
+        } as MarmotInterface
 
     /** Reads both profiles, opens the notice for profile "b"'s request and shows it while [active] picks the branch. */
     private fun showRequestOnB() {

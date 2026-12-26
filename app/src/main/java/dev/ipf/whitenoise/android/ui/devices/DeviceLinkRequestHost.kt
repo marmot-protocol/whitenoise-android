@@ -111,7 +111,7 @@ internal fun DeviceLinkRequestHost(
             appState.launchMutation {
                 reviewLinkRequestOnOtherProfile(
                     watcher,
-                    request.accountRef,
+                    request,
                     { currentAccounts.value },
                     appState::setActiveAccount,
                 )

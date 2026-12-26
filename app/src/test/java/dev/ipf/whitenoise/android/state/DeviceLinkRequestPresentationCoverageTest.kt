@@ -89,8 +89,8 @@ class DeviceLinkRequestPresentationCoverageTest {
         val elseBranch = helper.substringAfter("} else {", missingDelimiterValue = "")
         val trueBranch = helper.substringBefore("} else {", missingDelimiterValue = "")
         assertTrue("watcher.refresh(" in trueBranch)
-        assertTrue("watcher.close()" !in trueBranch)
-        assertTrue("watcher.close()" in elseBranch)
+        assertTrue("watcher.close" !in trueBranch)
+        assertTrue("watcher.closeIfPresented(request)" in elseBranch)
     }
 
     /** The main source files whose text matches [call], relative to the app module. */

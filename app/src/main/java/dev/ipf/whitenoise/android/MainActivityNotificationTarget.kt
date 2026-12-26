@@ -34,6 +34,7 @@ private enum class AuthenticatedInternalAction { SIGN_IN_ALERT, PROFILE_TILE, AP
 private data class ClassifiedInternalAction(
     val action: AuthenticatedInternalAction,
     val signInAlertAccount: String? = null,
+    val signInAlertOpenReview: Boolean = false,
 )
 
 /** Authenticates an internal navigation intent into one mutually exclusive route action, or null. */
@@ -42,8 +43,12 @@ private fun classifyInternalNavigationAction(
     tokens: NotificationTapTokens,
     notificationProfileTileRoute: NotificationProfileTileRoute,
 ): ClassifiedInternalAction? {
-    SignInAlertNavigation.accountRef(intent, tokens)?.let {
-        return ClassifiedInternalAction(AuthenticatedInternalAction.SIGN_IN_ALERT, signInAlertAccount = it)
+    SignInAlertNavigation.tap(intent, tokens)?.let { tap ->
+        return ClassifiedInternalAction(
+            AuthenticatedInternalAction.SIGN_IN_ALERT,
+            signInAlertAccount = tap.accountRef,
+            signInAlertOpenReview = tap.openReview,
+        )
     }
     return when {
         notificationProfileTileRoute.accept(intent, tokens) ->
@@ -95,8 +100,9 @@ internal fun consumeInternalNavigationIntent(
                 pinTapGate = pinTapGate,
                 inbound = notificationInboundState,
                 foreground = foregroundConversationDismissal,
+                openReview = classified.signInAlertOpenReview,
             )
-            notificationInboundState.rememberPendingSignInAlertAccount(account)
+            notificationInboundState.rememberPendingSignInAlertAccount(account, classified.signInAlertOpenReview)
         }
         AuthenticatedInternalAction.PROFILE_TILE -> Unit
         AuthenticatedInternalAction.APP_UPDATE -> {
@@ -176,6 +182,7 @@ internal fun MainActivity.restoreSavedInboundNotificationRoutes(
                 pinTapGate = pinTapGate,
                 inbound = notificationInboundState,
                 foreground = foregroundConversationDismissal,
+                openReview = notificationInboundState.pendingSignInAlertOpenReview,
             )
         }
 }

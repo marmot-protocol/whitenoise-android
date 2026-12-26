@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -29,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /**
  * Verifies process-death resilience of Stage 5 auto-acknowledgement: persisting the link offer before acknowledging
@@ -42,13 +44,16 @@ class AccountSetupSingleDeviceAutoAckTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    /** Process death between auto-ack and Chats activation still shows "Link this device?" on remount. */
+    /**
+     * Process death between auto-ack and Chats activation still shows "Link this device?" on remount, and
+     * verifies the offer is durably committed (via commit(), not apply()) before MDK receives acknowledgement.
+     */
     @Test fun processDeathAfterAutoAckStillShowsLinkOfferOnChats() =
         runTest {
             val accountId = SETUP_TEST_ACCOUNT
-            val offers = DeviceLinkOffers.shared(context)
-            offers.clear(accountId)
-
+            val committedDisk = mutableMapOf<String, String>()
+            val trackedOffers = DeviceLinkOffers(commitOnlyPreferences(committedDisk))
+            val sharedOffers = DeviceLinkOffers.shared(context).apply { clear(accountId) }
             val snapshot =
                 setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
                     it.singleDeviceNotice =
@@ -57,15 +62,14 @@ class AccountSetupSingleDeviceAutoAckTest {
                             discoveryComplete = true,
                         )
                 }
-            var ackedAfterPersist = false
+            var ackedAfterDurableCommit = false
             val client =
                 FakeSetupClient(snapshot).apply {
                     executeResult = {
-                        // Offer must ALREADY be persisted on disk when MDK receives the acknowledgement.
-                        assertEquals(DeviceLinkOfferStage.Offer, offers.stage(accountId))
-                        ackedAfterPersist = true
-                        // Simulate process death before Chats activation by returning a ready snapshot while onReady
-                        // never finishes activating.
+                        // Offer must ALREADY be synchronously committed to disk (not queued via apply()) before ack.
+                        val coldReader = DeviceLinkOffers(commitOnlyPreferences(committedDisk))
+                        assertEquals(DeviceLinkOfferStage.Offer, coldReader.stage(accountId))
+                        ackedAfterDurableCommit = true
                         setupSnapshot(revision = 4uL, ready = true).also { next -> current = next }
                     }
                 }
@@ -78,20 +82,20 @@ class AccountSetupSingleDeviceAutoAckTest {
                     { false },
                     {},
                     onBeforeAutoAcknowledgeSingleDevice = { notice ->
-                        offers.recordSignInSync(accountId, foundOtherInstallation(notice))
+                        val found = foundOtherInstallation(notice)
+                        trackedOffers.recordSignInSync(accountId, found) &&
+                            sharedOffers.recordSignInSync(accountId, found)
                     },
                 )
             controller.reconnect()
             runCurrent()
-            assertEquals(true, ackedAfterPersist)
+            assertEquals(true, ackedAfterDurableCommit)
             controller.close()
 
-            // Fresh DeviceLinkOffers reading persisted SharedPreferences (simulating cold restart after process death).
-            val prefs = context.getSharedPreferences(DeviceLinkOffers.PREFERENCES_NAME, Context.MODE_PRIVATE)
-            val afterRestart = DeviceLinkOffers(prefs)
-            assertEquals(DeviceLinkOfferStage.Offer, afterRestart.stage(accountId))
+            // Fresh DeviceLinkOffers backed only by synchronously committed disk state (cold restart after death).
+            val coldStage = DeviceLinkOffers(commitOnlyPreferences(committedDisk)).stage(accountId)
+            assertEquals(DeviceLinkOfferStage.Offer, coldStage)
 
-            // Mounting DeviceLinkOfferHost on Chats displays "Link this device?".
             val summary = AccountSummaryFfi("personal", accountId, true, false, false, true, false)
             val app =
                 WhiteNoiseAppState(
@@ -105,8 +109,8 @@ class AccountSetupSingleDeviceAutoAckTest {
             compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.link_offer_title)).assertIsDisplayed()
             compose.onNodeWithText(context.getString(R.string.link_offer_detail)).assertIsDisplayed()
-            offers.clear(accountId)
-            assertNull(afterRestart.stage(accountId))
+            sharedOffers.clear(accountId)
+            assertNull(sharedOffers.stage(accountId))
         }
 
     /** Tapping Not now after auto-ack sets Reminder; finish() must not overwrite Reminder back to Offer. */
@@ -176,4 +180,61 @@ class AccountSetupSingleDeviceAutoAckTest {
             offers.clear(accountId)
             assertNull(offers.stage(accountId))
         }
+
+    /**
+     * A SharedPreferences view backed strictly by synchronously committed entries: [SharedPreferences.Editor.commit]
+     * flushes to [committedDisk], while [SharedPreferences.Editor.apply] leaves [committedDisk] untouched so process
+     * death before async flush is faithfully reproduced.
+     */
+    private fun commitOnlyPreferences(committedDisk: MutableMap<String, String>): SharedPreferences =
+        Proxy.newProxyInstance(
+            SharedPreferences::class.java.classLoader,
+            arrayOf(SharedPreferences::class.java),
+        ) { _, method, args ->
+            when (method.name) {
+                "getString" -> committedDisk[args[0] as String] ?: args[1] as? String
+                "getAll" -> HashMap(committedDisk)
+                "edit" -> commitOnlyEditor(committedDisk)
+                else -> error("Unexpected SharedPreferences call: ${method.name}")
+            }
+        } as SharedPreferences
+
+    private fun commitOnlyEditor(committedDisk: MutableMap<String, String>): SharedPreferences.Editor {
+        val stagedPut = mutableMapOf<String, String>()
+        val stagedRemove = mutableSetOf<String>()
+        var cleared = false
+        return Proxy.newProxyInstance(
+            SharedPreferences.Editor::class.java.classLoader,
+            arrayOf(SharedPreferences.Editor::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "putString" -> {
+                    val k = args[0] as String
+                    val v = args[1] as? String
+                    if (v == null) stagedRemove += k else stagedPut[k] = v
+                    proxy
+                }
+                "remove" -> {
+                    val k = args[0] as String
+                    stagedPut.remove(k)
+                    stagedRemove += k
+                    proxy
+                }
+                "clear" -> {
+                    cleared = true
+                    stagedPut.clear()
+                    stagedRemove.clear()
+                    proxy
+                }
+                "commit" -> {
+                    if (cleared) committedDisk.clear()
+                    stagedRemove.forEach { committedDisk.remove(it) }
+                    committedDisk.putAll(stagedPut)
+                    true
+                }
+                "apply" -> Unit
+                else -> error("Unexpected SharedPreferences.Editor call: ${method.name}")
+            }
+        } as SharedPreferences.Editor
+    }
 }

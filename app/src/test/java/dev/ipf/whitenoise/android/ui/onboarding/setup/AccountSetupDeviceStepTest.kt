@@ -129,14 +129,33 @@ class AccountSetupDeviceStepTest {
             }
         val idleUnknown = resolveStageProgress(AccountSetupState(snapshot = unknown, busy = false))
         val busyUnknown = resolveStageProgress(AccountSetupState(snapshot = unknown, busy = true))
+        val readyAfterUnknown =
+            setupSnapshot(ready = true).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(OnboardingDeviceDiscoveryFfi.UNKNOWN, discoveryComplete = true)
+            }
+        val readyUnknown = resolveStageProgress(AccountSetupState(snapshot = readyAfterUnknown, busy = false))
         assertEquals(6, idleUnknown.total)
         assertEquals(6, busyUnknown.total)
+        assertEquals(6, readyUnknown.total)
+        assertEquals(6, readyUnknown.completed)
 
         val autoAck = foundSignInsSnapshot(discoveryComplete = true)
         val idleAuto = resolveStageProgress(AccountSetupState(snapshot = autoAck, busy = false))
         val busyAuto = resolveStageProgress(AccountSetupState(snapshot = autoAck, busy = true))
+        val readyAfterAuto =
+            setupSnapshot(ready = true).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(
+                        OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                        discoveryComplete = true,
+                    )
+            }
+        val readyAuto = resolveStageProgress(AccountSetupState(snapshot = readyAfterAuto, busy = false))
         assertEquals(5, idleAuto.total)
         assertEquals(5, busyAuto.total)
+        assertEquals(5, readyAuto.total)
+        assertEquals(5, readyAuto.completed)
     }
 
     /** When discovery is incomplete, found keys are stated once and explained without auto-acknowledging. */
