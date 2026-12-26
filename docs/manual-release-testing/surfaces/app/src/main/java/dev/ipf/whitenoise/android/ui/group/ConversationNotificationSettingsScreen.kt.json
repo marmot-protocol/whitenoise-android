@@ -64,14 +64,6 @@
         ]
       },
       {
-        "surface": "Chat alert save failure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
-        "anchor": "R.string.toast_notification_scope_update_failed",
-        "test_ids": [
-          "NTF-031"
-        ]
-      },
-      {
         "surface": "Chat alerts ConversationNotificationSettingsScreen.kt notification_alerts_detail",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
         "anchor": "R.string.notification_alerts_detail",

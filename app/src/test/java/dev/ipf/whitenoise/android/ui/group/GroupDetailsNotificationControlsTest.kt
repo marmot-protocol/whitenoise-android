@@ -26,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -47,6 +48,10 @@ class GroupDetailsNotificationControlsTest {
         verifyCategoryControls(darkTheme = true, amoled = true, suffix = "_amoled")
     }
 
+    /**
+     * Opens the chat's Notifications page, turns Group messages and Reactions off, then Group messages back on, and
+     * checks the saved choices, the switches and the screenshots along the way.
+     */
     private fun verifyCategoryControls(
         darkTheme: Boolean = false,
         amoled: Boolean = false,
@@ -82,13 +87,13 @@ class GroupDetailsNotificationControlsTest {
             composeRule.onRoot().captureRoboImage("src/test/snapshots/group_notify_new_all$suffix.png")
         }
         composeRule.onNodeWithTag(messagesTag).performClick()
-        composeRule.waitUntil(5_000) {
+        awaitSaved {
             ConversationAlertPreferences(context)
                 .choice(ACCOUNT_REF, groupId, NotificationChannelSpec.GROUP_MESSAGES) == false &&
                 alertControlReady(messagesTag, ToggleableState.Off)
         }
         composeRule.onNodeWithTag(reactionsTag).performClick()
-        composeRule.waitUntil(5_000) {
+        awaitSaved {
             ConversationAlertPreferences(context)
                 .choice(ACCOUNT_REF, groupId, NotificationChannelSpec.REACTIONS) == false &&
                 alertControlReady(reactionsTag, ToggleableState.Off)
@@ -104,13 +109,23 @@ class GroupDetailsNotificationControlsTest {
         assertEquals(false, restored.choice(ACCOUNT_REF, groupId, NotificationChannelSpec.GROUP_MESSAGES))
         assertEquals(false, restored.choice(ACCOUNT_REF, groupId, NotificationChannelSpec.REACTIONS))
         composeRule.onNodeWithTag(messagesTag).performClick()
-        composeRule.waitUntil(5_000) {
+        awaitSaved {
             ConversationAlertPreferences(context)
                 .choice(ACCOUNT_REF, groupId, NotificationChannelSpec.GROUP_MESSAGES) == true &&
                 alertControlReady(messagesTag, ToggleableState.On)
         }
         composeRule.onNodeWithTag(messagesTag).assertIsOn()
     }
+
+    /**
+     * Waits for [condition] while idling the main looper, where the account-owned alert save resumes after its I/O —
+     * the rule's `waitUntil` never idles it.
+     */
+    private fun awaitSaved(condition: () -> Boolean) =
+        composeRule.waitUntil(5_000) {
+            ShadowLooper.idleMainLooper()
+            condition()
+        }
 
     private fun alertControlReady(
         tag: String,

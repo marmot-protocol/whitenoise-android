@@ -1,9 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatNotificationModeFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.ConversationAlertPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
 /** The categories a mentions-only chat keeps silent unless the user turned one on. */
@@ -89,26 +91,58 @@ internal fun WhiteNoiseAppState.lastWrittenNotifyMode(
 ): ChatNotifyMode? = chatMuteRepository.modeWrites.value[accountRef to groupIdHex]?.toChatNotifyMode()
 
 /**
- * Saves one chat category choice. Turning on a non-mention category reads MDK's mode first. In a mentions-only
- * chat it saves the chat's other non-mention categories off, moves MDK to All, and only then saves the choice, so
- * a failed MDK write leaves the switch off. Returns false when any step fails or the mode cannot be read.
+ * Saves one chat category choice for [accountRef] on the account-owned mutation scope, so leaving the screen that
+ * asked for it cannot stop the save between MDK's mode write and the category write. The caller may stop waiting —
+ * the save still finishes. A request made after the account or runtime changed is refused without writing, and a
+ * failure is reported only while both are still current. Returns whether the choice was saved.
  */
-@Suppress("ReturnCount") // Each write must succeed before the next one runs.
 internal suspend fun WhiteNoiseAppState.saveAlertChoice(
     accountRef: String,
     groupIdHex: String,
     channel: NotificationChannelSpec,
     enabled: Boolean,
 ): Boolean {
-    val preferences = conversationAlertPreferences
-    if (enabled && channel in nonMentionChannels) {
-        val mode = conversationNotifyModeOrNull(accountRef, groupIdHex) ?: return false
-        if (mode == ChatNotifyMode.MENTIONS_ONLY && !leaveMentionsOnly(accountRef, groupIdHex, channel)) return false
-    }
-    return withContext(Dispatchers.IO) { preferences.setEnabled(accountRef, groupIdHex, channel, enabled) }
+    val runtime = runtimeGeneration
+    val ownsSession = { activeAccountRef == accountRef && runtimeGeneration == runtime }
+    if (!ownsSession()) return false
+    return mutationsScope
+        .async {
+            writeAlertChoice(accountRef, groupIdHex, channel, enabled).also { saved ->
+                if (!saved && ownsSession()) present(R.string.toast_notification_scope_update_failed)
+            }
+        }.await()
 }
 
-/** Saves the other non-mention categories off, then moves MDK to All. Returns whether both were confirmed. */
+/**
+ * Writes one chat category choice. Turning on a non-mention category reads MDK's mode first, and in a mentions-only
+ * chat it goes through [leaveMentionsOnly]. Returns false when any step fails or the mode cannot be read.
+ */
+private suspend fun WhiteNoiseAppState.writeAlertChoice(
+    accountRef: String,
+    groupIdHex: String,
+    channel: NotificationChannelSpec,
+    enabled: Boolean,
+): Boolean {
+    val leavesMentionsOnly =
+        enabled &&
+            channel in nonMentionChannels &&
+            (conversationNotifyModeOrNull(accountRef, groupIdHex) ?: return false) == ChatNotifyMode.MENTIONS_ONLY
+    return if (leavesMentionsOnly) {
+        leaveMentionsOnly(accountRef, groupIdHex, channel)
+    } else {
+        withContext(Dispatchers.IO) {
+            conversationAlertPreferences.setEnabled(accountRef, groupIdHex, channel, enabled)
+        }
+    }
+}
+
+/**
+ * Turns [channel] on in a mentions-only chat: saves the chat's other non-mention categories off, moves MDK to All,
+ * then saves [channel] on. When a step after MDK took All fails, MDK goes back to direct mentions only, so the chat
+ * never keeps All without the category the user asked for. The other categories stay saved off, which is what
+ * mentions-only already gave them. Returns whether every step was confirmed.
+ */
+@Suppress("ReturnCount") // Each write must succeed before the next one runs.
 private suspend fun WhiteNoiseAppState.leaveMentionsOnly(
     accountRef: String,
     groupIdHex: String,
@@ -118,8 +152,14 @@ private suspend fun WhiteNoiseAppState.leaveMentionsOnly(
         withContext(Dispatchers.IO) {
             conversationAlertPreferences.pinMentionsOnlyDefaults(accountRef, groupIdHex, except = channel)
         }
+    if (!pinned) return false
     val all = ChatNotificationModeFfi.ALL
-    return pinned &&
-        chatMuteRepository.setMode(accountRef, groupIdHex, all).getOrNull()?.mode == all &&
-        withContext(Dispatchers.IO) { chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, null) }
+    if (chatMuteRepository.setMode(accountRef, groupIdHex, all).getOrNull()?.mode != all) return false
+    val saved =
+        withContext(Dispatchers.IO) {
+            chatMutePreferences.confirmNotifyModeMigrated(accountRef, groupIdHex, null) &&
+                conversationAlertPreferences.setEnabled(accountRef, groupIdHex, channel, true)
+        }
+    if (!saved) chatMuteRepository.setMode(accountRef, groupIdHex, ChatNotificationModeFfi.DIRECT_MENTIONS_ONLY)
+    return saved
 }

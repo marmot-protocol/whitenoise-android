@@ -9,7 +9,7 @@
         "anchor": "migrateLegacyNotifyModes",
         "test_ids": [
           "NTF-012",
-          "NTF-072"
+          "NTF-079"
         ]
       },
       {
@@ -17,7 +17,17 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateChatNotifyMode.kt",
         "anchor": "saveAlertChoice",
         "test_ids": [
-          "NTF-072"
+          "NTF-079"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "Chat alert save failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateChatNotifyMode.kt",
+        "anchor": "R.string.toast_notification_scope_update_failed",
+        "test_ids": [
+          "NTF-031"
         ]
       }
     ]

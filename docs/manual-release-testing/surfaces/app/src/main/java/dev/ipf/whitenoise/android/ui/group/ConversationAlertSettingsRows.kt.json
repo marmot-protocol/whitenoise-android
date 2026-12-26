@@ -30,14 +30,6 @@
     ],
     "settings_controls": [
       {
-        "surface": "Chat category preference save failure",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationAlertSettingsRows.kt",
-        "anchor": "R.string.toast_notification_scope_update_failed",
-        "test_ids": [
-          "NTF-031"
-        ]
-      },
-      {
         "surface": "Paused category explanation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationAlertSettingsRows.kt",
         "anchor": "R.string.notification_alert_paused",

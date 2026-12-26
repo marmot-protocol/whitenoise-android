@@ -26,7 +26,10 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsSwitch
 import kotlinx.coroutines.launch
 
-/** Binary alert choices, with the same controls for direct and group conversations. */
+/**
+ * Binary alert choices, with the same controls for direct and group conversations. A save runs in the account-owned
+ * [saveAlertChoice], which outlives this screen and reports its own failure, so the screen only waits to re-enable.
+ */
 @Composable
 internal fun ConversationAlertControls(
     appState: WhiteNoiseAppState,
@@ -65,11 +68,8 @@ internal fun ConversationAlertControls(
             if (accountRef != null && !saving) {
                 saving = true
                 scope.launch {
-                    val saved = appState.saveAlertChoice(accountRef, groupIdHex, channel, enabled)
+                    appState.saveAlertChoice(accountRef, groupIdHex, channel, enabled)
                     saving = false
-                    if (!saved && appState.activeAccountRef == accountRef) {
-                        appState.present(R.string.toast_notification_scope_update_failed)
-                    }
                 }
             }
         },
