@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">¿Guardar primero tu clave privada?</string>
+    <string name="sign_out_and_wipe_backup_body">White Noise no tiene constancia de ninguna copia guardada de la clave privada de esta cuenta. Al borrar se elimina la clave guardada en este dispositivo y, sin una copia, no podrás volver a entrar en esta cuenta.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Borrar sin guardar</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">White Noise no tiene constancia de ninguna copia guardada de tu clave privada. Sin ella no podrás volver a entrar en esta cuenta, y los grupos, mensajes y medios anteriores desaparecen de este dispositivo.</string>
+    <string name="sign_out_and_wipe_auth_title">Confirma tu identidad para borrar esta cuenta</string>
+</resources>

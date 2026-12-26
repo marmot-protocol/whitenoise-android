@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -168,6 +169,15 @@ internal class ChatListMemberFetches(
             inFlightCompletions.putIfAbsent(groupIdHex, CompletableDeferred())
         }
     }
+
+    /**
+     * The claims now held on [groupIds]. Each completes with whether it ended as a real read, even a failed one, rather
+     * than being left or discarded.
+     */
+    fun claimsOf(groupIds: Collection<String>): Map<String, Deferred<Boolean>> =
+        groupIds
+            .mapNotNull { id -> inFlightCompletions[id]?.let { id to it } }
+            .toMap()
 
     /** Releases a claim taken by [markInFlight]; [read] is false when its holder left or its result was discarded. */
     fun finishInFlight(

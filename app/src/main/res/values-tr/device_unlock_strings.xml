@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_unlock_cancelled">Kilit açma iptal edildi. Hiçbir şey değişmedi.</string>
+    <string name="device_unlock_interrupted">Kilit açma yarıda kesildi. Tekrar deneyin.</string>
+    <string name="device_unlock_failed">Kilit açma onaylanamadı. Tekrar deneyin.</string>
+</resources>

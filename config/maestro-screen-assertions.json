@@ -2993,6 +2993,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "symbol": "GroupMemberRemovalReview",
+      "bindings": [
+        {
+          "case": "groups-members-select-cancel",
+          "selector": {
+            "text": "Remove 1 member\\?"
+          },
+          "scope": "The confirmation for selected members, opened from the selection bar of a six-account native group and dismissed with Cancel. No membership change is confirmed or sent.",
+          "entry_assertion": {
+            "text": "Remove 1 member\\?"
+          },
+          "opened_by": {
+            "id": "chat_info.member_selection.remove"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
       "symbol": "GroupPendingInviteRow",
       "bindings": [
@@ -3779,6 +3798,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+      "symbol": "UnsavedKeyWipeStep",
+      "bindings": [
+        {
+          "case": "accounts-wipe-sheet-back",
+          "selector": {
+            "text": "Save your private key first[?]"
+          },
+          "scope": "the generated account has no saved copy of its key recorded, so the backup step opens first; Wipe without saving continues to the disclosure, which is cancelled before confirmation or native destructive action.",
+          "entry_assertion": {
+            "text": "Save your private key first[?]"
+          },
+          "opened_by": {
+            "text": "Sign out & wipe"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "symbol": "SignOutAndWipeSheet",
       "bindings": [
@@ -3792,7 +3830,7 @@
             "text": "What gets destroyed"
           },
           "opened_by": {
-            "text": "Sign out & wipe"
+            "text": "Wipe without saving"
           }
         }
       ]
@@ -3811,7 +3849,7 @@
             "text": "What gets destroyed"
           },
           "opened_by": {
-            "text": "Sign out & wipe"
+            "text": "Wipe without saving"
           }
         }
       ]

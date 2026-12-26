@@ -1,0 +1,83 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "AccountWipeExplanation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "fun AccountWipeExplanation(",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "UnsavedKeyWipeStep",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "fun UnsavedKeyWipeStep(",
+        "test_ids": [
+          "ACC-014"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:sign_out_and_wipe_backup_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "R.string.sign_out_and_wipe_backup_title",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "string:sign_out_and_wipe_backup_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "R.string.sign_out_and_wipe_backup_body",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "string:sign_out_and_wipe_backup_wipe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "R.string.sign_out_and_wipe_backup_wipe",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "string:private_key_reminder_save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "R.string.private_key_reminder_save",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "string:cancel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "R.string.cancel",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "button:profile_keys.wipe_backup_save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "WIPE_BACKUP_SAVE_TAG",
+        "test_ids": [
+          "ACC-014"
+        ]
+      },
+      {
+        "surface": "button:profile_keys.wipe_backup_wipe",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+        "anchor": "WIPE_BACKUP_WIPE_TAG",
+        "test_ids": [
+          "ACC-014"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -43,7 +43,10 @@
     <!-- The folder a command ran in. %1$s is the path. -->
     <string name="agent_tool_cwd">In %1$s</string>
     <!-- The agent shortened a command's output. %1$d is the full number of characters. -->
-    <string name="agent_tool_output_cut">Output shortened. Full length: %1$d characters.</string>
+    <plurals name="agent_tool_output_cut">
+        <item quantity="one">Output shortened. Full length: %1$d character.</item>
+        <item quantity="other">Output shortened. Full length: %1$d characters.</item>
+    </plurals>
     <!-- The agent left out some file changes because the update was too large. -->
     <plurals name="agent_tool_diffs_cut">
         <item quantity="one">%1$d more file left out</item>

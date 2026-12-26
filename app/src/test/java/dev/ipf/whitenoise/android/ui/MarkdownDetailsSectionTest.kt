@@ -82,6 +82,62 @@ class MarkdownDetailsSectionTest {
         assertEquals(blocks, groups.map { (it as MarkdownRenderGroup.Plain).block })
     }
 
+    /** Verifies an unclosed inner opener still takes the next close, leaving its outer opener unclosed. */
+    @Test fun unclosedInnerOpenerTakesTheNextClose() {
+        val outerOpener = paragraph("<details>", "<summary>Outer</summary>")
+        val body = paragraph("body")
+        val groups =
+            groupMarkdownDetailsBlocksWithSource(
+                listOf(outerOpener, paragraph("<details>", "<summary>Inner</summary>"), body, paragraph("</details>")),
+            )
+        assertEquals(
+            listOf(MarkdownRenderGroup.Plain(outerOpener), MarkdownRenderGroup.Details("Inner", listOf(body))),
+            groups.groups,
+        )
+        assertEquals(listOf(0, 1), groups.sourceIndices)
+    }
+
+    /**
+     * Verifies grouping reads each block, and each line of a long paragraph, a bounded number of times however many
+     * unclosed openers come before it (#6393).
+     */
+    @Test fun unclosedOpenersDoNotRereadLaterParagraphs() {
+        var lineReads = 0
+        val lines =
+            object : AbstractList<MarkdownInlineFfi>() {
+                override val size = MARKDOWN_MAX_CONTAINER_SIBLINGS
+
+                /** Counts the read and returns alternating text lines and soft breaks. */
+                override fun get(index: Int): MarkdownInlineFfi {
+                    lineReads++
+                    return if (index % 2 == 0) MarkdownInlineFfi.Text("line $index") else MarkdownInlineFfi.SoftBreak
+                }
+            }
+        val longParagraph = MarkdownBlockFfi.Paragraph(lines)
+        val opener = paragraph("<details>")
+        var blockReads = 0
+        val blocks =
+            object : AbstractList<MarkdownBlockFfi>() {
+                override val size = MARKDOWN_MAX_CONTAINER_SIBLINGS
+
+                /** Counts the read and returns alternating openers and long paragraphs. */
+                override fun get(index: Int): MarkdownBlockFfi {
+                    blockReads++
+                    return if (index % 2 == 0) opener else longParagraph
+                }
+            }
+
+        val groups = groupMarkdownDetailsBlocks(blocks)
+        val groupingBlockReads = blockReads
+        val groupingLineReads = lineReads
+
+        val expected = List(blocks.size) { if (it % 2 == 0) opener else longParagraph }
+        assertEquals(expected.map { MarkdownRenderGroup.Plain(it) }, groups)
+        val readLines = blocks.size / 2 * lines.size
+        assertTrue("read $groupingBlockReads blocks", groupingBlockReads <= MAX_READS_PER_BLOCK * blocks.size)
+        assertTrue("read $groupingLineReads lines", groupingLineReads <= MAX_READS_PER_LINE * readLines)
+    }
+
     @Test fun plainBlocksArePassedThroughUngrouped() {
         val blocks = listOf(paragraph("just prose"), heading("x"))
         val groups = groupMarkdownDetailsBlocks(blocks)
@@ -219,5 +275,14 @@ class MarkdownDetailsSectionTest {
                 ),
             ),
         )
+    }
+
+    private companion object {
+        // Grouping reads each block once to classify it and once to emit it.
+        const val MAX_READS_PER_BLOCK = 3
+
+        // Classifying a paragraph reads each of its lines once, plus its first and last line for the one-paragraph
+        // disclosure check. Rereading every later paragraph for each opener read each line over 100 times here.
+        const val MAX_READS_PER_LINE = 2
     }
 }

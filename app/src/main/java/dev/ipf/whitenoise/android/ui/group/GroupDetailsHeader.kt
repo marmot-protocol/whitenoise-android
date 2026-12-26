@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.IdentityHeader
 import dev.ipf.whitenoise.android.ui.common.IdentityName
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
+import dev.ipf.whitenoise.android.ui.common.viewPictureButton
 import dev.ipf.whitenoise.android.ui.profile.AvatarFullScreenViewer
 import dev.ipf.whitenoise.android.ui.profile.rememberAvatarImageAvailable
 import dev.ipf.whitenoise.android.ui.settings.CopyablePublicKey
@@ -107,11 +108,7 @@ internal fun GroupDetailsHeader(
                         Modifier
                             .testTag("chat_info.avatar")
                             .clip(CircleShape)
-                            .clickable(
-                                enabled = avatarImageAvailable,
-                                onClickLabel = stringResource(R.string.profile_view_picture),
-                                role = Role.Button,
-                            ) { viewerOpen = true },
+                            .viewPictureButton(avatarImageAvailable) { viewerOpen = true },
                 ) {
                     Avatar(
                         title = title,
