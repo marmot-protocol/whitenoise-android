@@ -2,19 +2,23 @@ package dev.ipf.whitenoise.android.ui.common
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.whitenoise.android.state.picturesOfPeopleIn
+import dev.ipf.whitenoise.android.state.ChatPictures
+import dev.ipf.whitenoise.android.state.PeoplePictures
 import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.FOURTH_MEMBER
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_MEMBER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.PendingInviteAvatarFetchGuardTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,11 +65,41 @@ class DefaultPicturePermissionTest {
         checks.await(OTHER_PICTURE_URL)
     }
 
-    /** Someone no chat knows was found in another way, so nothing withholds their picture. */
+    /** No loaded chat knowing someone is no reason to load, because the chat they are from may not be loaded. */
     @Test
-    fun aPersonNoChatKnowsLoads() {
+    fun aPersonNoChatKnowsWaitsForAReason() {
         drawSomeoneKnownFrom(INVITER) { left() }
+        checks.assertNone("nobody knows them")
+        composeRule.runOnIdle { stage.knownFrom(stage.otherGroup(), OTHER_MEMBER) }
         checks.await(OTHER_PICTURE_URL)
+    }
+
+    /** The other person of a joined direct chat is known by MDK's presentation of it, before its members are read. */
+    @Test
+    fun thePeerOfAJoinedDirectChatIsKnownBeforeItsMembersAreRead() {
+        drawSomeoneKnownFrom(INVITER) { left() }
+        checks.assertNone("before")
+        composeRule.runOnIdle { stage.showsDirectChatWith(OTHER_MEMBER) }
+        checks.await(OTHER_PICTURE_URL)
+    }
+
+    /**
+     * Asking whether a picture may load is only a question. It must not look the person up, not even in MDK's store,
+     * because the screens ask it for everyone they list. FOURTH_MEMBER's profile was never read.
+     */
+    @Test
+    fun askingLooksNobodyUp() {
+        drawSomeoneKnownFrom(INVITER, OTHER_MEMBER, FOURTH_MEMBER) { left() }
+        val state = stage.fixture.state
+        val lookups = stage.fixture.profileLookups
+        lookups.clear()
+        val permissions = listOf(PeoplePictures(state, ACCOUNT_REF), ChatPictures(state, ACCOUNT_REF, GROUP))
+        composeRule.runOnIdle { permissions.forEach { it.allows(FOURTH_MEMBER) } }
+        checks.settle()
+        assertEquals("while asking", emptyList<String>(), lookups.toList())
+
+        composeRule.runOnIdle { state.contactAvatarSource(FOURTH_MEMBER) }
+        checks.settleUntil("drawing the person does look them up") { FOURTH_MEMBER in lookups }
     }
 
     /** A row made from chats waits while the app has no chat list, and loads once the next one knows the person. */
@@ -73,7 +107,7 @@ class DefaultPicturePermissionTest {
     fun aRowMadeFromChatsHearsOfTheNextChatList() {
         val joined = stage.open(direct = false, otherMemberKnown = true) { accepted() }.group
         val state = stage.fixture.state
-        drawHana { WithPicturePermission(remember { state.picturesOfPeopleIn(emptyList()) }, it) }
+        drawHana { WithPicturePermission(rememberPicturesOfPeopleIn(state, chats = emptyList()), it) }
         checks.assertNone("without a chat list")
         composeRule.runOnIdle {
             stage.attachChatList(joined)

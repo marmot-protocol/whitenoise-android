@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -28,7 +30,6 @@ import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
@@ -91,8 +92,8 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
                 Page { NewGroupRecipientPickerScreen(people.fixture.state, remember { mutableStateListOf() }, {}, {}) }
             }
         }
-        settle()
-        assertEquals(setOf(OTHER_PICTURE_URL), people.checks.all())
+        composeRule.onNodeWithText("Hana").assertExists()
+        people.checks.awaitDrawn(OTHER_PICTURE_URL)
         capture("new_group_people_light")
     }
 
@@ -116,9 +117,9 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
                 }
             }
         }
-        settle()
         composeRule.onNodeWithText("Cinema").assertExists()
-        assertEquals(setOf(GROUP_PICTURE_URL), (group.requests + direct.requests).toSet())
+        PictureRequestChecks(composeRule, direct).assertNone("the direct chat")
+        PictureRequestChecks(composeRule, group).awaitDrawn(GROUP_PICTURE_URL)
         capture("archived_$name")
     }
 
@@ -132,8 +133,7 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
         composeRule.setContent {
             group.Shell(chat) { Page { GroupDetailsScreen(group.state, chat, onBack = {}, onLeft = {}) } }
         }
-        settle()
-        assertEquals(requested, group.requests.toSet())
+        PictureRequestChecks(composeRule, group).awaitDrawn(*requested.toTypedArray())
         capture(name)
     }
 
@@ -159,20 +159,25 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/left_chat_$name.png")
     }
 
-    /** Lets image loads that already started reach the page. */
-    private fun settle() {
-        repeat(10) {
-            composeRule.waitForIdle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
+    /** Waits until exactly [pictures] were requested and are on the page, or until it can ask for none any more. */
+    private fun PictureRequestChecks.awaitDrawn(vararg pictures: String) {
+        await(*pictures)
+        settleUntil("${pictures.toList()} are drawn") { (publishedPixels() > 0) == pictures.isNotEmpty() }
+    }
+
+    /** How many pixels of the page can only come from a [publishedImage]. */
+    private fun publishedPixels(): Int {
+        val page = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val pixels = IntArray(page.width * page.height)
+        page.getPixels(pixels, 0, page.width, 0, 0, page.width, page.height)
+        return pixels.count { it == PERSON_COLOR || it == PUBLISHED_COLOR }
     }
 
     /** A plain picture with a dot, which cannot be mistaken for initials. */
     private fun publishedImage(url: String): ByteArray {
         val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
         Canvas(bitmap).run {
-            drawColor(if (url == PICTURE_URL) Color.rgb(200, 80, 30) else Color.rgb(20, 90, 160))
+            drawColor(if (url == PICTURE_URL) PERSON_COLOR else PUBLISHED_COLOR)
             drawCircle(100f, 100f, 50f, Paint().apply { color = Color.WHITE })
         }
         return ByteArrayOutputStream()
@@ -182,5 +187,7 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
 
     private companion object {
         const val LEFT_GROUP_PICTURE_URL = "https://pictures.example/left-book-club.png"
+        val PERSON_COLOR = Color.rgb(200, 80, 30)
+        val PUBLISHED_COLOR = Color.rgb(20, 90, 160)
     }
 }

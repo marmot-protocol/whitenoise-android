@@ -26,6 +26,9 @@ internal class HeldPictureDownloads(
      */
     val holdEverySlot: Boolean get() = started.count == 0L
 
+    /** Whether these downloads still wait for [release]. */
+    val holding: Boolean get() = answered.count > 0L
+
     /** The image of [url], which waits while [url] is one of the pictures from elsewhere. */
     fun answer(url: String): ByteArray {
         if (url in urls) await()

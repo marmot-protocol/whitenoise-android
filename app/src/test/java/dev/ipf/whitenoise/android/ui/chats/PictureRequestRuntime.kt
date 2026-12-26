@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AvatarBytesFfi
 import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.GroupConversationSnapshotFfi
 import dev.ipf.marmotkit.GroupInviteDeclineResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
@@ -16,7 +17,6 @@ import dev.ipf.whitenoise.android.state.testGroupMutationResult
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
-import kotlinx.coroutines.runBlocking
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.Continuation
@@ -28,6 +28,9 @@ import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
  * not started does.
  */
 internal class PictureRequestRuntime {
+    /** The app's calls that are still on their way to [runtime]. */
+    val workers = PictureWorkers()
+
     /** The picture downloads MDK was asked for. */
     val requests = CopyOnWriteArrayList<String>()
 
@@ -89,6 +92,11 @@ internal class PictureRequestRuntime {
                 group?.let { details.copy(group = it) }
                     ?: failSuspendedNativeCall(args, MarmotKitException.UnknownGroup(checkNotNull(args)[1] as String))
             },
+            "groupConversationSnapshot" to { _ ->
+                val answer = testGroupMutationResult(members, listOf(ACCOUNT), ACCOUNT, ACCOUNT_REF)
+                val details = answer.details.copy(group = checkNotNull(group).copy(admins = listOf(ACCOUNT)))
+                GroupConversationSnapshotFfi(details, answer.managementState)
+            },
             "groupMembers" to { _ ->
                 members.map { AppGroupMemberRecordFfi(it, account = null, local = it == ACCOUNT) }
             },
@@ -129,7 +137,7 @@ internal class PictureRequestRuntime {
         answer: suspend () -> Any?,
     ): Any? {
         @Suppress("UNCHECKED_CAST")
-        val caller = arguments?.lastOrNull() as? Continuation<Any?> ?: return runBlocking { answer() }
+        val caller = arguments?.lastOrNull() as? Continuation<Any?> ?: return workers.keepThreadFor(answer)
         return answer.startCoroutineUninterceptedOrReturn(caller)
     }
 

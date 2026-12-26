@@ -14,14 +14,13 @@ import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +39,9 @@ import org.robolectric.annotation.GraphicsMode
 class PendingInviteListPicturesTest {
     @get:Rule
     val composeRule = createComposeRule()
-    private val invited = InvitedProfileFixture(runtime = PictureRequestRuntime().runtime)
+    private val native = PictureRequestRuntime()
+    private val invited = InvitedProfileFixture(native = native)
+    private val checks = PictureRequestChecks(composeRule, invited, native)
     private val conversation = invited.conversation()
     private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
 
@@ -83,11 +84,10 @@ class PendingInviteListPicturesTest {
         list: @Composable (ConversationController) -> Unit,
     ) {
         show(person, list)
-        assertEquals(emptyList<String>(), invited.requests.toList())
+        checks.assertNone()
 
         composeRule.runOnIdle { scope.launch { conversation.acceptInvite(notify = false) } }
-        repeat(20) { if (invited.requests.isEmpty()) settle() }
-        assertEquals(setOf(PICTURE_URL), invited.requests.toSet())
+        checks.await(PICTURE_URL)
     }
 
     /** Checks that [list] loads the private photo of [person] from this device and asks for no picture. */
@@ -101,30 +101,23 @@ class PendingInviteListPicturesTest {
         AvatarImageLoader.clearStoredAvatars()
 
         show(person, list)
-        repeat(20) { if (AvatarImageLoader.peek(photo) == null) settle() }
-        assertNotNull(AvatarImageLoader.peek(photo))
-        assertEquals(emptyList<String>(), invited.requests.toList())
+        checks.settleUntil("the photo is loaded") { AvatarImageLoader.peek(photo) != null }
+        checks.assertNone()
     }
 
-    /** Draws [list] for the invitation and waits until it shows [person]. */
+    /** Draws [list] on the page of the invitation, as the app does, and waits until it shows [person]. */
     private fun show(
         person: SemanticsMatcher,
         list: @Composable (ConversationController) -> Unit,
     ) {
-        composeRule.setContent { invited.Shell(conversation) { list(conversation) } }
+        composeRule.setContent {
+            invited.Shell(conversation) {
+                ConversationScope(conversation, ACCOUNT_REF, conversation.group.groupIdHex) { list(conversation) }
+            }
+        }
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodes(person).fetchSemanticsNodes().isNotEmpty()
         }
-        settle()
-    }
-
-    /** Lets image loads that already started reach the recorder. */
-    private fun settle() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
     }
 
     private companion object {

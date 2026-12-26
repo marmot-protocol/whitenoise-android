@@ -11,8 +11,11 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.bannerRequest
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
 import dev.ipf.whitenoise.android.core.withholdsPictures
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
+import dev.ipf.whitenoise.android.state.ChatPictures
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -54,17 +57,13 @@ class QueuedChatPicturesTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val stage = ChatPictureStage(composeRule)
-    private val elsewhere = HeldPictureDownloads(stage.scope)
     private val fixture get() = stage.fixture
     private val native get() = stage.native
     private val checks get() = stage.checks
 
-    /** Lets every held download end, then releases the open chat and the image loader. */
+    /** Releases the open chat, the held downloads and the image loader. */
     @After
-    fun tearDown() {
-        elsewhere.release()
-        stage.close()
-    }
+    fun tearDown() = stage.close()
 
     /** Leaving closes the chat while pictures of every place wait. Once their turn comes, none is requested. */
     @Test
@@ -96,6 +95,24 @@ class QueuedChatPicturesTest {
     }
 
     /**
+     * The page can hear of a removal and be closed before the chat list hears of it. The pictures that wait keep the
+     * page's last word, while the list alone would let them load.
+     */
+    @Test
+    fun aRemovalThatOnlyTheClosedPageHeardOfStopsItsWaitingPictures() {
+        val chat = open()
+        stage.attachChatList(chat.group)
+        assertEquals(
+            NONE,
+            waitingRequests({ stage.HeaderAndSender(chat) }, PICTURE_URL, GROUP_PICTURE_URL) {
+                chat.applyGroupState(fixture.removed().withPicture())
+                chat.onCleared()
+            },
+        )
+        assertEquals("the list", true, ChatPictures(chat.appState, ACCOUNT_REF, GROUP).allows(INVITER))
+    }
+
+    /**
      * A picture whose turn comes while MDK still records the leave is not requested. If the leave is refused, the
      * place that is still on the screen asks once more.
      */
@@ -112,8 +129,7 @@ class QueuedChatPicturesTest {
         assertEquals(NONE, asked)
 
         answer.completeExceptionally(IllegalStateException("the relays are not reachable"))
-        repeat(20) { if (PICTURE_URL !in checks.all()) checks.settle() }
-        assertTrue("the user is still a member", PICTURE_URL in checks.all())
+        checks.settleUntil("the picture of a chat the user is still in") { PICTURE_URL in checks.all() }
     }
 
     /** The row of a chat the user leaves, or is removed from, while its picture waits. */
@@ -330,14 +346,17 @@ class QueuedChatPicturesTest {
         meanwhile: () -> Unit,
     ): Set<String> {
         checks.startOver()
-        checks.takeEverySlot(elsewhere)
+        checks.takeEverySlot()
         composeRule.runOnIdle { fixture.state.openSenderProfile(chat, INVITER) }
-        checks.settleUntil("the profile picture waits") { AvatarImageLoader.isInFlightForTest(PICTURE_URL) }
-        checks.settle()
+        val pictures = listOf(PICTURE_URL, bannerRequest(BANNER_URL, SCREEN_WIDTH_PX, MediaTrustDomain.Unique).cacheKey)
+        checks.settleUntil("the profile's picture and banner wait") {
+            pictures.all(AvatarImageLoader::isInFlightForTest)
+        }
         assertEquals("nothing is requested before its turn", NONE, asked())
         composeRule.runOnIdle { meanwhile() }
         composeRule.runOnIdle { fixture.state.clearPresentedProfile() }
-        releaseAndWait(PICTURE_URL)
+        checks.settle()
+        checks.giveBackEverySlot()
         return asked()
     }
 
@@ -389,9 +408,8 @@ class QueuedChatPicturesTest {
         meanwhile: () -> Unit,
     ): Set<String> {
         composeRule.runOnIdle { place = null }
-        checks.settle()
         checks.startOver()
-        checks.takeEverySlot(elsewhere)
+        checks.takeEverySlot()
         composeRule.runOnIdle {
             drawn++
             place = draw
@@ -404,15 +422,8 @@ class QueuedChatPicturesTest {
         assertEquals("nothing is requested before its turn", NONE, asked())
         meanwhile()
         checks.settle()
-        releaseAndWait(*pictures)
+        checks.giveBackEverySlot()
         return asked()
-    }
-
-    /** Ends the downloads from elsewhere and waits until none of [pictures] waits any more. */
-    private fun releaseAndWait(vararg pictures: String) {
-        elsewhere.release()
-        checks.settleUntil("every download had its turn") { pictures.none(AvatarImageLoader::isInFlightForTest) }
-        checks.settle()
     }
 
     /** Every request except the pictures from elsewhere. */
@@ -420,7 +431,7 @@ class QueuedChatPicturesTest {
 
     /** Opens a joined group whose places this test draws one at a time. */
     private fun open(group: InvitedProfileFixture.() -> AppGroupRecordFfi = { accepted().withPicture() }) =
-        stage.open(direct = false, image = elsewhere::answer, group = group).also { chat ->
+        stage.open(direct = false, image = stage.elsewhere::answer, group = group).also { chat ->
             stage.show(chat) { place?.let { draw -> key(drawn) { draw() } } }
         }
 
@@ -429,6 +440,9 @@ class QueuedChatPicturesTest {
 
     private companion object {
         val NONE = emptySet<String>()
+
+        /** The loader rounds a banner's width up, so the screen's own width names the banner of a profile on it. */
+        const val SCREEN_WIDTH_PX = 360
 
         /** The places whose picture the app downloads itself, one after another. */
         val queuedPlaces = groupPicturePlaces

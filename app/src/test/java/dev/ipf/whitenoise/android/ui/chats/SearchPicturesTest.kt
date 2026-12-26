@@ -48,19 +48,15 @@ class SearchPicturesTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val stage = ChatPictureStage(composeRule)
-    private val elsewhere = HeldPictureDownloads(stage.scope)
     private val fixture get() = stage.fixture
     private val checks get() = stage.checks
     private lateinit var chats: ChatsController
     private var followed by mutableStateOf(FollowedPeople.None)
     private var shown by mutableStateOf(true)
 
-    /** Lets held downloads end, then releases the chat, the chat list and the image loader. */
+    /** Releases the chat, the chat list and the image loader. */
     @After
-    fun tearDown() {
-        elsewhere.release()
-        stage.close()
-    }
+    fun tearDown() = stage.close()
 
     /** Messages of a chat the user left, was removed from, is leaving or has not joined, found in every chat. */
     @Test
@@ -70,8 +66,7 @@ class SearchPicturesTest {
         val withheld =
             listOf(fixture.left(), fixture.removed(), fixture.leaving(), fixture.declined(), fixture.invitation())
         withheld.forEach { group ->
-            composeRule.runOnIdle { stage.knownFrom(group, INVITER, OTHER_MEMBER) }
-            checks.startOver()
+            checks.startOver { stage.knownFrom(group, INVITER, OTHER_MEMBER) }
             checks.assertNone("${group.selfMembership} ${group.leaveRequestPending} ${group.pendingConfirmation}")
         }
         composeRule.onNode(hasText("Alice in Book club")).assertExists()
@@ -103,8 +98,7 @@ class SearchPicturesTest {
 
         composeRule.runOnIdle { chats.foldGroupRecordForTest(fixture.accepted()) }
         checks.await(PICTURE_URL, OTHER_PICTURE_URL)
-        composeRule.runOnIdle { chats.foldGroupRecordForTest(fixture.left()) }
-        checks.startOver()
+        checks.startOver { chats.foldGroupRecordForTest(fixture.left()) }
         checks.assertNone("the user left")
     }
 
@@ -131,9 +125,8 @@ class SearchPicturesTest {
         openList { left() }
         draw { SenderFilter(chats.items) }
         listOf(fixture.left(), fixture.removed(), fixture.leaving(), fixture.invitation()).forEach { group ->
-            composeRule.runOnIdle { stage.knownFrom(group, INVITER, OTHER_MEMBER) }
+            checks.startOver { stage.knownFrom(group, INVITER, OTHER_MEMBER) }
             awaitSenders()
-            checks.startOver()
             checks.assertNone("${group.selfMembership} ${group.leaveRequestPending} ${group.pendingConfirmation}")
         }
     }
@@ -148,15 +141,54 @@ class SearchPicturesTest {
 
         composeRule.runOnIdle { followed = FollowedPeople.of(listOf(OTHER_MEMBER), ownAccountIdHex = ACCOUNT) }
         checks.await(OTHER_PICTURE_URL)
-        composeRule.runOnIdle { followed = FollowedPeople.None }
+        checks.startOver { followed = FollowedPeople.None }
         awaitSenders()
-        checks.startOver()
         checks.assertNone("not followed any more")
 
         composeRule.runOnIdle { fixture.state.setContactNickname(OTHER_MEMBER, "Hani") }
         checks.await(OTHER_PICTURE_URL)
         composeRule.runOnIdle { stage.knownFrom(fixture.accepted(), INVITER, OTHER_MEMBER) }
         checks.await(PICTURE_URL, OTHER_PICTURE_URL)
+    }
+
+    /**
+     * Right after a start nothing else on the screen has loaded these pictures, so the filter's own rows have to ask for
+     * them, and MDK is asked for the account that looks at the filter.
+     */
+    @Test
+    fun theSendersOfAJoinedChatAreRequestedWhileNoChatWasOpened() {
+        openList { accepted() }
+        draw { SenderFilter(chats.items) }
+        awaitSenders()
+        checks.await(PICTURE_URL, OTHER_PICTURE_URL)
+    }
+
+    /**
+     * Hana is listed because of the left chat, whose members are read, and a joined chat with her has not read its own
+     * yet. MDK names the other person of a direct chat with its row, which is enough to know that they share one.
+     */
+    @Test
+    fun aSenderFromAJoinedChatIsRequestedBeforeItsMembersAreRead() {
+        openList { left() }
+        draw { SenderFilter(chats.items) }
+        awaitSenders()
+        checks.assertNone("known from the left chat only")
+
+        composeRule.runOnIdle { stage.showsDirectChatWith(OTHER_MEMBER) }
+        checks.await(OTHER_PICTURE_URL)
+    }
+
+    /** A joined group whose members are not read yet says nothing about them, and it does once they are. */
+    @Test
+    fun aSenderFromAJoinedGroupIsRequestedOnceItsMembersAreRead() {
+        openList { left() }
+        composeRule.runOnIdle { stage.knownFrom(stage.otherGroup()) }
+        draw { SenderFilter(chats.items) }
+        awaitSenders()
+        checks.assertNone("the joined group's members are not read")
+
+        composeRule.runOnIdle { stage.knownFrom(stage.otherGroup(), OTHER_MEMBER) }
+        checks.await(OTHER_PICTURE_URL)
     }
 
     /** Someone who is also in a joined chat outside the filter's scope is requested. */
@@ -166,6 +198,23 @@ class SearchPicturesTest {
         composeRule.runOnIdle { stage.knownFrom(stage.otherGroup(), OTHER_MEMBER) }
         draw { SenderFilter(chats.items.filter { it.group.groupIdHex == InvitedProfileFixture.GROUP }) }
         checks.await(OTHER_PICTURE_URL)
+    }
+
+    /** The other chat can let the picture load again while the filter is open, for example after a cancelled leave. */
+    @Test
+    fun aSenderFollowsALoadedChatOutsideTheFiltersScope() {
+        openList { left() }
+        val other = stage.otherGroup()
+        val leaving = other.copy(leaveRequestPending = true, leaveRequestedAtMs = 1uL)
+        composeRule.runOnIdle { stage.knownFrom(leaving, OTHER_MEMBER) }
+        draw { SenderFilter(chats.items.filter { it.group.groupIdHex == InvitedProfileFixture.GROUP }) }
+        awaitSenders()
+        checks.assertNone("both chats withhold")
+
+        composeRule.runOnIdle { stage.knownFrom(other, OTHER_MEMBER) }
+        checks.await(OTHER_PICTURE_URL)
+        checks.startOver { stage.knownFrom(leaving, OTHER_MEMBER) }
+        checks.assertNone("both chats withhold again")
     }
 
     /** The filter also opens inside a joined chat, whose own permission says nothing about people of another chat. */
@@ -193,26 +242,45 @@ class SearchPicturesTest {
         assertEquals(NONE, waitingRequests({ SenderFilter(chats.items) }) { stage.knownFrom(fixture.left(), INVITER) })
     }
 
-    /** What [draw] asked for when its turn came after [change] ran and Search was closed. */
+    /** A person of a left chat whom the user follows gets their picture, also after the filter is closed. */
+    @Test
+    fun aFollowedSendersWaitingPictureLoads() {
+        openList { left() }
+        followed = FollowedPeople.of(listOf(OTHER_MEMBER), ownAccountIdHex = ACCOUNT)
+        val asked = waitingRequests({ SenderFilter(chats.items) }, OTHER_PICTURE_URL) {}
+        assertEquals(setOf(OTHER_PICTURE_URL), asked)
+    }
+
+    /** The user unfollows that person while their picture waits, which can be long after the filter is closed. */
+    @Test
+    fun anUnfollowStopsASendersWaitingPicture() {
+        openList { left() }
+        followed = FollowedPeople.of(listOf(OTHER_MEMBER), ownAccountIdHex = ACCOUNT)
+        val asked =
+            waitingRequests({ SenderFilter(chats.items) }, OTHER_PICTURE_URL) { followed = FollowedPeople.None }
+        assertEquals(NONE, asked)
+    }
+
+    /** What [draw] asked for when the turn of [picture] came after [change] ran and Search was closed. */
     private fun waitingRequests(
         draw: @Composable () -> Unit,
+        picture: String = PICTURE_URL,
         change: () -> Unit,
     ): Set<String> {
-        checks.takeEverySlot(elsewhere)
+        checks.takeEverySlot()
         draw(draw)
-        checks.settleUntil("Alice's picture waits") { AvatarImageLoader.isInFlightForTest(PICTURE_URL) }
+        checks.settleUntil("the picture waits") { AvatarImageLoader.isInFlightForTest(picture) }
         composeRule.runOnIdle { shown = false }
         checks.settle()
         composeRule.runOnIdle(change)
-        elsewhere.release()
-        checks.settleUntil("the download had its turn") { !AvatarImageLoader.isInFlightForTest(PICTURE_URL) }
         checks.settle()
+        checks.giveBackEverySlot()
         return checks.all() - HeldPictureDownloads.urls
     }
 
     /** Opens the chat list with [group] and its people. */
     private fun openList(group: InvitedProfileFixture.() -> AppGroupRecordFfi) {
-        val chat = stage.open(direct = false, image = elsewhere::answer, otherMemberKnown = true, group = group)
+        val chat = stage.open(direct = false, image = stage.elsewhere::answer, otherMemberKnown = true, group = group)
         chats = stage.attachChatList(chat.group)
         composeRule.runOnIdle { stage.knownFrom(chat.group, INVITER, OTHER_MEMBER) }
     }

@@ -313,9 +313,9 @@ class LeftChatPicturesTest {
             assertEquals(emptyList<ChatListItem>(), chats.archivedItems)
 
             composeRule.runOnIdle { stage.scope.launch { chat.declineInviteWithConsent(null) } }
-            repeat(20) {
-                checks.settle()
+            checks.settleUntil("the declined chat is in Archived") {
                 composeRule.runOnIdle { chats.recompute(scheduleBackgroundEnrichment = false) }
+                chats.archivedItems.isNotEmpty()
             }
             val declined = chats.archivedItems.single().group
             assertFalse(declined.pendingConfirmation)

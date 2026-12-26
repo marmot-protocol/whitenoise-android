@@ -1,15 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -17,31 +9,23 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.UserDirectorySearchResultFfi
-import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.ChatsController
-import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
-import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage
-import dev.ipf.whitenoise.android.ui.chats.HeldPictureDownloads
-import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_MEMBER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.PendingInviteAvatarFetchGuardTest
+import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.NONE
+import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.SEARCHED
+import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.lists
+import dev.ipf.whitenoise.android.ui.chats.newchat.PeoplePickerStage.Companion.profiles
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
-import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseEntityPickerSheet
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
 import dev.ipf.whitenoise.android.ui.group.AddMemberSelectionSaver
-import dev.ipf.whitenoise.android.ui.settings.rememberSettingsPeople
-import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -53,7 +37,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The lists of people the app builds from the chats. A person the user knows only from chats whose pictures stay with
- * their hosts shows initials there (#6279), and anyone known in another way keeps their picture.
+ * their hosts shows initials there (#6279), and anyone known in another way keeps their picture. Someone no loaded chat
+ * knows is covered by [UnknownPeoplePicturesTest].
  * [PendingInviteAvatarFetchGuardTest] is the gate that owns the rule.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -62,88 +47,82 @@ import org.robolectric.annotation.GraphicsMode
 class PeopleKnownFromChatsPicturesTest {
     @get:Rule
     val composeRule = createComposeRule()
-    private val stage = ChatPictureStage(composeRule)
-    private val elsewhere = HeldPictureDownloads(stage.scope)
+    private val pickers = PeoplePickerStage(composeRule)
+    private val stage get() = pickers.stage
     private val fixture get() = stage.fixture
     private val checks get() = stage.checks
-    private val source = RecordingRecipientSearchSource { query -> profiles.filter { it.matches(query) } }
-    private lateinit var chats: ChatsController
-    private var followed by mutableStateOf(FollowedPeople.None)
-    private var list by mutableStateOf<String?>(null)
 
-    /** Lets held downloads end, then releases the chat, the chat list and the image loader. */
+    /** Releases the chat, the chat list and the image loader. */
     @After
-    fun tearDown() {
-        elsewhere.release()
-        stage.close()
-    }
+    fun tearDown() = pickers.close()
 
     /** Nobody from a group the user left loads in any list. */
     @Test
     fun peopleOfALeftChatAreNotRequested() {
-        open { left() }
-        assertEquals(lists.keys.associateWith { NONE }, requestsOfEveryList())
+        pickers.open { left() }
+        assertEquals(lists.keys.associateWith { NONE }, pickers.requestsOfEveryList())
     }
 
     /** The same for a group another member removed the user from. */
     @Test
     fun peopleOfAChatTheUserWasRemovedFromAreNotRequested() {
-        open { removed() }
-        assertEquals(lists.keys.associateWith { NONE }, requestsOfEveryList())
+        pickers.open { removed() }
+        assertEquals(lists.keys.associateWith { NONE }, pickers.requestsOfEveryList())
     }
 
     /** The same for an invitation the user has not answered. */
     @Test
     fun peopleOfAnUnansweredInvitationAreNotRequested() {
-        open { invitation() }
-        assertEquals(lists.keys.associateWith { NONE }, requestsOfEveryList())
+        pickers.open { invitation() }
+        assertEquals(lists.keys.associateWith { NONE }, pickers.requestsOfEveryList())
     }
 
     /** The same for a leave that waits for the relays, and for a left chat that is only in the archive. */
     @Test
     fun peopleOfAChatBeingLeftOrArchivedAreNotRequested() {
-        open { leaving() }
-        assertEquals(lists.keys.associateWith { NONE }, requestsOfEveryList())
+        pickers.open { leaving() }
+        assertEquals(lists.keys.associateWith { NONE }, pickers.requestsOfEveryList())
 
-        knownFrom(fixture.declined(), INVITER, OTHER_MEMBER)
-        assertEquals(NONE, requestsOf("Contact picker") { search("Hana") })
+        pickers.knownFrom(fixture.declined(), INVITER, OTHER_MEMBER)
+        assertEquals(NONE, pickers.requestsOf("Contact picker", people = emptyList()) { pickers.search("Hana") })
     }
 
     /** The lists of a joined chat ask for exactly the pictures the tests above withhold. */
     @Test
     fun peopleOfAJoinedChatAreRequested() {
-        open { accepted() }
-        assertEquals(lists.keys.associateWith { setOf(PICTURE_URL, OTHER_PICTURE_URL) }, requestsOfEveryList())
+        pickers.open { accepted() }
+        assertEquals(lists.keys.associateWith { setOf(PICTURE_URL, OTHER_PICTURE_URL) }, pickers.requestsOfEveryList())
     }
 
     /** Someone who is also in a chat the user joined loads, while the others of the left chat do not. */
     @Test
     fun aPersonWhoIsAlsoInAJoinedChatIsRequested() {
-        open { left() }
-        knownFrom(stage.otherGroup(), OTHER_MEMBER)
-        assertEquals(lists.keys.associateWith { setOf(OTHER_PICTURE_URL) }, requestsOfEveryList())
+        pickers.open { left() }
+        pickers.knownFrom(stage.otherGroup(), OTHER_MEMBER)
+        assertEquals(lists.keys.associateWith { setOf(OTHER_PICTURE_URL) }, pickers.requestsOfEveryList())
     }
 
     /** Someone the user follows loads. */
     @Test
     fun aFollowedPersonIsRequested() {
-        open { left() }
-        followed = FollowedPeople.of(listOf(OTHER_MEMBER), ownAccountIdHex = ACCOUNT)
-        assertEquals(lists.keys.associateWith { setOf(OTHER_PICTURE_URL) }, requestsOfEveryList())
+        pickers.open { left() }
+        pickers.followed = FollowedPeople.of(listOf(OTHER_MEMBER), ownAccountIdHex = ACCOUNT)
+        assertEquals(lists.keys.associateWith { setOf(OTHER_PICTURE_URL) }, pickers.requestsOfEveryList())
     }
 
     /** Someone the user gave a nickname loads. */
     @Test
     fun aPersonWithANicknameIsRequested() {
-        open { left() }
+        pickers.open { left() }
         composeRule.runOnIdle { fixture.state.setContactNickname(OTHER_MEMBER, "Hani") }
-        assertEquals(lists.keys.associateWith { setOf(OTHER_PICTURE_URL) }, requestsOfEveryList())
+        val asked = pickers.requestsOfEveryList(people = listOf("Alice", "Hani"))
+        assertEquals(lists.keys.associateWith { setOf(OTHER_PICTURE_URL) }, asked)
     }
 
     /** Start group, opened from the profile of a person in a left chat, lists that person and everyone else there. */
     @Test
     fun startGroupFromAHeldProfileRequestsNobody() {
-        open { left() }
+        pickers.open { left() }
         composeRule.runOnIdle { fixture.state.openSenderProfile(stage.chat, INVITER) }
         composeRule.onNodeWithTag("person_profile.groups_hub").performScrollTo().performClick()
         composeRule.onNodeWithTag("person_profile.start_group").performScrollTo().performClick()
@@ -154,7 +133,7 @@ class PeopleKnownFromChatsPicturesTest {
     /** A person picked from a list keeps their initials there, on the setup page and after the screen is recreated. */
     @Test
     fun aPickedPersonStaysOnInitials() {
-        openChat { left() }
+        pickers.openChat { left() }
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
             fixture.Shell(conversation = null) {
@@ -173,7 +152,7 @@ class PeopleKnownFromChatsPicturesTest {
     /** The same for the picker that adds people to a group, whose selection a recreated screen restores. */
     @Test
     fun aPickedContactStaysOnInitials() {
-        openChat { left() }
+        pickers.openChat { left() }
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
             fixture.Shell(conversation = null) {
@@ -187,36 +166,66 @@ class PeopleKnownFromChatsPicturesTest {
         checks.assertNone("the restored selection")
     }
 
-    /** A profile opened from a list belongs to the chat the person is known from, so its images wait too. */
+    /** A picked person is not listed again, and still their picture follows their chats on the setup page. */
+    @Test
+    fun aPickedPersonsPictureLoadsOnceTheChatAllowsIt() {
+        pickers.openChat { left() }
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            fixture.Shell(conversation = null) {
+                NewGroupFlow(fixture.state, { _, _ -> }, {})
+            }
+        }
+        composeRule.onNodeWithTag("new_group.person.$OTHER_MEMBER").performClick()
+        composeRule.onNodeWithTag("new_group.continue").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        checks.assertNone("before")
+
+        pickers.knownFrom(fixture.accepted(), INVITER, OTHER_MEMBER)
+        checks.await(OTHER_PICTURE_URL)
+        checks.startOver { stage.knownFrom(fixture.left(), INVITER, OTHER_MEMBER) }
+        checks.assertNone("the user left again")
+    }
+
+    /** The page that reviews picked people before they are added follows their chats the same way. */
+    @Test
+    fun aReviewedPersonsPictureFollowsTheChat() {
+        pickers.openChat { left() }
+        val picked = RecipientSearch.Candidate(OTHER_MEMBER, "Hana", "")
+        composeRule.setContent {
+            fixture.Shell(conversation = null) {
+                val person = rememberGroupReviewPerson(fixture.state, picked)
+                GroupReviewPersonAvatar(picked, person, 48.dp)
+            }
+        }
+        checks.assertNone("before")
+        pickers.knownFrom(fixture.accepted(), INVITER, OTHER_MEMBER)
+        checks.await(OTHER_PICTURE_URL)
+    }
+
+    /** A profile opened from a list follows what the user knows the person from, so its images wait too. */
     @Test
     fun aProfileOpenedFromAListRequestsNothing() {
-        open { left() }
-        composeRule.runOnIdle { list = "New message" }
+        pickers.open { left() }
+        composeRule.runOnIdle { pickers.list = "New message" }
         composeRule.onNodeWithTag("creation.person.$INVITER").performTouchInput { longClick() }
         composeRule.onNodeWithTag("person_profile.avatar").assertExists()
         checks.assertNone()
     }
 
-    /** Searching this device finds the same person by their stored profile, which is no reason to load the picture. */
-    @Test
-    fun aSearchOnThisDeviceRequestsNothing() {
-        open { left() }
-        SEARCHED.forEach { name -> assertEquals(name, NONE, requestsOf(name) { search("Hana") }) }
-    }
-
     /** Someone the user looks up in the directory loads, as every public profile found that way does. */
     @Test
     fun aDirectoryResultIsRequested() {
-        open { left() }
+        pickers.open { left() }
         SEARCHED.forEach { name ->
             val asked =
-                requestsOf(name) {
-                    search("Hana")
+                pickers.requestsOf(name) {
+                    pickers.search("Hana")
                     composeRule.onNodeWithTag("people.lookup.directory").performScrollTo().performClick()
-                    checks.settleUntil("the directory is asked") { source.directoryStreams.isNotEmpty() }
-                    source.directoryStreams.last().complete(profiles.last())
+                    checks.settleUntil("the directory is asked") { pickers.source.directoryStreams.isNotEmpty() }
+                    pickers.source.directoryStreams.last().complete(profiles.last())
                 }
-            source.directoryStreams.clear()
+            pickers.source.directoryStreams.clear()
             assertEquals(name, setOf(OTHER_PICTURE_URL), asked)
         }
     }
@@ -224,27 +233,29 @@ class PeopleKnownFromChatsPicturesTest {
     /** Someone the user names by their key, typed or scanned, loads. */
     @Test
     fun aPersonFoundByTheirKeyIsRequested() {
-        open { left() }
+        pickers.open { left() }
         SEARCHED.forEach { name ->
-            assertEquals(name, setOf(OTHER_PICTURE_URL), requestsOf(name) { search(OTHER_MEMBER) })
+            assertEquals(name, setOf(OTHER_PICTURE_URL), pickers.requestsOf(name) { pickers.search(OTHER_MEMBER) })
         }
     }
 
     /** Pictures of a list that is closed again wait for their turn. Leaving the chat stops those of its people. */
     @Test
     fun aListsWaitingPicturesFollowTheChat() {
-        open { accepted() }
+        pickers.open { accepted() }
         lists.keys.forEach { name ->
-            assertEquals(name, NONE, waitingRequestsOf(name) { chats.foldGroupRecordForTest(fixture.leaving()) })
+            val asked = pickers.waitingRequestsOf(name) { pickers.chats.foldGroupRecordForTest(fixture.leaving()) }
+            assertEquals(name, NONE, asked)
         }
     }
 
     /** MDK can report the leave with the chat's row alone, while its record of the group still says member. */
     @Test
     fun aListsWaitingPicturesFollowTheRowAlone() {
-        open { accepted() }
+        pickers.open { accepted() }
         lists.keys.forEach { name ->
-            val asked = waitingRequestsOf(name) { chats.applyChatListRow(fixture.chatListRow(fixture.leaving())) }
+            val leaving = fixture.chatListRow(fixture.leaving())
+            val asked = pickers.waitingRequestsOf(name) { pickers.chats.applyChatListRow(leaving) }
             assertEquals(name, NONE, asked)
         }
     }
@@ -252,148 +263,18 @@ class PeopleKnownFromChatsPicturesTest {
     /** Leaving a group nobody else is in, or one that is deleted at once, takes it off the list and out of MDK. */
     @Test
     fun aListsWaitingPicturesStopWhenTheChatIsDeleted() {
-        open { accepted() }
+        pickers.open { accepted() }
         listOf(true, false).forEach { soleMember ->
             stage.native.soleMember = soleMember
             lists.keys.forEach { name ->
                 val row = if (soleMember) fixture.accepted() else fixture.left()
                 stage.storeInMdk(fixture.accepted(), row)
                 val asked =
-                    waitingRequestsOf(name) {
-                        val leave = stage.scope.launch { chats.leaveAndDeleteFromChatList(InvitedProfileFixture.GROUP) }
-                        checks.settleUntil("the leave is over") { leave.isCompleted }
-                        assertEquals("MDK deleted the group", null, stage.native.group)
+                    pickers.waitingRequestsOf(name) {
+                        pickers.leaveAndDelete()
                     }
                 assertEquals("$name, alone $soleMember", NONE, asked)
             }
         }
-    }
-
-    /** What the closed list [name] of a joined chat asked for when its turn came after [change] ran. */
-    private fun waitingRequestsOf(
-        name: String,
-        change: () -> Unit,
-    ): Set<String> {
-        composeRule.runOnIdle { list = null }
-        knownFrom(fixture.accepted(), INVITER, OTHER_MEMBER)
-        checks.settle()
-        checks.startOver()
-        checks.takeEverySlot(elsewhere)
-        composeRule.runOnIdle { list = name }
-        val pictures = listOf(PICTURE_URL, OTHER_PICTURE_URL)
-        checks.settleUntil("both people's pictures wait") { pictures.all(AvatarImageLoader::isInFlightForTest) }
-        composeRule.runOnIdle { list = null }
-        checks.settle()
-        change()
-        elsewhere.release()
-        checks.settleUntil("both downloads had their turn") { pictures.none(AvatarImageLoader::isInFlightForTest) }
-        checks.settle()
-        return checks.all() - HeldPictureDownloads.urls
-    }
-
-    /** What each of [lists] asked for. */
-    private fun requestsOfEveryList(): Map<String, Set<String>> = lists.keys.associateWith { requestsOf(it) }
-
-    /** What the list [name] asked for once it shows its people and [use] ran. */
-    private fun requestsOf(
-        name: String,
-        use: () -> Unit = {},
-    ): Set<String> {
-        composeRule.runOnIdle { list = null }
-        checks.settle()
-        checks.startOver()
-        composeRule.runOnIdle { list = name }
-        checks.settle()
-        use()
-        checks.settle()
-        return checks.all()
-    }
-
-    /** Types [text] into the open list's search and waits for its answer. */
-    private fun search(text: String) {
-        checks.startOver()
-        composeRule.onNode(hasSetTextAction()).performTextReplacement(text)
-        checks.settle()
-        checks.settleUntil("the search found Hana") {
-            composeRule.onAllNodes(hasText("Hana")).fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
-    /**
-     * Opens the chat list with [group], whose people the account knows, and draws whichever [list] a test names. A list
-     * belongs to no chat, so it is drawn beside the open one.
-     */
-    private fun open(group: InvitedProfileFixture.() -> AppGroupRecordFfi) {
-        openChat(group)
-        composeRule.setContent {
-            CompositionLocalProvider(
-                LocalFollowedPeople provides followed,
-                LocalRecipientSearchSource provides source,
-            ) {
-                fixture.Shell(stage.chat) { list?.let { name -> key(name) { lists.getValue(name)(fixture.state) } } }
-            }
-        }
-        checks.settle()
-    }
-
-    /** Opens the chat list with [group] and draws nothing yet. */
-    private fun openChat(group: InvitedProfileFixture.() -> AppGroupRecordFfi) {
-        val chat = stage.open(direct = false, image = elsewhere::answer, otherMemberKnown = true, group = group)
-        chats = stage.attachChatList(chat.group)
-        knownFrom(chat.group, INVITER, OTHER_MEMBER)
-    }
-
-    /** Lets the chat list hold [group] with [people] and the user. */
-    private fun knownFrom(
-        group: AppGroupRecordFfi,
-        vararg people: String,
-    ) = composeRule.runOnIdle { stage.knownFrom(group, *people) }
-
-    private companion object {
-        val NONE = emptySet<String>()
-
-        /** What MDK stores about the two people of the chat, and answers a search on this device with. */
-        val profiles = listOf(profile(INVITER, "Alice", PICTURE_URL), profile(OTHER_MEMBER, "Hana", OTHER_PICTURE_URL))
-
-        /** One published profile as a search returns it. */
-        fun profile(
-            person: String,
-            name: String,
-            picture: String,
-        ): UserDirectorySearchResultFfi {
-            val found = searchRow(person, name)
-            return found.copy(profile = found.profile?.copy(picture = picture))
-        }
-
-        /** Whether this profile answers [query]. */
-        fun UserDirectorySearchResultFfi.matches(query: String) =
-            profile
-                ?.displayName
-                .orEmpty()
-                .contains(query, ignoreCase = true)
-
-        /** The lists with a search of their own. */
-        val SEARCHED = listOf("New message", "New group", "Contact picker")
-
-        /** Every screen that lists the people from the user's chats. */
-        val lists: Map<String, @Composable (WhiteNoiseAppState) -> Unit> =
-            mapOf(
-                "New message" to { NewMessageScreen(it, {}, {}, { _, _ -> }) },
-                "New group" to { NewGroupRecipientPickerScreen(it, remember { noSelection() }, {}, {}) },
-                "Contact picker" to { ContactPickerScreen(it, "Add", remember { noSelection() }, {}, {}) },
-                "Settings" to { state ->
-                    WhiteNoiseEntityPickerSheet(
-                        title = "People",
-                        items = rememberSettingsPeople(state),
-                        selectedIds = emptySet(),
-                        multiple = true,
-                        onDismiss = {},
-                        onSelect = {},
-                    )
-                },
-            )
-
-        /** An empty selection for a picker. */
-        fun noSelection() = mutableStateListOf<RecipientSearch.Candidate>()
     }
 }

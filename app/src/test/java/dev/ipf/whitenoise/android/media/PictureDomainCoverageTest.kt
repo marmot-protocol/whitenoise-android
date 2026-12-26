@@ -344,8 +344,11 @@ class PictureDomainCoverageTest {
             mapOf(
                 "AvatarImageLoader.kt" to "loads a linked image again after the user tapped Retry",
                 "ChatListIdentifierResult.kt" to "shows the person whose key or address the user typed",
+                "ChatPicturePermission.kt" to "draws the row of someone the user looked up",
+                "ChatPictures.kt" to "opens the profile of someone the user looked up",
                 "EditedProfileImages.kt" to "shows the user's own profile while they edit it",
                 "GroupAvatarImageLoader.kt" to "has a short form that only tests use",
+                "GroupImageSearch.kt" to "shows the address the user picked in an image search",
                 "PeopleFromChats.kt" to "defines the permission of people found by a lookup",
                 "ProfileEditContent.kt" to "shows the user's own profile while they edit it",
                 "ProfileImageFetch.kt" to "runs after the loader has asked everyone who waits",

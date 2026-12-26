@@ -10,9 +10,11 @@ import dev.ipf.whitenoise.android.state.cancelBlockedLeave
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.leaveGroup
 import dev.ipf.whitenoise.android.state.leaveKeepHistoryFromChatList
+import dev.ipf.whitenoise.android.state.refreshManagementState
 import dev.ipf.whitenoise.android.state.testGroupMutationResult
 import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage.Companion.PICTURE_COLOR
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
@@ -78,10 +80,9 @@ class LeavingChatPicturesTest {
                     "the group first" to { chats.foldGroupRecordForTest(it) },
                 )
             reports.forEach { (first, report) ->
-                chats.shows { report(leaving) }
-                checks.startOver()
+                checks.startOver { chats.shows { report(leaving) } }
                 checks.assertNone(first)
-                chats.shows { report(fixture.accepted().withPicture()) }
+                composeRule.runOnIdle { chats.shows { report(fixture.accepted().withPicture()) } }
                 checks.await(GROUP_PICTURE_URL)
             }
         }
@@ -92,8 +93,7 @@ class LeavingChatPicturesTest {
     fun theOpenChatStopsWhenOnlyTheChatListKnows() {
         val chat = openOnItsPictures()
         val chats = checkNotNull(fixture.state.chatsController)
-        composeRule.runOnIdle { chats.foldGroupRecordForTest(fixture.leaving().withPicture()) }
-        checks.startOver()
+        checks.startOver { chats.foldGroupRecordForTest(fixture.leaving().withPicture()) }
         checks.assertNone()
         assertEquals("the open chat still waits for its own report", false, chat.group.leaveRequestPending)
     }
@@ -103,6 +103,52 @@ class LeavingChatPicturesTest {
     fun aLeaveThatIsHeldBackKeepsItsPictures() {
         val chat = stage.open(direct = false) { leaveHeldBack().withPicture() }
         stage.assertAllRequested(groupPicturePlaces, chat)
+    }
+
+    /** MDK reports that leave, and that it was taken back, with either record first. The row's picture loads throughout. */
+    @Test
+    fun aHeldBackLeaveKeepsTheRowsPictureWhicheverRecordComesFirst() {
+        val joined = stage.open(direct = false) { accepted().withPicture() }.group
+        val chats = stage.attachChatList(joined)
+        stage.show(stage.chat) { chats.items.forEach { item -> stage.RowPicture(item) } }
+        val row = "row" to { record: AppGroupRecordFfi -> chats.applyChatListRow(fixture.chatListRow(record)) }
+        val group = "group" to { record: AppGroupRecordFfi -> chats.foldGroupRecordForTest(record) }
+        listOf(listOf(row, group), listOf(group, row)).forEach { order ->
+            listOf("held back" to fixture.leaveHeldBack().withPicture(), "taken back" to joined).forEach { (step, record) ->
+                order.forEach { (source, report) ->
+                    checks.startOver { chats.shows { report(record) } }
+                    checks.settle()
+                    assertEquals("$step, told by the $source", setOf(GROUP_PICTURE_URL), checks.all())
+                }
+            }
+        }
+    }
+
+    /**
+     * Chat info reads MDK's details, which call the last admin LEFT and leave the held-back request out. The user is
+     * still in the group, so no place of the chat or of its row loses a picture.
+     */
+    @Test
+    fun readingTheDetailsOfAHeldBackLeaveKeepsItsPictures() {
+        val chat = stage.open(direct = false) { leaveHeldBack().withPicture() }
+        val chats = stage.attachChatList(chat.group)
+        native.group = fixture.left().withPicture()
+        stage.show(chat) {
+            Column {
+                stage.HeaderAndSender(it)
+                chats.items.forEach { item -> stage.RowPicture(item) }
+            }
+        }
+        checks.await(GROUP_PICTURE_URL, PICTURE_URL)
+
+        var read: Boolean? = null
+        composeRule.runOnIdle { stage.scope.launch { read = chat.refreshManagementState() } }
+        checks.settleUntil("the details are read") { read != null }
+        assertEquals("MDK's answer was applied with what it allows", true, read)
+        checks.startOver { chats.recompute(scheduleBackgroundEnrichment = false) }
+        checks.await(GROUP_PICTURE_URL, PICTURE_URL)
+        assertTrue("the open chat still shows the held-back leave", chat.group.leaveBlocked)
+        assertTrue("and so does its row", chats.items.single().group.leaveBlocked)
     }
 
     /** Taking back a leave MDK held back loads the pictures at once, while the member list is still being verified. */
@@ -118,11 +164,10 @@ class LeavingChatPicturesTest {
         }
         stage.show(chat) { stage.HeaderAndSender(it) }
         composeRule.runOnIdle { stage.scope.launch { chat.cancelBlockedLeave() } }
-        checks.settle()
+        checks.settleUntil("MDK dropped the request") { cancelled }
         checks.startOver()
 
         checks.await(GROUP_PICTURE_URL, PICTURE_URL)
-        assertTrue("MDK dropped the request", cancelled)
         assertTrue("the member list is not verified yet", chat.showsBlockedLeave)
     }
 
@@ -147,7 +192,7 @@ class LeavingChatPicturesTest {
         val answer = CompletableDeferred<Unit>()
         native.leave = { answer.await() }
         composeRule.runOnIdle { stage.scope.launch { chat.leaveGroup() } }
-        checks.settle()
+        awaitLeaving()
         assertTrue("both pictures are still on the screen", stage.pixels(PICTURE_COLOR) > 0)
         checks.startOver()
         checks.assertNone("MDK has not recorded the leave yet")
@@ -163,6 +208,7 @@ class LeavingChatPicturesTest {
         stage.attachChatList(chat.group)
         native.leave = { CompletableDeferred<Unit>().await() }
         composeRule.runOnUiThread { stage.scope.launch { chat.leaveGroup() } }
+        awaitLeaving()
         assertEquals(groupPicturePlaces.associate { it.name to NONE }, stage.requestsOf(groupPicturePlaces, chat))
     }
 
@@ -174,6 +220,7 @@ class LeavingChatPicturesTest {
         val answer = CompletableDeferred<Unit>()
         native.leave = { answer.await() }
         composeRule.runOnUiThread { stage.scope.launch { chat.leaveGroup() } }
+        awaitLeaving()
         stage.show(chat) { AvatarFullScreenViewer("Alice", INVITER, PICTURE_URL, onDismiss = {}) }
         checks.assertNone("MDK has not recorded the leave yet")
 
@@ -188,6 +235,7 @@ class LeavingChatPicturesTest {
         stage.attachChatList(chat.group)
         native.leave = { CompletableDeferred<Unit>().await() }
         composeRule.runOnUiThread { stage.scope.launch { chat.leaveGroup() } }
+        awaitLeaving()
         assertEquals(directPicturePlaces.associate { it.name to NONE }, stage.requestsOf(directPicturePlaces, chat))
     }
 
@@ -203,10 +251,9 @@ class LeavingChatPicturesTest {
             throw IllegalStateException("the relays are not reachable")
         }
         composeRule.runOnIdle { stage.scope.launch { chat.leaveGroup() } }
-        checks.settle()
+        checks.settleUntil("the open chat adopted the request") { chat.group.leaveRequestPending }
         checks.startOver()
         checks.assertNone()
-        assertTrue("the open chat adopted the request", chat.group.leaveRequestPending)
     }
 
     /** Leaving from the chat list stops the row and the open chat the same way, by every route it offers. */
@@ -226,6 +273,7 @@ class LeavingChatPicturesTest {
             val answer = CompletableDeferred<Unit>()
             native.row = { answer.await().let { null } }
             composeRule.runOnIdle { stage.scope.launch { runCatching { leave() } } }
+            awaitLeaving(name)
             checks.startOver()
             checks.assertNone(name)
             native.row = { null }
@@ -247,12 +295,17 @@ class LeavingChatPicturesTest {
             checks.await(GROUP_PICTURE_URL, PICTURE_URL)
         }
 
-    /** Applies [report] and lets the list show it at once. */
-    private fun ChatsController.shows(report: () -> Unit) =
-        composeRule.runOnIdle {
-            report()
-            recompute(scheduleBackgroundEnrichment = false)
+    /** Waits until the app knows that the user is leaving the chat, by the [route] they took. */
+    private fun awaitLeaving(route: String = "leave") =
+        checks.settleUntil("$route began") {
+            fixture.state.attachedChatList.leavingChats.contains(ACCOUNT_REF, GROUP)
         }
+
+    /** Applies [report] and lets the list show it at once. */
+    private fun ChatsController.shows(report: () -> Unit) {
+        report()
+        recompute(scheduleBackgroundEnrichment = false)
+    }
 
     /** The group with a picture of its own, which its host serves. */
     private fun AppGroupRecordFfi.withPicture() = copy(avatarUrl = GROUP_PICTURE_URL)

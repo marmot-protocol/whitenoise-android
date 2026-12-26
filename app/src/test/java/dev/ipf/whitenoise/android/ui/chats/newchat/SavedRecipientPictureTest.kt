@@ -6,16 +6,10 @@ import org.junit.Test
 
 /** A selection that is restored after its screen was recreated keeps what decides about each picture (#6279). */
 class SavedRecipientPictureTest {
-    /** Known from a chat that withholds pictures, from a joined one, from no chat, and found by a lookup. */
+    /** Someone picked from the list, whose picture needs a reason to load, and someone found by a lookup. */
     @Test
     fun everyKindOfPersonComesBackAsSaved() {
-        val people =
-            listOf(
-                person("aa").copy(knownFromChats = RecipientSearch.KnownFromChats("44".repeat(32))),
-                person("bb").copy(knownFromChats = RecipientSearch.KnownFromChats(null)),
-                person("cc"),
-                person("dd").copy(isLookedUp = true),
-            )
+        val people = listOf(person("aa"), person("bb").copy(isLookedUp = true))
         assertEquals(people, restoredRecipients(people.flatMap(::savedRecipient)))
     }
 

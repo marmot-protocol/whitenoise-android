@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.getOrNull
@@ -50,7 +53,7 @@ class LeftChatProfilePicturesTest {
     private val native = PictureRequestRuntime()
     private val scope = CoroutineScope(Dispatchers.Main.immediate + Job())
     private val invited: InvitedProfileFixture =
-        InvitedProfileFixture(joined = { joinedAgain() }, runtime = native.runtime)
+        InvitedProfileFixture(joined = { joinedAgain() }, native = native)
     private val checks = PictureRequestChecks(composeRule, invited, native)
     private var conversation: ConversationController? = null
 
@@ -82,8 +85,7 @@ class LeftChatProfilePicturesTest {
         val chat = openFromChat(invited.accepted())
         checks.await(PICTURE_URL, BANNER_URL)
 
-        composeRule.runOnIdle { chat.applyGroupState(invited.left()) }
-        checks.startOver()
+        checks.startOver { chat.applyGroupState(invited.left()) }
         assertHeld()
     }
 
@@ -121,8 +123,7 @@ class LeftChatProfilePicturesTest {
             openFromRow(chats)
             checks.await(PICTURE_URL, BANNER_URL)
 
-            composeRule.runOnIdle { chats.report(invited.left()) }
-            checks.startOver()
+            checks.startOver { chats.report(invited.left()) }
             assertHeld()
         }
 
@@ -160,8 +161,7 @@ class LeftChatProfilePicturesTest {
     fun aRemovalHoldsTheOpenProfileUntilTheUserIsBack() {
         val chat = openFromChat(invited.accepted())
         checks.await(PICTURE_URL, BANNER_URL)
-        composeRule.runOnIdle { chat.applyGroupState(invited.removed()) }
-        checks.startOver()
+        checks.startOver { chat.applyGroupState(invited.removed()) }
         assertHeld()
         composeRule.runOnIdle { chat.applyGroupState(invited.reinvited()) }
         assertHeld()
@@ -175,6 +175,26 @@ class LeftChatProfilePicturesTest {
     fun profileOpenedFromAChatTheUserWasRemovedFromRequestsNothing() {
         openFromChat(invited.removed())
         assertHeld()
+    }
+
+    /** What a left chat was refused is remembered for no address, so a joined chat's profile loads both images at once. */
+    @Test
+    fun whatALeftChatWasRefusedLoadsFromAJoinedOne() {
+        val left = invited.conversation(invited.left()).also { conversation = it }
+        val joined = invited.conversation(invited.accepted().copy(groupIdHex = "88".repeat(32)))
+        var open by mutableStateOf(left)
+        composeRule.setContent { invited.Shell(open) {} }
+        composeRule.runOnIdle { invited.state.openSenderProfile(left, INVITER) }
+        assertHeld()
+
+        composeRule.runOnIdle {
+            invited.state.clearPresentedProfile()
+            open = joined
+            invited.state.openSenderProfile(joined, INVITER)
+        }
+        awaitProfile()
+        checks.await(PICTURE_URL, BANNER_URL)
+        joined.onCleared()
     }
 
     /** The chat after the user joined it a second time. */
@@ -219,6 +239,7 @@ class LeftChatProfilePicturesTest {
         restoration.setContent { invited.Shell(conversation = chat.takeUnless { recreated }) {} }
         composeRule.runOnIdle { invited.state.openSenderProfile(chat, INVITER) }
         awaitProfile()
+        checks.settle()
         recreated = true
         restoration.emulateSavedInstanceStateRestore()
         checks.startOver()

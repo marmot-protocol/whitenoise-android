@@ -16,7 +16,7 @@ import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
-import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.core.scopedProfileFetcher
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -24,7 +24,11 @@ import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.warmNpubsBlocking
+import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
+import dev.ipf.whitenoise.android.ui.common.LocalPeoplePictures
 import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
+import dev.ipf.whitenoise.android.ui.common.rememberFollowsNow
 import dev.ipf.whitenoise.android.ui.common.rememberPeoplePictures
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundCoordinator
 import dev.ipf.whitenoise.android.ui.navigation.ProfileGroupForegroundState
@@ -36,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.share.chatRow
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One account with an invitation from a person whose published profile has a picture and a banner. Every image request
@@ -49,21 +54,26 @@ internal class InvitedProfileFixture(
     private val joined: (suspend () -> AppGroupRecordFfi)? = null,
     /** The image each address serves, for a test that looks at the loaded picture or banner. */
     private val image: (String) -> ByteArray = { IMAGE },
-    /** The native runtime, for a screen that reads more than the conversation holds. */
-    private val runtime: AppMarmotRuntime? = null,
+    /** MDK, for a screen that reads more than the conversation holds. */
+    private val native: PictureRequestRuntime? = null,
     /** Whether the account also knows the published profile of [OTHER_MEMBER], who is in the same group. */
     private val otherMemberKnown: Boolean = false,
+    /** Whether [OTHER_ACCOUNT] is signed in on this device as well. */
+    private val otherAccount: Boolean = false,
 ) {
     val requests = CopyOnWriteArrayList<String>()
+
+    /** Everyone whose profile the app looked up, in MDK's store or on the relays. */
+    val profileLookups = CopyOnWriteArrayList<String>()
+
+    /** What can still request a picture in the background. */
+    val workers: PictureWorkers = native?.workers ?: PictureWorkers()
     val foreground = ProfileGroupForegroundState()
     val state: WhiteNoiseAppState = appState()
 
     init {
         AvatarImageLoader.clear()
-        AvatarImageLoader.attachProfileImageFetcher { url, _ ->
-            requests += url
-            image(url)
-        }
+        AvatarImageLoader.attachScopedFetcher(::download)
         val known = if (otherMemberKnown) listOf(INVITER, OTHER_MEMBER) else listOf(INVITER)
         runBlocking {
             if (npubKnown) state.warmNpubsBlocking(known)
@@ -71,6 +81,23 @@ internal class InvitedProfileFixture(
         }
         AvatarImageLoader.clear()
         requests.clear()
+        profileLookups.clear()
+    }
+
+    /**
+     * Records and answers a download that the app would really make. The app refuses to contact the host of a person's
+     * picture for a request that does not name the account that looks at it and the person it belongs to.
+     */
+    private suspend fun download(
+        viewer: String?,
+        owner: String?,
+        url: String,
+        limit: ULong,
+        publicUrl: Boolean,
+    ): ByteArray? {
+        val answer = { address: String -> image(address.also(requests::add)) }
+        val people = scopedProfileFetcher { _, _, address, _ -> answer(address) }
+        return if (publicUrl) answer(url) else people(viewer, owner, url, limit, false)
     }
 
     /** Restores the process-wide image loader. */
@@ -120,18 +147,20 @@ internal class InvitedProfileFixture(
     /** A second invitation, which arrives after the user declined the first one or left the group. */
     fun reinvited(): AppGroupRecordFfi = invitation().copy(viaWelcomeMessageIdHex = "welcome-2")
 
-    /** The open conversation of [group]. */
-    fun conversation(group: AppGroupRecordFfi = invitation()): ConversationController =
-        ConversationController(
+    /** The open conversation of [group], whose member list in MDK follows a join. */
+    fun conversation(group: AppGroupRecordFfi = invitation()): ConversationController {
+        val stored = AtomicReference(group)
+        return ConversationController(
             appState = state,
             initialGroup = group,
             initialMemberSnapshot = members(),
             initialIsDm = directMessage,
             accountRefOverride = ACCOUNT_REF,
             startOnConstruction = false,
-            groupRosterReader = { _, _ -> roster(group) },
-            inviteAcceptor = { _, _ -> joined?.invoke() ?: accepted() },
+            groupRosterReader = { _, _ -> roster(stored.get()) },
+            inviteAcceptor = { _, _ -> (joined?.invoke() ?: accepted()).also(stored::set) },
         )
+    }
 
     /** [group] as MDK's own chat-list row reports it. */
     fun chatListRow(group: AppGroupRecordFfi): ChatListRowFfi =
@@ -170,7 +199,13 @@ internal class InvitedProfileFixture(
         content: @Composable () -> Unit,
     ) {
         ShotsTheme(darkTheme = look.darkTheme, amoled = look.amoled, fontScale = look.fontScale, rtl = look.rtl) {
-            CompositionLocalProvider(LocalPicturePermission provides rememberPeoplePictures(state)) {
+            val follows = rememberFollowsNow(LocalFollowedPeople.current)
+            val pictures = rememberPeoplePictures(state, follows)
+            CompositionLocalProvider(
+                LocalFollowsNow provides follows,
+                LocalPeoplePictures provides pictures,
+                LocalPicturePermission provides pictures,
+            ) {
                 ProfileGroupForegroundCoordinator(
                     appState = state,
                     conversationController = conversation,
@@ -219,20 +254,28 @@ internal class InvitedProfileFixture(
             context = ApplicationProvider.getApplicationContext<Context>(),
             draftStore = DraftStore(ShotsFixtures.NoDrafts),
             accountIdHexResolver = { reference -> PEOPLE[reference] ?: reference.takeIf { it in PEOPLE.values } },
-            accounts = listOf(ShotsFixtures.account(ACCOUNT_REF, ACCOUNT)),
+            accounts =
+                listOfNotNull(
+                    ShotsFixtures.account(ACCOUNT_REF, ACCOUNT),
+                    ShotsFixtures.account(OTHER_ACCOUNT_REF, OTHER_ACCOUNT).takeIf { otherAccount },
+                ),
             activeAccountRef = ACCOUNT_REF,
-            profileReader = ::profileOf,
+            profileReader = { person -> profileOf(person).also { profileLookups += person } },
             npubPresentationReader = { person -> PEOPLE.entries.firstOrNull { it.value == person }?.key },
             profileDisplayNameReader = { person -> profileOf(person)?.displayName },
-            profileRefreshRequest = {},
-            initialMarmotRuntime = runtime,
+            profileRefreshRequest = { person -> profileLookups += person },
+            initialMarmotRuntime = native?.runtime,
+            marmotIoDispatcher = workers.nativeCalls,
+            marmotTransferDispatcher = workers.nativeCalls,
         ).also { state ->
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
         }
 
     companion object {
         const val ACCOUNT_REF = "account-a"
+        const val OTHER_ACCOUNT_REF = "account-b"
         val ACCOUNT = "aa".repeat(32)
+        val OTHER_ACCOUNT = "ab".repeat(32)
         val INVITER = "bb".repeat(32)
         val OTHER_MEMBER = "cc".repeat(32)
         val FOURTH_MEMBER = "dd".repeat(32)

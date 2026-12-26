@@ -21,6 +21,7 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.AvatarAcquisitionStateFfi
 import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.marmotkit.AvatarAvailabilityFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -66,11 +67,15 @@ internal class ChatPictureStage(
     /** The conversation this test opened. */
     val chat: ConversationController get() = checkNotNull(conversation)
 
-    /** The requests of the open chat. */
-    val checks: PictureRequestChecks get() = PictureRequestChecks(composeRule, fixture, native)
+    /** Downloads that a test can put in front of this chat's own. */
+    val elsewhere = HeldPictureDownloads(scope)
 
-    /** Releases the open chat, the chat list, the private photo and the image loader. */
+    /** The requests of the open chat. */
+    val checks: PictureRequestChecks get() = PictureRequestChecks(composeRule, fixture, native, elsewhere)
+
+    /** Releases the held downloads, the open chat, the chat list, the private photo and the image loader. */
     fun close() {
+        elsewhere.release()
         scope.cancel()
         conversation?.onCleared()
         chatList?.let {
@@ -90,6 +95,7 @@ internal class ChatPictureStage(
         joined: (suspend () -> AppGroupRecordFfi)? = null,
         image: (String) -> ByteArray = { pictureBytes },
         otherMemberKnown: Boolean = false,
+        otherAccount: Boolean = false,
         group: InvitedProfileFixture.() -> AppGroupRecordFfi,
     ): ConversationController {
         val invited =
@@ -97,17 +103,21 @@ internal class ChatPictureStage(
                 directMessage = direct,
                 joined = joined,
                 image = image,
-                runtime = native.runtime,
+                native = native,
                 otherMemberKnown = otherMemberKnown,
+                otherAccount = otherAccount,
             )
         opened = invited
         return invited.conversation(invited.group()).also { conversation = it }
     }
 
-    /** Attaches the account's chat list, which holds [group] as both of MDK's streams delivered it. */
-    fun attachChatList(group: AppGroupRecordFfi): ChatsController {
+    /** Attaches the chat list of [accountRef], which holds [group] as both of MDK's streams delivered it. */
+    fun attachChatList(
+        group: AppGroupRecordFfi,
+        accountRef: String = ACCOUNT_REF,
+    ): ChatsController {
         chatList?.onCleared()
-        val chats = ChatsController(fixture.state, ACCOUNT_REF, memberSnapshotLoader = { _, _ -> emptyList() })
+        val chats = ChatsController(fixture.state, accountRef, memberSnapshotLoader = { _, _ -> emptyList() })
         chatList = chats
         fixture.state.attachChatsController(chats)
         chats.applyChatListRow(fixture.chatListRow(group))
@@ -124,6 +134,17 @@ internal class ChatPictureStage(
         chats.applyChatListRow(fixture.chatListRow(group))
         chats.foldGroupRecordForTest(group)
         if (people.isNotEmpty()) chats.applyLocalGroupDetails(group, people.map(::member) + member(ACCOUNT))
+        chats.recompute(scheduleBackgroundEnrichment = false)
+    }
+
+    /** Lets the attached chat list hold a joined direct chat that MDK says is with [person], before its members are read. */
+    fun showsDirectChatWith(person: String) {
+        val chats = checkNotNull(chatList)
+        val direct = otherGroup().copy(name = "")
+        val presentation = inviterHeader().header.selected.copy(peerId = person)
+        chats.selectedPresentationsByGroup += direct.groupIdHex to presentation
+        chats.applyChatListRow(fixture.chatListRow(direct).copy(conversationKind = ChatConversationKindFfi.DIRECT))
+        chats.foldGroupRecordForTest(direct)
         chats.recompute(scheduleBackgroundEnrichment = false)
     }
 
@@ -161,26 +182,26 @@ internal class ChatPictureStage(
         checks.settle()
     }
 
-    /** Draws [places] of [chat] one after another and names what each of them asked for. */
+    /**
+     * Draws [places] of [chat] one after another and names what each of them asked for. A joined chat gets no more time
+     * than a withheld one, so [assertAllRequested] also proves that a request is seen here.
+     */
     fun requestsOf(
         places: List<ChatPicturePlace>,
         chat: ConversationController,
-        joined: Boolean = false,
     ): Map<String, Set<String>> {
         var place by mutableStateOf<ChatPicturePlace?>(null)
         show(chat) { page -> place?.let { key(it.name) { it.draw(page) } } }
         return places.associate { next ->
             composeRule.runOnIdle { place = null }
-            checks.settle()
             checks.startOver()
             composeRule.runOnIdle { place = next }
             awaitShown(next)
-            if (joined) repeat(20) { if (next.picture !in checks.all()) checks.settle() }
             next.name to checks.all()
         }
     }
 
-    /** Waits until [place] shows what it had to read first. */
+    /** Waits until [place] shows what it had to read first and every request it led to was made. */
     fun awaitShown(place: ChatPicturePlace) {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodes(place.shown).fetchSemanticsNodes().isNotEmpty()
@@ -193,7 +214,7 @@ internal class ChatPictureStage(
         places: List<ChatPicturePlace>,
         chat: ConversationController,
     ) {
-        val requests = requestsOf(places, chat, joined = true)
+        val requests = requestsOf(places, chat)
         val silent = places.filter { it.picture !in requests.getValue(it.name) }.map { it.name }
         assertEquals("places that asked for no picture", emptyList<String>(), silent)
     }
