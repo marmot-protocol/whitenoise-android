@@ -218,7 +218,7 @@ internal fun ComposerAttachmentMenu(
                     Modifier
                         .boundedIntrinsicWidth(IntrinsicSize.Max)
                         .heightIn(max = menuMaxHeight)
-                        .attachmentMenuPane(),
+                        .attachmentMenuSemantics(),
             ) {
                 Column(Modifier.fadingVerticalScroll(rememberScrollState())) {
                     items.forEachIndexed { index, item ->
@@ -232,7 +232,7 @@ internal fun ComposerAttachmentMenu(
 
 /** Tags the menu and names it as a pane, so a screen reader announces "Add attachment" when it opens. */
 @Composable
-private fun Modifier.attachmentMenuPane(): Modifier {
+private fun Modifier.attachmentMenuSemantics(): Modifier {
     val title = stringResource(R.string.attach_options)
     return testTag("conversation.attachment.menu").semantics { paneTitle = title }
 }

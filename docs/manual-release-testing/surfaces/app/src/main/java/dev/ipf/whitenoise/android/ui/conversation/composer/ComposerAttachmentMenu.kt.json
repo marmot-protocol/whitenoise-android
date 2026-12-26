@@ -80,9 +80,9 @@
         ]
       },
       {
-        "surface": "Modifier.attachmentMenuPane",
+        "surface": "Modifier.attachmentMenuSemantics",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerAttachmentMenu.kt",
-        "anchor": "fun Modifier.attachmentMenuPane(",
+        "anchor": "fun Modifier.attachmentMenuSemantics(",
         "test_ids": [
           "MED-001",
           "AXY-025"
