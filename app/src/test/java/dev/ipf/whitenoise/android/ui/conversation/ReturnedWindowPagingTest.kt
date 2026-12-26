@@ -86,6 +86,58 @@ class ReturnedWindowPagingTest {
             assertTrue(onMain { controller.returnToLatestWindow() })
             window.rows.removeAt(window.rows.size - controller.timeline.size)
             controller.assertOlderPageAdvances(window)
+            assertTrue(
+                "pruning a missing oldest row must not permanently disable incremental fast-paths",
+                controller.pendingTimelineRemovedMessageIds.isEmpty(),
+            )
+        }
+
+    /**
+     * Skipping pruned oldest rows past 200 retained rows keeps all remaining retained rows even when
+     * `hasLoadedOlderPages` is false (e.g. after forward paging from unread) and leaves fast-paths enabled.
+     */
+    @Test
+    fun missingOldestRowsDoNotTrimPastLiveCapOrDisableFastPaths() =
+        withWindow(rowCount = 300) { window, controller ->
+            repeat(4) { controller.assertOlderPageAdvances(window) }
+            assertEquals(250, controller.timelineRecords.size)
+            assertTrue(onMain { controller.returnToLatestWindow() })
+            // Model a timeline that retained >200 rows without older-page protection (e.g. from FIRST_UNREAD).
+            onMain {
+                controller.hasLoadedOlderPages = false
+                controller.protectedTimelineMessageIds.clear()
+            }
+            val oldestIndex = window.rows.size - controller.timelineRecords.size
+            repeat(3) { window.rows.removeAt(oldestIndex) }
+            controller.assertOlderPageAdvances(window)
+            assertTrue(
+                "retained rows beyond the 200-row live cap must not be trimmed",
+                controller.timelineRecords.size > 250,
+            )
+            assertTrue(
+                "pendingTimelineRemovedMessageIds must stay empty after pruning missing rows",
+                controller.pendingTimelineRemovedMessageIds.isEmpty(),
+            )
+        }
+
+    /**
+     * When 25+ locally expired/hidden rows sit at the oldest retained edge, recentering must anchor on the oldest
+     * retained authoritative row rather than the oldest visible row so MDK loads unretained history.
+     */
+    @Test
+    fun olderPageAdvancesPastLocallyHiddenRowsAtTheOldestRetainedEdge() =
+        withWindow(rowCount = 200, expiredIndices = 50 until 80) { _, controller ->
+            repeat(2) {
+                assertEquals(ConversationPageLoad.ADVANCED, controller.pageOlderFromTheTop())
+            }
+            assertEquals(150, controller.timelineRecords.size)
+            assertEquals(120, controller.timeline.size)
+            assertTrue(onMain { controller.returnToLatestWindow() })
+
+            val load = controller.pageOlderFromTheTop()
+            assertEquals(ConversationPageLoad.ADVANCED, load)
+            assertFalse("automatic older prefetch must not stall", controller.automaticOlderPagingBlocked)
+            assertTrue("older rows before the hidden edge must load", controller.timelineRecords.size > 150)
         }
 
     /** The app keeps a limited number of rows. The oldest ones it drops on a return can be loaded again. */
@@ -143,16 +195,21 @@ class ReturnedWindowPagingTest {
         }
     }
 
-    /** Opens a chat of [rowCount] messages. Every [hiddenEvery]th is an edit, which has no row of its own. */
+    /** Opens a chat of [rowCount] messages. Every [hiddenEvery]th is an edit; [expiredIndices] expire locally. */
     private fun withWindow(
         rowCount: Int,
         hiddenEvery: Int = Int.MAX_VALUE,
+        expiredIndices: IntRange = IntRange.EMPTY,
         check: (BoundedConversationWindow, ConversationController) -> Unit,
     ) {
         val rows =
             MutableList(rowCount) { index ->
-                val row = timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong())
-                if (index % hiddenEvery == 1) row.copy(kind = MESSAGE_EDIT_EVENT_KIND) else row
+                val base = timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong())
+                when {
+                    index in expiredIndices -> base.copy(direction = "sent", retentionExpiresAt = 1uL)
+                    index % hiddenEvery == 1 -> base.copy(kind = MESSAGE_EDIT_EVENT_KIND)
+                    else -> base
+                }
             }
         val window = BoundedConversationWindow(rows)
         val group = conversationTimelineTestGroup()

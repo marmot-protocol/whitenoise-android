@@ -1,9 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
-import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -192,38 +190,67 @@ internal fun keepsRowsBefore(
 }
 
 /**
- * The oldest row shown when [handle]'s window does not reach it. MDK starts again from the opening size when a window
- * returns to the newest message, while the timeline keeps the rows it has shown. MDK pages from its window, so an
- * older page would only bring rows that are already on screen.
+ * The oldest retained authoritative row when [handle]'s window does not reach it. MDK starts again from the opening
+ * size when a window returns to the newest message, while the timeline keeps the rows it has shown. Reading from
+ * [ConversationController.authoritativeTimelineOrderByMessageId] stays aligned with [keepsRowsBefore],
+ * [pruneRetainedTimelineRows], and `progressPageLoad`, even when locally hidden or expired rows sit at the older edge.
  */
 internal fun ConversationController.oldestShownRowOutsideWindow(handle: PagingHandle): String? {
     val windowRows = handle.latestInstalledPage?.messages ?: return null
-    val oldestShown =
-        timeline
-            .firstOrNull { it.authoritativeOrder != null && retainsTimelineRecord(it.record.messageIdHex) }
-            ?.record
-            ?.messageIdHex
-    return oldestShown?.takeIf { id -> windowRows.none { it.messageIdHex == id } }
+    val oldestRetained =
+        authoritativeTimelineOrderByMessageId.entries
+            .asSequence()
+            .filter { (id, _) -> retainsTimelineRecord(id) }
+            .minByOrNull { (_, ordinal) -> ordinal }
+            ?.key
+    return oldestRetained?.takeIf { id -> windowRows.none { it.messageIdHex == id } }
 }
 
 /**
- * Moves the window to the oldest row shown; callers hold the active-call guard. Null when it reaches that row already
- * or cannot jump, or once [handle] has retired. A row that MDK dropped while its window was elsewhere leaves the
- * timeline, and the next one is tried.
+ * Moves the window to the oldest retained row; callers hold the active-call guard. Null when it reaches that row
+ * already or cannot jump, or once [handle] has retired. Rows MDK dropped while its window was elsewhere are pruned
+ * directly from the retained indexes and published once on exit, without legacy 200-row live trimming or
+ * `pendingTimelineRemovedMessageIds` fast-path disablement.
  */
 internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingHandle): TimelinePageOutcome? {
-    val target = oldestShownRowOutsideWindow(handle)
-    if (target == null || !ownsTimelineHandle(handle)) return null
-    return when (val jump = withContext(Dispatchers.IO) { handle.jumpToMessage(target) }) {
-        is ConversationJumpOutcome.Window -> jump.outcome
-        ConversationJumpOutcome.Unsupported -> null
-        ConversationJumpOutcome.Missing -> {
-            if (ownsTimelineHandle(handle)) {
-                applyTimelineChanges(listOf(TimelineMessageChangeFfi.Remove(target, TimelineRemoveReasonFfi.PRUNED)))
-            }
-            moveToOldestShownRow(handle)
+    val removedIds = linkedSetOf<String>()
+    var outcome: TimelinePageOutcome? = null
+    var target = if (ownsTimelineHandle(handle)) oldestShownRowOutsideWindow(handle) else null
+    try {
+        while (target != null && ownsTimelineHandle(handle)) {
+            val currentTarget = target
+            val jump = withContext(Dispatchers.IO) { handle.jumpToMessage(currentTarget) }
+            target =
+                when {
+                    jump is ConversationJumpOutcome.Window -> {
+                        outcome = jump.outcome
+                        null
+                    }
+                    jump == ConversationJumpOutcome.Missing && ownsTimelineHandle(handle) -> {
+                        removeProjectedRecord(currentTarget)
+                        messageById.remove(currentTarget)
+                        optimisticMessages.remove("msg:$currentTarget")
+                        removedIds += currentTarget
+                        oldestShownRowOutsideWindow(handle)
+                    }
+                    else -> null
+                }
+        }
+    } finally {
+        if (removedIds.isNotEmpty() && ownsTimelineHandle(handle)) {
+            timelineWindowGeneration.advance()
+            cachedWindowIndexSnapshot = null
+            protectedTimelineMessageIds.removeAll(removedIds)
+            pruneConfirmedOptimisticMessages()
+            reactionState.pruneConfirmedOptimisticReactions()
+            reactionState.recomputeReactions(removedIds)
+            messageById.retainTimelineWindow()
+            optimisticEdits.retainTimelineWindow()
+            pruneMessageOverlaysToWindow()
+            publishTimelineFromIndexes()
         }
     }
+    return outcome
 }
 
 /** How far [order] lies outside the closed range, zero when inside it. */
