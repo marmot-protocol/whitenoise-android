@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.awaitCapturedTextSources
 import dev.ipf.whitenoise.android.state.isCapturedTextSourceGoneLive
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.combineRestoredSubmitChecks
+import dev.ipf.whitenoise.android.ui.conversation.messages.payloadsNeedNativeSubmitVerification
 
 /**
  * The open batch's captured payloads without any text whose source live state shows gone (#6383), or null when
@@ -28,7 +29,9 @@ internal fun rememberBatchForwardPayloads(
             ?.filterNot { it is ForwardMessagePayload.Text && controller.isCapturedTextSourceGoneLive(it) }
             ?.takeIf { it.isNotEmpty() }
     LaunchedEffect(captured, kept) {
-        if (kept != captured && actionStates.forwardSnapshot.value == captured) actionStates.forwardSnapshot.value = kept
+        if (kept != captured && actionStates.forwardSnapshot.value == captured) {
+            actionStates.forwardSnapshot.value = kept
+        }
     }
     return kept
 }

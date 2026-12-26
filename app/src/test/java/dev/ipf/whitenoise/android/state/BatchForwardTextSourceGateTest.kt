@@ -75,7 +75,10 @@ class BatchForwardTextSourceGateTest {
             Snapshot.sendApplyNotifications()
         }
         composeRule.waitForIdle()
-        val left = batch.actionStates.forwardSnapshot.value?.texts()
+        val left =
+            batch.actionStates.forwardSnapshot.value
+                .orEmpty()
+                .texts()
         assertEquals("the deleted text must leave the batch", listOf(TEXT_B), left)
         confirm()
         val forward = awaitForwardStarted(batch.conversation)
@@ -195,8 +198,7 @@ class BatchForwardTextSourceGateTest {
     }
 
     /** The text bodies of this list's text payloads, in order. */
-    private fun List<ForwardMessagePayload>.texts(): List<String> =
-        filterIsInstance<ForwardMessagePayload.Text>().map(ForwardMessagePayload.Text::text)
+    private fun List<ForwardMessagePayload>.texts() = filterIsInstance<ForwardMessagePayload.Text>().map { it.text }
 
     /** The open batch picker's conversation, its live selection and its action states. */
     private class OpenBatch(

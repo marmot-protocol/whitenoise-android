@@ -9,7 +9,8 @@
         "anchor": "internal fun BatchForwardSheetHost(",
         "test_ids": [
           "MSG-012",
-          "MED-015"
+          "MED-015",
+          "MSG-058"
         ]
       },
       {

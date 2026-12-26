@@ -105,8 +105,9 @@ internal suspend fun ConversationController.checkCapturedTextSource(
 ): TextSourceCheck {
     if (isCapturedTextSourceGoneLive(payload)) return TextSourceCheck(ForwardOffWindowSourceOutcome.Invalid)
     if (isOptimisticMessageId(payload.sourceMessageIdHex)) {
-        val outcome = if (pendingSendAllowed) ForwardOffWindowSourceOutcome.Valid else ForwardOffWindowSourceOutcome.Invalid
-        return TextSourceCheck(outcome)
+        return TextSourceCheck(
+            if (pendingSendAllowed) ForwardOffWindowSourceOutcome.Valid else ForwardOffWindowSourceOutcome.Invalid,
+        )
     }
     val lookup = lookupOffWindowForwardSource(payload.sourceMessageIdHex)
     val found = (lookup as? TimelineRecordLookupResult.Found)?.record
