@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
@@ -26,6 +27,16 @@ internal val giphyStills =
 internal fun clearGiphyPictures() {
     giphyStills.clear()
     GiphyPreviewLoader.sharedPreviews.clear()
+}
+
+/** Observes [giphyByteCache] mutations so mounted GIPHY rows notice evicted bytes immediately. */
+@Composable
+internal fun rememberCachedGiphyBytes(
+    url: String?,
+    retryToken: Int,
+): ByteArray? {
+    val cacheRevision by giphyByteCache.revisions.collectAsStateWithLifecycle()
+    return remember(url, retryToken, cacheRevision) { url?.let(giphyByteCache::get) }
 }
 
 /** The still a returning row shows at once. Playback asks for the bytes again when they are gone. */
@@ -68,7 +79,7 @@ internal fun shouldStartGiphyLoad(
     !animationSource.lostAgain &&
         (!failed || tappedRetry) &&
         shouldLoad &&
-        (presentation == null || animationSource.fileMissing)
+        (presentation == null || tappedRetry || (animationSource.fileMissing && !animationSource.fileArrived))
 
 /** Fetches and decodes one GIPHY card presentation, returning null on non-cancellation failure. */
 internal suspend fun fetchRemoteGiphyPresentation(

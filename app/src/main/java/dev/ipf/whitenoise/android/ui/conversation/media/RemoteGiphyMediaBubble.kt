@@ -67,6 +67,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -115,6 +117,11 @@ internal class RemoteGiphyByteCache(
             maxEntryBytes = GIPHY_MAX_BODY_BYTES.toLong(),
         )
 
+    private val revisionFlow = MutableStateFlow(0)
+
+    /** Observable mutation revision bumped on writes, removals, and evictions so mounted rows notice evicted bytes. */
+    val revisions: StateFlow<Int> get() = revisionFlow
+
     /** Increments on each [put], so a row returning from the viewer can tell that bytes were freshly restored. */
     @Volatile
     var writeRevision: Int = 0
@@ -132,16 +139,21 @@ internal class RemoteGiphyByteCache(
     ) {
         delegate.put(url, bytes)
         writeRevision++
+        revisionFlow.value++
     }
 
     /** Drops LRU references without cancelling coalesced downloads or changing the insertion budget. */
     @Synchronized
-    fun trimToSize(targetBytes: Long): Long = delegate.trimToSize(targetBytes)
+    fun trimToSize(targetBytes: Long): Long =
+        delegate.trimToSize(targetBytes).also {
+            revisionFlow.value++
+        }
 
     /** Removes bytes that no longer decode successfully. */
     @Synchronized
     fun remove(url: String) {
         delegate.remove(url)
+        revisionFlow.value++
     }
 }
 
@@ -191,7 +203,7 @@ internal fun RemoteGiphyMediaBubble(
     var retryToken by remember(identity) { mutableIntStateOf(0) }
     var handledRetryToken by remember(identity) { mutableIntStateOf(0) }
     val (viewerOpen, setViewerOpen) = rememberGiphyViewer(identity)
-    val cachedBytes = remember(imageRequest?.url, retryToken) { imageRequest?.url?.let(giphyByteCache::get) }
+    val cachedBytes = rememberCachedGiphyBytes(imageRequest?.url, retryToken)
     val networkAllowed = remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
     val shouldLoad =
         shouldLoadRemoteGiphyMedia(
@@ -223,6 +235,7 @@ internal fun RemoteGiphyMediaBubble(
                 remoteGiphyNetworkAllowed(controller, manualRequest, senderPubkeyHex, media.url)
             }
         if (controller.ownsRetainedForegroundPresentation) {
+            manualRequest = false
             if (loaded == null) {
                 failedAtCacheRevision = giphyByteCache.writeRevision
                 failed = true

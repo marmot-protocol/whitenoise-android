@@ -59,7 +59,8 @@ internal class ImageLoadState(
      */
     val animationNeedsTap: Boolean
         get() =
-            animationSource.keepsStill(presentation) &&
+            !transfer.active &&
+                animationSource.keepsStill(presentation) &&
                 (
                     (failed && (animationSource.motionAllowed || allowStillRetryWithoutMotion)) ||
                         (animationSource.enabled && (fileAwaitsTap || animationSource.lostAgain))

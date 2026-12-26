@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.ui.medialibrary.SharedPhotoShare
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -181,7 +182,10 @@ class SharedMediaRetryTest {
         }
         retryButtons()[0].performClick()
         awaitCondition { entered.count == 0L }
-        retryButtons()[1].performClick()
+        // The first tile's Retry hides immediately while native admission is pending, leaving the second tile's
+        // Retry as the only visible Retry button.
+        composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().size == 1 }
+        retryButtons().onFirst().performClick()
         awaitCondition { fixture.calls.size == 3 }
         release.countDown()
         awaitCondition { fixture.calls.size == 4 }
@@ -208,6 +212,28 @@ class SharedMediaRetryTest {
         mountTile("image/gif")
         failFetch(1)
         retryButtons().assertCountEquals(1)
+    }
+
+    /** Tapping Retry hides the Retry button immediately while native admission is still pending acknowledgement. */
+    @Test
+    fun retryHidesImmediatelyWhileNativeAdmissionIsPending() {
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        fixture.onRetryDemand = {
+            entered.countDown()
+            assertTrue(release.await(WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS))
+        }
+        mountTile("image/png")
+        failFetch(1)
+        retryButtons().onFirst().performClick()
+        try {
+            awaitCondition { entered.count == 0L }
+            composeRule.waitUntil(WAIT_MS) { retryButtons().fetchSemanticsNodes().isEmpty() }
+            assertEquals("native demand has not acknowledged yet", 1, fixture.calls.size)
+        } finally {
+            release.countDown()
+        }
+        awaitCondition { fixture.calls.size == 2 }
     }
 
     /** Waits until the tile shows its picture. */

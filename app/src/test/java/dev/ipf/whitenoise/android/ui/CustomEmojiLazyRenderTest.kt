@@ -285,8 +285,18 @@ class CustomEmojiLazyRenderTest {
                 whileFailed.bytes,
             )
 
-            failDecode = false
+            // Even after the retry deadline passes while decoding still fails, send must keep uploading the fallback.
             composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+            advanceFrames()
+            val afterFailedDeadline = runBlocking { state.emojiArtworkIn("alice", WAVE) }.single()
+            assertArrayEquals(
+                "still-broken local file must not reclaim send precedence at the retry deadline",
+                installedBytes,
+                afterFailedDeadline.bytes,
+            )
+
+            failDecode = false
+            store.trimMemory(PresentationMemoryTrim.EMPTY)
             awaitArtwork(store)
             val afterRecovery = runBlocking { state.emojiArtworkIn("alice", WAVE) }.single()
             assertFalse(

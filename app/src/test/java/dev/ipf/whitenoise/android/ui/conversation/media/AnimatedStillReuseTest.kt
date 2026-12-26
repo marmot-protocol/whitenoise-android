@@ -236,6 +236,17 @@ class AnimatedStillReuseTest {
         assertTrue(fixture.nativeAssetReads.get() > 0)
     }
 
+    /** A retained descriptor whose chunk returns available=false also triggers network recovery. */
+    @Test
+    fun aRememberedGifWhoseRetainedChunkIsUnavailableFallsBackToNetwork() {
+        fixture.markRetainedChunkUnavailable(0)
+        focused = true
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        verifyFileIsFetchedToPlay()
+        assertTrue(fixture.nativeAssetReads.get() > 0)
+    }
+
     /** While every lookup fails nothing can be fetched. The row then waits for a tap on Retry and does not loop. */
     @Test
     fun aRememberedGifThatCannotLoadWaitsForRetry() {

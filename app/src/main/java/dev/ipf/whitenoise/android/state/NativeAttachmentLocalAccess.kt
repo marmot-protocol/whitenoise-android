@@ -121,14 +121,18 @@ internal class NativeAttachmentLocalAccess(
         val file = File(directory, "lease-${nativeAttachmentLeaseCounter.incrementAndGet()}.tmp")
         var completed = false
         try {
-            if (!streamAssetToFile(reference, asset.byteCount, file)) return null
+            if (!streamAssetToFile(reference, asset.byteCount, file)) {
+                onBodyReadFailure?.invoke()
+                return null
+            }
             @Suppress("MissingUseCall") // Ownership passes to the reader. Closing here would delete its plaintext.
             val result = AttachmentPlaintext.Lease(DiskByteCacheLease(file), verification)
             completed = true
             return result
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (failure: Throwable) {
-            val recover = onBodyReadFailure
-            if (failure is CancellationException || recover == null) throw failure
+            val recover = onBodyReadFailure ?: throw failure
             recover()
             return null
         } finally {

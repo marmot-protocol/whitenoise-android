@@ -74,6 +74,12 @@ internal class AttachmentOpenCoordinator(
         retryActions[cacheKey]?.advance()
     }
 
+    /** Retires in-flight Retry callbacks when leaving a non-chat surface such as the shared Media tab. */
+    fun retireRetryActions() {
+        retryActions.values.forEach { it.advance() }
+        retryActions.clear()
+    }
+
     /** Binds a transfer request to the currently visible destination generation. */
     fun openRequest(request: AttachmentTransferRequest): AttachmentOpenRequest? =
         destination

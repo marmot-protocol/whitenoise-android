@@ -159,8 +159,32 @@ class HeldGifRetryTest {
     fun aGiphyFileLostBeforeItsTurnNeedsAnotherTap() {
         tapGiphyWhileAnotherGifPlays()
         giphyByteCache.trimToSize(0L)
+        // Eviction while the other GIF still holds the inline slot must immediately surface Retry on the waiting card.
+        awaitRetry()
         composeRule.runOnIdle { playingShown = false }
         verifyLostFileNeedsATap(fetched = 1, played = 1)
+    }
+
+    /** A returning GIF still whose automatic download is refused by MDK policy (size limit) offers Retry. */
+    @Test
+    fun aReturningGifRefusedByNativeSizeLimitOffersRetry() {
+        fixture.enableAutomaticImages()
+        fixture.automaticPolicyBlocks.set(1)
+        fixture.automaticPolicyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.SIZE_LIMIT
+        rememberAttachment(moves = true)
+        mount { Attachment() }
+        awaitRetry()
+        composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
+    }
+
+    /** With automatic network held, a persistent metadata lookup failure surfaces Retry instead of going idle. */
+    @Test
+    fun aPersistentMetadataFailureWhileHeldOffersRetry() {
+        fixture.onLocalAssetProbe = { error("native metadata unavailable") }
+        rememberAttachment(moves = true)
+        mount { Attachment() }
+        awaitRetry()
+        composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
     }
 
     /** The row loads a lost file once more. When that one is lost as well, only a tap loads it. */

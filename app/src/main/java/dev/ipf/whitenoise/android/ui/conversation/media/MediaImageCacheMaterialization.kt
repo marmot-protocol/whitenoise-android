@@ -90,6 +90,7 @@ internal suspend fun imageAttachmentBytes(
  * Reads bytes this device already holds for an attachment, never starting a transfer, and never copies more than
  * [maxBytes] from a file lease or MDK's retention onto the heap.
  */
+@Suppress("LongParameterList")
 internal suspend fun localAttachmentBytes(
     controller: ConversationController,
     messageIdHex: String,
@@ -97,6 +98,7 @@ internal suspend fun localAttachmentBytes(
     mine: Boolean,
     maxBytes: Long = ATTACHMENT_PRESENTATION_MAX_BYTES,
     previewMediaType: String = "image/*",
+    tolerateBodyReadFailure: Boolean = false,
 ): ByteArray? {
     val retained =
         if (mine) {
@@ -111,7 +113,13 @@ internal suspend fun localAttachmentBytes(
     // automatic downloads are off or the network is unavailable, without starting any transfer.
     return retained
         ?: controller.cachedAttachmentPlaintext(messageIdHex, attachmentIndex, maxBytes)
-        ?: controller.retainedNativeAttachmentBytes(messageIdHex, attachmentIndex, maxBytes, previewMediaType)
+        ?: controller.retainedNativeAttachmentBytes(
+            messageIdHex,
+            attachmentIndex,
+            maxBytes,
+            previewMediaType,
+            tolerateBodyReadFailure,
+        )
 }
 
 /**

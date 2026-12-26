@@ -80,6 +80,9 @@ internal class InlineAnimationSource(
      */
     val fileMissing: Boolean get() = file.missing
 
+    /** Whether the file was loaded after playback last missed it. */
+    val fileArrived: Boolean get() = file.arrived
+
     /** Whether playback missed the file again after the row reloaded it. When true, only a tap loads the file. */
     val lostAgain: Boolean get() = file.lostAgain
 

@@ -178,6 +178,7 @@ internal fun MediaImageBubble(
                     isSeededPreview -> Unit
                     load.tooLargeToPreview ->
                         MediaTooLargeToPreviewControl(onOpen = ::dispatchViewerOpen, showCaption = true)
+                    load.transfer.active -> GridTileTransfer(load.transfer, retryDownload, requestOnce, true)
                     // A load parked for lack of free space names storage beside its Retry.
                     load.failed && load.storageFailed ->
                         TileTransferControl(storageBlockedTileTransfer(), onRetry = retryDownload, showCaption = true)
@@ -482,6 +483,7 @@ internal fun MediaImageGridTile(
             when {
                 isSeededPreview -> Unit
                 load.tooLargeToPreview -> MediaTooLargeToPreviewControl(onOpen = onTap)
+                load.transfer.active -> GridTileTransfer(load.transfer, retryDownload, requestDownload)
                 load.failed -> MediaRetryAction(load.storageFailed, retryDownload)
                 load.transfer.visible -> GridTileTransfer(load.transfer, retryDownload, requestDownload)
                 // Until the retained-bytes probes answer, a file MDK holds must not flash a Download action.
@@ -787,10 +789,14 @@ internal fun rememberImageLoadState(
             @Suppress("TooGenericExceptionCaught") error: Throwable,
         ) {
             val current = materializationIntent
-            materializationIntent =
+            val nextIntent =
                 attemptIntent.afterMaterializationFailure(error, admission.tracker::recordPolicyBlock, current) {
                     logAndFailImageMaterialization(failureLogTag, failureLogMessage, it, ::markFailed)
                 }
+            if (nextIntent == AttachmentMaterializationIntent.Idle && !failed) {
+                cachedPlaintextOnEntry = false
+            }
+            materializationIntent = nextIntent
         }
     }
 

@@ -1,27 +1,19 @@
 package dev.ipf.whitenoise.android.ui
 
-import android.content.Context
 import androidx.compose.foundation.text.InlineTextContent
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalContext
-import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.media.ByteSizeLruCache
 import dev.ipf.whitenoise.android.media.DisplayBitmaps
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
-import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
-import dev.ipf.whitenoise.android.media.sandbox.MediaTrustScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -175,8 +167,14 @@ internal class CustomEmojiStore(
     /** Cache keys that used their timed retry since they were last drawn or trimmed. Guarded by [cacheLock]. */
     private val retriedKeys = HashSet<String>()
 
+    /** Cache keys currently permitted one retry decode while staying marked undrawable until decode succeeds. */
+    private val retryAllowedKeys = HashSet<String>()
+
     /** The [undrawableKeys] that still have their timed retry. */
     private val timedRetries = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Increments on [trimMemory] when failed emoji should be tried again immediately without unmarking them first. */
+    private val trimRetryVersion = MutableStateFlow(0L)
     private var loaded = false
 
     var emoji: CustomEmojiSet by mutableStateOf(CustomEmojiSet.Empty)
@@ -247,6 +245,19 @@ internal class CustomEmojiStore(
     suspend fun retryFailedDecodes() {
         coroutineScope {
             val timers = HashMap<String, Job>()
+            launch {
+                trimRetryVersion.collect { version ->
+                    if (version == 0L) return@collect
+                    val entriesToRetry =
+                        synchronized(cacheLock) {
+                            emoji.entries.filter { it.cacheKey in retryAllowedKeys }
+                        }
+                    entriesToRetry.forEach { entry ->
+                        val key = entry.cacheKey ?: return@forEach
+                        launch { decodeAndCache(key, entry.file) }
+                    }
+                }
+            }
             timedRetries.collect { keys ->
                 val iterator = timers.entries.iterator()
                 while (iterator.hasNext()) {
@@ -261,12 +272,19 @@ internal class CustomEmojiStore(
                         timers[key] =
                             launch {
                                 delay(FAILED_DECODE_RETRY_MS)
-                                synchronized(cacheLock) {
-                                    if (key in undrawableKeys && key !in retriedKeys) {
-                                        retriedKeys.add(key)
-                                        undrawableKeys.remove(key)
-                                        publishEntries()
+                                val entry =
+                                    synchronized(cacheLock) {
+                                        if (key in undrawableKeys && key !in retriedKeys) {
+                                            retriedKeys.add(key)
+                                            retryAllowedKeys.add(key)
+                                            emoji.entries.firstOrNull { it.cacheKey == key }
+                                        } else {
+                                            null
+                                        }
                                     }
+                                if (entry != null) decodeAndCache(key, entry.file)
+                                synchronized(cacheLock) {
+                                    timedRetries.value = undrawableKeys - retriedKeys
                                 }
                             }
                     }
@@ -277,7 +295,7 @@ internal class CustomEmojiStore(
 
     /**
      * Releases decoded custom-emoji bitmaps to [trim]'s share while preserving saved shortcode metadata. An emoji that
-     * could not be decoded is tried again the next time it is drawn.
+     * could not be decoded is tried again without exposing an undrawable local file to picker or send precedence.
      */
     fun trimMemory(trim: PresentationMemoryTrim) {
         trimGeneration.incrementAndGet()
@@ -285,7 +303,12 @@ internal class CustomEmojiStore(
         synchronized(cacheLock) {
             artworkCache.trimToSize(targetBytes)
             retriedKeys.removeAll(liveCacheKeys)
-            if (undrawableKeys.removeAll(liveCacheKeys)) publishEntries()
+            val eligible = liveCacheKeys.filter { it in undrawableKeys }
+            if (eligible.isNotEmpty()) {
+                retryAllowedKeys.addAll(eligible)
+                trimRetryVersion.value += 1L
+                publishEntries()
+            }
         }
     }
 
@@ -351,7 +374,10 @@ internal class CustomEmojiStore(
         val capturedTrimGen = trimGeneration.get()
         return decodeSemaphore.withPermit {
             synchronized(cacheLock) { artworkCache.get(cacheKey) }?.let { return@withPermit it }
-            val blocked = synchronized(cacheLock) { cacheKey !in liveCacheKeys || cacheKey in undrawableKeys }
+            val blocked =
+                synchronized(cacheLock) {
+                    cacheKey !in liveCacheKeys || (cacheKey in undrawableKeys && !retryAllowedKeys.remove(cacheKey))
+                }
             if (blocked) return@withPermit null
             val image =
                 withContext(Dispatchers.IO) {
@@ -377,6 +403,7 @@ internal class CustomEmojiStore(
         cacheKey: String,
         decoded: Boolean,
     ) {
+        retryAllowedKeys.remove(cacheKey)
         if (decoded) retriedKeys.remove(cacheKey)
         val changed = if (decoded) undrawableKeys.remove(cacheKey) else undrawableKeys.add(cacheKey)
         if (changed) publishEntries()
@@ -395,6 +422,7 @@ internal class CustomEmojiStore(
             }
             undrawableKeys.retainAll(nextKeys)
             retriedKeys.retainAll(nextKeys)
+            retryAllowedKeys.retainAll(nextKeys)
             val undrawable = entries.filter { it.cacheKey in undrawableKeys }.mapTo(HashSet()) { it.shortcode }
             emoji = CustomEmojiSet(entries, undrawable = undrawable)
             timedRetries.value = undrawableKeys - retriedKeys
@@ -478,16 +506,6 @@ internal fun decodeSoftwareEmojiBitmap(
         .decodeSampledBitmap(bytes, EMOJI_DECODE_PX, domain = domain)
 
 /**
- * The domain of the device's own custom-emoji files: [dev.ipf.whitenoise.android.media.MediaTrustDomain.Local]
- * of the active account. The store is device-wide, so every account's user already holds these files.
- */
-internal fun customEmojiDomain(context: android.content.Context): dev.ipf.whitenoise.android.media.MediaTrustDomain {
-    val app = context.applicationContext as? dev.ipf.whitenoise.android.WhiteNoiseApplication
-    return dev.ipf.whitenoise.android.media.MediaTrustDomain
-        .local(app?.initializedAppState()?.activeAccountRef)
-}
-
-/**
  * [bytes] without EXIF, XMP, IPTC or comment metadata, or null when they cannot be cleaned safely: an
  * unrecognized container, or an EXIF orientation that stripping would turn into a sideways image. An
  * animation is cleaned only if it is still an animation afterwards.
@@ -509,86 +527,4 @@ internal fun sanitizedEmojiBytes(
             pipeline.stripOriginalImageMetadata(bytes)
         }
     }
-}
-
-/** Validates an emoji file's image header and source bounds in [domain] without allocating a decoded bitmap. */
-private fun isValidEmojiFile(
-    file: File,
-    domain: MediaTrustDomain,
-): Boolean {
-    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return false
-    if (bytes.isEmpty() || bytes.size > CustomEmojiStore.MAX_BYTES) return false
-    val info = MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) } ?: return false
-    return MediaDecodePolicy.sourceAllowed(info.width, info.height)
-}
-
-/** The installed emoji file, and whether every superseded file for the same code was deleted. */
-private data class EmojiWriteOutcome(
-    val file: File,
-    val cleanupComplete: Boolean,
-)
-
-/** Atomically writes [bytes] to `<code>.<extension>` in [directory] and deletes superseded files for [code]. */
-private fun writeEmojiFile(
-    directory: File,
-    code: String,
-    extension: String,
-    bytes: ByteArray,
-): EmojiWriteOutcome {
-    if (!directory.isDirectory && !directory.mkdirs()) {
-        throw IOException("cannot create $directory")
-    }
-    val staged = File(directory, ".$code.tmp")
-    staged.writeBytes(bytes)
-
-    // Install first so a failed rename keeps the previous emoji.
-    val target = File(directory, "$code.$extension")
-    val previous = emojiFilesFor(directory, code).filter { it != target }
-    if (!staged.renameTo(target)) {
-        staged.delete()
-        throw IOException("cannot store $code")
-    }
-    var cleanupComplete = true
-    for (file in previous) {
-        if (!file.delete() && file.exists()) cleanupComplete = false
-    }
-    return EmojiWriteOutcome(target, cleanupComplete)
-}
-
-/** Lists every file in [directory] whose filename stem matches [code]. */
-private fun emojiFilesFor(
-    directory: File,
-    code: String,
-): List<File> {
-    val files = directory.listFiles().orEmpty()
-    return files.filter { it.isFile && it.nameWithoutExtension == code }
-}
-
-/** File extension for a decodable image, from its content rather than its name, inspected in [domain]. */
-private fun imageExtension(
-    bytes: ByteArray,
-    domain: MediaTrustDomain,
-): String? {
-    val info = MediaTrustScope.within(domain) { IsolatedMediaDecoder.inspect(bytes) } ?: return null
-    if (!MediaDecodePolicy.sourceAllowed(info.width, info.height)) return null
-    return when (info.mime) {
-        "image/png" -> "png"
-        "image/gif" -> "gif"
-        "image/webp" -> "webp"
-        "image/jpeg" -> "jpg"
-        // Other decodable formats cannot be sent as emoji, so they are refused instead of kept as literal-only.
-        else -> null
-    }
-}
-
-/** The process-wide store, loaded on first use. While shown, it gives failed emoji their timed retry. */
-@Composable
-internal fun rememberCustomEmojiStore(context: Context = LocalContext.current): CustomEmojiStore {
-    val application = context.applicationContext as WhiteNoiseApplication
-    val store = remember(application) { application.customEmojiStore }
-    LaunchedEffect(store) {
-        store.load()
-        store.retryFailedDecodes()
-    }
-    return store
 }
