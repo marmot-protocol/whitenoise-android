@@ -135,7 +135,9 @@ internal fun AgentOverviews(
                     val actions =
                         AgentItemActions(
                             agentName = agentName,
-                            enabled = !readOnly && overview.sessionCanSend,
+                            enabled =
+                                !readOnly &&
+                                    !controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session),
                             status = requests.status,
                             onSend = requests::send,
                             noResponse = requests.noResponse,
@@ -229,7 +231,8 @@ internal const val AGENT_OVERVIEW_RETRY_TAG = "agent.overview.retry"
 
 /**
  * One agent: who it is, what it runs, what it is doing and who may act; then its settings, its actions and its
- * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs.
+ * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs, and
+ * all but New session when the session cannot take requests.
  */
 @Composable
 internal fun AgentOverviewSection(
@@ -250,8 +253,15 @@ internal fun AgentOverviewSection(
             AgentRequestStatusLabel(actions)
             overview.refusal?.let { AgentActivityLine(it) }
         }
-        AgentSettingsGroup(body.settings, rights, viewer, actions)
-        AgentActionsGroup(body.actions, rights.allowsPrompt(viewer) && actions.canSend, actions, rename)
+        val sessionActions = actions.copy(enabled = actions.enabled && overview.sessionCanSend)
+        AgentSettingsGroup(body.settings, rights, viewer, sessionActions)
+        AgentActionsGroup(
+            ownActions = body.actions,
+            canStartSession = rights.allowsPrompt(viewer) && actions.canSend,
+            canRunOwnActions = rights.allowsPrompt(viewer) && sessionActions.canSend,
+            actions = actions,
+            rename = rename,
+        )
         if (body.commands.isNotEmpty()) {
             SettingsSection(stringResource(R.string.agent_overview_commands))
             SettingsGroup {
@@ -288,13 +298,14 @@ private fun AgentSettingsGroup(
 }
 
 /**
- * The New session action and the agent's own actions, enabled only when the viewer may prompt, then naming the group
- * after the session's title when [rename] offers it.
+ * The New session action, enabled with [canStartSession], and the agent's own actions, enabled with
+ * [canRunOwnActions], then naming the group after the session's title when [rename] offers it.
  */
 @Composable
 private fun AgentActionsGroup(
     ownActions: List<AgentSessionAction>,
-    canPrompt: Boolean,
+    canStartSession: Boolean,
+    canRunOwnActions: Boolean,
     actions: AgentItemActions,
     rename: AgentGroupRename?,
 ) {
@@ -305,7 +316,7 @@ private fun AgentActionsGroup(
             SettingsAction(
                 context = context,
                 title = newSession,
-                enabled = canPrompt,
+                enabled = canStartSession,
                 onClick = { actions.onSend(AgentRequest.NewSession(newSession)) },
                 leading = null,
             )
@@ -316,7 +327,7 @@ private fun AgentActionsGroup(
                     context = context,
                     title = action.label,
                     subtitle = action.description,
-                    enabled = canPrompt,
+                    enabled = canRunOwnActions,
                     onClick = { actions.onSend(AgentRequest.Own(action.id, action.label)) },
                     leading = null,
                 )

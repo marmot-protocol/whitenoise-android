@@ -12,6 +12,22 @@
         ]
       },
       {
+        "surface": "An unpublished profile draft waits for its own account after a switch",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileSave.kt",
+        "anchor": "val saves = mutableStateMapOf",
+        "test_ids": [
+          "PRO-001"
+        ]
+      },
+      {
+        "surface": "A profile missing from this device is looked up before a save replaces it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileSave.kt",
+        "anchor": "private suspend fun MarmotInterface.lookUpMissingProfile(",
+        "test_ids": [
+          "PRO-001"
+        ]
+      },
+      {
         "surface": "Profile publication confirmation title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileSave.kt",
         "anchor": "R.string.toast_profile_published",
@@ -25,6 +41,14 @@
         "anchor": "R.string.toast_couldnt_publish_profile",
         "test_ids": [
           "PRO-001"
+        ]
+      },
+      {
+        "surface": "A stored profile is refreshed from the account's own relays before an edit is laid over it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppProfileSave.kt",
+        "anchor": "private suspend fun MarmotInterface.refreshStoredProfile(",
+        "test_ids": [
+          "SET-131"
         ]
       }
     ]

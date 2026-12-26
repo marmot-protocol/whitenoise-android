@@ -19,6 +19,7 @@ import dev.ipf.marmotkit.AccountSetupReadinessFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.IdentityCreationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.R
@@ -451,6 +452,7 @@ class AppStateSignUpReentryTest {
                                 inbox = RelayListFfi(kind = 10_050uL, relays = listOf("wss://relay.example")),
                             )
                         "accountNip65Relays" -> listOf("wss://relay.example")
+                        "classifyRelayEndpoints" -> emptyList<RelayEndpointClassificationFfi>()
                         "listAccounts" -> listOf(created)
                         "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
                         "setAttachmentDownloadPolicy" -> Unit

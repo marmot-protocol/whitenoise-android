@@ -202,6 +202,14 @@
         "test_ids": [
           "SEC-025"
         ]
+      },
+      {
+        "surface": "Failed upload of invitation data (unit-tested; needs every media server to refuse a large group state)",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/InviteFailurePresentation.kt",
+        "anchor": "R.string.error_invite_upload_failed",
+        "test_ids": [
+          "NCH-006"
+        ]
       }
     ],
     "source_coverage": [

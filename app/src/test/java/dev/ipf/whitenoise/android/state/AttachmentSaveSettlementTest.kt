@@ -78,6 +78,39 @@ class AttachmentSaveSettlementTest {
             assertFalse("a settled Save must not write once its fetch returns", wrote.get())
         }
 
+    /** Only a Save that nothing has stopped keeps the fetch of its attachments through an account switch. */
+    @Test
+    fun aSaveNeedsItsFetchUntilItsAccountSettles() =
+        runBlocking {
+            val fetched = CompletableDeferred<Unit>()
+            val fetching = CompletableDeferred<Unit>()
+            val save =
+                launch(Dispatchers.Default) {
+                    runCatching {
+                        AttachmentSaveSettlement.track(WIPED, setOf(ATTACHMENT)) {
+                            assertTrue(AttachmentSaveSettlement.isSaving())
+                            AttachmentSaveSettlement.fetching {
+                                fetching.complete(Unit)
+                                withContext(NonCancellable) { fetched.await() }
+                            }
+                        }
+                    }
+                }
+            try {
+                fetching.await()
+                assertTrue(AttachmentSaveSettlement.needsFetch(ATTACHMENT))
+                assertFalse("another attachment is not kept", AttachmentSaveSettlement.needsFetch("other-attachment"))
+                assertFalse("the caller itself is no Save", AttachmentSaveSettlement.isSaving())
+                AttachmentSaveSettlement.holding(WIPED) {
+                    assertFalse("a stopped Save needs nothing", AttachmentSaveSettlement.needsFetch(ATTACHMENT))
+                }
+            } finally {
+                fetched.complete(Unit)
+            }
+            save.join()
+            assertFalse(AttachmentSaveSettlement.needsFetch(ATTACHMENT))
+        }
+
     @Test
     fun aHeldAccountRefusesSavesUntilItsBlockReturns() =
         runBlocking {
@@ -100,6 +133,7 @@ class AttachmentSaveSettlementTest {
     private companion object {
         const val WIPED = "settlement-wiped"
         const val OTHER = "settlement-other"
+        const val ATTACHMENT = "settlement-attachment"
         const val TIMEOUT_MS = 5_000L
     }
 }

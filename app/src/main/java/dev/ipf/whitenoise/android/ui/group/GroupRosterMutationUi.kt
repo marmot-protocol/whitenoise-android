@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
@@ -73,6 +74,7 @@ internal fun PendingGroupInviteRow(
     avatarUrl: String?,
     onClick: (() -> Unit)?,
     status: (@Composable () -> Unit)? = null,
+    allowRemoteAvatarFetch: Boolean = true,
 ) {
     PersonRow(
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -84,12 +86,14 @@ internal fun PendingGroupInviteRow(
         onClick = onClick,
         secondaryContent = status,
         trailing = {
+            // The row already says the invite is pending, so the ring is not a stop of its own for screen readers.
             CircularProgressIndicator(
-                modifier = Modifier.size(WhiteNoiseSizes.ProgressInline),
+                modifier = Modifier.size(WhiteNoiseSizes.ProgressInline).clearAndSetSemantics {},
                 strokeWidth = WhiteNoiseSizes.ProgressInlineStroke,
             )
         },
         avatarDomain = AvatarImageLoader.publicProfiles(),
+        allowRemoteAvatarFetch = allowRemoteAvatarFetch,
     )
 }
 

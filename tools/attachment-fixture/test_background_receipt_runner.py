@@ -190,6 +190,7 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
             )
         ] + [{
             "phase": "background-receipt-stall", "native_states": "[PAUSED]", "work_states": "[[ENQUEUED]]",
+            "native_transfers": [{"read": True, "block_reason": "none", "attempt": 1, "retry_in_s": None}],
             "scheduling": {
                 "snapshot_available": True, "platform_snapshot_available": True,
                 "device_idle": False, "power_save": False,
@@ -203,7 +204,8 @@ class BackgroundReceiptRunnerTest(unittest.TestCase):
                 "operations": {"worker_attachment_pass": {"started": 22, "successes": 0, "failures": 22,
                                                           "in_flight": 0, "oldest_in_flight_ms": 0}},
             },
-        }]
+        }, {"phase": "background-receipt-stall-fresh-approval", "moved": True,
+            "read_failed": False, "waited_ms": 250}]
         for diagnostic in diagnostics:
             instrument_output = (
                 "INSTRUMENTATION_STATUS: controlled_attachment_json=" + json.dumps(diagnostic) + "\n"

@@ -27,16 +27,18 @@ internal val PendingAttachment.isPendingVisualMedia: Boolean
  * plaintext pathname to restore or include in backups. The frame is scaled to the same bubble thumbnail edge the
  * confirmed poster uses, so a 4K clip cannot hold a ~33 MB bitmap per visible bubble.
  *
- * Call this off the main thread. Returns an empty frame when the bytes carry no decodable video.
+ * Call this off the main thread. Returns an empty frame when the bytes carry no decodable video. A tile on screen
+ * passes [wanted], and its request then waits until its turn or until that check says no.
  */
 internal fun pendingVideoPosterFrame(
     bytes: ByteArray,
     extractPoster: Boolean,
     maxEdgePx: Int = MediaPipeline.THUMBNAIL_MAX_EDGE_PX,
+    wanted: (() -> Boolean)? = null,
 ): PendingVideoPosterFrame {
     val result =
         dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
-            .probeBytes(bytes, maxEdgePx, extractPoster)
+            .probeBytes(bytes, maxEdgePx, extractPoster, wanted)
     return PendingVideoPosterFrame(result?.poster, result?.durationMs ?: 0L)
 }
 
@@ -51,7 +53,7 @@ internal suspend fun decodePendingVideoPosterBitmap(
         discard = { it.recycle() },
     )
 
-/** Extracts a single scaled poster frame from queued upload [bytes]. */
+/** Extracts one scaled poster frame from queued upload [bytes]. A tile that is gone interrupts its wait for a turn. */
 private fun extractPendingVideoPosterBitmap(
     bytes: ByteArray,
     maxEdgePx: Int,
@@ -60,4 +62,5 @@ private fun extractPendingVideoPosterBitmap(
         bytes,
         extractPoster = true,
         maxEdgePx = maxEdgePx,
+        wanted = { true },
     ).bitmap

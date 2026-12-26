@@ -1,0 +1,20 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleLiveState.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleLiveState.kt",
+        "surface": "A reaction, edit or deletion updates only its message",
+        "anchor": "class MessageBubbleLiveState(",
+        "test_ids": [
+          "MSG-005",
+          "MSG-007",
+          "MSG-008",
+          "MSG-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

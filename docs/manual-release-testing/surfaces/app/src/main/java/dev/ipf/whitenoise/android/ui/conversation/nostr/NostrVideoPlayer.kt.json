@@ -28,7 +28,8 @@
         "anchor": "fun NostrVideoPlayerSurface(",
         "test_ids": [
           "RDR-001",
-          "RDR-004"
+          "RDR-004",
+          "MED-109"
         ]
       },
       {

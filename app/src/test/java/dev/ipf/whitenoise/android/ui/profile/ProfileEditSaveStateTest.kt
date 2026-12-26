@@ -98,6 +98,19 @@ class ProfileEditSaveStateTest {
         assertEquals(edited, edited.mergeUntouchedFields(cached, refreshed))
     }
 
+    /** Native code reads no banner as "keep the published one", so only a removed banner becomes empty text. */
+    @Test fun onlyARemovedBannerIsPublishedAsEmpty() {
+        val shown = fullDraft("alice")
+        val latest = shown.metadata().copy(banner = "https://example.com/newer-banner.jpg")
+        assertEquals("", shown.copy(banner = "").metadataOver(shown, latest).banner)
+        assertEquals(latest.banner, shown.copy(about = "new").metadataOver(shown, latest).banner)
+        val replaced = shown.copy(banner = "https://example.com/own-banner.jpg")
+        assertEquals(replaced.banner, replaced.metadataOver(shown, latest).banner)
+        val bare = shown.copy(banner = "")
+        assertNull(bare.copy(about = "new").metadataOver(bare, bare.metadata()).banner)
+        assertEquals(latest.banner, bare.copy(about = "new").metadataOver(bare, latest).banner)
+    }
+
     @Test fun onlySuccessfulSaveAdvancesBaselineToSubmittedSnapshot() {
         val state = ProfileEditSaveState()
         val loaded = metadata(displayName = "Alice")

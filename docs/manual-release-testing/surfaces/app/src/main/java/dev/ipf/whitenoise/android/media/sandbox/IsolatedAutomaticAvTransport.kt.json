@@ -10,6 +10,22 @@
         "test_ids": [
           "MED-032"
         ]
+      },
+      {
+        "surface": "Turn order of automatic probes while the previous worker is released",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAutomaticAvTransport.kt",
+        "anchor": "internal fun <T> serialized(",
+        "test_ids": [
+          "MED-032"
+        ]
+      },
+      {
+        "surface": "Automatic previews can start once the last source cleanup ends",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/IsolatedAutomaticAvTransport.kt",
+        "anchor": "private fun recheckWorker()",
+        "test_ids": [
+          "MED-046"
+        ]
       }
     ]
   },

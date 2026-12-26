@@ -167,6 +167,37 @@ internal class ConversationNotificationRouting(
     }
 
     /**
+     * The channel this chat already has for [channel], or null when the shared one applies. It creates and renames
+     * nothing, so a card without content follows the chat's Android settings without naming the chat there.
+     */
+    fun existingChildId(
+        channel: NotificationChannelSpec,
+        conversationShortcutId: String,
+        vibrationPattern: ConversationVibrationPattern,
+    ): String? {
+        val custom = ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
+        val category = OverridableConversationNotificationCategory.from(channel)
+        val scope = category?.let { effectiveScope(conversationShortcutId, it) }
+        val patterns =
+            when {
+                channel.conversationPolicy == ConversationChannelPolicy.REQUIRED_CHILD ->
+                    listOf(vibrationPattern, ConversationVibrationPattern.SYSTEM_DEFAULT)
+                scope == custom -> listOf(ConversationVibrationPattern.SYSTEM_DEFAULT)
+                else -> emptyList()
+            }
+        val child =
+            patterns.firstNotNullOfOrNull { pattern ->
+                manager.getNotificationChannel(
+                    ConversationNotificationChannels.conversationChannelId(channel.id, conversationShortcutId, pattern),
+                )
+            }
+        val parent = manager.getNotificationChannel(channel.id)
+        return child
+            ?.takeUnless { parent != null && ConversationNotificationChannels.shouldDowngradeImportance(it, parent) }
+            ?.id
+    }
+
+    /**
      * Returns the complete per-chat settings model and performs the idempotent
      * legacy inference. Channel ids are deterministic, so this read path does
      * not create children before the lifecycle-bound settings preparer has

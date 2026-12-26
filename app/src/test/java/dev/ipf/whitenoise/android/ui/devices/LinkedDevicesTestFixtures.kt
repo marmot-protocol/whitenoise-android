@@ -120,14 +120,18 @@ internal fun ffiLinkedDevice(
     removalPending = false,
 )
 
-/** A linking native that answers every read and command with the [snapshot] a test sets, and counts starts. */
+/**
+ * A linking native that answers every read and command with the [snapshot] a test sets, and counts starts. While
+ * [readFailure] is set, every link read fails with it.
+ */
 internal class ScriptedDeviceLinkNative : DeviceLinkNative {
     var startCalls = 0
     var snapshot = DeviceLinkSnapshotFfi(null, emptyList(), emptyList(), false)
     var devices = listOf(ffiLinkedDevice("self", isThisDevice = true))
+    var readFailure: Throwable? = null
 
-    /** Reads the scripted [snapshot]. */
-    override suspend fun deviceLinkSnapshot(accountRef: String) = snapshot
+    /** Reads the scripted [snapshot], or fails with [readFailure] while it is set. */
+    override suspend fun deviceLinkSnapshot(accountRef: String) = readFailure?.let { throw it } ?: snapshot
 
     /** Reads the scripted roster. */
     override suspend fun linkedDevices(accountRef: String) = devices

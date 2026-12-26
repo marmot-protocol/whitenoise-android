@@ -18,10 +18,10 @@ internal fun ConversationDictationController.cancelSession() {
 /** Handles involuntary teardown without routing already recognized text through cancellation. */
 internal fun ConversationDictationController.abortSessionPreservingTranscript(reason: String) {
     conversationDictationDiagnostic(
-        "event=session_abort reason=$reason accepted=${!deliveryInProgress} " +
+        "event=session_abort reason=$reason accepted=${!sendHoldsDraft} " +
             "has_text=${accumulatedTranscript.isNotBlank() || completion.transcript.isNotBlank()}",
     )
-    if (deliveryInProgress) {
+    if (sendHoldsDraft) {
         conversationDictationDiagnostic("event=session_abort accepted=false reason=delivery_in_progress")
         return
     }

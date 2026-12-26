@@ -6,6 +6,9 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryEditorPayloads
+import dev.ipf.whitenoise.android.media.editor.InMemoryEditorStrings
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
@@ -40,11 +43,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -177,6 +183,26 @@ class ComposerProviderReadLimitsTest {
         }
     }
 
+    /** A file whose bytes keep arriving attaches however many idle limits it takes, as a large one on a slow link. */
+    @Test
+    fun streamThatKeepsDeliveringIsNotCutOff() =
+        withOwner(idleTimeoutMs = TRICKLE_IDLE_MS) { app, owner ->
+            val bytes = ByteArray(TRICKLE_BYTES) { 'a'.code.toByte() }
+            val document = register("trickle.txt", "text/plain", bytes, openDelayMs = 0L)
+            val arrived = AtomicInteger()
+            // With no file to open, the read falls back to the stream registered here.
+            tempFiles.last().delete()
+            shadowOf(context.contentResolver).registerInputStreamSupplier(document) { PacedStream(bytes, arrived) }
+
+            owner.updateInputs(emptyList(), listOf(document), ACCOUNT)
+            owner.restorePersistedAttachments()
+            owner.prepareMissingAttachments()
+            app.awaitMutations()
+
+            val documents = owner.preparedDocumentAttachments()
+            assertTrue("a stream that keeps delivering must attach", documents.containsKey(document))
+        }
+
     /** Runs [block] against a composer whose reads use [idleTimeoutMs] and the default first-byte limit. */
     private fun withOwner(
         idleTimeoutMs: Long,
@@ -196,6 +222,7 @@ class ComposerProviderReadLimitsTest {
                 activeAccountRef = ACCOUNT,
                 messageDraftRepository = repository,
             )
+        app.keepPhotoSourcesInMemory()
         val group = conversationTimelineTestGroup().copy(groupIdHex = "c".repeat(64))
         val controller = ConversationController(app, initialGroup = group, startOnConstruction = false)
         val owner =
@@ -215,6 +242,17 @@ class ComposerProviderReadLimitsTest {
             withContext(NonCancellable) { app.mutationsScope.coroutineContext[Job]?.cancelAndJoin() }
             Dispatchers.resetMain()
         }
+    }
+
+    /**
+     * Gives the composer a photo store that works. The app's own store needs the AndroidKeyStore, which Robolectric
+     * does not have, so every photo would fail its first read, give its bytes back and be read a second time.
+     */
+    private fun WhiteNoiseAppState.keepPhotoSourcesInMemory() {
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("editorSourceStore")
+            .apply { isAccessible = true }
+            .set(this, EditorSourceStore(InMemoryEditorPayloads(), InMemoryEditorStrings()))
     }
 
     /** Registers one provider entry whose open waits [openDelayMs], optionally held on [release]. */
@@ -248,6 +286,37 @@ class ComposerProviderReadLimitsTest {
         requireNotNull(mutationsScope.coroutineContext[Job]).children.toList().joinAll()
     }
 
+    /**
+     * Delivers [bytes] one at a time with a pause before each, as a slow connection does. A reopened stream has the
+     * [arrived] bytes at once, because the type check reads the start of the file before the real read.
+     */
+    private class PacedStream(
+        private val bytes: ByteArray,
+        private val arrived: AtomicInteger,
+    ) : InputStream() {
+        private var next = 0
+
+        override fun read(): Int {
+            if (next == bytes.size) return -1
+            if (next >= arrived.get()) {
+                Thread.sleep(TRICKLE_PAUSE_MS)
+                arrived.incrementAndGet()
+            }
+            return bytes[next++].toInt()
+        }
+
+        override fun read(
+            b: ByteArray,
+            off: Int,
+            len: Int,
+        ): Int {
+            val byte = read()
+            if (byte < 0) return -1
+            b[off] = byte.toByte()
+            return 1
+        }
+    }
+
     private companion object {
         const val ACCOUNT = "account"
 
@@ -260,6 +329,11 @@ class ComposerProviderReadLimitsTest {
         /** Longer than a [WAIT_SECONDS] stall, so a read wrongly held to this limit completes instead of timing out. */
         const val FIRST_BYTE_TIMEOUT_MS = 15_000L
         const val LONG_TIMEOUT_MS = 10_000L
+
+        /** More than 60 idle limits of bytes, each pause well inside one limit. */
+        const val TRICKLE_IDLE_MS = 250L
+        const val TRICKLE_PAUSE_MS = 60L
+        const val TRICKLE_BYTES = 270
         const val FOLLOWERS = 6
         const val SETTLE_STEPS = 30
         const val SETTLE_STEP_MS = 50L

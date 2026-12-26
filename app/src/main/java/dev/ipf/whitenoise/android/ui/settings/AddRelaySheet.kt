@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
@@ -22,11 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.RelayAddressAttention
 import dev.ipf.whitenoise.android.state.relayAddressAttention
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
+import dev.ipf.whitenoise.android.ui.common.ExactLinkKeyboard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
@@ -46,7 +45,6 @@ internal fun AddRelaySheet(
     onDismiss: () -> Unit,
     onAdd: (List<String>, Set<AccountRelayRole>, () -> Unit) -> Unit,
     ownerKey: Any? = Unit,
-    initialRoles: Set<AccountRelayRole> = AccountRelayRole.entries.toSet(),
     suggestedInboxRelays: List<String> = emptyList(),
     suggestionError: String? = null,
     onAddSuggested: (List<String>, () -> Unit) -> Unit = { urls, close ->
@@ -54,7 +52,7 @@ internal fun AddRelaySheet(
     },
 ) {
     val value: TextFieldState = rememberTextFieldState()
-    var roles by rememberSaveable { mutableStateOf(initialRoles) }
+    var roles by rememberSaveable { mutableStateOf(AccountRelayRole.entries.toSet()) }
     val currentValue = value.text.toString().trim()
     val attention = relayAddressAttention(currentValue)
     val onion = attention == RelayAddressAttention.OnionRequiresTor
@@ -132,7 +130,7 @@ private fun AddRelayUrlField(
         placeholder = { Text("wss://relay.example.com") },
         supportingText = { Text(stringResource(addRelayHelpRes(onion))) },
         errorMessage = addRelayErrorRes(onion, invalid)?.let { stringResource(it) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        keyboardOptions = ExactLinkKeyboard,
         lineLimits = TextFieldLineLimits.SingleLine,
     )
 }
@@ -172,5 +170,23 @@ private fun InboxSuggestionWarning(
         closeOnConfirm = false,
         confirmTag = "relay.add.suggested",
         emojiLabels = false,
+    )
+}
+
+/**
+ * Asks before an addition publishes a relay list that a read of the published lists did not find (#3818). The new
+ * list would replace one on relays this device could not reach.
+ */
+@Composable
+internal fun NewRelayListConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDialog(
+        title = stringResource(R.string.relay_new_list_title),
+        message = stringResource(R.string.relay_new_list_detail),
+        confirmLabel = stringResource(R.string.add_relay),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }

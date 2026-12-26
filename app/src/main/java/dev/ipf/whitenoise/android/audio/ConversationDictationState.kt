@@ -89,9 +89,14 @@ internal data class ConversationDictationSendRequest(
     val expectedDraftText: String,
     val payload: String,
     val replyToMessageIdHex: String? = null,
-    /** Called under the origin commit lock immediately before dispatch; false cancels an uncommitted send. */
+    /** Takes the captured draft out of the composer's store; a recall before [beginDispatch] puts it back. */
+    val reserveDispatch: () -> Boolean = { true },
+    /**
+     * The handover, claimed once on the main thread in the frame the pending message is added, or before the
+     * first MDK send call without a mounted chat. False means Paste, Cancel or another owner won: send nothing.
+     */
     val beginDispatch: () -> Boolean = { true },
-    /** Releases a successful claim when a fresh ownership check rejects the request before transport. */
+    /** Gives a reserved draft back when a check refuses the request. After [beginDispatch] it changes nothing. */
     val onDispatchRejectedBeforeTransport: () -> Unit = {},
     /** Called after the send is visibly pending or natively accepted, when dictation UI can release ownership. */
     val onPendingShown: () -> Unit = {},
@@ -101,6 +106,15 @@ internal data class ConversationDictationSendRequest(
 
 internal enum class ConversationDictationFailure {
     ProviderUnavailable,
+
+    /** Verified Offline Speech to Text has no usable speech model yet. */
+    SpeechModelNeeded,
+
+    /** Verified Offline Speech to Text is still downloading the model that can serve this request. */
+    SpeechModelDownloading,
+
+    /** The model selected in verified Offline Speech to Text cannot recognize its configured language. */
+    SpeechLanguageUnsupported,
     ProviderAccessRejected,
     PermissionDenied,
     PermissionPermanentlyDenied,

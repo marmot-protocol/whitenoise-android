@@ -10,7 +10,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -18,7 +17,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -181,7 +179,6 @@ class ComposerTranslationSendTest {
         }
 
         composeRule.onNodeWithText("Addressed to", substring = true).assertDoesNotExist()
-        send.performClick()
         composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
     }
 
@@ -317,7 +314,8 @@ class ComposerTranslationSendTest {
         send.assertIsEnabled().performClick()
         composeRule.runOnIdle { platform.listener.onResult("dictated") }
         awaitMain { calls == 2 }
-        send.assertIsNotEnabled().performTouchInput { click() }
+        // The send can still be taken back here, so its button stays live without starting a second one.
+        send.assertIsEnabled().performClick()
         composeRule.runOnIdle { assertTrue(sent.isEmpty()) }
         allowTranslation.complete(Unit)
         awaitMain { sent.size == 1 }

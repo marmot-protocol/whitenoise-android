@@ -8,15 +8,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationUnreadBadge
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.advanceConversationReadAnchor
 import dev.ipf.whitenoise.android.state.logUnreadBadgeTransition
 
+/** The frozen entry unread state of [controller]'s chat, opened as [sessionIdentity] from [row]'s unread count. */
+@Composable
+internal fun rememberControllerEntryUnreadSnapshot(
+    controller: ConversationController,
+    sessionIdentity: Any,
+    row: ChatListRowFfi?,
+    projectionUnread: Int,
+): ConversationEntryUnreadSnapshot =
+    rememberConversationEntryUnreadSnapshot(
+        controllerIdentity = sessionIdentity,
+        projectionUnread = projectionUnread,
+        projectionFirstUnreadMessageId = row?.firstUnreadMessageIdHex,
+        projectionAvailable = row != null,
+        // A one-row chat-list seed cannot establish the authoritative unread
+        // boundary. Freeze only after MDK's first real page replaces it.
+        timeline = if (controller.initialTimelineSeedActive) emptyList() else controller.timeline,
+        readAnchorMessageId = row?.lastReadMessageIdHex,
+        newestMessageLoaded = { !controller.hasMoreAfterTimeline },
+    )
+
 /**
  * Reconciles the read anchor and Jump to newest badge in their own composition scope.
- * [projectionUnread] comes from the live chat-list row when available.
+ * [projectionUnread] comes from the live chat-list row when available. [readable] is false while a first search
+ * landing keeps the transcript hidden, so the rows the list rests on meanwhile are not taken as read.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // The screen's unread owners and the rows they are measured over.
@@ -26,6 +48,7 @@ internal fun ConversationUnreadTracking(
     timelineViewport: ConversationTimelineViewport,
     trailingRowCount: Int,
     initialTimelineAnchored: Boolean,
+    readable: () -> Boolean,
     projectionUnread: Int?,
     readAnchor: MutableState<String?>,
     badge: MutableState<ConversationUnreadBadge>,
@@ -37,6 +60,7 @@ internal fun ConversationUnreadTracking(
         timelineViewport = timelineViewport,
         trailingRowCount = trailingRowCount,
         initialTimelineAnchored = initialTimelineAnchored,
+        readable = readable,
     )
     val readAnchorMessageId = readAnchor.value
     ConversationUnreadBadgeReconcileEffect(
@@ -64,7 +88,7 @@ internal fun ConversationUnreadTracking(
  *
  * In a chat that overflows, a new message starts below the edge for a frame before the list follows it. The position
  * is therefore collected rather than read once per key change, so the row the list settles on is always the last one
- * applied.
+ * applied. The same collection starts counting once [readable] turns true, with the row the list rests on by then.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // The anchor and the rows it is measured over.
@@ -75,9 +99,11 @@ private fun ConversationReadAnchorEffect(
     timelineViewport: ConversationTimelineViewport,
     trailingRowCount: Int,
     initialTimelineAnchored: Boolean,
+    readable: () -> Boolean,
 ) {
     val renderedSize = renderedTimeline.size
     val currentRenderedTimeline by rememberUpdatedState(renderedTimeline)
+    val currentReadable by rememberUpdatedState(readable)
     val highestVisibleTimelineIndex =
         remember(timelineViewport, renderedSize, trailingRowCount) {
             derivedStateOf {
@@ -113,7 +139,7 @@ private fun ConversationReadAnchorEffect(
         currentHighestVisibleMessageId,
         controller.lastReadMessageId,
     ) {
-        snapshotFlow { highestVisibleTimelineIndex.value }.collect { visibleIndex ->
+        snapshotFlow { if (currentReadable()) highestVisibleTimelineIndex.value else -1 }.collect { visibleIndex ->
             val timeline = currentRenderedTimeline
             val idx =
                 conversationReadAnchorCandidateIndex(

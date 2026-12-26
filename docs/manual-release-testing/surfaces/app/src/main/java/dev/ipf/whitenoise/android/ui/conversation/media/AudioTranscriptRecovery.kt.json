@@ -1,0 +1,130 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "Android version refusal",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_android_version",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Missing provider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_provider_missing",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Unavailable provider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_provider_unavailable",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Provider update required",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_provider_outdated",
+        "test_ids": [
+          "MED-039"
+        ]
+      },
+      {
+        "surface": "Platform permission denial",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_permission_denied",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Rejected audio",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_audio_rejected",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Recognition failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_failed",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Recognition timeout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.audio_transcription_timeout",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Get speech provider",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.dictation_ostt_recommendation_title",
+        "test_ids": [
+          "DIC-021",
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Retry transcription",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.retry",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Speech model missing for a voice message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.speech_model_needed",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Speech model still downloading for a voice message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.speech_model_downloading",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Speech model without the chosen language for a voice message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.speech_language_unsupported",
+        "test_ids": [
+          "DIC-031"
+        ]
+      },
+      {
+        "surface": "Busy speech provider for a voice message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.dictation_recognizer_busy",
+        "test_ids": [
+          "MED-038"
+        ]
+      },
+      {
+        "surface": "Open the speech app from a voice message",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscriptRecovery.kt",
+        "anchor": "R.string.dictation_open_speech_service",
+        "test_ids": [
+          "DIC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

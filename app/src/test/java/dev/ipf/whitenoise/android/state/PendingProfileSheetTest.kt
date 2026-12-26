@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsContour
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,6 +20,7 @@ class PendingProfileSheetTest {
     private val contour =
         SettingsContour(origin, RoundRect(Rect(0f, 0f, 100f, 200f), 12f, 12f), origin, Color.Red, 2f)
     private val metadata = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
+    private val invite = ProfileInviteContext("active", "aa".repeat(32))
     private val groupContext = ProfileGroupContext("active", "aa".repeat(32), "bb".repeat(32))
 
     /** A link opened after a row-launched sheet starts a new generation without the row's geometry or flags. */
@@ -198,5 +200,47 @@ class PendingProfileSheetTest {
 
         assertEquals(presentation, sheet.pendingProfilePresentationId)
         assertEquals(groupContext, sheet.pendingProfileGroupContext)
+    }
+
+    /** Whatever an invitation opens belongs to it, and the next profile opened from elsewhere does not (#6279). */
+    @Test
+    fun invitationBelongsToThePresentationItOpened() {
+        val sheet = PendingProfileSheet()
+        val presentations =
+            listOf(
+                { sheet.presentProfileWithContour(npub, groupsInCommon = false, origin = null, contour = null) },
+                { sheet.presentDiscoveredProfile(npub, metadata, origin) },
+                { check(sheet.presentProfilePayload("marmot://profile/$npub")) },
+            )
+        presentations.forEach { present ->
+            sheet.openedFrom(invite) { present() }
+            assertEquals(invite, sheet.pendingProfileInvite)
+
+            present()
+            assertNull(sheet.pendingProfileInvite)
+        }
+    }
+
+    /** Dismissal retires the invitation with the rest of the presentation. */
+    @Test
+    fun clearDropsTheInvitation() {
+        val sheet = PendingProfileSheet()
+        sheet.openedFrom(invite) { sheet.presentDiscoveredProfile(npub, metadata, origin) }
+
+        sheet.clearPresentedProfile()
+
+        assertNull(sheet.pendingProfileInvite)
+    }
+
+    /** An opening that fails, or opens nothing, leaves no invitation behind for a later profile. */
+    @Test
+    fun unfinishedOpeningLeavesNoInvitation() {
+        val sheet = PendingProfileSheet()
+
+        assertThrows(IllegalStateException::class.java) { sheet.openedFrom(invite) { error("no profile") } }
+        sheet.openedFrom(invite) { assertFalse(sheet.presentProfilePayload("https://example.com/not-a-profile")) }
+
+        assertNull(sheet.openingInvite)
+        assertNull(sheet.pendingProfileInvite)
     }
 }

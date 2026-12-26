@@ -350,11 +350,10 @@ internal class ConversationScrollCoordinator(
         replacesPlacedReadingStart: Boolean,
     ) {
         if (foregroundRestorePending || userGestureInProgress) return
-        val jump = mode as? ConversationScrollMode.ProgrammaticJump
-        val sendAlreadyOwnsScroll = jump?.reason == ConversationScrollReason.Send && jump.targetMessageId == null
-        if (!sendAlreadyOwnsScroll) {
+        if (!acceptedSendOwnsScroll) {
+            val reason = (mode as? ConversationScrollMode.ProgrammaticJump)?.reason
             val landingOwnsScroll =
-                mode is ConversationScrollMode.ReadingHistory || jump?.reason == ConversationScrollReason.ViewportChange
+                mode is ConversationScrollMode.ReadingHistory || reason == ConversationScrollReason.ViewportChange
             val replacesLanding = replacesPlacedReadingStart && landingOwnsScroll
             if (!replacesLanding && !isFollowingTailThroughPassiveCorrection) return
             // Retire passive work and the old placement before structure effects can put it back.

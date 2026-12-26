@@ -59,13 +59,19 @@ internal class ConversationNotificationRetirement(
     private val dismissalRetryDelay: suspend () -> Unit,
     private val activeNotificationsProvider: (NotificationManager) -> Array<StatusBarNotification>,
 ) {
-    /** Invalidates in-flight cards and captures the exact opening-time cleanup boundary. */
+    /**
+     * Invalidates in-flight cards and captures the exact opening-time cleanup boundary. A sweep of expired messages
+     * passes false for [endsWaits]: a message still waiting to be posted is normally unread, and a sweep prunes only
+     * read ones. The next read of a waiting message finds out if this one was pruned.
+     */
     internal fun captureConversationDismissal(
         accountRef: String,
         groupIdHex: String,
+        endsWaits: Boolean = true,
     ): ConversationDismissalRequest? {
         if (accountRef.isBlank() || groupIdHex.isBlank()) return null
-        ConversationCardPostSynchronizer.markConversationDismissed(ConversationCardScope(accountRef, groupIdHex))
+        val scope = ConversationCardScope(accountRef, groupIdHex)
+        ConversationCardPostSynchronizer.markConversationDismissed(scope, endsWaits)
         return ConversationDismissalRequest(accountRef, groupIdHex, nowMillis())
     }
 

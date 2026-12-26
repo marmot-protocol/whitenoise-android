@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.MediaInventory
+import java.time.ZoneId
 
 // A renderable image/video tile resolved from the conversation timeline. Unlike
 // MediaInventory's MediaEntry (which is transport-free and carries only the
@@ -30,9 +31,11 @@ internal data class SharedMediaRow(
     val sender: String,
 )
 
+/** Items under one month heading. [zone] put them there, so their rows and the calendar date them in it too. */
 internal data class MediaMonthSection<T>(
     val monthKey: Int,
     val items: List<T>,
+    val zone: ZoneId,
     val sectionKey: String = monthKey.toString(),
 )
 

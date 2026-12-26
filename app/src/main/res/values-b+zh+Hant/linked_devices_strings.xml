@@ -50,7 +50,7 @@
     <string name="link_device_this_title">連結此裝置</string>
     <string name="link_device_this_detail">加入已與此帳號連結的裝置。</string>
     <string name="link_device_add_title">新增裝置</string>
-    <string name="link_device_add_steps">在新裝置上登入，然後點按「連結此裝置」。接著在這裡比較表情符號。請讓兩部裝置上的 White Noise 保持開啟。</string>
+    <string name="link_device_add_steps">只在新裝置上開始連結。先在新裝置登入：若是 Android 裝置，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。讓兩部裝置上的 White Noise 保持開啟，並在這裡停留在「聊天」。這裡出現要求時，請比較表情符號來核准。</string>
     <string name="link_device_signer_approves">你的簽署應用程式會請你批准。</string>
     <string name="link_device_waiting_title">在另一部裝置上開啟 White Noise</string>
     <string name="link_device_waiting_detail">在已登入這個帳號的另一部裝置上開啟 White Noise，在那裡找到連結要求，並讓兩邊的 App 都保持開啟。</string>
@@ -76,6 +76,7 @@
     <string name="link_device_ended_link_failed">連結未完成。該裝置可能仍會在清單中顯示一段時間。</string>
     <string name="link_device_action_failed">無法完成該連結步驟</string>
     <string name="link_device_lost_detail">連結已中斷。請先關閉另一部裝置上的舊請求，然後再試一次。</string>
+    <string name="link_device_read_failed">無法確認此裝置是否正在連結。未取消任何操作。</string>
     <string name="link_device_comparison_ready">完成此裝置的連結。</string>
     <string name="link_device_in_progress">連結進行中</string>
     <string name="link_request_title">要連結新裝置嗎？</string>
@@ -121,7 +122,7 @@
     <string name="device_action_link_pending">暫時無法移除裝置</string>
     <string name="device_link_pending_approver_here">請保持 White Noise 開啟並維持連線。此連結由這部裝置核准。</string>
     <string name="device_link_pending_approver_named">請在核准此連結的 %1$s 上開啟 White Noise 並維持連線。</string>
-    <string name="device_link_pending_approver_unknown">核准此連結的裝置未知。連結完成後，請移除正在連結的裝置。</string>
+    <string name="device_link_pending_approver_unknown">核准此連結的裝置未知或正在被移除。連結完成後，請移除正在連結的裝置。</string>
     <string name="device_link_pending_cleanup_window">未完成的連結可能在開始約一小時後自動清除。</string>
     <string name="device_link_pending_next_step">連結完成後，請移除正在連結的裝置。如果連結被清除，請重新連結該裝置。</string>
     <string name="device_repair_busy">你的裝置仍在套用先前的變更。請之後再試一次。</string>
@@ -147,7 +148,7 @@
     <string name="sign_in_question_new">這是你本人嗎？</string>
     <string name="sign_in_question_before">這部裝置是你的嗎？</string>
     <string name="sign_in_reject_title">是其他人登入的嗎？</string>
-    <string name="sign_in_link_there">若要連結該裝置，請在該裝置上開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。</string>
+    <string name="sign_in_link_there">若要連結，只在該裝置上開始。若是 Android 裝置，請開啟「設定 → 個人檔案 → 裝置」，然後點按「連結此裝置」。若是 iPhone，請開啟「設定 → 裝置」，然後點按「連結到另一台裝置」。若是電腦，請開啟「Account &amp; devices → Linked devices → Link to another device → Start linking」。在這裡停留在「聊天」，然後在這裡比較表情符號來核准。</string>
     <string name="sign_in_link_here">若要連結該裝置，請點按上方的「連結此裝置」。</string>
     <string name="sign_in_previously_linked">該裝置以前在這裡連結過。</string>
     <string name="sign_in_reject">不是我本人</string>
@@ -245,6 +246,10 @@
     <string name="link_activity_ended_answered_elsewhere">已在別處回覆</string>
     <string name="link_activity_ended_cannot_link">未能連結</string>
     <string name="link_activity_ended_update_other">需要更新 App</string>
-    <string name="link_activity_ended_rejected">連結請求遭拒</string>
+    <string name="link_request_blocked_title">連結請求已封鎖</string>
+    <string name="link_request_blocked_title_other_profile">連結到 %1$s 的請求已封鎖</string>
+    <string name="link_request_blocked_reason">這次登入已被標記為不屬於你，或其裝置已被移除。</string>
+    <string name="link_request_blocked_if_yours">如果這是你的裝置，請在該裝置的 White Noise 中移除此個人檔案及其聊天。僅登出是不夠的。然後重新登入即可連結。</string>
+    <string name="link_request_blocked_if_not">如果不是你的裝置，可能有人持有你的私鑰。</string>
     <string name="link_activity_ended_link_failed">連結未完成</string>
 </resources>

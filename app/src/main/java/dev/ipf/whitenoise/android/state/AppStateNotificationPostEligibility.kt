@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +20,7 @@ internal fun WhiteNoiseAppState.isNotificationGenerationPostAllowed(
     directConversation: Boolean = update.isDm,
     reserveRepeat: Boolean = false,
 ): Boolean {
-    val lockAllowsPost = !requireUnlocked || !appLock.screenVisible
+    val lockAllowsPost = !requireUnlocked || !appLock.coversApp
     val runtimeAllowsPost =
         !networkNotificationRecoverySuppressed &&
             notificationPostEpoch.isCurrent(postEpoch) &&
@@ -81,6 +82,31 @@ internal fun WhiteNoiseAppState.isQueuedReactionQuoteCurrent(
     !LocalNotificationFormatter.isReaction(update) ||
         update.reactedToPreview.isNullOrBlank() ||
         notificationContentInvalidations.removalVersion(update.accountRef) == firstPost.contentRemovalVersion
+
+/**
+ * What MDK's state allows for a message that waited since [firstPost] was captured. A message read on a linked
+ * device can be pruned meanwhile. A sweep does not say which messages it pruned, and the gate lets a message without
+ * a row alert, so after any removal in the account the message must still have its row. An unreadable row is
+ * [NotificationCandidateState.Unknown].
+ */
+internal suspend fun WhiteNoiseAppState.notificationStateAfterWait(
+    update: NotificationUpdateFfi,
+    firstPost: NotificationFirstPost,
+): NotificationCandidateState {
+    val state = notificationCandidateGate.measuredPostState(update)
+    val unread =
+        state == NotificationCandidateState.Unread ||
+            state == NotificationCandidateState.UnreadHiddenListUnavailable
+    val isMessage =
+        update.trigger == NotificationTriggerFfi.NEW_MESSAGE && !LocalNotificationFormatter.isReaction(update)
+    val removals = notificationContentInvalidations.removalVersion(update.accountRef)
+    val messageIdHex = update.messageIdHex?.takeIf { isMessage && it.isNotBlank() }
+    if (!unread || messageIdHex == null || removals == firstPost.contentRemovalVersion) return state
+    return runCatchingCancellable {
+        val row = marmotIo { timelineRowById(update.accountRef, update.groupIdHex, messageIdHex) }
+        if (row == null) NotificationCandidateState.Removed else state
+    }.getOrDefault(NotificationCandidateState.Unknown)
+}
 
 /**
  * Uses the receiver's stored chat classification even when its chat list is cold. The cached row is read on Main,

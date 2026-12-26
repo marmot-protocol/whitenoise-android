@@ -113,15 +113,20 @@ internal class InFlightAttachmentAcquisitions(
         return active != null
     }
 
-    /** Cancels and forgets every owner when the enclosing app-state session closes. */
-    fun cancelAll() {
+    /**
+     * Cancels and forgets every owner whose key [keep] does not name. A kept owner stays registered, so its callers
+     * still get the result and a later user [cancel] still stops it.
+     */
+    fun cancelAll(keep: (cacheKey: String) -> Boolean = { false }) {
         val owners =
             synchronized(lock) {
+                val ended = entries.filterKeys { !keep(it) }
                 // Completion handlers skip cleared entries, so drop their unconsumed visible demand here.
-                entries.keys.forEach(gate::forgetPending)
-                automaticOwners.clear()
-                escalated.clear()
-                entries.values.toList().also { entries.clear() }
+                ended.keys.forEach(gate::forgetPending)
+                automaticOwners -= ended.keys
+                escalated -= ended.keys
+                entries -= ended.keys
+                ended.values
             }
         owners.forEach { it.cancel() }
     }

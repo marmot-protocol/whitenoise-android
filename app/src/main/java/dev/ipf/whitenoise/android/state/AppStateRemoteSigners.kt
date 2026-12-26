@@ -7,8 +7,10 @@ import dev.ipf.marmotkit.Nip46PermissionsFfi
 import dev.ipf.marmotkit.Nip46SessionFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.whitenoise.android.core.MarmotClient
+import dev.ipf.whitenoise.android.ui.onboarding.setup.isFreshSetupAttempt
 import dev.ipf.whitenoise.android.ui.onboarding.setup.markPendingForAccount
 import dev.ipf.whitenoise.android.ui.onboarding.setup.prepareBeforeCheckpointPersistence
+import dev.ipf.whitenoise.android.ui.onboarding.setup.savedSelectedRelaysOnly
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -26,11 +28,13 @@ private const val REMOTE_SIGNER_STATUS_INTERVAL_MS = 2_000L
  * Adopts a verified, Ready remote-signer session on [runtime] into MDK's durable interactive onboarding flow,
  * falling back to legacy [MarmotInterface.nip46Login] only on MDK's explicit legacy refusal
  * ([MarmotKitException.OnboardingActionUnavailable]). MDK persists the session's credentials; Android keeps only the
- * in-memory handle.
+ * in-memory handle. [selectedRelaysOnly] keeps the account's setup off public indexers on either path.
  */
 internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
     session: Nip46SessionFfi,
     runtime: MarmotInterface,
+    selectedRelaysOnly: Boolean = false,
+    accountIdHex: String? = null,
 ) {
     val epoch = runtimeGeneration
     val selection = accountSession.handoff.capture()
@@ -43,51 +47,80 @@ internal suspend fun WhiteNoiseAppState.loginWithRemoteSigner(
                 accountSession.handoff.isCurrent(selection)
         if (!current) throw CancellationException("Remote signer owner was replaced")
     }
-    val snapshot = beginRemoteSignerOnboarding(session, runtime, ::requireOwner)
-    if (snapshot != null) {
+    val started = beginRemoteSignerOnboarding(session, runtime, selectedRelaysOnly, accountIdHex, ::requireOwner)
+    if (started != null) {
+        val (snapshot, replaceSavedDiscovery) = started
         adoptRemoteSignerSession(runtime, snapshot.accountIdHex, session)
         requireOwner()
-        accountSetup.open(snapshot, runtime, epoch) { accountSession.handoff.isCurrent(selection) }
+        accountSetup.open(snapshot, runtime, epoch, replaceSavedDiscovery) {
+            accountSession.handoff.isCurrent(selection)
+        }
         return
     }
-    val summary = loginRemoteSignerFallback(session, runtime, ::requireOwner)
+    val summary = loginRemoteSignerFallback(session, runtime, selectedRelaysOnly, ::requireOwner)
     adoptRemoteSignerSession(runtime, summary.accountIdHex, session)
     activateImportedIdentity(summary, runtime, epoch, selection)
 }
 
-/** Enters MDK's interactive onboarding for [session], returning null only on MDK's explicit legacy refusal. */
+/**
+ * Enters MDK's interactive onboarding for [session] with the [selectedRelaysOnly] choice, returning null only on
+ * MDK's explicit legacy refusal.
+ */
 private suspend fun WhiteNoiseAppState.beginRemoteSignerOnboarding(
     session: Nip46SessionFfi,
     runtime: MarmotInterface,
+    selectedRelaysOnly: Boolean,
+    accountIdHex: String?,
     requireOwner: () -> Unit,
-): OnboardingSnapshotFfi? =
+): Pair<OnboardingSnapshotFfi, Boolean>? =
     try {
         withAccountLifetime {
             requireOwner()
             accountSetup.prepareBeforeCheckpointPersistence()
             // Once MDK may persist the checkpoint, cancellation must not skip publishing it as pending.
             withContext(NonCancellable) {
-                withContext(Dispatchers.IO) {
-                    runtime.beginNip46Onboarding(session, setupOptions())
-                }.also { snapshot ->
-                    accountSetup.markPendingForAccount(snapshot.accountIdHex)
-                }
+                val (snapshot, replaceSavedDiscovery) =
+                    withContext(Dispatchers.IO) {
+                        val preRestricted =
+                            !selectedRelaysOnly && accountIdHex != null && runtime.savedSelectedRelaysOnly(accountIdHex)
+                        val options =
+                            setupOptions(selectedRelaysOnly, restrictDiscovery = selectedRelaysOnly || preRestricted)
+                        val started = runtime.beginNip46Onboarding(session, options)
+                        val savedRestricted =
+                            selectedRelaysOnly ||
+                                preRestricted ||
+                                runtime.savedSelectedRelaysOnly(started.accountIdHex)
+                        val shouldReplace = selectedRelaysOnly || (savedRestricted && started.isFreshSetupAttempt())
+                        started to shouldReplace
+                    }
+                accountSetup.markPendingForAccount(snapshot.accountIdHex)
+                snapshot to replaceSavedDiscovery
             }
         }
     } catch (_: MarmotKitException.OnboardingActionUnavailable) {
         null
     }
 
-/** Compatibility login for pre-interactive remote-signer accounts after MDK explicitly refuses staged setup. */
+/**
+ * Compatibility login, with the [selectedRelaysOnly] choice, for pre-interactive remote-signer accounts after MDK
+ * explicitly refuses staged setup.
+ */
 private suspend fun WhiteNoiseAppState.loginRemoteSignerFallback(
     session: Nip46SessionFfi,
     runtime: MarmotInterface,
+    selectedRelaysOnly: Boolean,
     requireOwner: () -> Unit,
 ): AccountSummaryFfi =
     withAccountLifetime {
         requireOwner()
         withContext(Dispatchers.IO) {
-            runtime.nip46Login(session, whiteNoiseNip65Relays, MarmotClient.bootstrapRelays, whiteNoiseInboxRelays)
+            runtime.nip46Login(
+                session,
+                whiteNoiseNip65Relays,
+                MarmotClient.bootstrapRelays,
+                whiteNoiseInboxRelays,
+                selectedRelaysOnly,
+            )
         }
     }
 
@@ -103,7 +136,6 @@ private suspend fun WhiteNoiseAppState.adoptRemoteSignerSession(
             // A runtime replaced while login ran owns its own handles; this session belongs to the old one.
             if (marmotOrNull() === runtime) {
                 remoteSigners.adopt(runtime, accountIdHex, session)
-                HistoryBackupScheduleSignals.invalidate()
                 true
             } else {
                 false

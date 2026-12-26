@@ -77,7 +77,7 @@ private const val MAX_STARTUP_COPY_FIELDS = 7
  * profile, relay list or KeyPackage) replaces the generic retry copy, because retrying cannot help; a caller's
  * specific detail is kept. Nothing was published, though a refused KeyPackage stays prepared locally. An account
  * whose other devices unlinked this one cannot sign in here again, so it is told to remove the account instead of
- * to retry.
+ * to retry. A full disk also replaces the generic retry copy, because retrying helps only once space is free.
  */
 internal fun failureDetail(
     throwable: Throwable,
@@ -93,6 +93,8 @@ internal fun failureDetail(
         detail == AppText.Resource(R.string.error_try_again) &&
             throwable is MarmotKitException.EventTooLarge &&
             throwable.artifact == OversizedArtifactFfi.OTHER -> AppText.Resource(R.string.error_update_too_large)
+        detail == AppText.Resource(R.string.error_try_again) &&
+            throwable is MarmotKitException.StorageFull -> AppText.Resource(R.string.error_storage_full)
         else -> detail
     }
 

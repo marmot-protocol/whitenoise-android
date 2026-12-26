@@ -82,11 +82,16 @@ private fun ReplyAttemptContext.draftRefusal(): Int? =
         else -> null
     }
 
-/** Puts the unsent reply in its chat's draft. */
-private suspend fun ReplyAttemptContext.saveReplyAsDraft(context: Context): Boolean {
+/** Puts an unsent [reply] in its chat's draft, once per process for one [requestKey]. Returns whether it is there. */
+internal suspend fun saveUnsentReplyAsDraft(
+    context: Context,
+    target: NotificationTarget,
+    requestKey: String,
+    reply: String,
+): Boolean {
     val application = context as? WhiteNoiseApplication ?: return false
     return runCatchingCancellable {
-        application.appState.saveUnsentNotificationReply(action.target, completionKey, reply)
+        application.appState.saveUnsentNotificationReply(target, requestKey, reply)
     }.onFailure { Log.w(TAG, "notification_reply_draft_save_failed") }
         .getOrDefault(false)
 }
@@ -170,7 +175,9 @@ class NotificationReplyWorker(
         keepDraft: Boolean,
         @StringRes notice: Int = attempt.unsavedNotice,
     ): Result {
-        val saved = keepDraft && attempt.saveReplyAsDraft(applicationContext)
+        val saved =
+            keepDraft &&
+                saveUnsentReplyAsDraft(applicationContext, attempt.action.target, attempt.completionKey, attempt.reply)
         val end: suspend () -> Result = {
             attempt.retryStore.clear(attempt.retryKey)
             surfaceNotificationReplyFailure(

@@ -35,6 +35,7 @@ internal fun LazyListScope.linkedDevicesActivity(view: DeviceLinkActivityView?) 
                         context = context,
                         title = stringResource(linkActivityStateLabel(attempt.state)),
                         value = linkActivityTime(attempt.receivedAt),
+                        supporting = linkActivityReason(attempt.state)?.let { stringResource(it) },
                         modifier = Modifier.testTag("$LINKED_DEVICES_ACTIVITY_TAG.${attempt.attemptId}"),
                         leading = { SettingsLeadingIcon(R.drawable.ic_device) },
                     )
@@ -63,6 +64,13 @@ internal fun linkActivityStateLabel(state: DeviceLinkAttemptStateFfi): Int =
         is DeviceLinkAttemptStateFfi.Ended -> linkActivityEndLabel(state.reason)
     }
 
+/** Why a blocked request was refused, in the words of the chat list's notice for it. Other rows need no reason. */
+@StringRes
+internal fun linkActivityReason(state: DeviceLinkAttemptStateFfi): Int? {
+    val rejected = (state as? DeviceLinkAttemptStateFfi.Ended)?.reason == DeviceLinkEndReasonFfi.REJECTED
+    return if (rejected) R.string.link_request_blocked_reason else null
+}
+
 /** Neutral end labels: cancellation reasons may include superseded or rate-limited requests. */
 @StringRes
 internal fun linkActivityEndLabel(reason: DeviceLinkEndReasonFfi): Int =
@@ -75,6 +83,6 @@ internal fun linkActivityEndLabel(reason: DeviceLinkEndReasonFfi): Int =
         DeviceLinkEndReasonFfi.ANSWERED_ELSEWHERE -> R.string.link_activity_ended_answered_elsewhere
         DeviceLinkEndReasonFfi.CANNOT_LINK -> R.string.link_activity_ended_cannot_link
         DeviceLinkEndReasonFfi.UPDATE_OTHER_DEVICE -> R.string.link_activity_ended_update_other
-        DeviceLinkEndReasonFfi.REJECTED -> R.string.link_activity_ended_rejected
+        DeviceLinkEndReasonFfi.REJECTED -> R.string.link_request_blocked_title
         DeviceLinkEndReasonFfi.LINK_FAILED -> R.string.link_activity_ended_link_failed
     }

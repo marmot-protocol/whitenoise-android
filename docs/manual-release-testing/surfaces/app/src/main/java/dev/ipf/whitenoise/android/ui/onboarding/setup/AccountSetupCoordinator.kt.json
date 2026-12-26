@@ -1,0 +1,34 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupCoordinator.kt",
+  "legacy_sha256": "bb254ba0ffa9f7f1df53e7c84a6bf2147844b090355151940b899a94b251f6a6",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Imported-account setup recovery reads fail closed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupCoordinator.kt",
+        "anchor": "suspend fun accountsState(",
+        "test_ids": [
+          "ONB-024"
+        ]
+      },
+      {
+        "surface": "Imported-account per-list recommended relays",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupCoordinator.kt",
+        "anchor": "internal fun setupOptions(",
+        "test_ids": [
+          "ONB-023",
+          "ONB-026"
+        ]
+      },
+      {
+        "surface": "Setup keeps public indexers unless the selected-relays-only choice is made",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupCoordinator.kt",
+        "anchor": "selectedRelaysOnly = selectedRelaysOnly,",
+        "test_ids": [
+          "ONB-026"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -318,23 +318,12 @@ private fun WhiteNoiseAppState.isNotificationEntryStillShowable(
  * Durable engine mute for the update's conversation, resolved once per
  * update in [processNotificationUpdate] and threaded through the initial
  * post, optional enrichment, and the presenter's sync post-time re-check (which
- * cannot suspend). Prefers the active account's loaded projection;
- * otherwise reads the engine's notification settings directly, which also covers the
- * cold FCM process with no UI-owned controllers. Fail-open on errors: a
- * spurious notification from a muted chat beats a silently swallowed
- * real one.
+ * cannot suspend). Fail-open on errors: a spurious notification from a muted
+ * chat beats a silently swallowed real one.
  */
-internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean {
-    // Hex ids compare case-insensitively (projector idiom): a casing
-    // drift here would silently fail open as a missed mute.
-    // The backing row, not the published list, which pauses while the app is in the background.
-    if (activeAccountRef == update.accountRef) {
-        chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }
-    }
-    return runCatchingCancellable {
-        chatMuteRepository.settings(update.accountRef, update.groupIdHex).getOrThrow().muted
-    }.getOrDefault(false)
-}
+internal suspend fun WhiteNoiseAppState.engineNotificationMuted(update: NotificationUpdateFfi): Boolean =
+    engineNotificationMutedOrNull(update)
+        ?: false
 
 /** Writes one silent matching correction under the captured post generation. */
 private suspend fun WhiteNoiseAppState.postNotificationLateCorrection(
@@ -545,11 +534,11 @@ internal fun WhiteNoiseAppState.lateRowIdentity(
             null
         } else {
             {
-                if (!appLock.screenVisible) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
-                stored?.takeUnless { appLock.screenVisible }?.let { row ->
+                if (!appLock.coversApp) contact?.let { contactDetails.warmPrivateContactAvatar(account, it) }
+                stored?.takeUnless { appLock.coversApp }?.let { row ->
                     val picture =
                         durableAvatar(row.asset, account, acquireMissing = false, domain = row.domain)
-                            ?.takeUnless { appLock.screenVisible }
+                            ?.takeUnless { appLock.coversApp }
                     if (picture != null && contact != null) {
                         notificationContactRowPictures.record(account, contact, row.asset)
                     }
@@ -581,13 +570,13 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex
-    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.screenVisible } } }
+    return cachedUrl?.let { cached -> { cached.takeUnless { appLock.coversApp } } }
         ?: if (groupId == null || key == null) {
             null
         } else {
             {
                 when {
-                    appLock.screenVisible -> null
+                    appLock.coversApp -> null
                     !notificationRemoteAvatarFetchAllowed() -> GroupAvatarImageLoader.peek(key)?.asAndroidBitmap()
                     else ->
                         runCatchingCancellable {
@@ -633,21 +622,16 @@ internal suspend fun WhiteNoiseAppState.writeInitialNotification(
     receivedAtElapsedMs: Long,
     onWritten: () -> Unit = {},
 ): Boolean {
-    val redactContent = appLock.screenVisible
+    val redactContent = appLock.coversApp
     val onNotificationWritten = {
         onWritten()
-        notificationProfileRepeats.finish(update, posted = true, nowMs = System.currentTimeMillis())
-        recordNotificationFirstPostTiming(
-            stage = NotificationFirstPostTimingStage.NotifyWritten,
-            receivedAtElapsedMs = receivedAtElapsedMs,
-            outcome = "posted",
-        )
+        noteNotificationWritten(update, receivedAtElapsedMs)
     }
     var posted = showInitialNotificationUpdate(update, firstPost, redactContent, onNotificationWritten)
     var postedRedacted = redactContent
     // Lock activation can race the suspending presenter setup. Retry only
     // as a redacted card, under the same generation and eligibility gates.
-    if (!posted && !redactContent && appLock.screenVisible) {
+    if (!posted && !redactContent && appLock.coversApp) {
         postedRedacted = true
         posted = showRedactedNotificationUpdate(update, firstPost, onNotificationWritten)
     }
@@ -700,8 +684,8 @@ private suspend fun WhiteNoiseAppState.showInitialNotificationUpdate(
         )
     }
 
-/** Retries a lock-raced initial write without carrying any decrypted content. */
-private suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
+/** Writes a first card without any decrypted content, for a lock race or an unreadable hide list. */
+internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     onNotificationWritten: () -> Unit,
@@ -779,25 +763,6 @@ internal fun WhiteNoiseAppState.scheduleNotificationEnrichment(
         // Picture downloads run outside the permit and never delay another message's text correction.
         latePicture?.let { refreshLateNotificationIdentity(update, firstPost, it) }
     }
-}
-
-/**
- * Re-checks a posted candidate before detached work rewrites its card (#2065, #3323). A candidate that became
- * read since its post has that card cancelled while it still shows this message, so a newer sibling survives;
- * a deleted or hidden one was already retracted, and an unreadable state lets the rewrite proceed.
- */
-private suspend fun WhiteNoiseAppState.isNotificationCandidateStillUnread(
-    update: NotificationUpdateFfi,
-    phase: String,
-): Boolean {
-    val state = notificationCandidateGate.state(update, phase)
-    if (state == NotificationCandidateState.Read) {
-        withContext(Dispatchers.Default) {
-            localNotificationPresenter.cancelNotificationUpdateCardIfCurrent(update)
-        }
-    }
-    // An unreadable state never cancels or freezes a card that already posted: its enrichment proceeds.
-    return state == NotificationCandidateState.Unread || state == NotificationCandidateState.Unknown
 }
 
 /** Runs receipt scheduling beside the first post, so queueing media never delays the notification. */
@@ -1161,7 +1126,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
 ): NotificationFirstPost {
     val stage = notificationFirstPostContentCoordinator.startStage()
     val result =
-        if (shouldPost && !appLock.screenVisible) {
+        if (shouldPost && !appLock.coversApp) {
             notificationFirstPostContentCoordinator.resolve(stage) {
                 coroutineScope {
                     val avatar =
@@ -1209,7 +1174,7 @@ private suspend fun WhiteNoiseAppState.resolveNotificationFirstPost(
  * current at each write.
  */
 internal fun WhiteNoiseAppState.readyNotificationAvatars(update: NotificationUpdateFfi): PreWarmedNotificationAvatars {
-    if (appLock.screenVisible) return PreWarmedNotificationAvatars(null, null)
+    if (appLock.coversApp) return PreWarmedNotificationAvatars(null, null)
     val senderUrl =
         profiles.cachedAvatarUrl(update.sender.accountIdHex) ?: update.sender.pictureUrl
     val item = notificationChatListItem(update)

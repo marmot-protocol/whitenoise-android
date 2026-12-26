@@ -56,22 +56,28 @@ internal sealed interface IdentityImportOutcome {
  * other wrapper.
  */
 internal interface IdentityLoginCalls {
-    /** Tests may supply the identity-only result before exercising legacy recovery. */
-    suspend fun beginOnboarding(nsec: String): OnboardingSnapshotFfi? = null
+    /** Tests may supply the identity-only result, for the [selectedRelaysOnly] choice, before legacy recovery. */
+    suspend fun beginOnboarding(
+        nsec: String,
+        selectedRelaysOnly: Boolean,
+    ): OnboardingSnapshotFfi? = null
 
-    /** Runs legacy login only after staged setup declines ownership of the account. */
+    /** Runs legacy login, keeping [selectedRelaysOnly], only after staged setup declines ownership of the account. */
     suspend fun login(
         nsec: String,
         relays: List<String>,
         keyPackageRelays: List<String>,
+        selectedRelaysOnly: Boolean,
     ): AccountSummaryFfi
 
-    /** Retries legacy setup recovery with the caller’s explicit orphan acknowledgment. */
+    /** Retries legacy setup recovery with the caller’s explicit orphan acknowledgment and [selectedRelaysOnly]. */
+    @Suppress("LongParameterList") // Mirrors the native recovery call's arguments one for one.
     suspend fun loginRecoveringIncompleteSetup(
         nsec: String,
         relays: List<String>,
         keyPackageRelays: List<String>,
         acknowledgePossibleKeyPackageOrphan: Boolean,
+        selectedRelaysOnly: Boolean,
     ): AccountSummaryFfi
 }
 

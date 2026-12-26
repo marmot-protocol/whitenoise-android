@@ -56,6 +56,18 @@ class GroupRosterAnnouncementTest {
         composeRule.onNode(hasText(NAME) and hasText(PENDING) and politeLiveRegion).assertExists()
     }
 
+    /** The ring only decorates a row that already says it is pending, so it is no extra stop for a screen reader. */
+    @Test fun thePendingRingIsNotAStopOfItsOwn() {
+        show {
+            PendingGroupInviteRow(NAME, PENDING, "ada", null, onClick = {})
+            PendingGroupInviteRow(NAME, null, "ada", null, onClick = null, status = { Text(PENDING) })
+        }
+        composeRule.onAllNodesWithText(NAME).assertCountEquals(2)
+        composeRule
+            .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
     /** An invite MDK rejects takes back its pending member and reaches the Members page's polite banner region. */
     @Test fun aFailedInviteIsAnnouncedOnTheMembersPage() {
         val release = CompletableDeferred<Unit>()

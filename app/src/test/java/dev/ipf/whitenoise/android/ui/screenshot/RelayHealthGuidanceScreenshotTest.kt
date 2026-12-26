@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
@@ -164,6 +165,7 @@ class RelayHealthGuidanceScreenshotTest : ShotsComposeTest() {
                             ).copy(dismissed = true, dismissedUntilUnix = CHECKED_AT + 24uL * HOUR),
                         ),
                 ),
+                repair = RelayRepairModeFfi.APPLICABLE,
             )
     }
 }

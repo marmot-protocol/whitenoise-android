@@ -113,7 +113,7 @@ class LocalNotificationPresenter(
             activeNotificationsProvider,
             groupReconciliation,
         )
-    private val retirement =
+    internal val retirement =
         ConversationNotificationRetirement(
             context,
             publisher,
@@ -673,7 +673,7 @@ class LocalNotificationPresenter(
                             writeObserver = writeObserver,
                             hiddenShortcut = hiddenShortcut,
                             heldAlert = resolvedChannel.heldRing(heldAlert),
-                            silentPost = silentPost,
+                            silentPost = silentPost || quietChannel,
                             mustBeLive = rewriteGeneration != null,
                             redactContent = redactContent,
                             replaceCurrentMessage = replaceCurrentMessage,
@@ -694,10 +694,10 @@ class LocalNotificationPresenter(
                             onCarriedArtworkLease = { carriedArtworkLease = it },
                         )
                     // Reserve a write slot before the serialized write so a burst of updates for one busy
-                    // conversation never exceeds the platform's per-app notification rate limit.
+                    // conversation never exceeds the platform's per-app rate limit. A first card does not wait.
                     val posted =
                         try {
-                            postPacer.awaitSlot()
+                            publisher.takePostSlot(postPacer, plan.tag, plan.id)
                             withContext(Dispatchers.Default) { publishCardLocked(plan) }
                         } finally {
                             // The card is written, abandoned, cancelled or failed, so a Direct Share refresh may now

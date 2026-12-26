@@ -1,61 +1,19 @@
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
-import android.util.Log
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.Operation
-import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkManager
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 
-/**
- * Observes a nullable eligibility stream and reconciles a periodic WorkManager job whenever the
- * definitive eligibility changes, retrying transient scheduling errors after one minute.
- */
-internal suspend fun observePeriodicWorkEligibility(
-    eligibility: Flow<Boolean?>,
-    logTag: String,
-    retryMessage: String,
-    reconcile: suspend (Boolean) -> Unit,
-) {
-    eligibility
-        .filterNotNull()
-        .distinctUntilChanged()
-        .onEach { eligible -> reconcile(eligible) }
-        .retryWhen { error, _ ->
-            if (error !is Exception) return@retryWhen false
-            Log.w(logTag, retryMessage)
-            delay(TimeUnit.MINUTES.toMillis(1))
-            true
-        }.collect()
-}
+/** Unique name under which releases before the feature's removal scheduled history backups. */
+internal const val RETIRED_HISTORY_BACKUP_WORK_NAME = "history_backup"
 
-/** Cancels [uniqueWorkName] when ineligible, or enqueues [buildRequest] under [policy]. */
-internal fun reconcilePeriodicWork(
-    context: Context,
-    uniqueWorkName: String,
-    eligible: Boolean,
-    policy: ExistingPeriodicWorkPolicy,
-    buildRequest: () -> PeriodicWorkRequest,
-): Operation {
-    val manager = WorkManager.getInstance(context.applicationContext)
-    return if (!eligible) {
-        manager.cancelUniqueWork(uniqueWorkName)
-    } else {
-        manager.enqueueUniquePeriodicWork(uniqueWorkName, policy, buildRequest())
-    }
-}
+/** Cancels periodic work an earlier version scheduled and this version no longer has a worker for (#6247). */
+internal fun cancelRetiredPeriodicWork(context: Context): Operation =
+    WorkManager.getInstance(context.applicationContext).cancelUniqueWork(RETIRED_HISTORY_BACKUP_WORK_NAME)
 
 /**
  * Runs a background account worker visit through [runtimeOverride] or the app's background runtime

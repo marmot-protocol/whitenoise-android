@@ -16,7 +16,7 @@ import dev.ipf.whitenoise.android.audio.tts.boundedSpeakableEntries
 import dev.ipf.whitenoise.android.audio.tts.projectTtsSpeakableEntry
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.confirmTtsPlaybackTrust
+import dev.ipf.whitenoise.android.state.confirmTappedTtsPlayback
 import dev.ipf.whitenoise.android.state.isMessageDeleted
 import dev.ipf.whitenoise.android.state.parseMarkdownOrEmpty
 import dev.ipf.whitenoise.android.state.speakAloudAutoRead
@@ -143,7 +143,7 @@ internal class MessageBubbleReadAloud(
                     )
                 val startSentence =
                     fallbackSentenceIndexFor(fallbackVisibleText, fallbackVisibleOffset, first.text, locale)
-                if (!appState.confirmTtsPlaybackTrust(locale, entriesCanCommit)) return@launchMutation
+                if (!appState.confirmTappedTtsPlayback(locale, entriesCanCommit)) return@launchMutation
                 val started =
                     appState.speakAloudAutoRead(
                         controller.group.groupIdHex,

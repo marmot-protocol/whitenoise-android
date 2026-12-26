@@ -84,7 +84,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/SignInRow.kt",
         "anchor": "R.string.sign_in_link_there",
         "test_ids": [
-          "SET-065"
+          "SET-065",
+          "SET-132"
         ]
       },
       {
