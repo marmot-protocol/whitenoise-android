@@ -580,6 +580,26 @@ class CustomEmojiLazyRenderTest {
         assertEquals(2, decodes.get())
     }
 
+    /** A saved emoji whose first inspection gets no answer is listed at once and drawn when the decoder answers. */
+    @Test
+    fun aSavedEmojiStaysListedWhenItsFirstInspectionGetsNoAnswer() {
+        var answering = false
+        IsolatedMediaDecoder.installTestTransport(
+            object : MediaDecodeTransport by TestMediaDecodeTransport {
+                /** Gives no answer until [answering], as a worker that has to restart does. */
+                override fun inspect(bytes: ByteArray) = TestMediaDecodeTransport.inspect(bytes).takeIf { answering }
+            },
+        )
+        val store = waveStore { _, _ -> if (answering) solidBitmap() else null }
+        assertEquals("the scan runs once per process", listOf(WAVE), store.emoji.entries.map { it.shortcode })
+
+        composeRule.setContent { WaveCopies(store) }
+        awaitFailure(store)
+        answering = true
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        awaitArtwork(store)
+    }
+
     /** A file that never decodes gets one timed retry. After that only a memory trim has it tried again. */
     @Test
     fun aPermanentlyBrokenEmojiIsNotDecodedInALoop() {

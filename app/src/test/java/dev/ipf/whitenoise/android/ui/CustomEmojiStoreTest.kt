@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.ImageAnimationStatus
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.PresentationMemoryTrim
+import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
 import dev.ipf.whitenoise.android.state.assertNoPrivateMetadata
 import dev.ipf.whitenoise.android.state.carriesXmpMarker
 import dev.ipf.whitenoise.android.state.jpegWithPrivateMetadata
@@ -150,15 +151,33 @@ class CustomEmojiStoreTest {
             assertEquals(emptyList<String>(), directory.list()!!.toList())
         }
 
-    @Test fun undecodableAndMisnamedFilesAreSkippedOnLoad() =
+    /** Loading skips a misnamed, an empty and an oversized file, and an image past the source bounds. */
+    @Test fun misnamedAndOutOfBoundsFilesAreSkippedOnLoad() =
+        runTest {
+            val directory = folder.newFolder("emoji")
+            val png = image(Bitmap.CompressFormat.PNG)
+            directory.resolve("Upper.png").writeBytes(png)
+            directory.resolve("empty.png").writeBytes(ByteArray(0))
+            directory.resolve("big.png").writeBytes(png + ByteArray(CustomEmojiStore.MAX_BYTES + 1 - png.size))
+            directory.resolve("wide.png").writeBytes(
+                image(Bitmap.CompressFormat.PNG, width = MediaDecodePolicy.MAX_SOURCE_EDGE + 1, height = 1),
+            )
+            directory.resolve("ok.png").writeBytes(png)
+            val store = CustomEmojiStore(directory).apply { load() }
+            assertEquals(listOf(":ok:"), store.emoji.entries.map { it.shortcode })
+        }
+
+    /** A file the decoder cannot read stays listed and removable, but never hides a readable one of the same code. */
+    @Test fun aFileWithoutAnInspectionAnswerStaysListedButNeverShadowsAnImage() =
         runTest {
             val directory = folder.newFolder("emoji")
             directory.resolve("broken.png").writeBytes("nope".toByteArray())
-            directory.resolve("Upper.png").writeBytes(image(Bitmap.CompressFormat.PNG))
-            directory.resolve("ok.png").writeBytes(image(Bitmap.CompressFormat.PNG))
+            directory.resolve("party.png").writeBytes("nope".toByteArray())
+            directory.resolve("party.img").writeBytes(image(Bitmap.CompressFormat.PNG))
             val store = CustomEmojiStore(directory).apply { load() }
-            assertEquals(listOf(":ok:"), store.emoji.entries.map { it.shortcode })
-            assertNull(store.emoji[":broken:"])
+            assertEquals(listOf("broken.png", "party.img"), store.emoji.entries.map { it.file.name })
+            store.remove(":broken:")
+            assertEquals(listOf(":party:"), store.emoji.entries.map { it.shortcode })
         }
 
     /** An imported photo keeps no location or device metadata in the stored file, so every upload is clean. */
