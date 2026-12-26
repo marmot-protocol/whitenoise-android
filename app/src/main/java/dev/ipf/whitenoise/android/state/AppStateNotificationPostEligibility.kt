@@ -92,6 +92,7 @@ internal fun WhiteNoiseAppState.isQueuedReactionQuoteCurrent(
 internal suspend fun WhiteNoiseAppState.notificationStateAfterWait(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
+    onAmbiguousRow: () -> Boolean = { false },
 ): NotificationCandidateState {
     val state = notificationCandidateGate.measuredPostState(update)
     val unread =
@@ -106,7 +107,8 @@ internal suspend fun WhiteNoiseAppState.notificationStateAfterWait(
         when (marmotIo { lookupTimelineRowById(update.accountRef, update.groupIdHex, messageIdHex) }) {
             is TimelineRowLookup.Found -> state
             TimelineRowLookup.Absent -> NotificationCandidateState.Removed
-            TimelineRowLookup.Ambiguous -> NotificationCandidateState.Unknown
+            TimelineRowLookup.Ambiguous ->
+                if (onAmbiguousRow()) NotificationCandidateState.Removed else NotificationCandidateState.Unknown
         }
     }.getOrDefault(NotificationCandidateState.Unknown)
 }
