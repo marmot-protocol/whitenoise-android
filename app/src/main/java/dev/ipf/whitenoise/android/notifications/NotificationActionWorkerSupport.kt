@@ -29,10 +29,16 @@ internal const val NOTIFICATION_ACTION_MAX_ATTEMPTS = 3
 /** Base delay for the exponential WorkManager backoff between notification action attempts. */
 internal const val NOTIFICATION_ACTION_BACKOFF_DELAY_SECONDS = 30L
 
-/** Canonical SHA-256 hex digest of an action's account, group, and message target. */
+/** Canonical SHA-256 hex digest of an action's account, group, message target, and read-through cursor if present. */
 internal fun notificationActionTargetDigest(action: NotificationAction): String {
+    val readThroughSuffix =
+        action.readThroughMessageIdHex
+            ?.takeIf { it.isNotBlank() }
+            ?.let { "\u0000$it" }
+            .orEmpty()
     val canonical =
-        "${action.target.accountRef}\u0000${action.target.groupIdHex}\u0000${action.target.messageIdHex.orEmpty()}"
+        "${action.target.accountRef}\u0000${action.target.groupIdHex}\u0000" +
+            "${action.target.messageIdHex.orEmpty()}$readThroughSuffix"
     return sha256(canonical.toByteArray()).toHex()
 }
 

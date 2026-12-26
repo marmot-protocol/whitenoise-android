@@ -19,15 +19,19 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationAction
+import dev.ipf.whitenoise.android.notifications.NotificationActionKind
 import dev.ipf.whitenoise.android.notifications.NotificationActions
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationMarkReadWorker
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
+import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
 import dev.ipf.whitenoise.android.notifications.NotificationWorkerTestApplication
 import dev.ipf.whitenoise.android.notifications.isValidAction
 import dev.ipf.whitenoise.android.notifications.markReadAfterNotificationSend
+import dev.ipf.whitenoise.android.notifications.notificationActionTargetDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -213,7 +217,7 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
     fun olderChatListMessageAndSameRunFallbackToFailedRun() =
         runBlocking {
             val update = bootstrapNotificationUpdate(GROUP_ID, MESSAGE_ID, PROVIDER_TEXT).copy(accountIdHex = ME)
-            val failedTurn = turn.get()
+            val failedTurn = turn.get().copy(timelineAt = 100uL)
             val rows = listOf(request.get(), failedTurn)
 
             val olderPreview = StateRecords.chatListPreview(REQUEST_ID).copy(timelineAt = failedTurn.timelineAt - 1uL)
@@ -245,6 +249,26 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
                 NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = NEWEST_ID),
                 laterEpochState,
             )
+
+            val target =
+                NotificationTarget(
+                    accountRef = "alice",
+                    groupIdHex = GROUP_ID,
+                    messageIdHex = MESSAGE_ID,
+                    kind = NotificationTargetKind.MESSAGE,
+                )
+            val firstAction =
+                NotificationAction(
+                    kind = NotificationActionKind.MARK_READ,
+                    target = target,
+                    notificationTag = "tag",
+                    notificationId = 1,
+                    readThroughMessageIdHex = NEWEST_ID,
+                )
+            val sameAction = firstAction.copy()
+            val secondAction = firstAction.copy(readThroughMessageIdHex = LATER_ID)
+            assertEquals(notificationActionTargetDigest(firstAction), notificationActionTargetDigest(sameAction))
+            assertFalse(notificationActionTargetDigest(firstAction) == notificationActionTargetDigest(secondAction))
         }
 
     /** Two local accounts in one chat are decided by their own requests and remembered separately. */
