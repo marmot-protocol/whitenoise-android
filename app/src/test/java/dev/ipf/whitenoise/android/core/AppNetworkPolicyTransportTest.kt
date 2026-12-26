@@ -2,8 +2,13 @@ package dev.ipf.whitenoise.android.core
 
 import dev.ipf.marmotkit.NetworkModeFfi
 import dev.ipf.marmotkit.NetworkStatusFfi
+import dev.ipf.marmotkit.RelayEndpointClassificationFfi
+import dev.ipf.marmotkit.RelayEndpointPolicyFfi
+import dev.ipf.whitenoise.android.state.KeyPackageDeletionResult
 import dev.ipf.whitenoise.android.state.RelayResolveTimeCheckResult
+import dev.ipf.whitenoise.android.state.deleteKeyPackageThroughSafeSourceRelays
 import dev.ipf.whitenoise.android.state.relayUrlResolveTimeCheckResult
+import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -19,9 +24,12 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -228,6 +236,142 @@ class AppNetworkPolicyTransportTest {
             )
         }
         assertEquals(1, calls.get())
+    }
+
+    /** Verifies KeyPackage deletion skips local platform DNS under Socks5 and fails closed under FailClosed. */
+    @Test
+    fun keyPackageDeletionSkipsPlatformDnsUnderProxyAndFailsClosed() {
+        val dnsCalls = AtomicInteger(0)
+        val deletedRelays = AtomicReference<List<String>?>(null)
+        val allowedClassification =
+            listOf(
+                RelayEndpointClassificationFfi(
+                    endpoint = "wss://relay.example.com",
+                    normalizedEndpoint = "wss://relay.example.com",
+                    policy = RelayEndpointPolicyFfi.ALLOWED,
+                ),
+            )
+        val countingResolve: suspend (String) -> Array<InetAddress>? = {
+            dnsCalls.incrementAndGet()
+            arrayOf(InetAddress.getByAddress(byteArrayOf(93, 184.toByte(), 216.toByte(), 34)))
+        }
+
+        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", 9050, torEgress = true)) {
+            val result =
+                runBlocking {
+                    deleteKeyPackageThroughSafeSourceRelays(
+                        sourceRelays = listOf("wss://relay.example.com"),
+                        classify = { allowedClassification },
+                        resolve = countingResolve,
+                        delete = { relays -> deletedRelays.set(relays) },
+                    )
+                }
+            assertEquals(KeyPackageDeletionResult.Deleted, result)
+            assertEquals(listOf("wss://relay.example.com"), deletedRelays.get())
+            assertEquals(0, dnsCalls.get())
+        }
+
+        deletedRelays.set(null)
+        AppNetworkPolicy.withRouteForTest(
+            AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable"),
+        ) {
+            val result =
+                runBlocking {
+                    deleteKeyPackageThroughSafeSourceRelays(
+                        sourceRelays = listOf("wss://relay.example.com"),
+                        classify = { allowedClassification },
+                        resolve = countingResolve,
+                        delete = { relays -> deletedRelays.set(relays) },
+                    )
+                }
+            assertEquals(KeyPackageDeletionResult.HostVerificationUnavailable, result)
+            assertNull(deletedRelays.get())
+            assertEquals(0, dnsCalls.get())
+        }
+    }
+
+    /** Verifies a trickling SOCKS5 proxy cannot extend Tor RESOLVE past its single overall deadline. */
+    @Test
+    fun torResolveEnforcesOverallAbsoluteDeadlineAgainstTricklingProxy() {
+        val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
+        val executor = Executors.newSingleThreadExecutor()
+        executor.submit {
+            runCatching {
+                server.accept().use { client ->
+                    val input = client.getInputStream()
+                    val output = client.getOutputStream()
+                    input.read(ByteArray(3))
+                    output.write(byteArrayOf(0x05, 0x00))
+                    output.flush()
+                    input.read(ByteArray(64))
+                    // Trickle 1 byte every 80ms; 10 bytes would take 800ms if timeout reset per read.
+                    for (b in byteArrayOf(0x05, 0x00, 0x00, 0x01, 93, 184.toByte(), 216.toByte(), 34, 0, 0)) {
+                        Thread.sleep(80)
+                        output.write(b.toInt())
+                        output.flush()
+                    }
+                }
+            }
+        }
+        try {
+            val startNanos = System.nanoTime()
+            try {
+                Socks5Client.resolveTorHost(
+                    proxyAddress = InetSocketAddress(InetAddress.getByName("127.0.0.1"), server.localPort),
+                    hostname = "slow.example.com",
+                    timeoutMillis = 180,
+                )
+                fail("Expected SocketTimeoutException at overall deadline")
+            } catch (_: SocketTimeoutException) {
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos)
+                assertTrue("Expected lookup to abort near 180ms deadline, took ${elapsedMs}ms", elapsedMs < 600)
+            }
+        } finally {
+            runCatching { server.close() }
+            executor.shutdownNow()
+        }
+    }
+
+    /** Verifies caller cancellation closes an in-flight Tor RESOLVE socket immediately. */
+    @Test
+    fun torResolveCancellationClosesActiveSocketImmediately() {
+        val server = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
+        val accepted = CountDownLatch(1)
+        val abortHook = AtomicReference<(() -> Unit)?>(null)
+        val executor = Executors.newFixedThreadPool(2)
+        executor.submit {
+            runCatching {
+                server.accept().use { client ->
+                    accepted.countDown()
+                    client.getInputStream().read() // Hold connection open until client aborts.
+                    Thread.sleep(5_000)
+                }
+            }
+        }
+        try {
+            val lookupFuture =
+                executor.submit<Throwable?> {
+                    runCatching {
+                        Socks5Client.resolveTorHost(
+                            proxyAddress = InetSocketAddress(InetAddress.getByName("127.0.0.1"), server.localPort),
+                            hostname = "stalled.example.com",
+                            timeoutMillis = 10_000,
+                            registerAbort = { abortHook.set(it) },
+                        )
+                    }.exceptionOrNull()
+                }
+            assertTrue(accepted.await(2, TimeUnit.SECONDS))
+            val cancelStart = System.nanoTime()
+            val abort = checkNotNull(abortHook.get())
+            abort()
+            val error = lookupFuture.get(2, TimeUnit.SECONDS)
+            val cancelElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cancelStart)
+            assertTrue("Expected IOException after socket abort, got $error", error is IOException)
+            assertTrue("Expected immediate abort, took ${cancelElapsedMs}ms", cancelElapsedMs < 1_000)
+        } finally {
+            runCatching { server.close() }
+            executor.shutdownNow()
+        }
     }
 
     private class MockSocks5Record {

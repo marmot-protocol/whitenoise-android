@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.text.input.TextFieldState
@@ -44,6 +45,7 @@ internal fun NetworkProxyScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     gatewayOverride: NetworkPolicyGateway? = null,
+    handleSystemBack: Boolean = false,
 ) {
     val context = LocalContext.current
     val gateway =
@@ -51,7 +53,7 @@ internal fun NetworkProxyScreen(
             gatewayOverride ?: networkPolicyGateway(context, appState)
         }
     val controller = remember(gateway) { NetworkPolicyController(gateway) }
-    NetworkProxyScreenContent(controller = controller, onBack = onBack)
+    NetworkProxyScreenContent(controller = controller, onBack = onBack, handleSystemBack = handleSystemBack)
 }
 
 /** Stateless/controller-driven host for [NetworkProxyScreen], directly exercisable in tests and previews. */
@@ -60,12 +62,20 @@ internal fun NetworkProxyScreen(
 internal fun NetworkProxyScreenContent(
     controller: NetworkPolicyController,
     onBack: () -> Unit,
+    handleSystemBack: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val state = controller.uiState
     val endpointField = rememberTextFieldState(controller.initialCustomEndpoint)
-    val usernameField = rememberTextFieldState()
-    val passwordField = rememberTextFieldState()
+    // Keep proxy credentials out of Android saved instance state so plaintext never leaves memory.
+    val usernameField = remember { TextFieldState() }
+    val passwordField = remember { TextFieldState() }
+
+    if (handleSystemBack) {
+        BackHandler { if (!state.restarting) onBack() }
+    } else {
+        BackHandler(enabled = state.restarting) {}
+    }
 
     LaunchedEffect(controller) { if (!controller.uiState.loaded) controller.load() }
     LaunchedEffect(controller.initialCustomEndpoint, state.loaded) {
@@ -90,8 +100,11 @@ internal fun NetworkProxyScreenContent(
         scope.launch { controller.refreshOrbotStatus() }
         onPauseOrDispose { }
     }
-    DisposableEffect(passwordField) {
-        onDispose { passwordField.clearSecretText() }
+    DisposableEffect(usernameField, passwordField) {
+        onDispose {
+            usernameField.clearSecretText()
+            passwordField.clearSecretText()
+        }
     }
 
     val endpointText = endpointField.text.toString()
@@ -103,13 +116,17 @@ internal fun NetworkProxyScreenContent(
     fun saveNow() {
         scope.launch {
             val saved = controller.save(endpointText, usernameText, passwordText)
-            if (saved) passwordField.clearSecretText()
+            if (saved) {
+                lastObservedInputs = Triple(endpointField.text.toString(), "", "")
+                usernameField.clearSecretText()
+                passwordField.clearSecretText()
+            }
         }
     }
 
     SettingsScaffold(
         title = stringResource(R.string.network_proxy_title),
-        onBack = onBack,
+        onBack = { if (!state.restarting) onBack() },
         bottomBar = {
             SettingsBottomAction {
                 WhiteNoiseButton(

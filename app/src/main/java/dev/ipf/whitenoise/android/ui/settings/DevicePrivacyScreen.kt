@@ -60,7 +60,7 @@ internal fun DevicePrivacyScreen(
     val effectiveAppLockChallenge = rememberDevicePrivacyAppLockChallenge(appState, appLockChallenge)
     var autoLockPicker by rememberSaveable { mutableStateOf(false) }
     var wipeWhenUnlinked by remember { mutableStateOf(appState.wipeWhenUnlinked) }
-    var defaultDisappearingPicker by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
+    var disappearingAccount by rememberSaveable(appState.activeAccountRef) { mutableStateOf<String?>(null) }
     val defaultDisappearingDurations by appState.defaultDisappearingMessagesPreferences.durations.collectAsState()
     val defaultDisappearingSeconds =
         appState.defaultDisappearingMessagesPreferences.durationFor(
@@ -142,7 +142,7 @@ internal fun DevicePrivacyScreen(
                 activeAccountRef = appState.activeAccountRef,
                 defaultDisappearingSeconds = defaultDisappearingSeconds,
                 networkProxySummaryRes = networkProxySummaryRes,
-                onOpenDefaultDisappearing = { defaultDisappearingPicker = true },
+                onOpenDefaultDisappearing = { disappearingAccount = appState.activeAccountRef },
                 onOpenNetworkProxy = onOpenNetworkProxy,
                 onOpenDiagnostics = onOpenDiagnostics,
             )
@@ -171,15 +171,15 @@ internal fun DevicePrivacyScreen(
             },
         )
     }
-    if (defaultDisappearingPicker) {
+    disappearingAccount?.let { targetAccountRef ->
         // A Settings default is a short familiar list, so it is a radio choice dialog, not the chat's sheet (#4094).
         DefaultDisappearingTimerDialog(
             currentSecs = defaultDisappearingSeconds,
             explainer = stringResource(R.string.default_disappearing_messages_picker_detail),
-            onDismiss = { defaultDisappearingPicker = false },
+            onDismiss = { disappearingAccount = null },
             onPick = { seconds ->
-                appState.setDefaultDisappearingMessagesSeconds(seconds, appState.activeAccountRef)
-                defaultDisappearingPicker = false
+                appState.setDefaultDisappearingMessagesSeconds(seconds, targetAccountRef)
+                disappearingAccount = null
             },
         )
     }
@@ -274,7 +274,7 @@ private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
     appState: WhiteNoiseAppState,
     activeAccountRef: String?,
     defaultDisappearingSeconds: Long,
-    networkProxySummaryRes: Int,
+    networkProxySummaryRes: Int?,
     onOpenDefaultDisappearing: () -> Unit,
     onOpenNetworkProxy: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -293,7 +293,7 @@ private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
                 onOpenNetworkProxy,
                 iconRes = R.drawable.ic_dns,
                 explanationRes = R.string.explanation_privacy_network_proxy,
-                value = { stringResource(networkProxySummaryRes) },
+                value = { networkProxySummaryRes?.let { stringResource(it) }.orEmpty() },
                 routeKey = SettingsDetail.NetworkProxy,
             )
         }

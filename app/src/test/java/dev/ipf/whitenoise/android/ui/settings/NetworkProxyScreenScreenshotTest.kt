@@ -3,9 +3,15 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.MarmotInterface
@@ -27,12 +33,15 @@ import dev.ipf.whitenoise.android.state.NetworkProxyOption
 import dev.ipf.whitenoise.android.state.NetworkProxyUiState
 import dev.ipf.whitenoise.android.state.ORBOT_DEFAULT_ENDPOINT
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.setDefaultDisappearingMessagesSeconds
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RESET_NETWORK_POLICY_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
 import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
 import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
@@ -264,16 +273,179 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/startup_failure_network_policy_recovery_amoled.png")
     }
 
+    /** Verifies proxy username and password fields are excluded from Android saved instance state. */
+    @Test fun proxyCredentialsAreExcludedFromSavedInstanceState() {
+        val custom = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = custom, saved = custom, orbotInstalled = false),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = custom,
+                        savedStatus = custom,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                    ),
+            )
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.username_field").performScrollTo().performTextInput("proxyuser")
+        composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("secret-pass")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule
+            .onNodeWithTag("network_proxy.username_field")
+            .performScrollTo()
+            .assertTextEquals("Username (optional)", "")
+        composeRule
+            .onNodeWithTag("network_proxy.password_field")
+            .performScrollTo()
+            .assertTextEquals("Password (optional)", "")
+    }
+
+    /** Verifies StartupFailureRoute resets the saved policy before invoking bootstrap retry. */
+    @Test fun startupFailureRouteResetsPolicyBeforeRetryingBootstrap() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+            )
+        val error =
+            ErrorPresentation(
+                message = AppText.Resource(R.string.network_proxy_startup_failure_message),
+                report = "White Noise error report\noperation=NETWORK_POLICY_UNAVAILABLE",
+                retryable = true,
+                networkPolicyRecovery = true,
+            )
+        val events = mutableListOf<String>()
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                StartupFailureRoute(
+                    title = "White Noise couldn't start",
+                    appState = state,
+                    error = error,
+                    onShareDiagnostics = null,
+                    resetPolicy = {
+                        events += "reset"
+                        Result.success(Unit)
+                    },
+                    onRetryBootstrap = { events += "retry" },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(STARTUP_RESET_NETWORK_POLICY_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("reset", "retry"), events)
+    }
+
+    /** Verifies a disappearing-timer write captured for one profile does not overwrite another after a switch. */
+    @Test fun disappearingDefaultWriteForPreviousProfileDoesNotOverwriteNewActiveProfile() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = "acct-b",
+            )
+        state.defaultDisappearingMessagesPreferences.setDuration("acct-a", 3_600L)
+        state.defaultDisappearingMessagesPreferences.setDuration("acct-b", 86_400L)
+        // Captured callback for acct-a fires after activeAccountRef moved to acct-b.
+        val applied = state.setDefaultDisappearingMessagesSeconds(seconds = 604_800L, accountRef = "acct-a")
+        assertEquals(false, applied)
+        assertEquals(3_600L, state.defaultDisappearingMessagesPreferences.durationFor("acct-a"))
+        assertEquals(86_400L, state.defaultDisappearingMessagesPreferences.durationFor("acct-b"))
+    }
+
+    /** Verifies saving credentials clears both fields while keeping the saved-and-active confirmation visible. */
+    @Test fun savingCredentialsClearsBothFieldsAndKeepsSavedConfirmation() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway =
+                    StaticNetworkPolicyGateway(
+                        installed = direct,
+                        saved = direct,
+                        orbotInstalled = false,
+                        saveOutcome = NetworkPolicySaveFfi.INSTALLED,
+                    ),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = direct,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {}, handleSystemBack = true)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.username_field").performScrollTo().performTextInput("alice")
+        composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("secret")
+        composeRule.onNodeWithTag("network_proxy.save_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule
+            .onNodeWithTag("network_proxy.username_field")
+            .performScrollTo()
+            .assertTextEquals("Username (optional)", "")
+        composeRule
+            .onNodeWithTag("network_proxy.password_field")
+            .performScrollTo()
+            .assertTextEquals(
+                "Password (optional)",
+                "Credentials are saved. Re-enter both to keep or change them.",
+                "",
+            )
+        composeRule
+            .onNodeWithTag("network_proxy.list")
+            .performScrollToNode(hasTestTag("network_proxy.saved_confirmation"))
+        composeRule.onNodeWithTag("network_proxy.saved_confirmation").assertIsDisplayed()
+    }
+
     private class StaticNetworkPolicyGateway(
-        private val installed: NetworkStatusFfi?,
-        private val saved: NetworkStatusFfi?,
+        private var installed: NetworkStatusFfi?,
+        private var saved: NetworkStatusFfi?,
         private val orbotInstalled: Boolean,
+        private val saveOutcome: NetworkPolicySaveFfi = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
     ) : NetworkPolicyGateway {
         override suspend fun installedStatus(): NetworkStatusFfi? = installed
 
         override suspend fun loadSavedPolicy(): NetworkStatusFfi? = saved
 
-        override suspend fun savePolicy(policy: NetworkPolicyFfi) = NetworkPolicySaveFfi.SAVED_FOR_RESTART
+        override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
+            val status =
+                if (policy.mode == NetworkModeFfi.OFF) {
+                    NetworkStatusFfi(NetworkModeFfi.OFF, null, authenticated = false, torEgress = false)
+                } else {
+                    NetworkStatusFfi(
+                        mode = NetworkModeFfi.REQUIRED,
+                        proxyEndpoint = policy.proxyEndpoint,
+                        authenticated = policy.username.isNotEmpty() && policy.password.isNotEmpty(),
+                        torEgress = policy.torEgress,
+                    )
+                }
+            saved = status
+            if (saveOutcome == NetworkPolicySaveFfi.INSTALLED) installed = status
+            return saveOutcome
+        }
 
         override suspend fun checkPolicy(policy: NetworkPolicyFfi) = NetworkCheckOutcomeFfi.TOR
 

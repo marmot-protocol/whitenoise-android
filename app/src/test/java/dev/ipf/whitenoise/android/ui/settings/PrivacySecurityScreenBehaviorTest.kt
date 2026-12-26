@@ -1,6 +1,9 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -124,7 +127,9 @@ class PrivacySecurityScreenBehaviorTest {
     @Test fun declinedReceiptSummarisesAsOff() {
         val state = privacyState(UsageDiagnosticsDecisionFfi.DECLINED, "privacy-behaviour-declined")
         show(state, secure = false)
-        composeRule.onNodeWithText("Off").assertExists()
+        composeRule
+            .onNode(hasText("Off") and hasAnyAncestor(hasTestTag("privacy.diagnostics.group")))
+            .assertExists()
     }
 
     /** The account default starts Off and applies the chosen duration on tap. */

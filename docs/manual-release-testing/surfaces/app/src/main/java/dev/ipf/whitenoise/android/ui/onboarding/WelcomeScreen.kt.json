@@ -42,9 +42,9 @@
         ]
       },
       {
-        "surface": "WelcomeTopBar",
+        "surface": "WelcomeTopBarContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/WelcomeScreen.kt",
-        "anchor": "fun WelcomeTopBar(",
+        "anchor": "fun WelcomeTopBarContent(",
         "test_ids": [
           "SEC-031"
         ]

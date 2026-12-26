@@ -3146,6 +3146,7 @@
     <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy netzwerk</string>
     <string name="network_proxy_summary_off">Aus</string>
     <string name="network_proxy_summary_restart">Neustart nötig</string>
+    <string name="network_proxy_summary_unavailable">Nicht lesbar</string>
     <string name="network_proxy_section_connection">Verbindung</string>
     <string name="network_proxy_section_details">Proxy-Details</string>
     <string name="network_proxy_mode_direct">Direkt</string>
@@ -3172,7 +3173,7 @@
     <string name="network_proxy_restart_detail">Starte White Noise neu, um die gespeicherte Netzwerkeinstellung anzuwenden.</string>
     <string name="network_proxy_restart_action">White Noise neu starten</string>
     <string name="network_proxy_restarting">Starte neu…</string>
-    <string name="network_proxy_onion_note">.onion-Relays werden noch nicht unterstützt.</string>
+    <string name="network_proxy_onion_note">.onion-Relays werden noch nicht unterstützt. Push-Benachrichtigungen nutzen weiterhin Google Play-Dienste außerhalb des Proxys, und ein Proxy mit Zugangsdaten blockiert Karten, Bildsuche, Adressabfragen, öffentliche Medien und Update-Prüfungen.</string>
     <string name="network_proxy_load_error">Gespeicherte Netzwerkeinstellung konnte nicht geladen werden.</string>
     <string name="network_proxy_check_off">Im Direktmodus wird kein Proxy verwendet.</string>
     <string name="network_proxy_check_invalid">Proxy-Adresse und Zugangsdaten prüfen.</string>
@@ -3194,8 +3195,8 @@
     <string name="notification_delivery_push_proxy_hint">Push-Benachrichtigungen nutzen Google Play-Dienste außerhalb des Proxys. Für mehr Datenschutz auf Lokale Benachrichtigungen wechseln.</string>
     <string name="explanation_privacy_network_proxy">Leitet White Noise über Tor (Orbot) oder einen SOCKS5-Proxy, ohne auf direkte Verbindungen zurückzufallen.</string>
     <string name="explanation_privacy_network_direct">Verbindet direkt über das normale Netzwerk des Geräts.</string>
-    <string name="explanation_privacy_network_tor">Leitet alle Verbindungen über Orbots lokalen Tor-SOCKS5-Proxy auf 127.0.0.1:9050 mit Tor-DNS.</string>
-    <string name="explanation_privacy_network_custom">Leitet alle Verbindungen über einen SOCKS5-Proxy mit numerischer IP-Adresse und Port.</string>
+    <string name="explanation_privacy_network_tor">Leitet App-Verbindungen über den lokalen Tor-SOCKS5-Proxy von Orbot auf 127.0.0.1:9050 mit Tor-DNS. Push-Benachrichtigungen nutzen weiterhin Google Play-Dienste, sofern nicht auf lokale Benachrichtigungen umgestellt wird.</string>
+    <string name="explanation_privacy_network_custom">Leitet App-Verbindungen über einen SOCKS5-Proxy mit numerischer IP-Adresse und Port. Push nutzt weiterhin Google Play-Dienste, und authentifizierte Proxys blockieren Karten, Bildsuche, Adressabfragen, öffentliche Medien und Update-Prüfungen.</string>
     <string name="explanation_privacy_network_orbot">Öffnet Orbot, falls installiert, oder orbot.app im Browser zum Installieren.</string>
     <string name="explanation_privacy_network_tor_dns">Löst Hostnamen über Tor auf, damit DNS-Anfragen das Gerät nicht direkt verlassen.</string>
 </resources>

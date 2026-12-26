@@ -3124,6 +3124,7 @@
     <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy ağ</string>
     <string name="network_proxy_summary_off">Kapalı</string>
     <string name="network_proxy_summary_restart">Yeniden başlatma gerekli</string>
+    <string name="network_proxy_summary_unavailable">Okunamadı</string>
     <string name="network_proxy_section_connection">Bağlantı</string>
     <string name="network_proxy_section_details">Proxy ayrıntıları</string>
     <string name="network_proxy_mode_direct">Doğrudan</string>
@@ -3150,7 +3151,7 @@
     <string name="network_proxy_restart_detail">Kaydedilen ağ ayarını uygulamak için White Noise’u yeniden başlatın.</string>
     <string name="network_proxy_restart_action">White Noise’u yeniden başlat</string>
     <string name="network_proxy_restarting">Yeniden başlatılıyor…</string>
-    <string name="network_proxy_onion_note">.onion röleleri henüz desteklenmiyor.</string>
+    <string name="network_proxy_onion_note">.onion röleleri henüz desteklenmiyor. Push bildirimleri proxy dışında Google Play Hizmetleri’ni kullanmaya devam eder; kimlik bilgili proxy haritaları, görsel aramayı, adres sorgularını, herkese açık medyayı ve güncelleme denetimlerini engeller.</string>
     <string name="network_proxy_load_error">Kaydedilen ağ ayarı okunamadı.</string>
     <string name="network_proxy_check_off">Doğrudan mod proxy kullanmaz.</string>
     <string name="network_proxy_check_invalid">Proxy adresini ve kimlik bilgilerini kontrol edin.</string>
@@ -3172,8 +3173,8 @@
     <string name="notification_delivery_push_proxy_hint">Anlık bildirimler proxy dışında Google Play Hizmetleri’ni kullanır. Daha fazla gizlilik için Yerel bildirimlere geçin.</string>
     <string name="explanation_privacy_network_proxy">White Noise bağlantılarını doğrudan bağlantıya düşmeden Tor (Orbot) veya SOCKS5 proxy üzerinden yönlendirir.</string>
     <string name="explanation_privacy_network_direct">Cihazın normal ağı üzerinden doğrudan bağlanır.</string>
-    <string name="explanation_privacy_network_tor">Tüm bağlantıların Tor DNS ile Orbot’un 127.0.0.1:9050 üzerindeki yerel Tor SOCKS5 proxy’sinden geçmesini gerektirir.</string>
-    <string name="explanation_privacy_network_custom">Tüm bağlantıların sayısal IP adresi ve porttaki bir SOCKS5 proxy’den geçmesini gerektirir.</string>
+    <string name="explanation_privacy_network_tor">Uygulama bağlantılarını Tor DNS ile 127.0.0.1:9050 üzerindeki yerel Orbot Tor SOCKS5 proxy’si üzerinden yönlendirir. Yerel bildirimlere geçilmedikçe push bildirimleri Google Play Hizmetleri’ni kullanmaya devam eder.</string>
+    <string name="explanation_privacy_network_custom">Uygulama bağlantılarını sayısal IP adresi ve bağlantı noktasına sahip bir SOCKS5 proxy üzerinden yönlendirir. Push, Google Play Hizmetleri’ni kullanmaya devam eder; kimlik doğrulamalı proxy’ler haritaları, görsel aramayı, adres sorgularını, herkese açık medyayı ve güncelleme denetimlerini engeller.</string>
     <string name="explanation_privacy_network_orbot">Kuruluysa Orbot’u açar, değilse kurmak için tarayıcıda orbot.app sayfasını açar.</string>
     <string name="explanation_privacy_network_tor_dns">DNS sorgularının cihazdan doğrudan çıkmaması için alan adlarını Tor üzerinden çözer.</string>
 </resources>

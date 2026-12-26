@@ -65,11 +65,13 @@ internal fun effectiveNetworkStatus(status: NetworkStatusFfi?): NetworkStatusFfi
         torEgress = false,
     )
 
-/** True when a saved policy differs from the process-installed policy and awaits restart. */
+/** True when a saved policy differs from the process-installed policy or a pending restart was recorded. */
 internal fun isNetworkRestartRequired(
     liveStatus: NetworkStatusFfi?,
     savedStatus: NetworkStatusFfi?,
+    restartPending: Boolean = false,
 ): Boolean {
+    if (restartPending) return true
     if (liveStatus == null) return false
     return effectiveNetworkStatus(liveStatus) != effectiveNetworkStatus(savedStatus)
 }
@@ -94,8 +96,9 @@ internal fun NetworkStatusFfi?.toProxyOption(): NetworkProxyOption {
 internal fun networkProxySummaryRes(
     liveStatus: NetworkStatusFfi?,
     savedStatus: NetworkStatusFfi?,
+    restartPending: Boolean = false,
 ): Int {
-    if (isNetworkRestartRequired(liveStatus, savedStatus)) return R.string.network_proxy_summary_restart
+    if (isNetworkRestartRequired(liveStatus, savedStatus, restartPending)) return R.string.network_proxy_summary_restart
     val effective = effectiveNetworkStatus(liveStatus ?: savedStatus)
     return when {
         effective.mode == NetworkModeFfi.OFF -> R.string.network_proxy_summary_off

@@ -3216,6 +3216,7 @@
     <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy välityspalvelin</string>
     <string name="network_proxy_summary_off">Pois</string>
     <string name="network_proxy_summary_restart">Uudelleenkäynnistys tarvitaan</string>
+    <string name="network_proxy_summary_unavailable">Lukeminen epäonnistui</string>
     <string name="network_proxy_section_connection">Yhteys</string>
     <string name="network_proxy_section_details">Välityspalvelimen tiedot</string>
     <string name="network_proxy_mode_direct">Suora</string>
@@ -3242,7 +3243,7 @@
     <string name="network_proxy_restart_detail">Käynnistä White Noise uudelleen ottaaksesi tallennetun verkkoasetuksen käyttöön.</string>
     <string name="network_proxy_restart_action">Käynnistä White Noise uudelleen</string>
     <string name="network_proxy_restarting">Käynnistetään uudelleen…</string>
-    <string name="network_proxy_onion_note">.onion-releitä ei vielä tueta.</string>
+    <string name="network_proxy_onion_note">.onion-välityspalvelimia ei vielä tueta. Push-ilmoitukset käyttävät yhä Google Play -palveluja välityspalvelimen ulkopuolella, ja tunnistetietoja vaativa välityspalvelin estää kartat, kuvahaun, osoitehaut, julkisen median ja päivitystarkistukset.</string>
     <string name="network_proxy_load_error">Tallennettua verkkoasetusta ei voitu lukea.</string>
     <string name="network_proxy_check_off">Suora tila ei käytä välityspalvelinta.</string>
     <string name="network_proxy_check_invalid">Tarkista välityspalvelimen osoite ja tunnukset.</string>
@@ -3264,8 +3265,8 @@
     <string name="notification_delivery_push_proxy_hint">Push-ilmoitukset käyttävät Google Play -palveluita välityspalvelimen ulkopuolella. Vaihda paikallisiin ilmoituksiin lisätäksesi yksityisyyttä.</string>
     <string name="explanation_privacy_network_proxy">Ohjaa White Noisen yhteydet Torin (Orbot) tai SOCKS5-välityspalvelimen kautta ilman suoraa varayhteyttä.</string>
     <string name="explanation_privacy_network_direct">Yhdistää suoraan laitteen tavallisen verkon kautta.</string>
-    <string name="explanation_privacy_network_tor">Vaatii kaikki yhteydet Orbotin paikallisen Tor SOCKS5 -välityspalvelimen (127.0.0.1:9050) ja Tor-DNS:n kautta.</string>
-    <string name="explanation_privacy_network_custom">Vaatii kaikki yhteydet SOCKS5-välityspalvelimen kautta numeerisella IP-osoitteella ja portilla.</string>
+    <string name="explanation_privacy_network_tor">Reitittää sovelluksen yhteydet Orbotin paikallisen Tor SOCKS5 -välityspalvelimen (127.0.0.1:9050) ja Tor-DNS:n kautta. Push-ilmoitukset käyttävät yhä Google Play -palveluja, ellet vaihda paikallisiin ilmoituksiin.</string>
+    <string name="explanation_privacy_network_custom">Reitittää sovelluksen yhteydet numeerisen IP-osoitteen ja portin SOCKS5-välityspalvelimen kautta. Push käyttää yhä Google Play -palveluja, ja tunnistetietoja vaativat välityspalvelimet estävät kartat, kuvahaun, osoitehaut, julkisen median ja päivitystarkistukset.</string>
     <string name="explanation_privacy_network_orbot">Avaa Orbotin, jos se on asennettu, tai avaa orbot.app selaimessa sen asentamiseksi.</string>
     <string name="explanation_privacy_network_tor_dns">Pyytää välityspalvelinta selvittämään isäntänimet Torin kautta, jotta DNS-haut eivät lähde suoraan laitteelta.</string>
 </resources>

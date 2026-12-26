@@ -94,6 +94,10 @@ internal object AppNetworkPolicy {
     private val testRouteOverride = AtomicReference<AppNetworkRoute?>(null)
     private val preClientLoadLock = Any()
 
+    /** True after MDK reported [dev.ipf.marmotkit.NetworkPolicySaveFfi.SAVED_FOR_RESTART] in this process. */
+    @Volatile
+    var restartPending: Boolean = false
+
     /** Binds the Android application context without performing disk or JNI work on the main thread. */
     fun attach(context: Context) {
         val app = context.applicationContext
@@ -185,11 +189,13 @@ internal object AppNetworkPolicy {
                 AppNetworkRoute.FailClosed("installed_network_policy_invalid")
             }
 
-    /** Reads MDK's saved policy before any client opens, failing closed if the policy cannot be read. */
+    /** Reads MDK's saved policy under [MarmotClientRootGate] before any client opens, failing closed on error. */
     @Suppress("TooGenericExceptionCaught")
     private fun loadPreClientRoute(root: String): AppNetworkRoute =
         try {
-            loadNetworkPolicy(root)?.toAppNetworkRoute() ?: AppNetworkRoute.Direct
+            MarmotClientRootGate.withBlockingLease {
+                readInstalledRoute() ?: loadNetworkPolicy(root)?.toAppNetworkRoute() ?: AppNetworkRoute.Direct
+            }
         } catch (_: Throwable) {
             // A concurrent MarmotClient open may have claimed the root lease and installed the policy.
             readInstalledRoute() ?: AppNetworkRoute.FailClosed("saved_network_policy_unavailable")

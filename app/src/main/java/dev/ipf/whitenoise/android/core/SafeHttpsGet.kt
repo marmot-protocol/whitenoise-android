@@ -49,16 +49,24 @@ internal class ActiveConnectionCancellation(
 ) {
     private val cancelled = AtomicBoolean(false)
     private val activeConnection = AtomicReference<HttpURLConnection?>(null)
+    private val activeAbort = AtomicReference<(() -> Unit)?>(null)
 
     init {
         registerCancellation {
             cancelled.set(true)
+            activeAbort.getAndSet(null)?.invoke()
             activeConnection.getAndSet(null)?.disconnect()
         }
     }
 
     /** Whether cancellation has already been requested. */
     fun isCancelled(): Boolean = cancelled.get()
+
+    /** Registers or clears a lookup abort callback, invoking it immediately if already cancelled. */
+    fun setAbort(abort: (() -> Unit)?) {
+        activeAbort.set(abort)
+        if (abort != null && cancelled.get()) activeAbort.getAndSet(null)?.invoke()
+    }
 
     /** Publishes a hop atomically, disconnecting it if cancellation won the race. */
     fun activate(connection: HttpURLConnection): Boolean {
@@ -111,12 +119,7 @@ internal class ActiveConnectionCancellation(
 object SafeHttpsGet {
     const val DEFAULT_MAX_REDIRECT_HOPS = 5
 
-    private val SENSITIVE_REDIRECT_HEADERS =
-        setOf(
-            "authorization",
-            "cookie",
-            "proxy-authorization",
-        )
+    private val SENSITIVE_REDIRECT_HEADERS = setOf("authorization", "cookie", "proxy-authorization")
 
     internal val defaultDependencies =
         SafeHttpsGetDependencies(
@@ -127,11 +130,10 @@ object SafeHttpsGet {
     internal fun requestDeadlineMillis(
         connectTimeoutMillis: Int,
         readTimeoutMillis: Int,
-    ): Long =
-        maxOf(
-            connectTimeoutMillis.toLong() + readTimeoutMillis.toLong(),
-            readTimeoutMillis.toLong() * 2L,
-        ).coerceAtLeast(1L)
+    ): Long {
+        val total = connectTimeoutMillis.toLong() + readTimeoutMillis.toLong()
+        return maxOf(total, readTimeoutMillis.toLong() * 2L).coerceAtLeast(1L)
+    }
 
     /**
      * Executes a bounded request and exposes one cancellation callback that
@@ -196,7 +198,7 @@ object SafeHttpsGet {
             if (parsed.port != -1 && parsed.port != 443) return null
             if (HostSafety.isPrivateOrLoopbackHost(host)) return null
             if (!hostAllowed(parsed)) return null
-            val resolved = runCatching { dependencies.resolve(host) }.getOrNull()
+            val resolved = cancellation.resolve(host, requestDeadlineNanos, now, dependencies.resolve)
             if (resolved.isNullOrEmpty() || resolved.any { HostSafety.isPrivateOrLoopbackAddress(it) }) return null
 
             val connection =
@@ -402,15 +404,8 @@ object SafeHttpsGet {
         maxRedirectHops: Int = DEFAULT_MAX_REDIRECT_HOPS,
         hostAllowed: (URL) -> Boolean = { true },
     ): String? =
-        get(
-            url = url,
-            maxBodyBytes = maxBodyBytes,
-            connectTimeoutMillis = connectTimeoutMillis,
-            readTimeoutMillis = readTimeoutMillis,
-            requestHeaders = requestHeaders,
-            maxRedirectHops = maxRedirectHops,
-            hostAllowed = hostAllowed,
-        )?.toString(Charsets.UTF_8)
+        get(url, maxBodyBytes, connectTimeoutMillis, readTimeoutMillis, requestHeaders, maxRedirectHops, hostAllowed)
+            ?.toString(Charsets.UTF_8)
 }
 
 /**

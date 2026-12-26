@@ -163,7 +163,9 @@ internal fun WelcomeScreen(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = contentWindowInsets,
         topBar = {
-            WelcomeTopBar(contentWindowInsets, onBack, onOpenNetworkProxy, busy, networkProxyLabelRes)
+            ScaffoldTopBarWithNoticeSlot(contentWindowInsets) {
+                WelcomeTopBarContent(onBack, onOpenNetworkProxy, busy, networkProxyLabelRes)
+            }
         },
     ) { contentPadding ->
         Column(
@@ -268,28 +270,23 @@ internal fun OnboardingOfflineNotice(
     }
 }
 
-/** Top bar slot for [WelcomeScreen]: shows Add profile back bar or pre-login Network & proxy trigger. */
+/** Top bar content for [WelcomeScreen]: shows Add profile back bar or pre-login Network & proxy trigger. */
 @Suppress("FunctionNaming")
 @Composable
-private fun WelcomeTopBar(
-    contentWindowInsets: WindowInsets,
+private fun WelcomeTopBarContent(
     onBack: (() -> Unit)?,
     onOpenNetworkProxy: (() -> Unit)?,
     busy: Boolean,
     @StringRes networkProxyLabelRes: Int?,
 ) {
-    // The bar is absent on first run, so the shared bar slot keeps the top inset for the content and
-    // places app banners below the bar when there is one (#3312).
-    ScaffoldTopBarWithNoticeSlot(contentWindowInsets) {
-        if (onBack != null) {
-            WhiteNoiseTopBar(title = stringResource(R.string.add_profile), onBack = onBack)
-        } else if (onOpenNetworkProxy != null) {
-            WelcomeNetworkProxyBar(
-                enabled = !busy,
-                labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
-                onOpenNetworkProxy = onOpenNetworkProxy,
-            )
-        }
+    if (onBack != null) {
+        WhiteNoiseTopBar(title = stringResource(R.string.add_profile), onBack = onBack)
+    } else if (onOpenNetworkProxy != null) {
+        WelcomeNetworkProxyBar(
+            enabled = !busy,
+            labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
+            onOpenNetworkProxy = onOpenNetworkProxy,
+        )
     }
 }
 

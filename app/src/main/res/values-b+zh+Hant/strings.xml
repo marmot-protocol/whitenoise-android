@@ -3058,6 +3058,7 @@
     <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy 代理</string>
     <string name="network_proxy_summary_off">關閉</string>
     <string name="network_proxy_summary_restart">需要重新啟動</string>
+    <string name="network_proxy_summary_unavailable">無法讀取</string>
     <string name="network_proxy_section_connection">連線</string>
     <string name="network_proxy_section_details">代理詳細資訊</string>
     <string name="network_proxy_mode_direct">直接連線</string>
@@ -3084,7 +3085,7 @@
     <string name="network_proxy_restart_detail">重新啟動 White Noise 以套用已儲存的網路設定。</string>
     <string name="network_proxy_restart_action">重新啟動 White Noise</string>
     <string name="network_proxy_restarting">重新啟動中…</string>
-    <string name="network_proxy_onion_note">暫不支援 .onion 中繼站。</string>
+    <string name="network_proxy_onion_note">暫不支援 .onion 中繼。推播通知仍會繞過代理使用 Google Play 服務，且具憑證的代理會封鎖地圖、圖片搜尋、地址查詢、公開媒體與更新檢查。</string>
     <string name="network_proxy_load_error">無法讀取已儲存的網路設定。</string>
     <string name="network_proxy_check_off">直接連線模式不使用代理。</string>
     <string name="network_proxy_check_invalid">請檢查代理位址與憑證。</string>
@@ -3106,8 +3107,8 @@
     <string name="notification_delivery_push_proxy_hint">推播通知透過 Google Play 服務運作，不經由您的代理。切換為本機通知可進一步提升隱私。</string>
     <string name="explanation_privacy_network_proxy">強制透過 Tor (Orbot) 或 SOCKS5 代理路由 White Noise 連線，不會回退為直接連線。</string>
     <string name="explanation_privacy_network_direct">使用裝置的一般網路直接連線。</string>
-    <string name="explanation_privacy_network_tor">要求所有連線透過 Orbot 位於 127.0.0.1:9050 的本機 Tor SOCKS5 代理與 Tor DNS。</string>
-    <string name="explanation_privacy_network_custom">要求所有連線透過指定數字 IP 位址與連接埠的 SOCKS5 代理。</string>
+    <string name="explanation_privacy_network_tor">透過 127.0.0.1:9050 上的 Orbot 本機 Tor SOCKS5 代理與 Tor DNS 路由應用程式連線。除非切換至本機通知，否則推播通知仍會使用 Google Play 服務。</string>
+    <string name="explanation_privacy_network_custom">透過數字 IP 位址與連接埠的 SOCKS5 代理路由應用程式連線。推播仍使用 Google Play 服務，且需驗證的代理會封鎖地圖、圖片搜尋、地址查詢、公開媒體與更新檢查。</string>
     <string name="explanation_privacy_network_orbot">若已安裝則開啟 Orbot，否則在瀏覽器中開啟 orbot.app 進行安裝。</string>
     <string name="explanation_privacy_network_tor_dns">要求代理透過 Tor 解析主機名稱，避免 DNS 查詢直接從裝置送出。</string>
 </resources>

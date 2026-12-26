@@ -19,10 +19,14 @@ import dev.ipf.whitenoise.android.core.AppNetworkPolicy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val ORBOT_PACKAGE_NAME = "org.torproject.android"
 internal const val ORBOT_DOWNLOAD_URL = "https://orbot.app"
@@ -50,19 +54,49 @@ internal interface NetworkPolicyGateway {
     /** Opens Orbot's official download page in a browser; returns false if no handler exists. */
     fun openOrbotDownload(): Boolean
 
+    /** Returns true when this process already recorded a pending restart for a saved policy change. */
+    fun isRestartPending(): Boolean = false
+
     /** Cleanly shuts down services and MDK storage, relaunches the app task, and exits the process. */
     suspend fun restartProcess()
 }
 
+private val processRestartScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
 /** Production [NetworkPolicyGateway] backed by MDK UniFFI and Android package/process APIs. */
+@Suppress("LongParameterList")
 internal class AndroidNetworkPolicyGateway(
     context: Context,
     private val marmotOrNull: () -> MarmotInterface?,
     private val shutdownRuntime: suspend () -> Unit,
     private val exitProcess: () -> Unit = { Runtime.getRuntime().exit(0) },
+    private val restartScope: CoroutineScope = processRestartScope,
+    private val stopSyncService: () -> Unit = {
+        runCatching {
+            val app = context.applicationContext
+            app.stopService(Intent(app, NotificationStreamForegroundService::class.java))
+        }
+    },
+    private val relaunchAppTask: () -> Unit = {
+        runCatching {
+            val app = context.applicationContext
+            val component = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
+            if (component != null) {
+                val restartIntent =
+                    Intent
+                        .makeRestartActivityTask(component)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                app.startActivity(restartIntent)
+            }
+        }
+    },
 ) : NetworkPolicyGateway {
     private val appContext: Context = context.applicationContext
     private val rootDir: File = File(appContext.filesDir, MarmotClient.ROOT_DIRECTORY)
+    private val restartStarted = AtomicBoolean(false)
+
+    /** Returns true when a saved policy change (including credential rotation) awaits process restart. */
+    override fun isRestartPending(): Boolean = AppNetworkPolicy.restartPending
 
     /** Reads the currently installed process network policy via MDK. */
     override suspend fun installedStatus(): NetworkStatusFfi? =
@@ -100,6 +134,7 @@ internal class AndroidNetworkPolicyGateway(
                     )
                 }
             AppNetworkPolicy.invalidateCache()
+            AppNetworkPolicy.restartPending = outcome == NetworkPolicySaveFfi.SAVED_FOR_RESTART
             outcome
         }
 
@@ -137,29 +172,24 @@ internal class AndroidNetworkPolicyGateway(
         return runCatching { appContext.startActivity(intent) }.isSuccess
     }
 
-    /** Stops foreground sync, closes MDK, relaunches the app task, and exits the process. */
+    /** Stops sync, closes MDK, relaunches the app task, and exits on a process-owned scope. */
     @Suppress("TooGenericExceptionCaught")
     override suspend fun restartProcess() {
-        runCatching {
-            appContext.stopService(Intent(appContext, NotificationStreamForegroundService::class.java))
-        }
-        try {
-            shutdownRuntime()
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (_: Throwable) {
-            // Proceed to relaunch even if runtime teardown already closed or failed.
-        }
-        val launchIntent = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName)
-        val component = launchIntent?.component
-        if (component != null) {
-            val restartIntent =
-                Intent
-                    .makeRestartActivityTask(component)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-            appContext.startActivity(restartIntent)
-        }
-        exitProcess()
+        if (!restartStarted.compareAndSet(false, true)) return
+        val job =
+            restartScope.launch {
+                stopSyncService()
+                try {
+                    shutdownRuntime()
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Throwable) {
+                    // Proceed to relaunch even if runtime teardown already closed or failed.
+                }
+                relaunchAppTask()
+                exitProcess()
+            }
+        job.join()
     }
 }
 

@@ -7,15 +7,32 @@ import dev.ipf.marmotkit.NetworkPolicyFfi
 import dev.ipf.marmotkit.NetworkPolicySaveFfi
 import dev.ipf.marmotkit.NetworkStatusFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
+import dev.ipf.whitenoise.android.ui.settings.loadNetworkProxySummaryRes
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 class NetworkPolicyControllerTest {
+    @After
+    fun tearDown() {
+        AppNetworkPolicy.restartPending = false
+    }
+
     /** Rejects hostnames, partial credentials, and oversized credentials while accepting numeric IPv6 endpoints. */
     @Test fun validateCandidateRejectsHostnamesPartialAndOversizedCredentials() {
         val hostname =
@@ -191,6 +208,117 @@ class NetworkPolicyControllerTest {
         assertEquals("INVALID_INPUT", DiagnosticFormatter.errorCode(invalid))
     }
 
+    /** Preserves Restart required across controller recreation when rotating credentials at the same endpoint. */
+    @Test fun credentialRotationAtSameEndpointPreservesRestartRequiredAcrossRecreation() =
+        runBlocking {
+            val authStatus =
+                NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", authenticated = true, torEgress = false)
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = authStatus,
+                    saved = authStatus,
+                    saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                )
+            val first = NetworkPolicyController(gateway)
+            first.load()
+            assertFalse(first.uiState.restartRequired)
+
+            assertTrue(first.save("10.0.0.2:1080", "newuser", "newpass"))
+            assertTrue(first.uiState.restartRequired)
+
+            val reopened = NetworkPolicyController(gateway)
+            reopened.load()
+            assertTrue(reopened.uiState.restartRequired)
+            assertEquals(
+                R.string.network_proxy_summary_restart,
+                networkProxySummaryRes(authStatus, authStatus, gateway.isRestartPending()),
+            )
+        }
+
+    /** Requires re-entering credentials before probing a saved authenticated proxy. */
+    @Test fun testConnectionForSavedAuthenticatedProxyRequiresReenteringCredentials() =
+        runBlocking {
+            val authStatus =
+                NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", authenticated = true, torEgress = false)
+            val gateway = FakeNetworkPolicyGateway(installed = authStatus, saved = authStatus)
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+
+            controller.testConnection("10.0.0.2:1080", "", "")
+            assertEquals(0, gateway.checkCalls)
+            assertEquals(R.string.network_proxy_error_credentials_pair, controller.uiState.saveErrorRes)
+            assertNull(controller.uiState.checkOutcome)
+        }
+
+    /** Returns Couldn't read instead of Off when reading the saved or installed network policy fails. */
+    @Test fun loadNetworkProxySummaryReturnsUnavailableOnGatewayError() =
+        runBlocking {
+            val failingGateway =
+                object : NetworkPolicyGateway {
+                    override suspend fun installedStatus(): NetworkStatusFfi? = error("keystore unavailable")
+
+                    override suspend fun loadSavedPolicy(): NetworkStatusFfi? = error("keystore unavailable")
+
+                    override suspend fun savePolicy(policy: NetworkPolicyFfi) = error("unused")
+
+                    override suspend fun checkPolicy(policy: NetworkPolicyFfi) = error("unused")
+
+                    override suspend fun isOrbotInstalled(): Boolean = false
+
+                    override fun openOrbot(): Boolean = false
+
+                    override fun openOrbotDownload(): Boolean = false
+
+                    override suspend fun restartProcess() = Unit
+                }
+            assertEquals(R.string.network_proxy_summary_unavailable, loadNetworkProxySummaryRes(failingGateway))
+        }
+
+    /** Completes teardown and process exit even when the screen scope cancels mid-shutdown. */
+    @Test fun processRestartCompletesEvenIfScreenScopeCancelsDuringTeardown() =
+        runBlocking {
+            val shutdownStarted = CompletableDeferred<Unit>()
+            val allowShutdownFinish = CompletableDeferred<Unit>()
+            val relaunchCount = AtomicInteger(0)
+            val exitCount = AtomicInteger(0)
+            val exited = CountDownLatch(1)
+            val processScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            val gateway =
+                AndroidNetworkPolicyGateway(
+                    context = StubRestartContext(),
+                    marmotOrNull = { null },
+                    shutdownRuntime = {
+                        shutdownStarted.complete(Unit)
+                        allowShutdownFinish.await()
+                    },
+                    exitProcess = {
+                        exitCount.incrementAndGet()
+                        exited.countDown()
+                    },
+                    restartScope = processScope,
+                    stopSyncService = {},
+                    relaunchAppTask = { relaunchCount.incrementAndGet() },
+                )
+            val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                screenScope.launch { gateway.restartProcess() }
+                shutdownStarted.await()
+                screenScope.cancel()
+                allowShutdownFinish.complete(Unit)
+                assertTrue(exited.await(2, TimeUnit.SECONDS))
+                assertEquals(1, relaunchCount.get())
+                assertEquals(1, exitCount.get())
+            } finally {
+                processScope.cancel()
+            }
+        }
+
+    private class StubRestartContext : android.content.ContextWrapper(null) {
+        override fun getApplicationContext(): android.content.Context = this
+
+        override fun getFilesDir(): java.io.File = java.io.File(System.getProperty("java.io.tmpdir"))
+    }
+
     private class FakeNetworkPolicyGateway(
         var installed: NetworkStatusFfi? = null,
         var saved: NetworkStatusFfi? = null,
@@ -203,6 +331,9 @@ class NetworkPolicyControllerTest {
         var openedOrbot: Boolean = false
         var openedDownload: Boolean = false
         var restarted: Boolean = false
+        var restartPending: Boolean = false
+
+        override fun isRestartPending(): Boolean = restartPending
 
         override suspend fun installedStatus(): NetworkStatusFfi? = installed
 
@@ -222,7 +353,12 @@ class NetworkPolicyControllerTest {
                     )
                 }
             saved = status
-            if (saveOutcome == NetworkPolicySaveFfi.INSTALLED) installed = status
+            if (saveOutcome == NetworkPolicySaveFfi.INSTALLED) {
+                installed = status
+                restartPending = false
+            } else {
+                restartPending = true
+            }
             return saveOutcome
         }
 

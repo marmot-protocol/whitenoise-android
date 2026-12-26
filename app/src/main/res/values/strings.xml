@@ -3355,6 +3355,7 @@
     <string name="network_proxy_summary_tor" translatable="false">Tor</string>
     <string name="network_proxy_summary_socks5" translatable="false">SOCKS5</string>
     <string name="network_proxy_summary_restart">Restart needed</string>
+    <string name="network_proxy_summary_unavailable">Couldn’t read</string>
     <string name="network_proxy_section_connection">Connection</string>
     <string name="network_proxy_section_details">Proxy details</string>
     <string name="network_proxy_mode_direct">Direct</string>
@@ -3383,7 +3384,7 @@
     <string name="network_proxy_restart_detail">Restart White Noise to apply your saved network setting.</string>
     <string name="network_proxy_restart_action">Restart White Noise</string>
     <string name="network_proxy_restarting">Restarting…</string>
-    <string name="network_proxy_onion_note">.onion relays aren’t supported yet.</string>
+    <string name="network_proxy_onion_note">.onion relays aren’t supported yet. Push notifications still use Google Play Services outside your proxy, and a proxy with credentials blocks maps, image search, address lookups, public media, and update checks.</string>
     <string name="network_proxy_load_error">Couldn’t read the saved network setting.</string>
     <string name="network_proxy_check_off">Direct mode doesn’t use a proxy.</string>
     <string name="network_proxy_check_invalid">Check the proxy address and credentials.</string>
@@ -3405,8 +3406,8 @@
     <string name="notification_delivery_push_proxy_hint">Push notifications use Google Play Services outside your proxy. Switch to Local notifications for extra privacy.</string>
     <string name="explanation_privacy_network_proxy">Route White Noise connections through Tor (Orbot) or a SOCKS5 proxy without falling back to a direct connection.</string>
     <string name="explanation_privacy_network_direct">Connect directly to relays and services using the device’s normal network.</string>
-    <string name="explanation_privacy_network_tor">Require all connections to pass through Orbot’s local Tor SOCKS5 proxy on 127.0.0.1:9050 with Tor DNS.</string>
-    <string name="explanation_privacy_network_custom">Require all connections to pass through a SOCKS5 proxy at a numeric IP address and port.</string>
+    <string name="explanation_privacy_network_tor">Route app connections through Orbot’s local Tor SOCKS5 proxy on 127.0.0.1:9050 with Tor DNS. Push notifications still use Google Play Services unless switched to Local notifications.</string>
+    <string name="explanation_privacy_network_custom">Route app connections through a SOCKS5 proxy at a numeric IP address and port. Push still uses Google Play Services, and authenticated proxies block maps, image search, address lookups, public media, and update checks.</string>
     <string name="explanation_privacy_network_orbot">Opens Orbot if it’s installed, or opens orbot.app in your browser to install it.</string>
     <string name="explanation_privacy_network_tor_dns">Asks the proxy to resolve hostnames over Tor so DNS lookups don’t leave your device directly.</string>
 </resources>

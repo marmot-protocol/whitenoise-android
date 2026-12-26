@@ -128,10 +128,14 @@ internal fun StartupFailureRoute(
     appState: WhiteNoiseAppState,
     error: ErrorPresentation,
     onShareDiagnostics: (() -> Unit)?,
+    resetPolicy: (suspend () -> Result<Unit>)? = null,
+    onRetryBootstrap: (suspend () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var resettingNetworkPolicy by remember(error) { mutableStateOf(false) }
+    val retry = onRetryBootstrap ?: { appState.retryBootstrap() }
+    val reset = resetPolicy ?: { resetSavedNetworkPolicyToDirect(context) }
     StartupFailureScreen(
         title = title,
         error = error,
@@ -141,10 +145,10 @@ internal fun StartupFailureRoute(
                     if (!resettingNetworkPolicy) {
                         resettingNetworkPolicy = true
                         scope.launch {
-                            val reset = resetSavedNetworkPolicyToDirect(context)
+                            val outcome = reset()
                             resettingNetworkPolicy = false
-                            if (reset.isSuccess) {
-                                appState.retryBootstrap()
+                            if (outcome.isSuccess) {
+                                retry()
                             } else {
                                 appState.present(R.string.network_proxy_error_save_failed)
                             }
@@ -156,7 +160,7 @@ internal fun StartupFailureRoute(
             },
         resettingNetworkPolicy = resettingNetworkPolicy,
         onShareDiagnostics = onShareDiagnostics,
-        onRetry = { scope.launch { appState.retryBootstrap() } },
+        onRetry = { if (!resettingNetworkPolicy) scope.launch { retry() } },
     )
 }
 

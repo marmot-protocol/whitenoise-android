@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.DevicePrivacyScreen
 import dev.ipf.whitenoise.android.ui.settings.SETTINGS_QUANTUM_READY_FOOTER_TAG
 import dev.ipf.whitenoise.android.ui.settings.privacyAppState
@@ -63,6 +64,7 @@ class PrivacySecurityScreenScreenshotTest : ShotsComposeTest() {
                     onOpenDiagnostics = {},
                     credentialAvailableOverride = true,
                     quantumSafeReady = quantumSafeReady,
+                    networkProxySummaryOverride = R.string.network_proxy_summary_off,
                 )
             }
         }

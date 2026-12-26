@@ -3,6 +3,8 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
+import dev.ipf.whitenoise.android.core.AppNetworkRoute
 import dev.ipf.whitenoise.android.core.HostSafety
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -251,18 +253,28 @@ private fun relayHostForDeletionCheck(relay: String): String? =
             ?.takeIf(String::isNotBlank)
     }.getOrNull()
 
-/** Bounds each cancellable query; the enclosing total deadline can cancel it sooner. */
+/** Bounds each cancellable query; skips local platform DNS whenever a required or fail-closed proxy is active. */
 private suspend fun relayHostResolveTimeCheckResult(
     host: String,
     resolve: KeyPackageDeletionHostResolver,
-): RelayResolveTimeCheckResult {
-    val resolved = withTimeoutOrNull(KEY_PACKAGE_DELETION_DNS_HOST_TIMEOUT_MS) { resolve(host) }
-    return when {
-        resolved.isNullOrEmpty() -> RelayResolveTimeCheckResult.Unavailable
-        resolved.any(HostSafety::isPrivateOrLoopbackAddress) -> RelayResolveTimeCheckResult.Blocked
-        else -> RelayResolveTimeCheckResult.Passed
+): RelayResolveTimeCheckResult =
+    when (AppNetworkPolicy.currentRoute()) {
+        is AppNetworkRoute.FailClosed -> RelayResolveTimeCheckResult.Unavailable
+        is AppNetworkRoute.Socks5 ->
+            if (HostSafety.isPrivateOrLoopbackHost(host)) {
+                RelayResolveTimeCheckResult.Blocked
+            } else {
+                RelayResolveTimeCheckResult.Passed
+            }
+        AppNetworkRoute.Direct -> {
+            val resolved = withTimeoutOrNull(KEY_PACKAGE_DELETION_DNS_HOST_TIMEOUT_MS) { resolve(host) }
+            when {
+                resolved.isNullOrEmpty() -> RelayResolveTimeCheckResult.Unavailable
+                resolved.any(HostSafety::isPrivateOrLoopbackAddress) -> RelayResolveTimeCheckResult.Blocked
+                else -> RelayResolveTimeCheckResult.Passed
+            }
+        }
     }
-}
 
 private const val MAX_KEY_PACKAGE_DELETION_RELAYS = 16
 private const val MAX_KEY_PACKAGE_DELETION_SOURCE_RELAYS = 256

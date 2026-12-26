@@ -10,7 +10,9 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 
 /**
  * Minimal RFC 1928 SOCKS5 (no-auth) + Tor `RESOLVE` (`0xF0`) client for Android-owned transports.
@@ -44,36 +46,49 @@ internal object Socks5Client {
     private const val BYTE_MASK = 0xFF
     private const val PORT_SHIFT = 8
 
-    /** Resolves [hostname] through Tor's SOCKS5 `RESOLVE` (`0xF0`) extension without local DNS. */
+    /**
+     * Resolves [hostname] through Tor's SOCKS5 `RESOLVE` (`0xF0`) extension without local DNS.
+     *
+     * Bounds the entire lookup (connect + handshake + reply) to one absolute deadline and binds
+     * the lookup socket to [registerAbort] so caller cancellation closes it promptly.
+     */
     fun resolveTorHost(
         proxyAddress: InetSocketAddress,
         hostname: String,
         timeoutMillis: Int = DEFAULT_TIMEOUT_MS,
+        registerAbort: (((() -> Unit)?) -> Unit)? = null,
+        nanoTime: () -> Long = System::nanoTime,
     ): List<InetAddress> {
         val asciiHost = normalizeHostForResolve(hostname)
         val hostBytes = asciiHost.toByteArray(Charsets.US_ASCII)
         if (hostBytes.isEmpty() || hostBytes.size > MAX_DOMAIN_BYTES) {
             throw UnknownHostException("Invalid hostname for Tor resolution")
         }
+        val effectiveTimeout = timeoutMillis.coerceAtLeast(1)
+        val deadlineNanos = nanoTime() + TimeUnit.MILLISECONDS.toNanos(effectiveTimeout.toLong())
         Socket().use { socket ->
-            socket.connect(proxyAddress, timeoutMillis)
-            socket.soTimeout = timeoutMillis
-            performNoAuthHandshake(socket)
-            val request = ByteArray(RESOLVE_DOMAIN_OFFSET + hostBytes.size + PORT_BYTES)
-            request[0] = SOCKS_VERSION
-            request[1] = CMD_TOR_RESOLVE
-            request[2] = RSV
-            request[INDEX_ATYP] = ATYP_DOMAIN
-            request[SOCKS_HEADER_BYTES] = hostBytes.size.toByte()
-            hostBytes.copyInto(request, destinationOffset = RESOLVE_DOMAIN_OFFSET)
-            val out = socket.getOutputStream()
-            out.write(request)
-            out.flush()
-            val resolved = readResolvedAddress(socket.getInputStream(), asciiHost)
-            if (HostSafety.isPrivateOrLoopbackAddress(resolved)) {
-                throw UnknownHostException("Tor resolved a non-public address")
+            registerAbort?.invoke { runCatching { socket.close() } }
+            try {
+                socket.connect(proxyAddress, remainingTimeoutMillis(deadlineNanos, nanoTime))
+                performNoAuthHandshake(socket, deadlineNanos, nanoTime)
+                val request = ByteArray(RESOLVE_DOMAIN_OFFSET + hostBytes.size + PORT_BYTES)
+                request[0] = SOCKS_VERSION
+                request[1] = CMD_TOR_RESOLVE
+                request[2] = RSV
+                request[INDEX_ATYP] = ATYP_DOMAIN
+                request[SOCKS_HEADER_BYTES] = hostBytes.size.toByte()
+                hostBytes.copyInto(request, destinationOffset = RESOLVE_DOMAIN_OFFSET)
+                val out = socket.getOutputStream()
+                out.write(request)
+                out.flush()
+                val resolved = readResolvedAddress(socket, asciiHost, deadlineNanos, nanoTime)
+                if (HostSafety.isPrivateOrLoopbackAddress(resolved)) {
+                    throw UnknownHostException("Tor resolved a non-public address")
+                }
+                return listOf(resolved)
+            } finally {
+                registerAbort?.invoke(null)
             }
-            return listOf(resolved)
         }
     }
 
@@ -84,16 +99,17 @@ internal object Socks5Client {
         targetAddress: InetSocketAddress,
         timeoutMillis: Int,
         connectProxy: (InetSocketAddress, Int) -> Unit,
+        nanoTime: () -> Long = System::nanoTime,
     ) {
         val (targetIp, targetPort) = validateTunnelTarget(targetAddress)
         val connectTimeout = if (timeoutMillis > 0) timeoutMillis else DEFAULT_TIMEOUT_MS
-        connectProxy(proxyAddress, connectTimeout)
+        val deadlineNanos = nanoTime() + TimeUnit.MILLISECONDS.toNanos(connectTimeout.toLong())
+        connectProxy(proxyAddress, remainingTimeoutMillis(deadlineNanos, nanoTime))
         val previousSoTimeout = socket.soTimeout
-        socket.soTimeout = connectTimeout
         try {
-            performNoAuthHandshake(socket)
+            performNoAuthHandshake(socket, deadlineNanos, nanoTime)
             sendConnectRequest(socket, targetIp, targetPort)
-            readConnectReply(socket.getInputStream())
+            readConnectReply(socket, deadlineNanos, nanoTime)
         } catch (error: IOException) {
             runCatching { socket.close() }
             throw error
@@ -125,14 +141,18 @@ internal object Socks5Client {
         return ascii ?: throw UnknownHostException("Invalid hostname for Tor resolution")
     }
 
-    /** Negotiates the RFC 1928 no-authentication handshake on [socket]. */
-    private fun performNoAuthHandshake(socket: Socket) {
+    /** Negotiates the RFC 1928 no-authentication handshake on [socket] within [deadlineNanos]. */
+    private fun performNoAuthHandshake(
+        socket: Socket,
+        deadlineNanos: Long,
+        nanoTime: () -> Long,
+    ) {
         val out = socket.getOutputStream()
         out.write(byteArrayOf(SOCKS_VERSION, 0x01, AUTH_NONE))
         out.flush()
         val input = socket.getInputStream()
-        val version = readExactByte(input)
-        val method = readExactByte(input)
+        val version = readExactByte(socket, input, deadlineNanos, nanoTime)
+        val method = readExactByte(socket, input, deadlineNanos, nanoTime)
         if (version != SOCKS_VERSION || method != AUTH_NONE) {
             throw IOException("SOCKS5 proxy rejected no-auth handshake (ver=$version method=$method)")
         }
@@ -165,32 +185,40 @@ internal object Socks5Client {
 
     /** Reads and decodes the IPv4 or IPv6 address returned by Tor's `RESOLVE` (`0xF0`) command. */
     private fun readResolvedAddress(
-        input: InputStream,
+        socket: Socket,
         hostname: String,
+        deadlineNanos: Long,
+        nanoTime: () -> Long,
     ): InetAddress {
-        val version = readExactByte(input)
-        val reply = readExactByte(input)
-        readExactByte(input) // RSV
-        val atyp = readExactByte(input)
+        val input = socket.getInputStream()
+        val version = readExactByte(socket, input, deadlineNanos, nanoTime)
+        val reply = readExactByte(socket, input, deadlineNanos, nanoTime)
+        readExactByte(socket, input, deadlineNanos, nanoTime) // RSV
+        val atyp = readExactByte(socket, input, deadlineNanos, nanoTime)
         if (version != SOCKS_VERSION || reply != REPLY_SUCCEEDED) {
             throw UnknownHostException("Tor SOCKS5 RESOLVE failed (reply=$reply)")
         }
         val rawBytes =
             when (atyp) {
-                ATYP_IPV4 -> readExactBytes(input, IPV4_BYTES)
-                ATYP_IPV6 -> readExactBytes(input, IPV6_BYTES)
+                ATYP_IPV4 -> readExactBytes(socket, input, IPV4_BYTES, deadlineNanos, nanoTime)
+                ATYP_IPV6 -> readExactBytes(socket, input, IPV6_BYTES, deadlineNanos, nanoTime)
                 else -> throw UnknownHostException("Tor SOCKS5 RESOLVE returned unsupported address type $atyp")
             }
-        readExactBytes(input, PORT_BYTES) // bound port (ignored by RESOLVE)
+        readExactBytes(socket, input, PORT_BYTES, deadlineNanos, nanoTime) // bound port (ignored by RESOLVE)
         return InetAddress.getByAddress(hostname, rawBytes)
     }
 
     /** Validates the RFC 1928 `CONNECT` reply header and drains the trailing bound address bytes. */
-    private fun readConnectReply(input: InputStream) {
-        val version = readExactByte(input)
-        val reply = readExactByte(input)
-        readExactByte(input) // RSV
-        val atyp = readExactByte(input)
+    private fun readConnectReply(
+        socket: Socket,
+        deadlineNanos: Long,
+        nanoTime: () -> Long,
+    ) {
+        val input = socket.getInputStream()
+        val version = readExactByte(socket, input, deadlineNanos, nanoTime)
+        val reply = readExactByte(socket, input, deadlineNanos, nanoTime)
+        readExactByte(socket, input, deadlineNanos, nanoTime) // RSV
+        val atyp = readExactByte(socket, input, deadlineNanos, nanoTime)
         if (version != SOCKS_VERSION || reply != REPLY_SUCCEEDED) {
             throw IOException("SOCKS5 CONNECT failed (reply=$reply)")
         }
@@ -198,27 +226,48 @@ internal object Socks5Client {
             when (atyp) {
                 ATYP_IPV4 -> IPV4_BYTES
                 ATYP_IPV6 -> IPV6_BYTES
-                ATYP_DOMAIN -> readExactByte(input).toInt() and BYTE_MASK
+                ATYP_DOMAIN -> readExactByte(socket, input, deadlineNanos, nanoTime).toInt() and BYTE_MASK
                 else -> throw IOException("SOCKS5 CONNECT returned unsupported address type $atyp")
             }
-        readExactBytes(input, boundLength + PORT_BYTES)
+        readExactBytes(socket, input, boundLength + PORT_BYTES, deadlineNanos, nanoTime)
     }
 
-    /** Reads exactly one byte from [input] or throws [EOFException] on premature stream close. */
-    private fun readExactByte(input: InputStream): Byte {
+    /** Returns remaining milliseconds before [deadlineNanos], or throws [SocketTimeoutException]. */
+    private fun remainingTimeoutMillis(
+        deadlineNanos: Long,
+        nanoTime: () -> Long,
+    ): Int {
+        val remainingNanos = deadlineNanos - nanoTime()
+        if (remainingNanos <= 0L) throw SocketTimeoutException("SOCKS5 proxy operation timed out")
+        val remainingMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos - 1L) + 1L
+        return remainingMillis.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
+    }
+
+    /** Reads exactly one byte from [input] before [deadlineNanos] or throws on EOF/timeout. */
+    private fun readExactByte(
+        socket: Socket,
+        input: InputStream,
+        deadlineNanos: Long,
+        nanoTime: () -> Long,
+    ): Byte {
+        socket.soTimeout = remainingTimeoutMillis(deadlineNanos, nanoTime)
         val value = input.read()
         if (value < 0) throw EOFException("Unexpected EOF from SOCKS5 proxy")
         return value.toByte()
     }
 
-    /** Reads exactly [count] bytes from [input] or throws [EOFException] on premature stream close. */
+    /** Reads exactly [count] bytes from [input] before [deadlineNanos] or throws on EOF/timeout. */
     private fun readExactBytes(
+        socket: Socket,
         input: InputStream,
         count: Int,
+        deadlineNanos: Long,
+        nanoTime: () -> Long,
     ): ByteArray {
         val buffer = ByteArray(count)
         var offset = 0
         while (offset < count) {
+            socket.soTimeout = remainingTimeoutMillis(deadlineNanos, nanoTime)
             val read = input.read(buffer, offset, count - offset)
             if (read < 0) throw EOFException("Unexpected EOF from SOCKS5 proxy")
             offset += read

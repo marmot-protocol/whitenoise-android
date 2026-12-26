@@ -7,10 +7,19 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 import javax.net.ssl.HttpsURLConnection
+
+/** Per-thread request deadline and abort hook propagated into proxy DNS lookups. */
+internal class ResolveRequestContext(
+    val deadlineNanos: Long,
+    val nanoTime: () -> Long = System::nanoTime,
+    val registerAbort: (((() -> Unit)?) -> Unit)? = null,
+)
 
 /**
  * Shared proxy- and Tor-aware transport chokepoint for every Android-owned HTTP, WebSocket, and DNS caller.
@@ -20,6 +29,24 @@ import javax.net.ssl.HttpsURLConnection
  * leaking local DNS in Tor mode or falling back to direct clearnet connections.
  */
 internal object AppNetworkTransport {
+    private val activeResolveContext = ThreadLocal<ResolveRequestContext?>()
+
+    /** Runs [block] with an explicit deadline and socket-abort hook for proxy DNS lookups. */
+    fun <T> withResolveContext(
+        deadlineNanos: Long,
+        nanoTime: () -> Long = System::nanoTime,
+        registerAbort: (((() -> Unit)?) -> Unit)? = null,
+        block: () -> T,
+    ): T {
+        val previous = activeResolveContext.get()
+        activeResolveContext.set(ResolveRequestContext(deadlineNanos, nanoTime, registerAbort))
+        return try {
+            block()
+        } finally {
+            if (previous == null) activeResolveContext.remove() else activeResolveContext.set(previous)
+        }
+    }
+
     /** Resolves [host] under [AppNetworkPolicy.currentRoute], vetting every returned address against [HostSafety]. */
     fun resolveHost(
         host: String,
@@ -60,7 +87,24 @@ internal object AppNetworkTransport {
         localResolver: (String) -> Array<InetAddress>,
     ): Array<InetAddress> =
         if (route is AppNetworkRoute.Socks5 && route.torEgress) {
-            Socks5Client.resolveTorHost(route.toSocketAddress(), host).toTypedArray()
+            val ctx = activeResolveContext.get()
+            val timeoutMs =
+                if (ctx != null) {
+                    val remainingNanos = ctx.deadlineNanos - ctx.nanoTime()
+                    if (remainingNanos <= 0L) throw SocketTimeoutException("Tor DNS lookup exceeded request deadline")
+                    val remainingMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos - 1L) + 1L
+                    minOf(Socks5Client.DEFAULT_TIMEOUT_MS.toLong(), remainingMillis).coerceAtLeast(1L).toInt()
+                } else {
+                    Socks5Client.DEFAULT_TIMEOUT_MS
+                }
+            Socks5Client
+                .resolveTorHost(
+                    proxyAddress = route.toSocketAddress(),
+                    hostname = host,
+                    timeoutMillis = timeoutMs,
+                    registerAbort = ctx?.registerAbort,
+                    nanoTime = ctx?.nanoTime ?: System::nanoTime,
+                ).toTypedArray()
         } else {
             localResolver(host)
         }
@@ -158,6 +202,17 @@ internal class AppProxySocketFactory(
         }
     }
 }
+
+/** Resolves [host] within [deadlineNanos] while binding any proxy DNS socket to this cancellation token. */
+internal fun ActiveConnectionCancellation.resolve(
+    host: String,
+    deadlineNanos: Long,
+    nanoTime: () -> Long,
+    lookup: (String) -> Array<InetAddress>?,
+): Array<InetAddress>? =
+    AppNetworkTransport.withResolveContext(deadlineNanos, nanoTime, ::setAbort) {
+        runCatching { lookup(host) }.getOrNull()
+    }
 
 /** Applies MDK's installation-wide network policy and host-safe DNS vetting to an OkHttp builder. */
 internal fun OkHttpClient.Builder.applyAppNetworkPolicy(localDns: Dns = Dns.SYSTEM): OkHttpClient.Builder =

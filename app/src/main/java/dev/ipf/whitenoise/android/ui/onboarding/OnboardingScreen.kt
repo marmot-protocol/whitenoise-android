@@ -195,7 +195,7 @@ internal fun OnboardingScreen(
 
     val signUp = appState.profileSignUpForPresentation
     if (networkProxyOpen) {
-        NetworkProxyScreen(appState, onBack = { networkProxyOpen = false })
+        NetworkProxyScreen(appState, onBack = { networkProxyOpen = false }, handleSystemBack = true)
     } else if (remoteSigner != null || signUp != null) {
         OnboardingSubflow(
             appState = appState,
@@ -297,7 +297,12 @@ private fun rememberOnboardingNetworkProxyLabelRes(
                 withContext(Dispatchers.IO) {
                     runCatching {
                         val gateway = networkPolicyGateway(context, appState)
-                        val summary = networkProxySummaryRes(gateway.installedStatus(), gateway.loadSavedPolicy())
+                        val summary =
+                            networkProxySummaryRes(
+                                gateway.installedStatus(),
+                                gateway.loadSavedPolicy(),
+                                gateway.isRestartPending(),
+                            )
                         summary.takeIf { it != R.string.network_proxy_summary_off }
                     }.getOrNull()
                 }

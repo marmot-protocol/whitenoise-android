@@ -58,7 +58,7 @@ internal class NetworkPolicyController(
                     customTorEgress = option == NetworkProxyOption.CustomSocks5 && displayStatus?.torEgress == true,
                     savedAuthenticated = displayStatus?.authenticated == true,
                     orbotInstalled = orbotInstalled,
-                    restartRequired = isNetworkRestartRequired(live, saved),
+                    restartRequired = isNetworkRestartRequired(live, saved, gateway.isRestartPending()),
                     loadErrorRes = null,
                 )
         } catch (cancel: CancellationException) {
@@ -141,6 +141,15 @@ internal class NetworkPolicyController(
         password: String,
     ) {
         if (uiState.busy) return
+        val needsCredentialReentry =
+            uiState.selectedOption == NetworkProxyOption.CustomSocks5 &&
+                uiState.savedAuthenticated &&
+                username.isEmpty() &&
+                password.isEmpty()
+        if (needsCredentialReentry) {
+            uiState = uiState.copy(saveErrorRes = R.string.network_proxy_error_credentials_pair, checkOutcome = null)
+            return
+        }
         when (
             val validated =
                 validateCandidatePolicy(
@@ -204,7 +213,8 @@ internal class NetworkPolicyController(
             val saved = gateway.loadSavedPolicy() ?: policy.toStatus()
             val live = gateway.installedStatus()
             val needsRestart =
-                result == NetworkPolicySaveFfi.SAVED_FOR_RESTART || isNetworkRestartRequired(live, saved)
+                result == NetworkPolicySaveFfi.SAVED_FOR_RESTART ||
+                    isNetworkRestartRequired(live, saved, gateway.isRestartPending())
             uiState =
                 uiState.copy(
                     saving = false,

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.Text
@@ -25,12 +24,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import dev.ipf.marmotkit.NetworkCheckOutcomeFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.NetworkPolicyGateway
 import dev.ipf.whitenoise.android.state.NetworkProxyOption
 import dev.ipf.whitenoise.android.state.NetworkProxyUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.messageRes
 import dev.ipf.whitenoise.android.state.networkPolicyGateway
 import dev.ipf.whitenoise.android.state.networkProxySummaryRes
+import dev.ipf.whitenoise.android.ui.common.ExactLinkKeyboard
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -41,22 +43,29 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Loads the current Tor/SOCKS5 summary off-main unless [overrideRes] is supplied by a test. */
+/** Reads the current Tor/SOCKS5 summary from [gateway], reporting unavailable instead of Off on read failure. */
+internal suspend fun loadNetworkProxySummaryRes(gateway: NetworkPolicyGateway): Int =
+    runCatching {
+        networkProxySummaryRes(
+            gateway.installedStatus(),
+            gateway.loadSavedPolicy(),
+            gateway.isRestartPending(),
+        )
+    }.getOrDefault(R.string.network_proxy_summary_unavailable)
+
+/** Loads the current Tor/SOCKS5 summary off-main unless [overrideRes] is supplied by a test; null while loading. */
 @Composable
 internal fun rememberNetworkProxySummaryRes(
     appState: WhiteNoiseAppState,
     overrideRes: Int?,
-): Int {
+): Int? {
     val context = LocalContext.current
     val loaded by
-        produceState(initialValue = overrideRes ?: R.string.network_proxy_summary_off, context, appState, overrideRes) {
+        produceState(initialValue = overrideRes, context, appState, overrideRes) {
             value =
                 overrideRes
                     ?: withContext(Dispatchers.IO) {
-                        runCatching {
-                            val gateway = networkPolicyGateway(context, appState)
-                            networkProxySummaryRes(gateway.installedStatus(), gateway.loadSavedPolicy())
-                        }.getOrDefault(R.string.network_proxy_summary_off)
+                        loadNetworkProxySummaryRes(networkPolicyGateway(context, appState))
                     }
         }
     return loaded
@@ -187,7 +196,7 @@ internal fun NetworkProxyCustomFields(
                 label = { Text(stringResource(R.string.network_proxy_endpoint_label)) },
                 placeholder = { Text(stringResource(R.string.network_proxy_endpoint_placeholder)) },
                 supportingText = { Text(stringResource(R.string.network_proxy_endpoint_hint)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+                keyboardOptions = ExactLinkKeyboard.copy(imeAction = ImeAction.Next),
                 lineLimits = TextFieldLineLimits.SingleLine,
             )
             WhiteNoiseTextField(
@@ -195,7 +204,7 @@ internal fun NetworkProxyCustomFields(
                 enabled = editable,
                 modifier = Modifier.fillMaxWidth().testTag("network_proxy.username_field"),
                 label = { Text(stringResource(R.string.network_proxy_username_label)) },
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
+                keyboardOptions = ExactTextKeyboard.copy(imeAction = ImeAction.Next),
                 lineLimits = TextFieldLineLimits.SingleLine,
             )
             WhiteNoiseSecureTextField(
@@ -210,8 +219,7 @@ internal fun NetworkProxyCustomFields(
                         null
                     },
                 keyboardOptions =
-                    KeyboardOptions(
-                        autoCorrectEnabled = false,
+                    ExactTextKeyboard.copy(
                         keyboardType = KeyboardType.Password,
                         imeAction = ImeAction.Done,
                     ),

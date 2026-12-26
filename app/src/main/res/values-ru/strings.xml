@@ -3272,6 +3272,7 @@
     <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy прокси</string>
     <string name="network_proxy_summary_off">Выкл</string>
     <string name="network_proxy_summary_restart">Нужен перезапуск</string>
+    <string name="network_proxy_summary_unavailable">Не удалось прочитать</string>
     <string name="network_proxy_section_connection">Подключение</string>
     <string name="network_proxy_section_details">Параметры прокси</string>
     <string name="network_proxy_mode_direct">Напрямую</string>
@@ -3298,7 +3299,7 @@
     <string name="network_proxy_restart_detail">Перезапустите White Noise, чтобы применить сохранённую настройку сети.</string>
     <string name="network_proxy_restart_action">Перезапустить White Noise</string>
     <string name="network_proxy_restarting">Перезапуск…</string>
-    <string name="network_proxy_onion_note">Реле .onion пока не поддерживаются.</string>
+    <string name="network_proxy_onion_note">Релеи .onion пока не поддерживаются. Push-уведомления по-прежнему используют сервисы Google Play в обход прокси, а прокси с учётными данными блокирует карты, поиск изображений, проверку адресов, публичные медиа и проверку обновлений.</string>
     <string name="network_proxy_load_error">Не удалось прочитать сохранённую настройку сети.</string>
     <string name="network_proxy_check_off">Прямой режим не использует прокси.</string>
     <string name="network_proxy_check_invalid">Проверьте адрес прокси и учётные данные.</string>
@@ -3320,8 +3321,8 @@
     <string name="notification_delivery_push_proxy_hint">Push-уведомления используют Google Play Services в обход прокси. Переключитесь на локальные уведомления для большей приватности.</string>
     <string name="explanation_privacy_network_proxy">Направляет подключения White Noise через Tor (Orbot) или SOCKS5-прокси без возврата к прямому соединению.</string>
     <string name="explanation_privacy_network_direct">Подключается напрямую через обычную сеть устройства.</string>
-    <string name="explanation_privacy_network_tor">Направляет все подключения через локальный SOCKS5-прокси Orbot на 127.0.0.1:9050 с Tor DNS.</string>
-    <string name="explanation_privacy_network_custom">Направляет все подключения через SOCKS5-прокси по числовому IP-адресу и порту.</string>
+    <string name="explanation_privacy_network_tor">Направляет подключения приложения через локальный Tor SOCKS5-прокси Orbot по адресу 127.0.0.1:9050 с Tor DNS. Push-уведомления по-прежнему используют сервисы Google Play, если не переключиться на локальные уведомления.</string>
+    <string name="explanation_privacy_network_custom">Направляет подключения приложения через SOCKS5-прокси с числовым IP-адресом и портом. Push по-прежнему использует сервисы Google Play, а прокси с авторизацией блокируют карты, поиск изображений, проверку адресов, публичные медиа и проверку обновлений.</string>
     <string name="explanation_privacy_network_orbot">Открывает Orbot, если он установлен, или открывает orbot.app в браузере для установки.</string>
     <string name="explanation_privacy_network_tor_dns">Просит прокси разрешать имена хостов через Tor, чтобы DNS-запросы не уходили напрямую с устройства.</string>
 </resources>

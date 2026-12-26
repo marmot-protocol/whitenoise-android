@@ -246,9 +246,9 @@
         ]
       },
       {
-        "surface": "R.string.network_proxy_summary_off",
+        "surface": "R.string.network_proxy_summary_unavailable",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
-        "anchor": "R.string.network_proxy_summary_off",
+        "anchor": "R.string.network_proxy_summary_unavailable",
         "test_ids": [
           "SEC-031"
         ]
