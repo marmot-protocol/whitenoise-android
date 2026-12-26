@@ -202,7 +202,8 @@ internal suspend fun foregroundImageAttachmentBytes(
     tracker: ForegroundImageAdmissionTracker = ForegroundImageAdmissionTracker(),
 ): ByteArray? =
     when {
-        !allowNetwork -> localAttachmentBytes(target.controller, target.messageIdHex, target.attachmentIndex, mine)
+        !allowNetwork ->
+            localAttachmentBytesOrNull(target.controller, target.messageIdHex, target.attachmentIndex, mine)
         priority == AttachmentDownloadPriority.Interactive -> {
             tracker.clearPolicyBlock()
             attachmentBytes(

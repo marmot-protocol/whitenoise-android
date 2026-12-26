@@ -225,6 +225,17 @@ class AnimatedStillReuseTest {
         verifyFileIsFetchedToPlay()
     }
 
+    /** A retained descriptor whose body repeatedly fails to read falls back to network download when allowed. */
+    @Test
+    fun aRememberedGifWhoseRetainedBodyCannotBeReadFallsBackToNetwork() {
+        fixture.markRetainedBodyUnreadable(0)
+        focused = true
+        composeRule.runOnIdle(::rememberMovingStill)
+        mount { Attachment("image/gif") }
+        verifyFileIsFetchedToPlay()
+        assertTrue(fixture.nativeAssetReads.get() > 0)
+    }
+
     /** While every lookup fails nothing can be fetched. The row then waits for a tap on Retry and does not loop. */
     @Test
     fun aRememberedGifThatCannotLoadWaitsForRetry() {

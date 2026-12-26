@@ -211,6 +211,50 @@ class RetryOverPlayingGifTest {
         awaitCondition { animations.animations.count { it.isRunning } == 1 }
     }
 
+    /** Returning from a failed viewer load keeps Retry when MDK lists a retained asset whose body cannot be read. */
+    @Test
+    fun viewerReturnKeepsRetryWhenRetainedBodyCannotBeRead() {
+        giphyStills.put(HOLDER.url, movingStill(), giphyStills.generation)
+        giphyByteCache.put(HOLDER.url, twoFrameGif())
+        composeRule.runOnIdle {
+            val token = controller.boundAccountRef?.let(AttachmentBodyFence::capture)
+            controller.cacheDecodedStill(MESSAGE, 0, movingStill(), MediaPipeline.THUMBNAIL_MAX_EDGE_PX, token)
+        }
+        focused = true
+        mount {
+            Column {
+                RemoteGiphyMediaBubble(
+                    media = HOLDER,
+                    footer = GiphyMessageFooter("12:34", false, MessageStatus.Sent, null, null),
+                    controller = controller,
+                    messageIdHex = MESSAGE_HOLDER,
+                    onLongPress = {},
+                )
+                MediaImageBubble(
+                    item = localTimelineMessage(timelineAppMessage(MESSAGE)),
+                    reference = GIF,
+                    attachmentIndex = 0,
+                    controller = controller,
+                    appState = fixture.state,
+                    onOpenConversationMedia = {},
+                    mine = false,
+                )
+            }
+        }
+        awaitCondition { animations.animations.lastOrNull()?.isRunning == true && fixture.calls.size == 1 }
+        composeRule.runOnIdle { fixture.calls.single().fail(IOException("offline")) }
+        awaitRetry()
+
+        composeRule.runOnIdle { focused = false }
+        composeRule.runOnIdle {
+            fixture.retainNatively(0, twoFrameGif())
+            fixture.onReadAttachmentAsset = { throw IOException("corrupt retained body") }
+        }
+        composeRule.runOnIdle { focused = true }
+        repeat(IDLE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
+        retryButtons().assertCountEquals(1)
+    }
+
     /** Returning from the viewer clears Retry on a GIPHY card even while a different GIF holds the inline slot. */
     @Test
     fun viewerReturnClearsGiphyRetryWhileAnotherGifHoldsTheInlineSlot() {

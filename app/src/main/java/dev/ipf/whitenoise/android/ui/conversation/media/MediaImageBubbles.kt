@@ -803,7 +803,7 @@ internal fun rememberImageLoadState(
         availabilityProbe++
     }
     val failedRev = if (failed) failedAtCacheRevision else -1L
-    clearGifRetryOnViewerReturnEffect(loadTarget, presentation, animationSource, failedRev) {
+    clearGifRetryOnViewerReturnEffect(loadTarget, mine, presentation, animationSource, failedRev) {
         cachedPlaintextOnEntry = true
         failed = false
         storageFailed = false

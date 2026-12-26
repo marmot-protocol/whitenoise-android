@@ -163,6 +163,7 @@ internal suspend fun readPersistedDisplayThumbnail(
 @Suppress("LongParameterList")
 internal fun clearGifRetryOnViewerReturnEffect(
     target: ImageLoadTarget,
+    mine: Boolean,
     presentation: DecodedAttachmentPresentation?,
     animationSource: InlineAnimationSource,
     failedRevision: Long,
@@ -182,7 +183,12 @@ internal fun clearGifRetryOnViewerReturnEffect(
         if (needsClear && (returnedToWindow || cacheUpdatedAfterFailure)) {
             val restored =
                 runCatchingCancellable {
-                    target.controller.hasCachedAttachmentAfterHydration(target.messageIdHex, target.attachmentIndex)
+                    localAttachmentBytesOrNull(
+                        target.controller,
+                        target.messageIdHex,
+                        target.attachmentIndex,
+                        mine,
+                    ) != null
                 }.getOrDefault(false)
             if (restored) onRestored()
         }

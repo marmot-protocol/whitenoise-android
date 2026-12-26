@@ -185,6 +185,10 @@ internal class MediaDownloadIntegrationFixture(
     /** Runs on the IO thread as a load probes MDK's retained copy, before it registers any acquisition. */
     @Volatile var onLocalAssetProbe: () -> Unit = {}
 
+    @Volatile var onReadAttachmentAsset: () -> Unit = {}
+
+    private val unreadableRetainedKeys = ConcurrentHashMap.newKeySet<String>()
+
     /** Runs on the IO thread as an explicit request reaches MDK, before MDK admits the download. */
     @Volatile var onExplicitDemand: () -> Unit = {}
 
@@ -394,13 +398,23 @@ internal class MediaDownloadIntegrationFixture(
                 "attachmentLocalAssets" ->
                     targets(args!!).also { onLocalAssetProbe() }.map { target ->
                         val key = key(args[0] as String, args[1] as String, target)
-                        jobs[key]?.bytes?.let {
-                            localAssetFixture(key, nativeAssetDeclaredBytes ?: it.size.toULong(), nativeVerification)
-                        } ?: localAssetFixture(null, 0u)
+                        val bytes = jobs[key]?.bytes
+                        val declared =
+                            nativeAssetDeclaredBytes ?: bytes?.size?.toULong() ?: 64uL
+                        if (bytes != null || key in unreadableRetainedKeys) {
+                            localAssetFixture(key, declared, nativeVerification)
+                        } else {
+                            localAssetFixture(null, 0u)
+                        }
                     }
                 "readAttachmentAsset" -> {
                     nativeAssetReads.incrementAndGet()
-                    val bytes = jobs[args!![1] as String]?.bytes
+                    onReadAttachmentAsset()
+                    val assetKey = args!![1] as String
+                    if (assetKey in unreadableRetainedKeys && jobs[assetKey]?.bytes == null) {
+                        throw java.io.IOException("corrupt retained body")
+                    }
+                    val bytes = jobs[assetKey]?.bytes
                     val offset = (args[2] as Number).toLong().toULong()
                     val limit = (args[3] as Number).toInt().toUInt()
                     if (bytes == null) {
@@ -592,6 +606,18 @@ internal class MediaDownloadIntegrationFixture(
         call.result.invokeOnCompletion { active.decrementAndGet() }
         onDownload(call)
         check(entered.trySend(call).isSuccess)
+    }
+
+    /** Marks attachment [index] as having a retained descriptor whose body fails to read until redownloaded. */
+    fun markRetainedBodyUnreadable(index: Int) {
+        val request = qualifiedRequest(index)
+        val target =
+            AttachmentLocalTargetFfi(
+                request.messageIdHex,
+                checkNotNull(request.sourceMessageIdHex),
+                request.attachmentIndex.toUInt(),
+            )
+        unreadableRetainedKeys.add(key(request.accountRef, request.groupIdHex, target))
     }
 
     /** Marks attachment [index] as retained by MDK with [bytes] without recording a transfer or touching caches. */

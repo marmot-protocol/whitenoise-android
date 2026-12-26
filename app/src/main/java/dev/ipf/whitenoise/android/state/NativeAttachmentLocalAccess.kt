@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.DiskByteCacheLease
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -50,6 +51,7 @@ internal class NativeAttachmentLocalAccess(
     private val queryAssets: suspend (List<AttachmentLocalTargetFfi>) -> List<AttachmentLocalAssetFfi>,
     private val readAsset: suspend (String, ULong, UInt) -> AttachmentLocalBytesFfi,
     private val readChunkBytes: Int = NATIVE_ATTACHMENT_READ_CHUNK_BYTES,
+    private val onBodyReadFailure: (() -> Unit)? = null,
 ) {
     init {
         require(readChunkBytes in 1..NATIVE_ATTACHMENT_READ_CHUNK_BYTES) { "native read exceeds the 1 MiB API bound" }
@@ -104,7 +106,7 @@ internal class NativeAttachmentLocalAccess(
      * already exceeds [maxBytes], when it is refused from that declaration without touching the disk. A source that
      * declares less and then streams more is still refused chunk by chunk.
      */
-    @Suppress("ReturnCount") // Unavailable chunks invalidate and delete the partial lease immediately.
+    @Suppress("ReturnCount", "TooGenericExceptionCaught") // Unavailable or unreadable chunks delete partial leases.
     private suspend fun materialize(
         asset: AttachmentLocalAssetFfi,
         maxBytes: Long?,
@@ -119,32 +121,47 @@ internal class NativeAttachmentLocalAccess(
         val file = File(directory, "lease-${nativeAttachmentLeaseCounter.incrementAndGet()}.tmp")
         var completed = false
         try {
-            FileOutputStream(file).use { output ->
-                var offset = 0uL
-                do {
-                    currentCoroutineContext().ensureActive()
-                    val remaining = asset.byteCount - offset
-                    val limit = minOf(readChunkBytes.toULong(), maxOf(remaining, 1uL)).toUInt()
-                    val chunk = readAsset(reference, offset, limit)
-                    if (!chunk.available) return null
-                    if (chunk.bytes.isEmpty()) break
-                    if (chunk.bytes.size > limit.toInt() || chunk.bytes.size.toULong() > remaining) {
-                        throw IOException("native attachment chunk exceeds requested or declared length")
-                    }
-                    output.write(chunk.bytes)
-                    offset += chunk.bytes.size.toULong()
-                } while (offset < asset.byteCount)
-                if (offset != asset.byteCount) {
-                    throw IOException("native attachment ended at $offset of ${asset.byteCount} bytes")
-                }
-            }
+            if (!streamAssetToFile(reference, asset.byteCount, file)) return null
             @Suppress("MissingUseCall") // Ownership passes to the reader. Closing here would delete its plaintext.
             val result = AttachmentPlaintext.Lease(DiskByteCacheLease(file), verification)
             completed = true
             return result
+        } catch (failure: Throwable) {
+            val recover = onBodyReadFailure
+            if (failure is CancellationException || recover == null) throw failure
+            recover()
+            return null
         } finally {
             if (!completed) runCatching { file.delete() }
         }
+    }
+
+    /** Copies [expectedBytes] of [reference] into [file], returning false when native reports the chunk unavailable. */
+    private suspend fun streamAssetToFile(
+        reference: String,
+        expectedBytes: ULong,
+        file: File,
+    ): Boolean {
+        FileOutputStream(file).use { output ->
+            var offset = 0uL
+            do {
+                currentCoroutineContext().ensureActive()
+                val remaining = expectedBytes - offset
+                val limit = minOf(readChunkBytes.toULong(), maxOf(remaining, 1uL)).toUInt()
+                val chunk = readAsset(reference, offset, limit)
+                if (!chunk.available) return false
+                if (chunk.bytes.isEmpty()) break
+                if (chunk.bytes.size > limit.toInt() || chunk.bytes.size.toULong() > remaining) {
+                    throw IOException("native attachment chunk exceeds requested or declared length")
+                }
+                output.write(chunk.bytes)
+                offset += chunk.bytes.size.toULong()
+            } while (offset < expectedBytes)
+            if (offset != expectedBytes) {
+                throw IOException("native attachment ended at $offset of $expectedBytes bytes")
+            }
+        }
+        return true
     }
 }
 
@@ -160,6 +177,7 @@ internal fun AttachmentPlaintext.leaseFileForTesting(): File? = (this as? Attach
 internal suspend fun WhiteNoiseAppState.openNativeAttachment(
     request: AttachmentTransferRequest,
     maxBytes: Long? = null,
+    onBodyReadFailure: (() -> Unit)? = null,
 ): AttachmentPlaintext? {
     val target = resolveNativeAttachmentTarget(request) ?: return null
     return NativeAttachmentLocalAccess(
@@ -173,6 +191,7 @@ internal suspend fun WhiteNoiseAppState.openNativeAttachment(
                 readAttachmentAsset(request.accountRef, reference, offset, limit)
             }
         },
+        onBodyReadFailure = onBodyReadFailure,
     ).let { access ->
         recordDisplayThumbnailEvent(DisplayThumbnailEvent.ORIGINAL_MATERIALIZE)
         access.open(listOf(target), maxBytes).single()
