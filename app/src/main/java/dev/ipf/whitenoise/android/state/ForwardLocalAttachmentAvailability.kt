@@ -2,11 +2,14 @@
 
 package dev.ipf.whitenoise.android.state
 
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.media.canForwardLocalOnly
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** Identifies one attachment slot on a conversation message for batched local-availability probing. */
 internal data class ForwardLocalAttachmentSlot(
@@ -38,6 +41,19 @@ internal data class ForwardLocalSlotProbeOutcome(
 internal const val FORWARD_INDETERMINATE_RETRY_LIMIT = 2
 internal const val FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS = 250L
 internal const val FORWARD_NATIVE_FRESHNESS_INTERVAL_MS = 60_000L
+
+/**
+ * Waits [intervalMs] before the next periodic check of retained bytes, and longer while [lifecycle] is stopped, so a
+ * hidden screen reads nothing. A check whose timer finished while the screen was stopped runs once the screen starts
+ * again. A null [lifecycle] never holds the check back.
+ */
+internal suspend fun awaitNextForwardFreshnessCheck(
+    intervalMs: Long,
+    lifecycle: Lifecycle?,
+) {
+    delay(intervalMs)
+    lifecycle?.currentStateFlow?.first { it.isAtLeast(Lifecycle.State.STARTED) }
+}
 
 /** Tri-state live non-cache source validation for an open or restored media forward payload. */
 internal enum class ForwardMediaSourceState {

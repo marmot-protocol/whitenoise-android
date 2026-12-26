@@ -116,8 +116,11 @@ internal class ForwardTestMessageWindow : ConversationWindowSubscription(NoPoint
     lateinit var closeCount: AtomicInteger
     lateinit var draftRevision: ForwardTestDraftRevision
 
-    /** Returns the scripted single-message snapshot. */
-    override fun snapshot(): ConversationWindowSnapshotFfi? = scriptedSnapshot
+    /** When set, [snapshot] throws it, as an opened window that cannot be read does. */
+    @Volatile var snapshotFailure: MarmotKitException? = null
+
+    /** Returns the scripted single-message snapshot, or throws [snapshotFailure]. */
+    override fun snapshot(): ConversationWindowSnapshotFfi? = snapshotFailure?.let { throw it } ?: scriptedSnapshot
 
     /** Records explicit subscription cancellation. */
     override suspend fun cancel() {

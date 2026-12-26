@@ -712,28 +712,15 @@ internal fun ConversationScreen(
     messageDragSelection.messageDragSelectionEffects(selectionTimeline)
     val selectionMode = presentationState.hasSelectedMessages
     val activeSelectionTimeline = selectionTimeline.takeIf { selectionMode }
-    LaunchedEffect(
+    ConversationSelectionEffect(
         controller,
+        translator,
         selectedMessages,
         activeSelectionTimeline,
         eligibilityNowSeconds,
-        controller.deletedMessageIds,
-        controller.pendingTimelineRemovedMessageIds,
-    ) {
-        val pendingTimelineRemovals = controller.pendingTimelineRemovedMessageIds
-        if (pendingTimelineRemovals.isNotEmpty()) {
-            translator.retireRemovals(pendingTimelineRemovals, controller::acknowledgeTimelineRemovals)
-        }
-        observeBatchSelectionCache(
-            controller = controller,
-            selectedMessages = selectedMessages,
-            timeline = activeSelectionTimeline,
-            pendingTimelineRemovedMessageIds = pendingTimelineRemovals,
-            eligibilityNowSeconds = eligibilityNowSeconds,
-            mediaCacheRevisionState = mediaCacheRevisionState,
-            actionStates = batchActionStates,
-        )
-    }
+        mediaCacheRevisionState,
+        batchActionStates,
+    )
     LaunchedEffect(selectionMode) {
         if (selectionMode) clearTextSelection()
         if (!selectionMode) clearBatchSelectionOverlays(batchActionStates, batchDeleteStates)

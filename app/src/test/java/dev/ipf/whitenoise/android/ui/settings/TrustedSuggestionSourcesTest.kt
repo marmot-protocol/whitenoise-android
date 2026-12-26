@@ -377,6 +377,95 @@ class TrustedSuggestionSourcesTest {
         assertFalse(sawFailure)
     }
 
+    /** A repeat of a discarded read that fails is an answer, so the waiting screen does not read the list again. */
+    @Test
+    fun aFailedRepeatOfADiscardedReadIsNotReadAgain() {
+        rosters[LOADED] = roster()
+        val state = suggestionState(loadedMembersCached = false)
+        controllers.single().applyChatListRow(directRow(OLDER).row)
+        val fetches = controllers.single().memberFetches
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        composeRule.waitUntil(WAIT_MS) { fetches.hasActiveRetry(LOADED) }
+        val older = holdNextRead(OLDER)
+        render(state)
+        awaitHeldRead(OLDER)
+        val second = holdNextRead(LOADED)
+        passChatListRetryDelay()
+        awaitHeldRead(LOADED)
+        composeRule.runOnUiThread { older.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        val repeated = discardRead(LOADED, second)
+        val readsWithRepeat = rosterReads.count { it == LOADED }
+
+        rosters.remove(LOADED)
+        composeRule.runOnUiThread { repeated.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { sawFailure }
+        composeRule.waitForIdle()
+
+        assertEquals(readsWithRepeat, rosterReads.count { it == LOADED })
+    }
+
+    /** A retry that starts while another chat is still loading keeps the error hidden until that retry settles. */
+    @Test
+    fun aRetryStartedWhileAnotherChatLoadsDelaysFailureUntilItSettles() {
+        rosters.remove(LOADED)
+        val state = suggestionState(loadedMembersCached = false)
+        controllers.single().applyChatListRow(directRow(OLDER).row)
+        val first = holdNextRead(LOADED)
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        awaitHeldRead(LOADED)
+
+        val older = holdNextRead(OLDER)
+        render(state)
+        awaitHeldRead(OLDER)
+
+        composeRule.runOnUiThread { first.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().memberFetches.hasActiveRetry(LOADED) }
+        rosters[LOADED] = roster(PEER_A)
+        val retry = holdNextRead(LOADED)
+        passChatListRetryDelay()
+        awaitHeldRead(LOADED)
+
+        composeRule.runOnUiThread { older.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+
+        composeRule.runOnUiThread { retry.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(LOADED) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+        assertEquals(setOf(PEER_A, PEER_B), suggested(state))
+    }
+
+    /** A screen that opens after the change, while the outdated first read still runs, waits for its repeat as well. */
+    @Test
+    fun aDiscardedFirstReadIsNotAFailureForAScreenOpenedLater() {
+        val state = suggestionState(loadedMembersCached = false)
+        val first = holdNextRead(LOADED)
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        awaitHeldRead(LOADED)
+        composeRule.runOnUiThread { controllers.single().applyLocalGroupDetails(group(GROUP), roster(PEER_C)) }
+        render(state)
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        // Only the read that the change made outdated is still running, and the screen waits for it.
+        assertEquals(1, rosterReads.count { it == LOADED })
+
+        val repeated = holdNextRead(LOADED)
+        composeRule.runOnUiThread { first.complete(Unit) }
+        awaitHeldRead(LOADED)
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+
+        composeRule.runOnUiThread { repeated.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(LOADED) }
+        composeRule.waitForIdle()
+        assertFalse(sawFailure)
+        assertEquals(setOf(PEER_A, PEER_B), suggested(state))
+    }
+
     /** A screen that finds another one waiting leaves the second read to it, even when that read fails. */
     @Test
     fun aFailedSecondReadElsewhereIsNotRepeated() {

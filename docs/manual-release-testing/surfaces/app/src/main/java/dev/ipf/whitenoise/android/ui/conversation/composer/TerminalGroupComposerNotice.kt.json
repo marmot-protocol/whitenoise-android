@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "fun TerminalGroupComposerNotice(",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "SET-138"
         ]
       },
       {
@@ -66,7 +67,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/TerminalGroupComposerNotice.kt",
         "anchor": "R.string.group_upgrade_stop_waiting",
         "test_ids": [
-          "GRP-057"
+          "GRP-057",
+          "SET-138"
         ]
       }
     ]

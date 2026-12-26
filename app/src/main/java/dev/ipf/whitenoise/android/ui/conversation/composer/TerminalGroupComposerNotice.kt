@@ -5,10 +5,11 @@ package dev.ipf.whitenoise.android.ui.conversation.composer
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -18,9 +19,12 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.dismissMissingSuccessor
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import kotlinx.coroutines.launch
+import dev.ipf.whitenoise.android.ui.conversation.LocalSettingsLayerActive
 
-/** The same read-only composer gate covers an ended group and an upgrade awaiting a new group. */
+/**
+ * The same read-only composer gate covers an ended group and an upgrade awaiting a new group. Stopping the wait runs
+ * app-wide; its failure is reported only while this notice is still in view.
+ */
 @Composable
 internal fun TerminalGroupComposerNotice(controller: ConversationController) {
     val group = controller.group
@@ -28,14 +32,19 @@ internal fun TerminalGroupComposerNotice(controller: ConversationController) {
         DisbandedGroupComposerNotice(disbanded = group.disbanded)
         return
     }
-    val scope = rememberCoroutineScope()
     var busy by remember(controller, group.groupIdHex) { mutableStateOf(false) }
+    val inView by rememberUpdatedState(LocalSettingsLayerActive.current)
+    val composed = remember(controller, group.groupIdHex) { booleanArrayOf(true) }
+    DisposableEffect(composed) {
+        composed[0] = true
+        onDispose { composed[0] = false }
+    }
     UpgradeComposerNotice(group.successorStatus, busy) {
         if (!busy) {
             busy = true
-            scope.launch {
+            controller.appState.launchMutation {
                 try {
-                    controller.dismissMissingSuccessor(group)
+                    controller.dismissMissingSuccessor(group, reportsFailure = { composed[0] && inView })
                 } finally {
                     busy = false
                 }
