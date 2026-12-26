@@ -40,6 +40,7 @@ class ComposerNoticeLiveRegionTest {
     private val gate = mutableStateOf(ComposerGate.COMPOSER)
     private val chat = mutableStateOf("chat-a")
     private val gateShown = mutableStateOf(true)
+    private val settled = mutableStateOf(true)
 
     /** Blocking a chat whose composer was showing turns the same bar node into a polite live region over the notice. */
     @Test fun noticeReplacingTheComposerIsAnnouncedFromTheBarAlreadyOnScreen() {
@@ -84,6 +85,30 @@ class ComposerNoticeLiveRegionTest {
         assertNull("a composer seen in another chat must not make this chat's notice speak", liveRegion())
     }
 
+    /** A notice already spoken stays quiet when search or selection hides it and then shows it again. */
+    @Test fun noticeIsAnnouncedOnceWhenSearchHidesAndShowsItAgain() {
+        showBar()
+        rule.runOnIdle { gate.value = ComposerGate.NOTICE }
+        assertEquals(LiveRegionMode.Polite, liveRegion())
+
+        rule.runOnIdle { gateShown.value = false }
+        assertNull(liveRegion())
+        rule.runOnIdle { gateShown.value = true }
+        assertNull("the notice was already announced, so showing it again must not repeat it", liveRegion())
+
+        rule.runOnIdle { gate.value = ComposerGate.COMPOSER }
+        rule.runOnIdle { gate.value = ComposerGate.BLOCKED }
+        assertEquals("a new notice after the composer came back is announced", LiveRegionMode.Polite, liveRegion())
+    }
+
+    /** A composer shown before membership is verified, then replaced by the removed notice, does not announce it. */
+    @Test fun composerBeforeVerificationDoesNotMakeTheNoticeSpeak() {
+        settled.value = false
+        showBar()
+        rule.runOnIdle { gate.value = ComposerGate.NOTICE }
+        assertNull("the composer was only a placeholder until the member list was checked", liveRegion())
+    }
+
     /** Selection, search or an error hiding the gate content leaves the bar quiet even while a notice applies. */
     @Test fun hiddenGateContentIsNotALiveRegion() {
         showBar()
@@ -101,7 +126,12 @@ class ComposerNoticeLiveRegionTest {
                 Modifier
                     .fillMaxWidth()
                     .testTag(BAR)
-                    .composerNoticeLiveRegion(gate.value, gateShown.value, chatKey = chat.value),
+                    .composerNoticeLiveRegion(
+                        gate = gate.value,
+                        gateShown = gateShown.value,
+                        composerSettled = settled.value,
+                        chatKey = chat.value,
+                    ),
             ) {
                 GateContent(gate.value)
             }

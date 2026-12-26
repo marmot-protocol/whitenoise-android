@@ -98,8 +98,8 @@ internal fun ConversationBottomBar(
     onRetrySearchScan: () -> Unit,
     hasError: Boolean,
     composerGate: ComposerGate,
-    blockedDmUnblockInFlight: Boolean = false,
-    onUnblockBlockedDm: () -> Unit = {},
+    // Whether the composer is settled, which arms the notice announcement, and the blocked-DM unblock action.
+    presentation: ConversationComposerPresentation,
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     // The chat's agents, which the composer's agent selector lists; null leaves the selector out.
@@ -157,7 +157,7 @@ internal fun ConversationBottomBar(
         Modifier
             .fillMaxWidth()
             .testTag(CONVERSATION_BOTTOM_BAR_TAG)
-            .composerNoticeLiveRegion(composerGate, gateShown, chatKey = controller.group.groupIdHex)
+            .composerNoticeLiveRegion(composerGate, gateShown, presentation.settled, controller.group.groupIdHex)
             .then(if (normalComposer) Modifier else Modifier.floatingDictationAnchor())
             .onSizeChanged { size -> onBottomChromeMeasured(size.height) },
     ) {
@@ -200,8 +200,8 @@ internal fun ConversationBottomBar(
                         RemovedMemberComposerNotice(deviceRemoved = controller.group.isDeviceRemovedCopy())
                     ComposerGate.BLOCKED ->
                         BlockedDmComposerNotice(
-                            unblockInFlight = blockedDmUnblockInFlight,
-                            onUnblock = onUnblockBlockedDm,
+                            unblockInFlight = presentation.unblockInFlight.value,
+                            onUnblock = presentation.unblock,
                         )
                     ComposerGate.FROZEN -> FrozenGroupComposerNotice()
                     ComposerGate.DISBANDED -> TerminalGroupComposerNotice(controller)

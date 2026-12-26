@@ -24,20 +24,33 @@ internal val ComposerGate.showsComposerNotice: Boolean
  * so a screen reader hears why the composer went away. The live region sits on the bar, which is on screen before the
  * notice appears: a node that only just appeared announces nothing.
  *
- * Opening a chat that already shows a notice stays quiet, and the notice is read in order with the rest of the screen.
- * Only a notice that replaces a composer shown earlier in the same chat, keyed by [chatKey], is announced. [gateShown]
- * is false while selection, search or an error replaces the gate's content.
+ * Only a notice that replaces a settled composer shown earlier in the same chat, keyed by [chatKey], is announced, and
+ * only once. [composerSettled] is false while the composer is a placeholder that a membership or block check may still
+ * replace, so opening a chat that already shows a notice stays quiet and the notice is read in order with the rest of
+ * the screen. [gateShown] is false while selection, search or an error replaces the gate's content. A notice they hide
+ * and show again was already spoken, so it stays quiet.
  */
 @Composable
 internal fun Modifier.composerNoticeLiveRegion(
     gate: ComposerGate,
     gateShown: Boolean,
+    composerSettled: Boolean,
     chatKey: Any?,
 ): Modifier {
-    var composerShown by remember(chatKey) { mutableStateOf(false) }
-    LaunchedEffect(chatKey, gate) {
-        if (gate == ComposerGate.COMPOSER) composerShown = true
+    // Armed by a settled composer on screen, spent by the notice that replaces it.
+    var armed by remember(chatKey) { mutableStateOf(false) }
+    // Keeps the region live while the notice that spent the arming stays on screen.
+    var announcing by remember(chatKey) { mutableStateOf(false) }
+    val composerOnScreen = gateShown && gate == ComposerGate.COMPOSER && composerSettled
+    val noticeOnScreen = gateShown && gate.showsComposerNotice
+    LaunchedEffect(chatKey, composerOnScreen, noticeOnScreen) {
+        if (composerOnScreen) armed = true
+        if (noticeOnScreen && armed) {
+            armed = false
+            announcing = true
+        }
+        if (!noticeOnScreen) announcing = false
     }
-    val announces = composerShown && gateShown && gate.showsComposerNotice
+    val announces = noticeOnScreen && (armed || announcing)
     return semantics { if (announces) liveRegion = LiveRegionMode.Polite }
 }
