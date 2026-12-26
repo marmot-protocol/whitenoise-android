@@ -95,9 +95,12 @@ internal class AppProfileSignUp(
     var pending by mutableStateOf<SignUpController?>(null)
         private set
 
-    /** An accepted but unfinished form remains visible even after bootstrap resumes Ready. */
+    /**
+     * An accepted but unfinished form remains visible even after bootstrap resumes Ready. A failed startup shows its
+     * error and Retry instead, because no account can be created without a runtime.
+     */
     val forPresentation: SignUpController?
-        get() = pending?.takeIf { it.canPresent() }
+        get() = pending?.takeIf { it.canPresent() && appState.phase !is AppPhase.Failed }
 
     /**
      * Opens a draft without native work, preserving busy or still-owned existing attempts. Every creation attempt the

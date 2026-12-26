@@ -265,8 +265,19 @@ internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
     nativeStart.openedStoredChats = false
     refresh()
     renewStartupUnreadRefresh()
-    val shownEnded = { activeAccountRef?.let { shown -> accounts.none { it.label == shown && !it.signedOut } } == true }
-    // An account the person already chose replaces the shown one itself, and startup must not choose another.
-    if (shownEnded()) accountSwitchHandoff.awaitPendingLanding()
-    return shownEnded().also { if (it) openStartupAccount(awaitPostActivationWork) }
+    // The selected account, when the list just read no longer has it signed in.
+    val endedAccountStillShown = {
+        activeAccountRef?.takeIf { shown -> accounts.none { it.label == shown && !it.signedOut } }
+    }
+    // Whatever the person already chose stays open, and startup must not choose another account. A chosen account
+    // replaces the shown one, but one that still needs setup opens without being selected.
+    if (endedAccountStillShown() != null) accountSwitchHandoff.awaitPendingLanding()
+    val ended = endedAccountStillShown() ?: return false
+    if (accountSetup.controller == null) {
+        openStartupAccount(awaitPostActivationWork)
+    } else {
+        clearChatsLeftByStartup(ended)
+        awaitPostActivationWork()
+    }
+    return true
 }

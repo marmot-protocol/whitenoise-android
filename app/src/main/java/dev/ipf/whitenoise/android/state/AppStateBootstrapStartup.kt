@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.notifications.renameNotificationChannels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
@@ -231,10 +233,26 @@ private fun WhiteNoiseAppState.startupTargetIsAvailable(
             (!requireSigning || (it.isSignedInSigningAccount() && accountSetup.eligible(it)))
     }
 
-/** Chats already open before native start ended are no landing when that start signed their account out. */
+/**
+ * Whether startup ends on a screen of the current accounts. An account setup is one in every phase. Chats already open
+ * before native start ended are none when that start signed their account out.
+ */
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
-    when (phase) {
-        AppPhase.Ready -> accounts.none { it.label == activeAccountRef && it.signedOut }
-        AppPhase.Onboarding -> true
-        else -> accountSetup.controller != null
-    }
+    accountSetup.controller != null ||
+        when (phase) {
+            AppPhase.Ready -> accounts.none { it.label == activeAccountRef && it.signedOut }
+            else -> phase == AppPhase.Onboarding
+        }
+
+/**
+ * Logs why startup failed and closes an account setup opened meanwhile. It is drawn above every phase, so it would
+ * hide the error and Retry, and its runtime is closed. A cancelled startup may leave its runtime, and so the setup.
+ */
+internal suspend fun WhiteNoiseAppState.leaveSetupOfFailedStartup(error: Throwable) {
+    if (error is CancellationException) return
+    appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
+    // An account still being opened would otherwise land on the error, as its chats or as its setup.
+    val opensAnother = accountSwitchHandoff.captureForAccount(activeAccountRef.orEmpty()) == null
+    if (opensAnother) accountSwitchHandoff.beginRequest()
+    withContext(NonCancellable) { accountSetup.close() }
+}

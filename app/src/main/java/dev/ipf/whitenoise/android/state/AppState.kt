@@ -2530,7 +2530,7 @@ class WhiteNoiseAppState private constructor(
             scheduleAttachmentRemovalDrain()
             wipeAccountsUnlinkedWhileAway()
         } catch (error: Throwable) {
-            if (error !is CancellationException) appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
+            leaveSetupOfFailedStartup(error)
             // A cancelled bootstrap must release the splash before cancellation reaches its caller.
             phase = AppPhase.Failed(bootstrapFailure(error))
             if (error is CancellationException) throw error
@@ -2625,11 +2625,11 @@ class WhiteNoiseAppState private constructor(
 
     /**
      * Waits for the native start that [startBootstrapRuntime] began, then runs the steps that need it. The wait holds
-     * no account lifetime, so stored chats can open beside it. A failed start closes the runtime.
+     * no account lifetime, so stored chats can open beside it. A failed start closes the open setup, then the runtime.
      */
     private suspend fun finishNativeStart() {
         if (nativeStart.isFinished()) return
-        nativeStart.join()
+        nativeStart.result().onFailure { accountSetup.close() }
         withAccountLifetime {
             if (nativeStart.isFinished()) return@withAccountLifetime
             recordingFailedRuntimeInit {

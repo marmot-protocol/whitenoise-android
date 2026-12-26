@@ -1,40 +1,23 @@
 package dev.ipf.whitenoise.android.state
 
-import android.content.Context
-import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.BlockListSnapshotFfi
-import dev.ipf.marmotkit.BlockListSubscriptionInterface
-import dev.ipf.marmotkit.ChatListRowFfi
-import dev.ipf.marmotkit.LocalCleanupReportFfi
-import dev.ipf.marmotkit.OnboardingSnapshotFfi
-import dev.ipf.marmotkit.WipeOutcomeFfi
-import dev.ipf.whitenoise.android.amber.AMBER_CERT
-import dev.ipf.whitenoise.android.amber.Nip55
-import dev.ipf.whitenoise.android.amber.installSigner
-import dev.ipf.whitenoise.android.audio.VoiceDraftStore
-import dev.ipf.whitenoise.android.audio.VoiceNoteKey
-import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SETUP_TEST_ACCOUNT
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -43,9 +26,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Chats already on the device open while `Marmot.start()` still runs, and only for an account that may show them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
-class StoredChatsBeforeNativeStartTest {
-    private val context: Context = RuntimeEnvironment.getApplication()
-
+internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTestBase() {
     @Test
     fun storedChatsOpenWhileNativeStartIsStillRunning() =
         withHeldStart(listOf(account())) { fixture, bootstrap ->
@@ -169,6 +150,22 @@ class StoredChatsBeforeNativeStartTest {
             assertNull(fixture.appState.activeAccountRef)
         }
 
+    /** The same holds when start removes the account. */
+    @Test
+    fun anAccountRemovedDuringNativeStartIsLeft() =
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { stored -> stored.removeAll { it.label == SELF } },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertFalse(SELF in memory)
+        }
+
     /** The account is left, and what its chats had loaded is gone, however long the notification receiver takes. */
     @Test
     fun anAccountSignedOutDuringNativeStartLeavesNothingInMemory() =
@@ -220,7 +217,7 @@ class StoredChatsBeforeNativeStartTest {
         withHeldStart(
             listOf(account(), account(SETUP_TEST_ACCOUNT)),
             onRuntimeStart = { it.signOut(SELF) },
-            onboarding = { label -> setupSnapshot().takeIf { label == SETUP_TEST_ACCOUNT } },
+            onboarding = ::unfinishedSetup,
             receiverHeld = true,
         ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
@@ -242,7 +239,7 @@ class StoredChatsBeforeNativeStartTest {
     fun laterInAnotherAccountsSetupDoesNotOpenTheSignedOutAccount() =
         withHeldStart(
             listOf(account(signedOut = true), account(SETUP_TEST_ACCOUNT)),
-            onboarding = { label -> setupSnapshot().takeIf { label == SETUP_TEST_ACCOUNT } },
+            onboarding = ::unfinishedSetup,
         ) { fixture, bootstrap ->
             assertStaysLoading(fixture)
             fixture.allowRuntimeStart()
@@ -301,6 +298,66 @@ class StoredChatsBeforeNativeStartTest {
             assertEquals(AppPhase.Ready, fixture.appState.phase)
             assertEquals(OTHER, fixture.appState.activeAccountRef)
             assertFalse("startup opened an account of its own", THIRD in opened)
+        }
+    }
+
+    /** A setup chosen before start signs the open account out stays open, and startup opens no account over it. */
+    @Test
+    fun aSetupChosenBeforeNativeStartSignsTheOpenAccountOutStaysOpen() {
+        val opened = CopyOnWriteArrayList<String>()
+        withHeldStart(
+            listOf(account(), account(OTHER), account(SETUP_TEST_ACCOUNT)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onRows = { opened += it },
+            onboarding = ::unfinishedSetup,
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
+            val setup = openSetup(fixture)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertSame("the chosen setup is still open", setup, fixture.appState.accountSetup.controller)
+            assertFalse("startup opened an account of its own", OTHER in opened)
+            assertFalse(SELF in memory)
+            assertTrue(fixture.appState.bootstrapCompleted)
+            assertLaterShowsTheSavedProfiles(fixture)
+        }
+    }
+
+    /** A setup chosen while startup opens the next account is where startup ends, not an error. */
+    @Test
+    fun aSetupChosenWhileStartupLeavesASignedOutAccountStaysOpen() {
+        var choose: (() -> Unit)? = null
+        val chosen = CompletableDeferred<Deferred<Boolean>>()
+        withHeldStart(
+            listOf(account(), account(OTHER), account(SETUP_TEST_ACCOUNT)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onRows = { if (it == OTHER) choose?.invoke() },
+            onboarding = {
+                // The setup opens only after the replaced selection has ended, so startup must wait for it.
+                if (chosen.isCompleted) Thread.sleep(SETTLE_MS)
+                unfinishedSetup(it)
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            choose = {
+                if (!chosen.isCompleted) {
+                    val before = fixture.appState.accountSwitchHandoff.capture()
+                    chosen.complete(async { select(fixture, SETUP_TEST_ACCOUNT) })
+                    while (fixture.appState.accountSwitchHandoff.isCurrent(before)) Thread.sleep(1L)
+                }
+            }
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue("the choice was made while startup opened another account", chosen.isCompleted)
+            withTimeoutOrNull(TIMEOUT_MS) { chosen.await().await() }
+            assertEquals(
+                SETUP_TEST_ACCOUNT,
+                fixture.appState.accountSetup.controller
+                    ?.account,
+            )
+            assertTrue("startup ends without an error", fixture.appState.bootstrapCompleted)
+            assertLaterShowsTheSavedProfiles(fixture)
         }
     }
 
@@ -438,6 +495,35 @@ class StoredChatsBeforeNativeStartTest {
         }
     }
 
+    /** An open setup is drawn above every phase, so it must not stay when a failed start closes its runtime. */
+    @Test
+    fun aFailedNativeStartReplacesAnotherAccountsOpenSetup() {
+        val starts = AtomicInteger()
+        withHeldStart(
+            listOf(account(), account(SETUP_TEST_ACCOUNT)),
+            onRuntimeStart = { _ -> if (starts.incrementAndGet() == 1) error("synthetic start failure") },
+            onboarding = ::unfinishedSetup,
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            openSetup(fixture)
+            fixture.allowRuntimeStart()
+            assertTheErrorReplacesTheSetup(fixture, bootstrap)
+        }
+    }
+
+    /** The sign-up form is drawn above every phase as well. */
+    @Test
+    fun aFailedNativeStartReplacesTheOpenSignUpForm() =
+        withHeldStart(listOf(account()), onRuntimeStart = { error("synthetic start failure") }) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.onMain { fixture.appState.beginProfileSignUp() }
+            assertTrue("the form is open", fixture.appState.profileSignUpForPresentation != null)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue(fixture.appState.phase is AppPhase.Failed)
+            assertNull(fixture.appState.profileSignUpForPresentation)
+        }
+
     /**
      * When start fails while no screen shows the error, the next startup reuses the open chats, whose block list
      * ended with the failed runtime.
@@ -542,16 +628,7 @@ class StoredChatsBeforeNativeStartTest {
         val logReads = AtomicInteger()
         withHeldStart(
             listOf(account()),
-            prepare = {
-                it.appState.preferences
-                    .edit()
-                    .putBoolean(DiagnosticsInvitation.PURGE_KEY, true)
-                    .commit()
-                it.onAuditLogFiles = {
-                    if (logReads.incrementAndGet() == 1) throw LinkageError("synthetic failure after start")
-                    emptyList()
-                }
-            },
+            prepare = { failTheFirstStepBehindNativeStart(it, logReads) },
         ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
             fixture.allowRuntimeStart()
@@ -563,6 +640,28 @@ class StoredChatsBeforeNativeStartTest {
             assertEquals(AppPhase.Ready, fixture.appState.phase)
         }
     }
+
+    /** The runtime closes then too, and with it another account's setup that was opened meanwhile. */
+    @Test
+    fun aFailedStepBehindNativeStartReplacesAnotherAccountsOpenSetup() =
+        withHeldStart(
+            listOf(account(), account(SETUP_TEST_ACCOUNT)),
+            onboarding = ::unfinishedSetup,
+            prepare = { failTheFirstStepBehindNativeStart(it) },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            openSetup(fixture)
+            fixture.allowRuntimeStart()
+            assertTheErrorReplacesTheSetup(fixture, bootstrap)
+        }
+
+    /** Here the runtime stays open, so only startup can keep a setup that is still being read off the error. */
+    @Test
+    fun aSetupStillOpeningWhenStartupFailsDoesNotCoverTheError() = openingWhileStartupFails(SETUP_TEST_ACCOUNT)
+
+    /** The same for an account whose chats would open. */
+    @Test
+    fun chatsStillOpeningWhenStartupFailsDoNotCoverTheError() = openingWhileStartupFails(OTHER)
 
     /** A recorded wipe that cannot finish keeps the account closed, and its error waits for native start. */
     @Test
@@ -587,166 +686,5 @@ class StoredChatsBeforeNativeStartTest {
         } finally {
             assertTrue(directory.setWritable(true))
         }
-    }
-
-    /** An Amber counts as on record only with the certificate it was installed with. */
-    private fun recordAmber() {
-        context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
-        assertTrue("Amber is on record", Nip55.saveSignerPackage(context, SELF, Nip55.AMBER_PACKAGE))
-    }
-
-    /** A draft inside a read-only folder is what keeps a recorded wipe from finishing. */
-    private fun saveVoiceDraft(): File {
-        val store = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
-        val key = VoiceNoteKey(SELF, GROUP)
-        val capture = store.recordingDirectory(key).resolve("voice-fixture.m4a")
-        capture.writeBytes(minimalCleanM4aBytes())
-        return checkNotNull(store.commit(key, capture, 2_000L, stopReason = null)).file
-    }
-
-    /** Runs [check] with native start held, then releases it. [onRuntimeStart] may change the stored accounts. */
-    private fun withHeldStart(
-        accounts: List<AccountSummaryFfi>,
-        onRuntimeStart: (MutableList<AccountSummaryFfi>) -> Unit = {},
-        onRows: (String) -> Unit = {},
-        onboarding: ((String) -> OnboardingSnapshotFfi?)? = null,
-        onNotificationSettings: (String) -> Unit = {},
-        wipeCompletes: Boolean = true,
-        receiverHeld: Boolean = false,
-        prepare: (NotificationBootstrapTestFixture) -> Unit = {},
-        check: suspend CoroutineScope.(NotificationBootstrapTestFixture, Deferred<Unit>) -> Unit,
-    ) = runBlocking {
-        val stored = CopyOnWriteArrayList(accounts)
-        NotificationBootstrapTestFixture(
-            context = context,
-            initiallyBlockRuntimeStartSynchronously = true,
-            initiallyBlockSubscriptions = receiverHeld,
-            receiverTimeoutMillis = if (receiverHeld) RECEIVER_HELD_MS else RECEIVER_TIMEOUT_MS,
-            accounts = stored,
-            emitStartupNotification = false,
-            localDisplayName = null,
-            onRuntimeStart = { onRuntimeStart(stored) },
-            onOnboardingSnapshot = onboarding,
-            onUserProfile = { null },
-            onNotificationSettings = {
-                onNotificationSettings(it)
-                null
-            },
-            onSignOutAccount = { stored.signOut(it) },
-            onSignOutAndWipe = { label ->
-                if (wipeCompletes) stored.removeAll { it.label == label }
-                wipeOutcome(wipeCompletes)
-            },
-            onPresentedChatList = {
-                onRows(it)
-                listOf(row())
-            },
-        ).use { fixture ->
-            prepare(fixture)
-            val bootstrap = async { fixture.bootstrap() }
-            try {
-                withTimeout(TIMEOUT_MS) { while (fixture.runtimeStartCalls.get() == 0) delay(1L) }
-                check(fixture, bootstrap)
-            } finally {
-                fixture.allowRuntimeStart()
-            }
-        }
-    }
-
-    /** Waits for [reached], which must not depend on what the test still holds. */
-    private suspend fun awaitMeanwhile(
-        what: String,
-        reached: () -> Boolean,
-    ) {
-        withTimeoutOrNull(TIMEOUT_MS) { while (!reached()) delay(1L) }
-        assertTrue(what, reached())
-    }
-
-    /** Account data the open chats loaded into memory, with an entry of [SELF]. */
-    private suspend fun memoryOfTheOpenChats(fixture: NotificationBootstrapTestFixture) =
-        fixture.onMain {
-            ScopedSet<String>(fixture.appState.accountScopedCaches, "opened stored chats", 1).apply { add(SELF) }
-        }
-
-    /** MarmotKit's answer to a wipe that removed the account, or could not remove its local data. */
-    private fun wipeOutcome(completed: Boolean) =
-        WipeOutcomeFfi(
-            groupsLeft = 0u,
-            groupLeaveFailures = emptyList(),
-            keyPackagesDeleted = 1u,
-            keyPackageFailures = emptyList(),
-            localCleanup = LocalCleanupReportFfi(completed = completed, reason = null),
-            groupsLeftToSiblings = 0u,
-            siblingsNotReached = false,
-        )
-
-    /** A block list whose runtime is closed. */
-    private fun endedBlockList() =
-        object : BlockListSubscriptionInterface {
-            override fun snapshot() = BlockListSnapshotFfi(revision = 1uL, users = emptyList())
-
-            override suspend fun next(): BlockListSnapshotFfi? = null
-        }
-
-    /** Selects [label] the way the account list does. */
-    private suspend fun select(
-        fixture: NotificationBootstrapTestFixture,
-        label: String,
-    ) = fixture.onMain { fixture.appState.setActiveAccount(label) }
-
-    /** Marks [label] signed out in the native account list. */
-    private fun MutableList<AccountSummaryFfi>.signOut(label: String) {
-        replaceAll { if (it.label == label) it.copy(signedOut = true) else it }
-    }
-
-    /** Waits for [phase] while native start is still held, and fails naming that moment when it never comes. */
-    private suspend fun awaitPhase(
-        fixture: NotificationBootstrapTestFixture,
-        phase: AppPhase,
-    ) {
-        withTimeoutOrNull(TIMEOUT_MS) { while (fixture.appState.phase != phase) delay(1L) }
-        assertEquals("the phase while native start still runs", phase, fixture.appState.phase)
-    }
-
-    /** "Later" leaves the open setup, and must not return to an account that is signed out. */
-    private suspend fun assertLaterShowsTheSavedProfiles(fixture: NotificationBootstrapTestFixture) {
-        // It waits for setup jobs on the main thread, which only runs them while the fixture pumps its looper.
-        fixture.onMain { fixture.appState.accountSetup.later() }
-        assertNull(fixture.appState.activeAccountRef)
-        assertEquals(AppPhase.Onboarding, fixture.appState.phase)
-    }
-
-    /** Gives a wrong early open the time a right one needs, several times over. */
-    private suspend fun assertStaysLoading(fixture: NotificationBootstrapTestFixture) {
-        delay(SETTLE_MS)
-        assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
-    }
-
-    /** The groups the first chat-list frame was seeded with. */
-    private fun seededGroupIds(fixture: NotificationBootstrapTestFixture) =
-        fixture.appState
-            .consumeAccountSwitchLocalSnapshot(SELF)
-            ?.rows
-            ?.map(ChatListRowFfi::groupIdHex)
-
-    /** A signed-in local-key account unless told otherwise. */
-    private fun account(
-        label: String = SELF,
-        signedOut: Boolean = false,
-        external: Boolean = false,
-    ) = AccountSummaryFfi(label, label, !external, external, signedOut, false, false)
-
-    /** One stored chat. */
-    private fun row() = stateBChatRow().copy(groupIdHex = GROUP, title = "Stored", groupName = "Stored")
-
-    private companion object {
-        const val TIMEOUT_MS = 5_000L
-        const val SETTLE_MS = 500L
-        const val RECEIVER_TIMEOUT_MS = 100L
-        const val RECEIVER_HELD_MS = 60_000L
-        val SELF = "11".repeat(32)
-        val OTHER = "22".repeat(32)
-        val THIRD = "33".repeat(32)
-        val GROUP = "aa".repeat(32)
     }
 }

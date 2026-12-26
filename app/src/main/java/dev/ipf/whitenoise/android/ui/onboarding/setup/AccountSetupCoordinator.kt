@@ -275,7 +275,7 @@ internal class AccountSetupCoordinator(
                 val isMountCurrent = {
                     generation == token &&
                         app.runtimeGeneration == runtimeGeneration &&
-                        app.marmot() === runtime &&
+                        app.marmotOrNull() === runtime &&
                         mayMount()
                 }
                 val client = mountClient(owner, account, isMountCurrent, replaceSavedDiscovery)
@@ -368,7 +368,7 @@ internal class AccountSetupCoordinator(
                     shouldActivate = {
                         generation == token &&
                             app.runtimeGeneration == owner.epoch &&
-                            app.marmot() === owner.runtime
+                            app.marmotOrNull() === owner.runtime
                     },
                     expectedSelection = selection,
                     onActivated = { onPhaseChange(AppPhase.Ready) },
@@ -538,7 +538,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 private fun WhiteNoiseAppState.setupRuntimeOwner() = SetupRuntimeOwner(marmot(), runtimeGeneration)
 
 private fun WhiteNoiseAppState.requireSetupOwner(owner: SetupRuntimeOwner) {
-    if (runtimeGeneration != owner.epoch || marmot() !== owner.runtime) {
+    if (runtimeGeneration != owner.epoch || marmotOrNull() !== owner.runtime) {
         throw CancellationException("Setup runtime was replaced")
     }
 }
