@@ -107,6 +107,7 @@ class MarkdownDetailsSectionTest {
             object : AbstractList<MarkdownInlineFfi>() {
                 override val size = MARKDOWN_MAX_CONTAINER_SIBLINGS
 
+                /** Counts the read and returns alternating text lines and soft breaks. */
                 override fun get(index: Int): MarkdownInlineFfi {
                     lineReads++
                     return if (index % 2 == 0) MarkdownInlineFfi.Text("line $index") else MarkdownInlineFfi.SoftBreak
@@ -119,6 +120,7 @@ class MarkdownDetailsSectionTest {
             object : AbstractList<MarkdownBlockFfi>() {
                 override val size = MARKDOWN_MAX_CONTAINER_SIBLINGS
 
+                /** Counts the read and returns alternating openers and long paragraphs. */
                 override fun get(index: Int): MarkdownBlockFfi {
                     blockReads++
                     return if (index % 2 == 0) opener else longParagraph

@@ -35,6 +35,7 @@ class TtsEngineResolverTest {
     private val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
 
+    /** A started engine that lists no engines is not usable and yields no handle. */
     @Test
     fun emptyEngineListIsNotUsable() =
         runTest {
@@ -70,6 +71,7 @@ class TtsEngineResolverTest {
         assertTrue(result.hasUsableEngine)
     }
 
+    /** A failed engine start yields an unusable result without a handle. */
     @Test
     fun initFailureIsNotUsableAndQuiet() =
         runTest {
@@ -94,6 +96,7 @@ class TtsEngineResolverTest {
             assertNull(result.handle)
         }
 
+    /** Concurrent resolutions start one engine at a time, the second only after the first finishes. */
     @Test
     fun concurrentResolutionRequestsInitializeOneEngineAtATime() =
         runTest {
@@ -130,6 +133,7 @@ class TtsEngineResolverTest {
             Unit
         }
 
+    /** A successful start with installed engines returns a handle for the default engine, with unknown trust. */
     @Test
     fun successWithEnginesReturnsConfiguredHandle() =
         runTest {
@@ -276,11 +280,13 @@ class TtsEngineResolverTest {
         )
     }
 
+    /** An engine that reports a failed start while it is created is shut down once. */
     @Test
     fun immediateInitFailureAfterCallbackShutsDownCandidate() =
         runTest {
             val factory = ImmediateStatusTtsFactory(TextToSpeech.ERROR)
-            val resolver = TtsEngineResolver(
+            val resolver =
+                TtsEngineResolver(
                     context,
                     ttsFactory = factory,
                     setupOn = Executor(Runnable::run),
@@ -294,11 +300,13 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instance.shutdownCount)
         }
 
+    /** Cancelling while the engine starts shuts it down once. */
     @Test
     fun cancellationShutsDownPendingCandidate() =
         runTest {
             val factory = ControllableTtsFactory()
-            val resolver = TtsEngineResolver(
+            val resolver =
+                TtsEngineResolver(
                     context,
                     ttsFactory = factory,
                     setupOn = Executor(Runnable::run),
@@ -311,6 +319,7 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** A missing requested engine keeps the engine list usable, yields no handle and shuts the engine down once. */
     @Test
     fun requestedEngineMissingKeepsSuccessfulDiscoveryUsableWithoutUsingDefault() =
         runTest {
@@ -342,6 +351,7 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** Without a default engine, discovery stays usable, picks no engine and shuts the engine down once. */
     @Test
     fun missingDefaultKeepsSuccessfulDiscoveryUsableWithoutGuessingAnEngine() =
         runTest {
@@ -408,6 +418,7 @@ class TtsEngineResolverTest {
         assertNull(resolution.effectiveKey)
     }
 
+    /** A verified substitute engine is reported by the package Android connected, with unknown trust. */
     @Test
     fun verifiedFallbackReportsActualPackageWithUnknownTrust() =
         runTest {
@@ -497,6 +508,7 @@ class TtsEngineResolverTest {
         }
     }
 
+    /** The default engine connects unverified and with unknown trust, even for engines that were once allowlisted. */
     @Test
     fun defaultBootstrapTreatsPreviouslyAllowlistedEnginesAsUnknown() =
         runTest {
@@ -557,6 +569,7 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** Caller cancellation propagates out of resolve and shuts the engine down once. */
     @Test
     fun externalCancellationStillPropagatesFromResolve() {
         runBlocking {
@@ -613,6 +626,7 @@ class TtsEngineResolverTest {
             assertEquals(1, factory.instances.single().shutdownCount)
         }
 
+    /** When the best offline voice cannot be set, the next offline candidate is applied. */
     @Test
     fun offlineVoiceTriesNextCandidateWhenHighestQualitySetVoiceFails() =
         runTest {
@@ -653,6 +667,7 @@ class TtsEngineResolverTest {
             Unit
         }
 
+    /** When no offline candidate can be set, the engine keeps its current voice. */
     @Test
     fun offlineVoiceKeepsCurrentWhenAllCandidatesFailSetVoice() =
         runTest {
