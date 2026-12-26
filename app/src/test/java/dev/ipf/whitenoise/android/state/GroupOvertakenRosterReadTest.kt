@@ -104,7 +104,21 @@ class GroupOvertakenRosterReadTest {
             overtakes = Int.MAX_VALUE
             assertFalse(controller.removeSelectedMembers(listOf(BOB, CAROL)))
             assertTrue(sent.isEmpty())
+            assertEquals(MAX_ROSTER_AUTHORITY_READS, overtaken)
             assertEquals(AppText.Resource(R.string.error_try_again), controller.appState.toast?.detail)
+        }
+
+    /** After a removal of several people that no read settled, the next change reads the group before it is sent. */
+    @Test
+    fun theChangeAfterAnUnreadRemovalReadsTheGroupFirst() =
+        exercise {
+            overtakes = Int.MAX_VALUE
+            assertFalse(controller.removeSelectedMembers(listOf(BOB, CAROL)))
+            overtakes = 0
+            native.roster -= CAROL
+            assertFalse(controller.removeMember(person(CAROL)))
+            assertTrue("someone who already left is not sent", sent.isEmpty())
+            assertRefusal(R.string.toast_group_roster_changed)
         }
 
     /** The member changes that share one queue, and what each sends to native. */
