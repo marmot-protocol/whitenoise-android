@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
@@ -30,6 +32,9 @@ internal class MembershipAuthorityFixture {
 
     /** How native answers a removal. It takes the person off this device's list whichever way it answers. */
     @Volatile var removalDisposition = SendAcceptDispositionFfi.PUBLISHED
+
+    /** What MDK refuses a removal with before it takes anything, or null when it takes the change. */
+    @Volatile var removalRefusal: MarmotKitException? = null
     val actorName = "Local admin"
     val actorNpub = "npub1424242424242424242424242424242424242424242424242424qamrcaj"
     val personNpub = "npub1enxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxvenxqn2pktz"
@@ -149,8 +154,33 @@ internal class MembershipAuthorityFixture {
         }
     }
 
+    /** Refuses a removal with [removalRefusal] itself, because a proxy would hide the type of what it throws. */
+    private fun native(): MarmotInterface {
+        val answering = answeringNative()
+        return object : MarmotInterface by answering {
+            /** Records a refused removal, and leaves any other to the answering native. */
+            override suspend fun removeMembersDetailed(
+                accountRef: String,
+                groupIdHex: String,
+                memberRefs: List<String>,
+            ): GroupMutationResultFfi {
+                removalRefusal?.let {
+                    commits += groupIdHex to memberRefs
+                    throw it
+                }
+                return answering.removeMembersDetailed(accountRef, groupIdHex, memberRefs)
+            }
+
+            /** No earlier commit waits for a relay here. */
+            override suspend fun groupCommitDelivery(
+                accountRef: String,
+                groupIdHex: String,
+            ) = null
+        }
+    }
+
     /** Uses the actual MarmotInterface method consumed by WhiteNoiseAppState.profileMembershipController. */
-    private fun native(): MarmotInterface =
+    private fun answeringNative(): MarmotInterface =
         Proxy.newProxyInstance(
             MarmotInterface::class.java.classLoader,
             arrayOf(MarmotInterface::class.java),

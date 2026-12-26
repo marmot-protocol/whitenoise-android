@@ -68,35 +68,32 @@ internal suspend fun ConversationController.resolveCanonicalInviteRefs(
         null
     }
 
-/** Says how a change of an admin role ended. Returns whether it is done, which one still being sent is not. */
+/**
+ * Says how a change of an admin role ended, unless the screen no longer belongs to [owner]. Returns whether the change
+ * is done, which one still being sent is not.
+ */
 internal fun ConversationController.presentAdminCommitOutcome(
+    owner: GroupRosterQueueOwner,
     outcome: GroupAdministrationCommitOutcome,
     adminAdded: Boolean,
-): Boolean =
-    when (outcome) {
-        GroupAdministrationCommitOutcome.COMMITTED -> {
-            presentConversationTransient(
-                if (adminAdded) R.string.toast_admin_added else R.string.toast_admin_removed,
-            )
-            true
+): Boolean {
+    if (ownsRosterChange(owner)) {
+        when (outcome) {
+            GroupAdministrationCommitOutcome.COMMITTED ->
+                presentConversationTransient(
+                    if (adminAdded) R.string.toast_admin_added else R.string.toast_admin_removed,
+                )
+            GroupAdministrationCommitOutcome.STILL_SENDING ->
+                appState.presentGroupChangeStillSending(owner.accountRef, owner.groupIdHex)
+            GroupAdministrationCommitOutcome.ROSTER_CHANGED ->
+                presentRosterChanged(R.string.toast_couldnt_update_admin)
+            GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN ->
+                appState.present(R.string.toast_keep_one_admin, R.string.toast_promote_before_removing_admin)
+            GroupAdministrationCommitOutcome.NO_CHANGE -> Unit
         }
-        GroupAdministrationCommitOutcome.STILL_SENDING -> {
-            conversationAccountRef?.let { appState.presentGroupChangeStillSending(it, group.groupIdHex) }
-            false
-        }
-        GroupAdministrationCommitOutcome.ROSTER_CHANGED -> {
-            presentRosterChanged(R.string.toast_couldnt_update_admin)
-            false
-        }
-        GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN -> {
-            appState.present(
-                R.string.toast_keep_one_admin,
-                R.string.toast_promote_before_removing_admin,
-            )
-            false
-        }
-        GroupAdministrationCommitOutcome.NO_CHANGE -> false
     }
+    return outcome == GroupAdministrationCommitOutcome.COMMITTED
+}
 
 /** Keep error copy independent of native invitation and reconciliation ownership. */
 internal fun ConversationController.presentInviteFailure(
@@ -161,22 +158,17 @@ internal fun ConversationController.presentInviteAccepted(
     }
 }
 
-/** These typed key, routing, lookup and admission rejections happen before the native membership commit. */
-private fun ConversationController.inviteReplyNeedsReconciliation(throwable: Throwable): Boolean =
-    when (throwable) {
-        is MarmotKitException.MissingKeyPackage,
-        is MarmotKitException.MissingMemberInboxRoute,
-        is MarmotKitException.InvalidKeyPackageEvent,
-        is MarmotKitException.DirectoryLookupIncomplete,
-        is MarmotKitException.GroupCatchingUp,
-        is MarmotKitException.GroupCommitUndelivered,
-        is MarmotKitException.GroupCommitPending,
-        -> false
-        else -> true
-    }
+/**
+ * Whether the roster has to be read again after an invite failed. MDK may have taken it, or refused it over rights or
+ * members that this screen still showed differently.
+ */
+private fun inviteReplyNeedsReconciliation(throwable: Throwable): Boolean {
+    val refusal = throwable.groupChangeRefusal()
+    return refusal == null || refusal == GroupChangeRefusal.NOT_ALLOWED
+}
 
 /** A definite all-skipped result cannot be reconciled against membership changed by another invitation. */
-internal fun ConversationController.canReconcileInviteReply(
+internal fun canReconcileInviteReply(
     nativeInvoked: Boolean,
     absentBefore: Boolean,
     failure: Throwable,

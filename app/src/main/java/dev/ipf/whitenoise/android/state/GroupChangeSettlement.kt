@@ -1,8 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.annotation.StringRes
+import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
-import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation.SetAdmin
@@ -20,14 +20,14 @@ internal fun groupChangeStillSending(reply: GroupMutationResultFfi): Boolean {
 
 /**
  * The same question for a call that ended in [failure], where MDK may have taken the change although its reply was
- * lost. It did when the group on this device already shows the change, as [shown] says. MDK refuses a missing member
- * before it takes anything, and a roster that changed during the device question stops the call before it is made
- * again, so someone else made the change that shows after those.
+ * lost. It did when the group on this device already shows the change, as [shown] says. MDK takes nothing of a change
+ * that it refuses, and a roster that changed during the device question stops the call before it is made again, so
+ * someone else made the change that shows after those.
  */
 internal fun groupChangeStillSending(
     failure: Throwable,
     shown: Boolean,
-): Boolean = shown && failure !is MarmotKitException.MemberNotInGroup && failure !is QueuedRosterChangedException
+): Boolean = shown && failure.groupChangeRefusal() == null && failure !is QueuedRosterChangedException
 
 /** The outcome of a role change that MDK answered with this result. */
 internal fun GroupMutationResultFfi.adminOutcome(): GroupAdministrationCommitOutcome =
@@ -50,12 +50,13 @@ internal fun WhiteNoiseAppState.presentGroupChangeStillSending(
         TransientNoticeKind.Information,
     )
 
-/** The notice above while it is the latest one and belongs to [groupIdHex], for a page outside that chat. */
-internal fun WhiteNoiseAppState.groupChangeStillSendingNotice(groupIdHex: String?): TransientNotice? =
-    transientNotice?.takeIf {
-        it.title == AppText.Resource(R.string.group_pending_commit_sending_title) &&
-            it.conversation == groupIdHex?.let { id -> ConversationNoticeDestination(activeAccountRef.orEmpty(), id) }
-    }
+/** The same notice for a page outside that chat, where the chat's own notices stay unseen. */
+internal fun WhiteNoiseAppState.presentGroupChangeStillSendingOutsideChat() =
+    presentTransient(
+        R.string.group_pending_commit_sending_title,
+        AppText.Resource(R.string.group_pending_commit_sending_body),
+        TransientNoticeKind.Information,
+    )
 
 /** Settles [count] queue entries as still being sent, with one notice. The next change reads the roster first. */
 internal fun ConversationController.stillSendingRosterChange(
@@ -77,30 +78,26 @@ internal fun ConversationController.settleKeptRosterChange(
     return stillSendingRosterChange(owner, count)
 }
 
-/** Reads the group again after a role change ended in [failure], to learn whether MDK took [change] all the same. */
-internal suspend fun WhiteNoiseAppState.roleChangeStillSending(
-    accountRef: String,
-    groupIdHex: String,
-    change: SetAdmin,
-    failure: Throwable,
-): Boolean {
-    val details = runCatchingCancellable { marmotIo { groupDetails(accountRef, groupIdHex) } }.getOrNull()
-    val shown = details?.group?.admins?.any { it.equals(change.memberIdHex, ignoreCase = true) } == change.admin
-    return groupChangeStillSending(failure, shown)
-}
-
-/** Reports a role change that ended in [failure], as failed unless MDK may still be sending it. Returns false. */
+/**
+ * Reports a role change that ended in [failure]. The group is read again first, so the chat shows the roles as they are
+ * now, and the change is still being sent when that includes it. Says nothing once [owner] left the screen. Returns
+ * false, since the change is not done either way.
+ */
 internal suspend fun ConversationController.presentRoleChangeFailure(
-    accountRef: String,
+    owner: GroupRosterQueueOwner,
     change: SetAdmin,
     failure: Throwable,
     @StringRes title: Int,
     operationCode: String,
 ): Boolean {
-    if (appState.roleChangeStillSending(accountRef, group.groupIdHex, change, failure)) {
-        return presentAdminCommitOutcome(GroupAdministrationCommitOutcome.STILL_SENDING, change.admin)
+    val shown =
+        withRosterChangeAuthority(owner, refresh = true, unavailable = false, retrySuperseded = true) {
+            authoritativeAdminRoleMatches(change)
+        }
+    if (groupChangeStillSending(failure, shown)) {
+        return presentAdminCommitOutcome(owner, GroupAdministrationCommitOutcome.STILL_SENDING, change.admin)
     }
-    recordMutationFailure(title, operationCode, failure)
+    if (ownsRosterChange(owner)) recordMutationFailure(title, operationCode, failure)
     return false
 }
 
@@ -112,13 +109,18 @@ internal suspend fun WhiteNoiseAppState.presentProfileRoleFailure(
     failure: Throwable,
     stillCurrent: () -> Boolean,
 ): TransientNotice? {
-    val stillSending = stillCurrent() && roleChangeStillSending(accountRef, groupIdHex, change, failure)
-    return when {
-        !stillCurrent() -> null
-        stillSending -> presentGroupChangeStillSending(accountRef, groupIdHex)
-        else -> {
-            presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", failure)
-            null
-        }
+    if (!stillCurrent()) return null
+    val details = runCatchingCancellable { marmotIo { groupDetails(accountRef, groupIdHex) } }.getOrNull()
+    if (!stillCurrent()) return null
+    details?.let { chatsController?.applyProfileGroupDetails(accountRef, it) }
+    if (groupChangeStillSending(failure, shown = details?.shows(change) == true)) {
+        return presentGroupChangeStillSending(accountRef, groupIdHex)
     }
+    presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", failure)
+    return null
 }
+
+/** Whether the person is in the group with the role that [change] gives them. */
+private fun GroupDetailsFfi.shows(change: SetAdmin): Boolean =
+    members.any { it.memberIdHex.equals(change.memberIdHex, ignoreCase = true) } &&
+        group.admins.any { it.equals(change.memberIdHex, ignoreCase = true) } == change.admin

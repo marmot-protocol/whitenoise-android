@@ -104,7 +104,9 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     val account = activeAccountRef
     if (target.isEmpty() || groupId.isEmpty() || account == null) return null
     val runtime = runtimeGeneration
-    val stillCurrent = { activeAccountRef == account && runtimeGeneration == runtime }
+    val stillCurrent = {
+        activeAccountRef == account && runtimeGeneration == runtime && !signOutInProgress && !wipeInProgress
+    }
     return runCatchingCancellable {
         // The lock is released only while the user decides, and held again for the acknowledgement and retry.
         val outcome =

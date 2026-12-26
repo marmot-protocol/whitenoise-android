@@ -15,7 +15,7 @@ suspend fun ConversationController.setMemberAdmin(
     val owner = rosterAdmissionOwner(R.string.toast_couldnt_update_admin) ?: return false
     val change = SetAdmin(member.memberIdHex, admin)
     if (!admin && isAdmin(member) && GroupProjector.revokeWouldDepleteAdmins(group, member, memberCount)) {
-        return presentAdminCommitOutcome(GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN, adminAdded = false)
+        return presentAdminCommitOutcome(owner, GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN, adminAdded = false)
     }
     return submitRosterChange(owner, change) { _, refresh ->
         optimisticGroupRosterMutation.track(change) { commitQueuedAdminChange(owner, change, refresh) }
@@ -36,14 +36,14 @@ private suspend fun ConversationController.commitQueuedAdminChange(
                 val refusal = adminChangeRefusal(change)
                 if (refusal != null) {
                     return@withRosterChangeAuthority GroupRosterChangeResult(
-                        listOf(presentAdminCommitOutcome(refusal, adminAdded = change.admin)),
+                        listOf(presentAdminCommitOutcome(owner, refusal, adminAdded = change.admin)),
                     )
                 }
                 val result = invokeQueuedAdminChange(this@commitQueuedAdminChange, owner, change) { invoked = true }
                 settleKeptRosterChange(owner, result)?.let { return@withRosterChangeAuthority it }
                 if (applyConfirmedAdminChange(owner, change, result)) {
-                    val confirmed = presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
-                    GroupRosterChangeResult(listOf(confirmed))
+                    val done = GroupAdministrationCommitOutcome.COMMITTED
+                    GroupRosterChangeResult(listOf(presentAdminCommitOutcome(owner, done, change.admin)))
                 } else {
                     this@commitQueuedAdminChange.reconcileAdminChange(owner, change)
                 }
@@ -130,7 +130,8 @@ private fun ConversationController.refusedAdminChange(owner: GroupRosterQueueOwn
 suspend fun ConversationController.stepDownAsAdmin(): Boolean =
     withMutationLockResult(false) {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val owner = currentRosterChangeOwner() ?: return@withMutationLockResult false
+        val account = owner.accountRef
         val activeAccountIdHex = conversationAccountIdHex ?: return@withMutationLockResult false
         if (!GroupProjector.isAdminRef(group, activeAccountIdHex)) return@withMutationLockResult false
         if (group.admins.distinctBy { it.lowercase() }.size <= 1) {
@@ -159,16 +160,11 @@ suspend fun ConversationController.stepDownAsAdmin(): Boolean =
                     applyMutationDetails(account, result.details)
                     result.adminOutcome()
                 }
-            presentAdminCommitOutcome(outcome, adminAdded = false)
+            presentAdminCommitOutcome(owner, outcome, adminAdded = false)
         }.getOrElse { failure ->
             val change = SetAdmin(activeAccountIdHex, admin = false)
-            presentRoleChangeFailure(
-                account,
-                change,
-                failure,
-                R.string.toast_couldnt_update_admin,
-                "GROUP_SELF_DEMOTE",
-            )
+            val title = R.string.toast_couldnt_update_admin
+            presentRoleChangeFailure(owner, change, failure, title, "GROUP_SELF_DEMOTE")
         }
     }
 
@@ -190,7 +186,8 @@ suspend fun ConversationController.stepDownAsAdmin(): Boolean =
 suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi): Boolean =
     withMutationLockResult(false) {
         lastMutationError = null
-        val account = conversationAccountRef ?: return@withMutationLockResult false
+        val owner = currentRosterChangeOwner() ?: return@withMutationLockResult false
+        val account = owner.accountRef
         val activeAccountIdHex = conversationAccountIdHex
         // promote_admin / self_demote_admin sign the new admin list onto
         // the MLS group, so the grant target needs a Nostr pubkey hex, not
@@ -234,32 +231,34 @@ suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi
                     // cancellation past the partial-state branch). Run it to completion.
                     completeAdminTransfer(account, target)
                 }
-            presentTransferOutcome(outcome)
+            presentTransferOutcome(owner, outcome)
         }.getOrElse { failure ->
             if (grantedBeforeDemote) {
-                // Target is now an admin but we couldn't step down. Tell the user
-                // so they can retry the step-down (or revoke the grant).
+                // Target is now an admin but we couldn't step down, which the user can retry.
                 val stepDown = SetAdmin(activeAccountIdHex.orEmpty(), admin = false)
                 val title = R.string.toast_granted_but_couldnt_step_down
-                presentRoleChangeFailure(account, stepDown, failure, title, "GROUP_ADMIN_TRANSFER_STEP_DOWN")
+                presentRoleChangeFailure(owner, stepDown, failure, title, "GROUP_ADMIN_TRANSFER_STEP_DOWN")
             } else {
                 val grant = SetAdmin(target, admin = true)
                 val title = R.string.toast_couldnt_update_admin
-                presentRoleChangeFailure(account, grant, failure, title, "GROUP_ADMIN_TRANSFER")
+                presentRoleChangeFailure(owner, grant, failure, title, "GROUP_ADMIN_TRANSFER")
             }
         }
     }
 
-/** Reports a transfer that reached its end. Returns whether both of its changes are done. */
-private fun ConversationController.presentTransferOutcome(outcome: GroupAdministrationCommitOutcome): Boolean =
-    when (outcome) {
-        GroupAdministrationCommitOutcome.COMMITTED -> {
-            presentConversationTransient(R.string.toast_admin_transferred)
-            true
-        }
-        GroupAdministrationCommitOutcome.STILL_SENDING -> presentAdminCommitOutcome(outcome, adminAdded = false)
-        else -> {
+/** Reports a transfer that reached its end, while [owner] has the screen. Returns whether both changes are done. */
+private fun ConversationController.presentTransferOutcome(
+    owner: GroupRosterQueueOwner,
+    outcome: GroupAdministrationCommitOutcome,
+): Boolean {
+    val done = outcome == GroupAdministrationCommitOutcome.COMMITTED
+    when {
+        !ownsRosterChange(owner) -> Unit
+        done -> presentConversationTransient(R.string.toast_admin_transferred)
+        outcome == GroupAdministrationCommitOutcome.STILL_SENDING ->
+            appState.presentGroupChangeStillSending(owner.accountRef, owner.groupIdHex)
+        else ->
             appState.present(R.string.toast_couldnt_update_admin, R.string.toast_cant_transfer_admin, copyable = true)
-            false
-        }
     }
+    return done
+}

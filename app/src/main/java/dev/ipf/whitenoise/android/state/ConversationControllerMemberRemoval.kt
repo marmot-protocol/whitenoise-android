@@ -5,15 +5,19 @@ import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
-/** Removes [member] after its reviewed change reaches the app-owned roster queue. */
+/**
+ * Removes [member] after its reviewed change reaches the app-owned roster queue. Returns whether that is done, and
+ * calls [onStillSending] first when it is not because MDK keeps the change and publishes it later.
+ */
 suspend fun ConversationController.removeMember(
     member: AppGroupMemberRecordFfi,
     refreshAuthorityBeforeCommit: Boolean = false,
+    onStillSending: () -> Unit = {},
 ): Boolean {
     val owner = rosterAdmissionOwner(R.string.toast_couldnt_remove_member) ?: return false
     val target = OptimisticGroupRosterMutation.Remove(member.memberIdHex)
     val confirmed =
-        submitRosterChange(owner, target) { turn, refreshAuthority ->
+        submitRosterChange(owner, target, onStillSending = onStillSending) { turn, refreshAuthority ->
             val changes = turn.mutations.filterIsInstance<OptimisticGroupRosterMutation.Remove>()
             optimisticGroupRosterMutation.track(changes.first()) {
                 removeQueuedMembers(

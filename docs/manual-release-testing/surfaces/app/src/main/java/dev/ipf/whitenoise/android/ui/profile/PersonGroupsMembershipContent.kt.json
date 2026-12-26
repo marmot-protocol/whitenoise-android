@@ -104,7 +104,7 @@
       {
         "surface": "Removal from a profile that no relay has confirmed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/PersonGroupsMembershipContent.kt",
-        "anchor": "groupChangeStillSendingNotice(",
+        "anchor": "presentGroupChangeStillSendingOutsideChat(",
         "test_ids": [
           "GRP-006"
         ]

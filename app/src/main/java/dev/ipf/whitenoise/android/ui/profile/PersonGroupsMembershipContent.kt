@@ -21,8 +21,8 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.groupChangeStillSendingNotice
 import dev.ipf.whitenoise.android.state.isRetired
+import dev.ipf.whitenoise.android.state.presentGroupChangeStillSendingOutsideChat
 import dev.ipf.whitenoise.android.state.profileMembershipController
 import dev.ipf.whitenoise.android.state.removeMember
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
@@ -90,7 +90,10 @@ internal data class MembershipRemovalContext(
     val person: String,
 )
 
-/** Transient presentation owners only: authoritative group state and all commits stay in the existing controller. */
+/**
+ * Transient presentation owners only: authoritative group state and all commits stay in the existing controller.
+ * [announcedGroupId] is the chat whose own notices the profile already shows, so this page does not repeat them.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun PersonGroupsMembershipContent(
@@ -110,6 +113,7 @@ internal fun PersonGroupsMembershipContent(
     onRetry: () -> Unit,
     avatar: @Composable (String) -> ImageBitmap?,
     groupAnimation: @Composable (String) -> GroupAvatarAnimation? = { null },
+    announcedGroupId: String? = null,
 ) {
     val state = rememberMembershipVisit(account, personHex, ownerIsCurrent)
     MembershipControllersEffect(state, appState, account, personHex, groups)
@@ -141,7 +145,17 @@ internal fun PersonGroupsMembershipContent(
     )
     membershipRemovalContext(state, rows, account, personHex)?.let { context ->
         MembershipRemovalConfirmation(appState, state, context, personName, labelTemplate) {
-            launchMembershipRemoval(appState, state, context, groups, onMembershipChanged, onFeedback, onRetry)
+            val announced = context.row.id == announcedGroupId
+            launchMembershipRemoval(
+                appState,
+                state,
+                context,
+                groups,
+                announced,
+                onMembershipChanged,
+                onFeedback,
+                onRetry,
+            )
         }
     }
 }
@@ -323,6 +337,7 @@ private fun launchMembershipRemoval(
     state: MembershipVisitState,
     context: MembershipRemovalContext,
     groups: List<ChatListItem>,
+    announced: Boolean,
     onMembershipChanged: suspend () -> Unit,
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
@@ -330,21 +345,36 @@ private fun launchMembershipRemoval(
     appState.launchMutation {
         val previousToast = appState.toast
         var removed = false
+        var stillSending = false
         try {
-            removed = performMembershipRemoval(appState, state.owner, context, groups)
+            removed = performMembershipRemoval(appState, state.owner, context, groups) { stillSending = true }
         } finally {
             if (!removed && state.owner.canAct()) state.retryGroup(context.row.id)
-            completeMembershipRemoval(appState, state, removed, previousToast, onMembershipChanged, onFeedback, onRetry)
+            completeMembershipRemoval(
+                appState,
+                state,
+                removed,
+                previousToast,
+                onMembershipChanged,
+                onFeedback,
+                onRetry,
+                stillSending,
+                announced,
+            )
         }
     }
 }
 
-/** Re-reads authority before commit and distinguishes unavailable evidence from a changed roster. */
+/**
+ * Re-reads authority before commit and distinguishes unavailable evidence from a changed roster. Returns whether the
+ * removal is done, and calls [onStillSending] when it is not because MDK keeps it.
+ */
 private suspend fun performMembershipRemoval(
     appState: WhiteNoiseAppState,
     owner: PersonProfileOwner,
     context: MembershipRemovalContext,
     groups: List<ChatListItem>,
+    onStillSending: () -> Unit,
 ): Boolean {
     if (!owner.canAct() || appState.activeAccountRef != context.account) return false
     val item = groups.singleOrNull { it.group.groupIdHex == context.row.id }
@@ -355,7 +385,7 @@ private suspend fun performMembershipRemoval(
     return try {
         if (owner.canAct() && fresh?.canRemoveProfile(context.person) == true) {
             val member = fresh.members.single { it.memberIdHex.equals(context.person, ignoreCase = true) }
-            fresh.removeMember(member, refreshAuthorityBeforeCommit = true)
+            fresh.removeMember(member, refreshAuthorityBeforeCommit = true, onStillSending)
         } else {
             if (owner.canAct()) {
                 appState.present(
@@ -376,8 +406,8 @@ private suspend fun performMembershipRemoval(
 
 /**
  * Refreshes authoritative parent state after success while feedback remains owned by the active visit. A removal that
- * MDK is still sending has left this device's roster too, so the parent reads it again, and this page repeats the
- * notice that only the group's own chat would show.
+ * is [stillSending] has left this device's roster too, so the parent reads it again. The group's own notice says how
+ * either one ended, and this page repeats it unless the profile around it has [announced] that notice already.
  */
 @Suppress("LongParameterList")
 internal suspend fun completeMembershipRemoval(
@@ -388,25 +418,26 @@ internal suspend fun completeMembershipRemoval(
     onMembershipChanged: suspend () -> Unit,
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
+    stillSending: Boolean = false,
+    announced: Boolean = false,
 ) {
-    val failure = personProfileFeedback(previousToast, appState.toast)
-    val sending =
-        if (removed || failure != null) null else appState.groupChangeStillSendingNotice(state.removingGroupId)
+    val changed = removed || stillSending
+    val failure = personProfileFeedback(previousToast, appState.toast).takeUnless { changed }
     // The parent profile owns its account-wide refresh even after this child visit has retired.
     try {
-        if (removed || sending != null) onMembershipChanged()
+        if (changed) onMembershipChanged()
     } finally {
         if (state.owner.canAct()) state.removingGroupId = null
     }
     if (state.owner.canAct()) {
         val feedback =
-            if (removed) {
+            if (removed && !announced) {
                 ToastMessage(AppText.Resource(R.string.toast_member_removed), tier = NoticeTier.Confirmation)
             } else {
                 failure
             }
         onFeedback(feedback)
-        sending?.let { appState.presentTransient(it.title, it.detail, it.kind) }
+        if (stillSending && !announced) appState.presentGroupChangeStillSendingOutsideChat()
         state.retry++
         onRetry()
     }

@@ -4,11 +4,8 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -143,7 +140,7 @@ class GroupMemberChangeReplyTest {
             assertNull(controller.appState.toast)
         }
 
-    /** Removals that wait together are sent in one call, so one notice covers them. */
+    /** Removals that wait together are sent in one call, so one notice covers them and each caller learns of it. */
     @Test
     fun removalsSentTogetherAreStillBeingSentWithOneNotice() =
         changing { native, controller ->
@@ -156,9 +153,12 @@ class GroupMemberChangeReplyTest {
             }
             val first = async { controller.removeMember(controller.person(CLEO)) }
             entered.await()
+            val told = mutableListOf<String>()
             val waiting =
                 listOf(ANA, BEN).map { id ->
-                    async(start = CoroutineStart.UNDISPATCHED) { controller.removeMember(controller.person(id)) }
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        controller.removeMember(controller.person(id), onStillSending = { told += id })
+                    }
                 }
             native.onRemove = { ids ->
                 first.await()
@@ -168,6 +168,7 @@ class GroupMemberChangeReplyTest {
             assertTrue(first.await())
             val before = checkNotNull(controller.appState.transientNotice).id
             assertEquals(listOf(false, false), waiting.map { it.await() })
+            assertEquals(listOf(ANA, BEN), told.toList())
             assertEquals(listOf(listOf(CLEO), listOf(ANA, BEN)), native.calls.toList())
             assertStillSending(controller)
             assertEquals(before + 1, controller.appState.transientNotice?.id)
@@ -259,115 +260,4 @@ class GroupMemberChangeReplyTest {
     /** Runs [body] once for each kind of change, each in a fresh group. */
     private fun everyChange(body: suspend (MemberChange, ScriptedRosterNative, ConversationController) -> Unit) =
         MemberChange.entries.forEach { change -> changing { native, controller -> body(change, native, controller) } }
-
-    /** Runs [body] for alice, who shares the group with Ana and Cleo and with Ben, the other admin. */
-    private fun changing(body: suspend CoroutineScope.(ScriptedRosterNative, ConversationController) -> Unit) =
-        runBlocking {
-            val native = ScriptedRosterNative(listOf("alice", ANA, BEN, CLEO))
-            native.admins = listOf("alice", BEN)
-            val controller = readyQueuedRemovalController(native.runtime(), native.roster)
-            try {
-                withTimeout(10_000) {
-                    assertTrue(controller.refreshManagementState())
-                    body(native, controller)
-                }
-            } finally {
-                controller.onCleared()
-            }
-        }
-
-    /** Asserts one confirmation with [title] and no error beside it. */
-    private fun assertDone(
-        controller: ConversationController,
-        title: Int,
-    ) {
-        assertEquals(AppText.Resource(title), controller.appState.transientNotice?.title)
-        assertEquals(TransientNoticeKind.Confirmation, controller.appState.transientNotice?.kind)
-        assertNull(controller.appState.toast)
-    }
-
-    /** Asserts one error with [title] and no notice beside it. */
-    private fun assertFailed(
-        controller: ConversationController,
-        title: Int,
-    ) {
-        assertEquals(AppText.Resource(title), controller.appState.toast?.title)
-        assertNull(controller.appState.transientNotice)
-    }
-
-    /**
-     * Asserts the notice that Chat info also shows while a change is waiting. It has no action, so it offers no Retry,
-     * and there is neither an error nor a success message beside it.
-     */
-    private fun assertStillSending(controller: ConversationController) {
-        assertNull("an error would call the change failed", controller.appState.toast)
-        assertNull(controller.lastMutationError)
-        val notice = checkNotNull(controller.appState.transientNotice)
-        assertEquals(AppText.Resource(R.string.group_pending_commit_sending_title), notice.title)
-        assertEquals(AppText.Resource(R.string.group_pending_commit_sending_body), notice.detail)
-        assertEquals(TransientNoticeKind.Information, notice.kind)
-        assertEquals(ConversationNoticeDestination("alice", "group"), notice.conversation)
-    }
-
-    private companion object {
-        val ANA = "a1".repeat(32)
-        val BEN = "b2".repeat(32)
-        val CLEO = "c3".repeat(32)
-        val DEE = "d4".repeat(32)
-
-        /** How many changes of any kind reached native. */
-        val ScriptedRosterNative.changes: Int get() = calls.size + roleCalls.size
-
-        /** Answers every change with [disposition], and lists it on this device when [shown]. */
-        fun ScriptedRosterNative.answer(
-            disposition: SendAcceptDispositionFfi,
-            shown: Boolean,
-        ) {
-            onRemove = { ids -> remove(ids, disposition, stillListed = if (shown) emptyList() else ids) }
-            onRole = { id, admin -> setRole(id, admin, disposition, shown) }
-        }
-
-        /** Ends every change without a reply, after MDK took it and this device lists it when [shown]. */
-        fun ScriptedRosterNative.loseReply(shown: Boolean) {
-            onRemove = { ids ->
-                if (shown) remove(ids, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
-                throw MarmotKitException.Runtime("private")
-            }
-            onRole = { id, admin ->
-                if (shown) setRole(id, admin, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
-                throw MarmotKitException.Runtime("private")
-            }
-        }
-
-        /** The listed person with [id]. */
-        fun ConversationController.person(id: String) = members.single { it.memberIdHex == id }
-    }
-
-    /** One change to one person, with the words for its end: [done] when a relay has it, [failed] when it failed. */
-    private enum class MemberChange(
-        val done: Int,
-        val failed: Int,
-        val run: suspend (ConversationController) -> Boolean,
-    ) {
-        REMOVE(
-            R.string.toast_member_removed,
-            R.string.toast_couldnt_remove_member,
-            { it.removeMember(it.person(ANA)) },
-        ),
-        MAKE_ADMIN(
-            R.string.toast_admin_added,
-            R.string.toast_couldnt_update_admin,
-            { it.setMemberAdmin(it.person(ANA), admin = true) },
-        ),
-        REMOVE_ADMIN(
-            R.string.toast_admin_removed,
-            R.string.toast_couldnt_update_admin,
-            { it.setMemberAdmin(it.person(BEN), admin = false) },
-        ),
-        STEP_DOWN(
-            R.string.toast_admin_removed,
-            R.string.toast_couldnt_update_admin,
-            { it.stepDownAsAdmin() },
-        ),
-    }
 }

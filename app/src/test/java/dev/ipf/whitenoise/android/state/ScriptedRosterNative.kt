@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.PeerPqKeyAlertFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -35,6 +36,9 @@ internal class ScriptedRosterNative(
 
     /** Real public keys by member id, for a test that shows or copies one. Everyone else gets a placeholder. */
     @Volatile var npubs = emptyMap<String, String>()
+
+    /** Runs whenever the group is read again, so a test can change the app while that read is still on its way. */
+    @Volatile var onRead: () -> Unit = {}
 
     @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
 
@@ -128,6 +132,7 @@ internal class ScriptedRosterNative(
                     accountRef: String,
                     groupIdHex: String,
                 ): GroupDetailsFfi {
+                    onRead()
                     if (!readable) throw MarmotKitException.Runtime("unreadable")
                     return state().details
                 }
@@ -138,6 +143,7 @@ internal class ScriptedRosterNative(
                     groupIdHex: String,
                 ): GroupConversationSnapshotFfi {
                     reads += 1
+                    onRead()
                     if (!readable) throw MarmotKitException.Runtime("unreadable")
                     return state().let { GroupConversationSnapshotFfi(it.details, it.managementState) }
                 }
@@ -159,6 +165,15 @@ internal class ScriptedRosterNative(
                     accountRef: String,
                     groupIdHex: String,
                 ) = true
+
+                /** Continue on the undelivered warning always succeeds. */
+                override suspend fun acknowledgeGroupCommitUndelivered(
+                    accountRef: String,
+                    groupIdHex: String,
+                ) = true
+
+                /** Nobody's keys have changed. */
+                override suspend fun peerPqKeyAlerts(accountRef: String) = emptyList<PeerPqKeyAlertFfi>()
 
                 /** No delivery is tracked for this group. */
                 override suspend fun groupCommitDelivery(

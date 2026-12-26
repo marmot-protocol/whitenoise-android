@@ -43,6 +43,7 @@ internal class GroupRosterChangeQueue {
     private class Ticket(
         mutation: OptimisticGroupRosterMutation,
         val waited: Boolean,
+        val onStillSending: () -> Unit,
     ) {
         var mutation by mutableStateOf(mutation)
         var inviteHandedOff by mutableStateOf(false)
@@ -72,16 +73,20 @@ internal class GroupRosterChangeQueue {
         return pendingCount < MAX_PENDING_ROSTER_CHANGES
     }
 
-    /** Publishes locally before invoking [onAdmitted]. The executor returns one outcome for every confirmed action. */
+    /**
+     * Publishes locally before invoking [onAdmitted]. The executor returns one outcome for every confirmed action, and
+     * [onStillSending] runs before this one returns when MDK keeps it, also when it went out with an earlier entry.
+     */
     suspend fun submit(
         owner: GroupRosterQueueOwner,
         mutation: OptimisticGroupRosterMutation,
         onAdmitted: () -> Unit = {},
+        onStillSending: () -> Unit = {},
         execute: suspend (GroupRosterChangeTurn, refreshAuthority: Boolean) -> GroupRosterChangeResult,
     ): Boolean {
         if (!canAdmit(owner)) return false
         val lane = lanes.getOrPut(owner, ::Lane)
-        val ticket = Ticket(mutation, waited = lane.tickets.isNotEmpty())
+        val ticket = Ticket(mutation, waited = lane.tickets.isNotEmpty(), onStillSending)
         lane.tickets += ticket
         try {
             onAdmitted()
@@ -106,7 +111,7 @@ internal class GroupRosterChangeQueue {
                 check(result.confirmed.size == batch.size)
                 lane.authorityUncertain = result.authorityUncertain
                 batch.zip(result.confirmed).forEach { (item, confirmed) ->
-                    if (item.result == null) settle(lane, item, confirmed)
+                    if (item.result == null) settle(lane, item, confirmed, result.stillSending)
                 }
             } finally {
                 val unconfirmed = batch.filter { it.result == null }
@@ -176,12 +181,14 @@ internal class GroupRosterChangeQueue {
         }
     }
 
-    /** Publishes the result, drops its optimistic ticket and wakes its original waiting caller. */
+    /** Publishes the result, drops its optimistic ticket and wakes its waiting caller, told first of a kept change. */
     private fun settle(
         lane: Lane,
         ticket: Ticket,
         outcome: Boolean,
+        stillSending: Boolean = false,
     ) {
+        if (stillSending) ticket.onStillSending()
         ticket.result = outcome
         lane.tickets.remove(ticket)
         ticket.turn.complete(Unit)

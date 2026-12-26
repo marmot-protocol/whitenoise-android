@@ -16,7 +16,8 @@ internal suspend fun ConversationController.reconcileAdminChange(
     }
     if (ownsRosterChange(owner)) {
         when {
-            confirmed == true -> presentAdminCommitOutcome(GroupAdministrationCommitOutcome.COMMITTED, change.admin)
+            confirmed == true ->
+                presentAdminCommitOutcome(owner, GroupAdministrationCommitOutcome.COMMITTED, change.admin)
             failure != null -> recordAdminChangeFailure(failure, uncertain = confirmed == null)
             confirmed == null ->
                 presentUnconfirmedRosterChange(R.string.toast_couldnt_update_admin, ADMIN_UPDATE_OPERATION)
