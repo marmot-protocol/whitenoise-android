@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -15,7 +17,11 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_MEMBER
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
@@ -33,12 +39,14 @@ import java.io.ByteArrayOutputStream
 class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
     private val direct = InvitedProfileFixture(image = ::publishedImage)
     private val group = InvitedProfileFixture(directMessage = false, image = ::publishedImage)
+    private val people = ChatPictureStage(composeRule)
     private var conversation: ConversationController? = null
 
     /** Closes the open chat and restores the process-wide image loader. */
     @After
     fun tearDown() {
         conversation?.onCleared()
+        people.close()
         group.close()
         direct.close()
     }
@@ -63,6 +71,26 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
     /** Chat info of the same group while the user is in it, whose picture the frame above withholds. */
     @Test
     fun joinedChatInfoLight() = captureChatInfo(group.accepted(), setOf(GROUP_PICTURE_URL), "chat_info_joined_light")
+
+    /**
+     * New group with two people of a group the user left. Hana is also in a joined group, and only her picture is
+     * requested.
+     */
+    @Test
+    fun newGroupPeopleLight() {
+        val chat = people.open(direct = false, image = ::publishedImage, otherMemberKnown = true) { left() }
+        people.attachChatList(chat.group)
+        people.knownFrom(chat.group, INVITER, OTHER_MEMBER)
+        people.knownFrom(people.otherGroup(), OTHER_MEMBER)
+        composeRule.setContent {
+            people.fixture.Shell(conversation = null) {
+                Page { NewGroupRecipientPickerScreen(people.fixture.state, remember { mutableStateListOf() }, {}, {}) }
+            }
+        }
+        settle()
+        assertEquals(setOf(OTHER_PICTURE_URL), people.checks.all())
+        capture("new_group_people_light")
+    }
 
     /** Records the rows of Archived in [look]. Only the joined group asks for its picture. */
     private fun captureArchived(

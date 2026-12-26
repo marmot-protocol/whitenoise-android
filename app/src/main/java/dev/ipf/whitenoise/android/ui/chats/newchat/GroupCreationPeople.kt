@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.picturesOf
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
 /** Uses the latest identity details, with a shortened key when no search subtitle is supplied. */
@@ -21,6 +22,7 @@ internal fun groupPickerPerson(
     ),
     subtitle,
     selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
+    appState.picturesOf(candidate),
 )
 
 /**
@@ -90,7 +92,8 @@ internal fun rememberNewMessagePeople(
                 matches
             }
         displayed.map { person ->
-            NewMessagePerson(
+            listedPerson(
+                appState,
                 candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
                 subtitle =
                     if (addressFallback) {
@@ -98,10 +101,21 @@ internal fun rememberNewMessagePeople(
                     } else {
                         appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
                     },
-                avatarUrl =
-                    appState.contactAvatarSource(person.accountIdHex)
-                        ?: ProfileSanitizer.protocolImageUrl(person.searchProfile?.picture),
             )
         }
     }
 }
+
+/** One listed person with the user's own photo of them, or the picture of their profile or search result. */
+internal fun listedPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    subtitle: String?,
+): NewMessagePerson =
+    NewMessagePerson(
+        candidate,
+        subtitle,
+        appState.contactAvatarSource(candidate.accountIdHex)
+            ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+        appState.picturesOf(candidate),
+    )

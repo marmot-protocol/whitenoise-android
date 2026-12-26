@@ -450,7 +450,7 @@ private fun NewMessageAccountScreen(
             identifierQuery = identifierQuery,
             resolutionHex = resolution.resolvedHex,
             resolvedHex = resolvedHex,
-            matches = matches,
+            matches = rememberKnownFromChats(appState, matches),
             addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null,
             addressResultLabel = stringResource(R.string.user_search_address_result),
         )

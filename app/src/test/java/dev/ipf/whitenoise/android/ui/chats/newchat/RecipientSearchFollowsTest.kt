@@ -46,7 +46,8 @@ class RecipientSearchFollowsTest {
         val carol = RecipientSearch.Candidate("c".repeat(64), "Carol", "npub1carol", isFollowing = true)
         val fresh = bob.copy(displayName = "Bob (new name)")
         val rows = withDirectoryResults(listOf(bob.copy(isFollowing = true)), listOf(fresh, carol))
-        assertEquals(listOf(fresh.copy(isFollowing = true), carol.copy(isDirectoryOnly = true)), rows)
+        val expected = listOf(fresh.copy(isFollowing = true), carol.copy(isDirectoryOnly = true))
+        assertEquals("both were looked up", expected.map { it.copy(isLookedUp = true) }, rows)
         assertFalse(withDirectoryResults(listOf(bob), listOf(fresh.copy(isFollowing = true))).single().isFollowing)
         assertFalse(withDirectoryResults(emptyList(), listOf(carol), followsUnchanged = false).single().isFollowing)
     }

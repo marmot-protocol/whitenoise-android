@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -245,23 +246,28 @@ internal fun WhiteNoisePickerRow(
                 )
             else -> Modifier.toggleable(value = false, enabled = item.enabled, role = Role.Button) { onSelect(item.id) }
         }
-    PersonRow(
-        index = index,
-        count = count,
-        title = item.title,
-        subtitle = null,
-        avatarSeed = item.avatarSeed,
-        officialAccount = item.officialAccount,
-        avatarUrl = item.avatarUrl,
-        allowRemoteAvatarFetch = item.allowRemoteAvatarFetch,
-        avatarDomain = MediaTrustDomain.Unique,
-        modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
-        enabled = item.enabled,
-        selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
-    )
+    WithPicturePermission(item.pictures) {
+        PersonRow(
+            index = index,
+            count = count,
+            title = item.title,
+            subtitle = null,
+            avatarSeed = item.avatarSeed,
+            officialAccount = item.officialAccount,
+            avatarUrl = item.avatarUrl,
+            allowRemoteAvatarFetch = item.allowRemoteAvatarFetch,
+            avatarDomain = MediaTrustDomain.Unique,
+            modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
+            enabled = item.enabled,
+            selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
+        )
+    }
 }
 
-/** One selectable entity: a stable id, its display title and an avatar identity. */
+/**
+ * One selectable entity: a stable id, its display title and an avatar identity. [pictures] is the permission for a
+ * person known only from chats.
+ */
 data class WhiteNoisePickerItem(
     val id: String,
     val title: String,
@@ -273,6 +279,7 @@ data class WhiteNoisePickerItem(
     val officialAccount: String? = null,
     val allowRemoteAvatarFetch: Boolean = true,
     val searchNpub: String? = null,
+    val pictures: PicturePermission? = null,
 ) {
     companion object {
         /** A person has an explicit account even when the selection ID uses a different case. */
@@ -283,6 +290,7 @@ data class WhiteNoisePickerItem(
             id: String = accountIdHex,
             allowRemoteAvatarFetch: Boolean = true,
             searchNpub: String? = null,
+            pictures: PicturePermission? = null,
         ): WhiteNoisePickerItem =
             WhiteNoisePickerItem(
                 id = id,
@@ -292,6 +300,7 @@ data class WhiteNoisePickerItem(
                 officialAccount = accountIdHex,
                 allowRemoteAvatarFetch = allowRemoteAvatarFetch,
                 searchNpub = searchNpub,
+                pictures = pictures,
             )
     }
 }

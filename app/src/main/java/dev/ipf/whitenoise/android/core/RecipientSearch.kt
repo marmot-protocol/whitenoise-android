@@ -30,6 +30,25 @@ object RecipientSearch {
         ) : Source
     }
 
+    /**
+     * Marks someone the user knows only from their chats, which therefore decide about the picture (#6279).
+     * [withheldByChatIdHex] is set while every one of those chats withholds its pictures, and names one of them.
+     */
+    data class KnownFromChats(
+        val withheldByChatIdHex: String?,
+    ) {
+        /** This mark as text for a saved selection. */
+        internal fun toSaved(): String = withheldByChatIdHex ?: JOINED
+
+        companion object {
+            private const val JOINED = "joined"
+
+            /** The mark [saved] stands for, or null when it is blank. */
+            internal fun fromSaved(saved: String): KnownFromChats? =
+                saved.takeIf(String::isNotBlank)?.let { text -> KnownFromChats(text.takeUnless { it == JOINED }) }
+        }
+    }
+
     data class Candidate(
         val accountIdHex: String,
         val displayName: String,
@@ -50,7 +69,14 @@ object RecipientSearch {
         val isDirectoryOnly: Boolean = false,
         /** True when the active account gave this person a private nickname. */
         val hasNickname: Boolean = false,
+        /** True when the user looked this person up in the directory or by their key, known before or not. */
+        val isLookedUp: Boolean = false,
+        /** Null for someone the user knows in another way, whose picture always loads. */
+        val knownFromChats: KnownFromChats? = null,
     ) {
+        /** Whether this person's picture may be requested where they are listed. */
+        internal val mayRequestPicture: Boolean get() = knownFromChats?.withheldByChatIdHex == null
+
         /**
          * Someone the user has a chat or group with, follows or nicknamed. MDK keeps the profiles a directory
          * search finds, so being on this device does not by itself mean the user knows the person.
@@ -210,6 +236,7 @@ object RecipientSearch {
                         searchRadius = remote.searchRadius,
                         searchMatchedField = remote.searchMatchedField,
                         isFollowing = remote.isFollowing,
+                        isLookedUp = remote.isLookedUp,
                     )
                 } ?: candidate
             }
