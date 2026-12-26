@@ -38,6 +38,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -254,6 +255,71 @@ class DeviceLinkReviewGateTest {
         // The chat-list Devices window must NOT remount over the navigated Sign-ins to review screen.
         compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertDoesNotExist()
         app.signInAlerts.clearSignInReview()
+    }
+
+    /**
+     * When a chat-list Devices overlay is open and a sign-in review request routes to Settings, the overlay requests
+     * close and does not steal the one-shot review request, so Settings' Devices screen lands on Sign-ins to review.
+     */
+    @Test fun chatListDevicesOverlayClosesAndDoesNotStealSignInReviewFromSettings() {
+        val account = "personal"
+        val native =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "toString" -> "OverlaySignInReviewTestProxy"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> error("Simulated unavailable call: ${method.name}")
+                }
+            } as MarmotInterface
+        val summary = AccountSummaryFfi(account, "aa".repeat(32), true, false, false, true, false)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { summary.accountIdHex },
+                accounts = listOf(summary),
+                activeAccountRef = account,
+                initialMarmotRuntime = AppMarmotRuntime("overlay-signin-review-test", native),
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        app.signInAlerts.clearSignInReview()
+        var overlayOpen by mutableStateOf(true)
+        var overlayCloseRequests = 0
+        var settingsDevicesOpen by mutableStateOf(false)
+        compose.setContent {
+            WhiteNoiseTheme {
+                // Chats underlay is composed before Settings, matching SettingsRouteMotion.
+                if (overlayOpen) {
+                    DeviceLinkDevicesWindow(app, onClose = { overlayCloseRequests++ })
+                }
+                SignInDevicesRequestEffect(app, onOpen = { settingsDevicesOpen = true })
+                if (settingsDevicesOpen) {
+                    LinkedDevicesScreen(app, onBack = { settingsDevicesOpen = false })
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertDoesNotExist()
+
+        // Route a sign-in review request while the underlay overlay is still composed.
+        app.signInAlerts.requestDevices(account, linkReportGeneration = app.runtimeGeneration)
+        val req = requireNotNull(app.signInAlerts.devicesRequest)
+        app.signInAlerts.updateDevicesRequest(req, req.copy(accountOpened = true))
+        compose.waitForIdle()
+
+        assertTrue("Chat-list Devices overlay must request close on sign-in review routing", overlayCloseRequests > 0)
+        assertTrue("Settings Devices screen must open for the sign-in review request", settingsDevicesOpen)
+        // Even before the underlay finishes closing, Settings must be the screen showing Sign-ins to review.
+        overlayOpen = false
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_PAGE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(LINKED_DEVICES_LIST_TAG).assertDoesNotExist()
+        assertNull(app.signInAlerts.signInReviewRequest)
     }
 
     /** Reads both profiles, opens the notice for profile "b"'s request and shows it while [active] picks the branch. */

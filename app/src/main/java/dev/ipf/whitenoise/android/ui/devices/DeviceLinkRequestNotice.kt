@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +48,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.DeviceLinkRequestWatcher
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isOpen
+import dev.ipf.whitenoise.android.state.signInAlerts
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
@@ -223,6 +225,13 @@ internal fun DeviceLinkDevicesWindow(
     onClose: () -> Unit,
     onOpenChat: ((ChatListItem) -> Unit)? = null,
 ) {
+    val currentOnClose = rememberUpdatedState(onClose)
+    val signInAlerts = appState.signInAlerts
+    LaunchedEffect(signInAlerts.devicesRequest, signInAlerts.signInReviewRequest) {
+        if (signInAlerts.devicesRequest != null || signInAlerts.signInReviewRequest != null) {
+            currentOnClose.value()
+        }
+    }
     DeviceFullScreenDialog(onDismiss = onClose) {
         LinkedDevicesScreen(
             appState,
@@ -234,6 +243,7 @@ internal fun DeviceLinkDevicesWindow(
                         openChat(chat)
                     }
                 },
+            consumeSignInReviewRequest = false,
         )
     }
 }

@@ -77,13 +77,14 @@ internal fun LinkedDevicesScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     onOpenChat: ((ChatListItem) -> Unit)? = null,
+    consumeSignInReviewRequest: Boolean = true,
 ) {
     val controller = rememberDeviceLinkController(appState)
     val management = rememberDeviceManagement(appState)
     if (controller == null || management == null) {
         LinkedDevicesContent(LinkedDeviceRosterState(), onBack)
     } else {
-        LinkedDevicesPages(appState, controller, management, onBack, onOpenChat)
+        LinkedDevicesPages(appState, controller, management, onBack, onOpenChat, consumeSignInReviewRequest)
     }
 }
 
@@ -98,13 +99,15 @@ internal fun LinkedDevicesPages(
     management: DeviceManagement,
     onBack: () -> Unit,
     onOpenChat: ((ChatListItem) -> Unit)?,
+    consumeSignInReviewRequest: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     val key = controller.accountRef to appState.runtimeGeneration
     val auth = rememberLinkedDevicesAuth(appState, controller, key)
     val activity = rememberDeviceLinkActivity(appState, controller.accountRef)
     var page by rememberSaveable(key, stateSaver = LinkedDevicesPageSaver) { mutableStateOf(LinkedDevicesPage()) }
-    LaunchedEffect(key, appState.signInAlerts.signInReviewRequest) {
+    LaunchedEffect(key, consumeSignInReviewRequest, appState.signInAlerts.signInReviewRequest) {
+        if (!consumeSignInReviewRequest) return@LaunchedEffect
         val open = appState.signInAlerts.consumeSignInReview(controller.accountRef, appState.runtimeGeneration)
         if (open) page = LinkedDevicesPage(showSignInReview = true)
     }
