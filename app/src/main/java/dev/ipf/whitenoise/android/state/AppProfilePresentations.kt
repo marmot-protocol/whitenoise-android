@@ -240,6 +240,12 @@ internal class AppProfilePresentations(
         requestProfile(id)
     }
 
+    /** Checks whether a queued refresh still belongs to the viewer whose relays it would use. */
+    private fun ownsProfileRefresh(
+        epoch: Long,
+        account: String?,
+    ): Boolean = profileCacheLifetime.isCurrent(epoch) && activeAccountRef == account
+
     /** Starts a latest-wins profile refresh for one account presentation. */
     fun requestProfile(accountIdHex: String) {
         val id = accountIdHex.trim().takeIf { it.isNotEmpty() } ?: return
@@ -247,14 +253,12 @@ internal class AppProfilePresentations(
         // This only schedules off-main binding work; render/timeline callers stay non-blocking.
         ensureProfileMaterialized(id, includeMissingIdentity = true)
         if (!profileRefreshGate.tryStart(id, System.currentTimeMillis())) return
-        // Snapshot the cache epoch now, before the job is queued. A switch or
-        // sign-out can clear the caches in the gap before this coroutine starts,
-        // so the staleness check must compare against the epoch at request time,
-        // not whatever it has become by the time the body runs.
+        // Bind queued work to the viewer and cache lifetime at request time.
         val requestEpoch = profileCacheLifetime.capture()
+        val account = activeAccountRef
         profileScope.launch {
             profileRefreshFanoutGate.withPermit {
-                refreshProfile(id, requestEpoch)
+                refreshProfile(id, requestEpoch, account)
             }
         }
     }
@@ -300,11 +304,13 @@ internal class AppProfilePresentations(
     suspend fun refreshProfile(
         accountIdHex: String,
         epoch: Long = profileCacheLifetime.capture(),
+        account: String? = activeAccountRef,
     ) {
         var hydrated = false
         var completedNormally = false
         val profile =
             try {
+                if (!ownsProfileRefresh(epoch, account)) return
                 val result =
                     runCatching {
                         if (profileReader != null) {
@@ -313,14 +319,11 @@ internal class AppProfilePresentations(
                         } else {
                             marmotIo {
                                 val activeAccountRelays =
-                                    activeAccountRef
+                                    account
                                         ?.let { runCatchingCancellable { accountNip65Relays(it) }.getOrNull() }
                                         .orEmpty()
-                                val relays =
-                                    profileLookupRelays(
-                                        bootstrapRelays = MarmotClient.bootstrapRelays,
-                                        activeAccountRelays = activeAccountRelays,
-                                    )
+                                val relays = profileLookupRelays(MarmotClient.bootstrapRelays, activeAccountRelays)
+                                if (!ownsProfileRefresh(epoch, account)) return@marmotIo null
                                 refreshProfile(accountIdHex, relays)
                                 userProfile(accountIdHex)
                             }
@@ -347,7 +350,7 @@ internal class AppProfilePresentations(
             // while this refresh was in flight, so we don't repopulate them with
             // the previous account's data.
             withContext(Dispatchers.Main.immediate) {
-                if (profileCacheLifetime.isCurrent(epoch)) {
+                if (ownsProfileRefresh(epoch, account)) {
                     publishNpubPresentation(accountIdHex, canonicalNpub)
                     if (!hasProfileData) return@withContext
                     val current =

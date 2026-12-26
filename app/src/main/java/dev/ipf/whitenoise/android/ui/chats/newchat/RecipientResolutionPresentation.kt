@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.missingRetainedRosters
+import dev.ipf.whitenoise.android.state.networkDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.readRetainedPickerMembersLocally
 
 /**
@@ -98,4 +99,10 @@ internal fun rememberSurvivingRecipientChats(
             .orEmpty()
             .filterNot { it.group.archived }
     }
+}
+
+/** Browsing stored chats can hydrate a local name without queuing a relay lookup for everyone found there. */
+internal fun WhiteNoiseAppState.localSuggestedName(id: String): String? {
+    val nickname = contactNickname(id)
+    return nickname ?: profiles.networkDisplayNameOrNull(id, refreshOnMiss = false)
 }

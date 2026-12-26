@@ -73,11 +73,7 @@ internal class ConversationAccountDevices(
         get() {
             val account = controller.conversationAccountRef ?: return null
             val group = controller.group.groupIdHex
-            val canRead =
-                controller.isSelfMember &&
-                    controller.ownsAccountDevicesRead() &&
-                    controller.acceptsConversationActionOwner(account, group)
-            if (!canRead) return null
+            if (!controller.isSelfMember || !controller.ownsAccountDevicesRead()) return null
             return AccountDevicesReadRevision(
                 owner =
                     AccountDevicesReadOwner(

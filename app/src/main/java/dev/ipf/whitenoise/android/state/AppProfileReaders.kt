@@ -18,9 +18,12 @@ internal fun AppProfilePresentations.networkDisplayName(accountIdHex: String): S
 }
 
 /** The published or local account name for [accountIdHex], or null when only its public key could name it. */
-internal fun AppProfilePresentations.networkDisplayNameOrNull(accountIdHex: String): String? {
+internal fun AppProfilePresentations.networkDisplayNameOrNull(
+    accountIdHex: String,
+    refreshOnMiss: Boolean = true,
+): String? {
     profileDisplayName(accountIdHex)?.let { return it }
-    requestProfile(accountIdHex)
+    if (refreshOnMiss) requestProfile(accountIdHex)
     val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
     return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }

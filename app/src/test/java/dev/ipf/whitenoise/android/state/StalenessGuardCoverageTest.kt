@@ -148,7 +148,14 @@ class StalenessGuardCoverageTest {
                         "return current === sending.runtime",
                     ),
                 "AppProfilePresentations.kt:refreshProfile" to
-                    listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
+                    listOf(
+                        "profileCacheLifetime.capture",
+                        "if (!ownsProfileRefresh(epoch, account)) return\n",
+                        "if (!ownsProfileRefresh(epoch, account)) return@marmotIo null",
+                        "if (ownsProfileRefresh(epoch, account)) {",
+                    ),
+                "AppProfilePresentations.kt:ownsProfileRefresh" to
+                    listOf("profileCacheLifetime.isCurrent(epoch)", "activeAccountRef == account"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to

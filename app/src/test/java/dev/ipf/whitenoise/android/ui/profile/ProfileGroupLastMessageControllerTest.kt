@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
 import kotlinx.coroutines.CompletableDeferred
@@ -458,6 +459,93 @@ class ProfileGroupLastMessageControllerTest {
             controller.start(backgroundScope, CONTEXT)
             runCurrent()
             assertEquals("expiring", controller.shownMessageId())
+            advanceTimeBy(DEADLINE_MILLIS)
+            runCurrent()
+            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+        }
+
+    /** Two live transcript arrivals do not restart a read that already includes the later one. */
+    @Test
+    fun theConfirmingReadCanIncludeTwoNewLoadedMessages() =
+        runTest {
+            val first = found("first", "First")
+            val second = found("next", "Next")
+            val latest = found("top", "Top")
+            val pending = CompletableDeferred<ProfileGroupLastMessageResult>()
+            var reads = 0
+            val controller =
+                controller(loaded = first) { _, _ ->
+                    reads++
+                    pending.await()
+                }
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            controller.applyLoadedAnswer(second)
+            assertEquals(second.messageIdHex, controller.shownMessageId())
+            controller.applyLoadedAnswer(latest)
+            runCurrent()
+            assertEquals(1, reads)
+
+            pending.complete(latest)
+            runCurrent()
+            assertEquals(1, reads)
+            assertEquals(latest.messageIdHex, controller.shownMessageId())
+        }
+
+    /** The mount can change before the loaded observer sees it; read settlement still rejects the old preview. */
+    @Test
+    fun completionChecksTheLoadedAnswerBeforeItsObserverRuns() =
+        runTest {
+            val first = found("first", "First")
+            val latest = found("latest", "Latest")
+            var loaded = first
+            val pending = CompletableDeferred<ProfileGroupLastMessageResult>()
+            val replacement = CompletableDeferred<ProfileGroupLastMessageResult>()
+            var reads = 0
+            val controller =
+                ProfileGroupLastMessageController(
+                    loaded = first,
+                    loadedNow = { loaded },
+                    find = { _, _ -> if (++reads == 1) pending.await() else replacement.await() },
+                    canApply = { true },
+                )
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            loaded = latest
+
+            pending.complete(first)
+            runCurrent()
+            assertEquals(2, reads)
+            assertEquals(latest.messageIdHex, controller.shownMessageId())
+            replacement.complete(latest)
+            runCurrent()
+            assertEquals(latest.messageIdHex, controller.shownMessageId())
+        }
+
+    /** The deadline follows a newer loaded answer while its confirmation is still pending. */
+    @Test
+    fun aReplacementLoadedAnswerExpiresWhileItsConfirmationIsHeld() =
+        runTest {
+            val first = found("first", "First")
+            val replacement = found("latest", "Latest", expiresAtMillis = DEADLINE_MILLIS)
+            val controller =
+                ProfileGroupLastMessageController(
+                    find = { _, _ -> awaitCancellation() },
+                    canApply = { true },
+                    nowMillis = { testScheduler.currentTime },
+                    loaded = first,
+                )
+            backgroundScope.launch { controller.expireLoadedAnswer() }
+            controller.start(backgroundScope, CONTEXT)
+            runCurrent()
+            val arrival = ProfileLastMessagePosition(replacement.timelineAt, replacement.messageIdHex)
+            controller.refreshForNewMessage(arrival)
+            assertEquals(first.messageIdHex, controller.shownMessageId())
+            controller.applyLoadedAnswer(replacement)
+            Snapshot.sendApplyNotifications()
+            runCurrent()
+            assertEquals(replacement.messageIdHex, controller.shownMessageId())
+
             advanceTimeBy(DEADLINE_MILLIS)
             runCurrent()
             assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)

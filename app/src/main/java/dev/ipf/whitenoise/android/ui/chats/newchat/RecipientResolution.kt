@@ -13,7 +13,8 @@ import dev.ipf.whitenoise.android.core.RecipientReference
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
+import dev.ipf.whitenoise.android.state.currentProjectedItems
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
@@ -141,19 +142,18 @@ internal fun rememberRecipientCandidates(
     val chatsController =
         appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
     val ownsChats = chatsController != null
+    val offWindowEvents = appState.runtimeMirrors.offWindowEvents
     val holder =
         rememberProfileAccountWideGroups(
             appState,
             enabled = ownsChats,
-            refreshRevision = appState.runtimeMirrors.offWindowEvents.actions,
+            refreshRevision = offWindowEvents.actions + offWindowEvents.revision,
         )
     val accountWide = holder.current()
     val chatsRevision = chatsController?.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
     val invalidationRevision = chatsController?.memberFetches?.invalidationRevision
     val blocks = appState.runtimeMirrors.blocks
-    val blockRevision = blocks.revision
-    val blocksAvailable = blocks.available
     // Keyed on the missing set and invalidation counter so a failed reread retries on the next invalidation.
     val withoutMembers =
         remember(accountWide.snapshot, rosterRevision, invalidationRevision) {
@@ -178,13 +178,9 @@ internal fun rememberRecipientCandidates(
             chatsRevision,
             rosterRevision,
             invalidationRevision,
-            blockRevision,
-            blocksAvailable,
         ) {
-            chatsController
-                ?.let { controller ->
-                    mergeForwardTargets(controller.forwardTargets(), olderChats).filterNot { it.group.archived }
-                }.orEmpty()
+            val retained = chatsController?.currentProjectedItems().orEmpty()
+            mergeForwardTargets(retained, olderChats).filterNot { it.group.archived }
         }
     return remember(activeChats, activeAccountIdHex, appState.profileRevisionForCompose) {
         deriveRecipientCandidates(appState, activeAccountIdHex, activeChats)
@@ -214,13 +210,12 @@ private fun deriveRecipientCandidates(
     deriveRecipientCandidates(
         chatListItems = activeChats,
         activeAccountIdHex = activeAccountIdHex,
-        displayName = appState::displayName,
+        displayName = { id ->
+            appState.localSuggestedName(id) ?: appState.defaultPseudonymOrNull(id) ?: appState.shortNpub(id)
+        },
         npub = appState::npubForDisplay,
     ).map { candidate ->
-        candidate.copy(
-            // The flag reads displayName's own authored layer, so local account labels and notification hints agree.
-            displayNameIsRealName = appState.authoredDisplayNameOrNull(candidate.accountIdHex) != null,
-        )
+        candidate.copy(displayNameIsRealName = appState.localSuggestedName(candidate.accountIdHex) != null)
     }
 
 internal fun canSubmitNewChatSheet(

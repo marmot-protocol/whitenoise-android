@@ -8,7 +8,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
+import dev.ipf.marmotkit.ChatListRowFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
@@ -20,6 +23,7 @@ import dev.ipf.whitenoise.android.state.applyLocalGroupProjection
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
+import dev.ipf.whitenoise.android.state.noteOffWindowChatEvent
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRow
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -37,6 +41,7 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,6 +63,7 @@ class RecipientSuggestionsAllChatsTest {
         states.forEach {
             it.runtimeMirrors.blocks.stop()
             it.mutationsScope.cancel()
+            it.profileScope.cancel()
         }
     }
 
@@ -204,6 +210,73 @@ class RecipientSuggestionsAllChatsTest {
         }
         composeRule.waitForIdle()
         assertEquals(setOf(PEER_A, PEER_B), suggestedPeople().toSet())
+    }
+
+    /** A native join can refresh the suggestions even when the newly joined chat stays outside the window. */
+    @Test
+    fun aNativeJoinOutsideTheWindowAddsItsPeople() {
+        var joined = false
+        val state =
+            suggestionsState(presented = {
+                if (joined) {
+                    listOf(presentedRow(LOADED), olderRow("Joined", archived = false))
+                } else {
+                    listOf(presentedRow(LOADED))
+                }
+            })
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { listReads == 1 }
+        assertEquals(listOf(PEER_A), suggestedPeople())
+        val retainedRevision = controller.materializedGroupsRevision
+        val events = state.runtimeMirrors.offWindowEvents
+        val eventRevision = events.revision
+        composeRule.runOnIdle {
+            joined = true
+            state.noteOffWindowChatEvent(MarmotEventFfi.GroupJoined(ACCOUNT_HEX, ACCOUNT_REF, OLDER))
+        }
+
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            events.revision == eventRevision + 1 && listReads == 2 && suggestedPeople() == listOf(PEER_A, PEER_B)
+        }
+        assertEquals(retainedRevision, controller.materializedGroupsRevision)
+        assertFalse(controller.containsGroup(OLDER))
+    }
+
+    /** Retained chats suggest people even when an invite, departure or cold block list bars forwarding. */
+    @Test
+    fun retainedSuggestionsDoNotDependOnForwardEligibility() {
+        val direct = chatRow(LOADED).copy(conversationKind = ChatConversationKindFfi.DIRECT, groupName = "")
+        val state = suggestionsState(olderArchived = true, retainedRow = direct)
+        val controller = controllers.single()
+        val left = group(LEFT).copy(selfMembership = SelfMembershipFfi.REMOVED, welcomerAccountIdHex = PEER_B)
+        val invite = group(INVITED).copy(pendingConfirmation = true, welcomerAccountIdHex = PEER_C)
+        controller.applyChatListRow(chatRow(LEFT).copy(conversationKind = ChatConversationKindFfi.GROUP))
+        controller.applyLocalGroupDetails(left, roster(PEER_B))
+        controller.applyChatListRow(
+            chatRow(INVITED).copy(conversationKind = ChatConversationKindFfi.GROUP, pendingConfirmation = true),
+        )
+        controller.applyLocalGroupDetails(invite, roster(PEER_C))
+        state.runtimeMirrors.blocks.stop()
+        assertTrue(state.runtimeMirrors.blocks.isBlockedOrUnresolved(ACCOUNT_REF, PEER_A))
+        assertEquals(emptyList<String>(), controller.forwardTargets().map { it.group.groupIdHex })
+
+        collect(state)
+        assertEquals(setOf(PEER_A, PEER_B, PEER_C), suggestedPeople().toSet())
+    }
+
+    /** Older suggestions hydrate local names without queuing a relay refresh for every unseen contact. */
+    @Test
+    fun anOlderSuggestionHydratesItsNameWithoutUsingRelays() {
+        val requests = mutableSetOf<String>()
+        val state = suggestionsState(profileRefresh = { requests += it })
+        collect(state)
+
+        composeRule.waitUntil(WAIT_MS) {
+            suggestions.any { it.accountIdHex == PEER_B && it.displayName == "Older peer" }
+        }
+        composeRule.runOnIdle { assertFalse(PEER_B in requests) }
     }
 
     /** Share user fills a retained roster invalidated behind it while the chat list stays hidden. */
@@ -438,6 +511,8 @@ class RecipientSuggestionsAllChatsTest {
         olderArchived: Boolean = false,
         olderRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_B) },
         retainedRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_A) },
+        retainedRow: ChatListRowFfi = chatRow(LOADED),
+        profileRefresh: suspend (String) -> Unit = {},
         presented: suspend () -> List<PresentedChatRowFfi> = {
             listOf(presentedRow(LOADED), olderRow(olderName, olderArchived))
         },
@@ -445,6 +520,7 @@ class RecipientSuggestionsAllChatsTest {
         val state =
             emptyAppState(
                 profiles = mutableMapOf(PEER_A to profile("Retained peer"), PEER_B to profile("Older peer")),
+                profileRefresh = profileRefresh,
                 accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(OTHER_REF, OTHER_HEX)),
                 activeAccountRef = activeAccountRef,
             ).also(states::add)
@@ -473,7 +549,7 @@ class RecipientSuggestionsAllChatsTest {
                     ),
                 memberSnapshotLoader = { _, id -> if (id == LOADED) retainedRoster() else olderRoster() },
             ).also(controllers::add)
-        controller.applyChatListRow(chatRow(LOADED))
+        controller.applyChatListRow(retainedRow)
         controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))
         state.attachChatsController(controller)
         // The list publishes after a delay on the main looper, which nothing advances here.
@@ -502,6 +578,8 @@ class RecipientSuggestionsAllChatsTest {
         val OTHER_HEX = "b0".repeat(32)
         val LOADED = "c2".repeat(32)
         val OLDER = "c3".repeat(32)
+        val LEFT = "c4".repeat(32)
+        val INVITED = "c5".repeat(32)
         val PEER_C = "d7".repeat(32)
     }
 }

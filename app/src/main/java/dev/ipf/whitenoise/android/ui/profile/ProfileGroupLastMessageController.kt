@@ -78,6 +78,7 @@ internal class ProfileGroupLastMessageController(
 
     private var generation = 0L
     private var job: Job? = null
+    private var confirmedExpiry: Job? = null
     private var scope: CoroutineScope? = null
     private var context: ProfileGroupContext? = null
     private val affectedDuringRead = mutableSetOf<String>()
@@ -90,7 +91,7 @@ internal class ProfileGroupLastMessageController(
     ) {
         this.scope = scope
         this.context = context
-        launchRead(keepUnconfirmed = unconfirmed != null)
+        launchRead(keepShown = unconfirmed != null)
     }
 
     /**
@@ -106,8 +107,8 @@ internal class ProfileGroupLastMessageController(
     }
 
     /**
-     * Replaces the confirmation when the open chat supplies a different loaded answer or withdraws its answer.
-     * Returns true once no unconfirmed answer or valid owner is left to watch.
+     * Adopts a newer loaded answer without interrupting a read that may already include it. Withdrawals and edits
+     * replace the read immediately, so it cannot restore invalid content. Returns true when observation can stop.
      */
     fun applyLoadedAnswer(current: ProfileGroupLastMessageResult.Found?): Boolean {
         if (!canApply()) return true
@@ -115,7 +116,11 @@ internal class ProfileGroupLastMessageController(
         if (current == shown) return false
         unconfirmed = current
         state = current?.toUiState() ?: ProfileGroupLastMessageUiState.Loading
-        launchRead(keepUnconfirmed = current != null)
+        if (current != null && current.position() > shown.position() && job?.isActive == true) {
+            rememberArrival(current.position())
+        } else {
+            launchRead(keepShown = current != null)
+        }
         return current == null
     }
 
@@ -133,7 +138,7 @@ internal class ProfileGroupLastMessageController(
             is ProfileGroupLastMessageUiState.Found -> {
                 if (affectedMessageIdHexes.any { it.equals(current.messageIdHex, ignoreCase = true) }) {
                     launchRead()
-                } else if (unconfirmed != null) {
+                } else {
                     rememberAffected(affectedMessageIdHexes)
                 }
             }
@@ -145,12 +150,18 @@ internal class ProfileGroupLastMessageController(
     /** New messages can supersede an answer even when its own row did not change. */
     fun refreshForNewMessage(arrival: ProfileLastMessagePosition) {
         val current = state as? ProfileGroupLastMessageUiState.Found
-        if (job?.isActive == true && (current == null || unconfirmed != null)) {
-            newestArrivalDuringRead = newestArrivalDuringRead?.let { maxOf(it, arrival) } ?: arrival
-            return
-        }
         val currentPosition = current?.let { ProfileLastMessagePosition(it.timelineAtSeconds, it.messageIdHex) }
-        if (currentPosition == null || arrival > currentPosition) launchRead()
+        if (currentPosition != null && arrival <= currentPosition) return
+        if (job?.isActive == true) {
+            rememberArrival(arrival)
+        } else {
+            launchRead(keepShown = current != null)
+        }
+    }
+
+    /** Records the newest known arrival so a read that already includes it can settle. */
+    private fun rememberArrival(arrival: ProfileLastMessagePosition) {
+        newestArrivalDuringRead = newestArrivalDuringRead?.let { maxOf(it, arrival) } ?: arrival
     }
 
     /** Keeps changes that arrive while a read is running, so its answer can be checked against them. */
@@ -163,6 +174,8 @@ internal class ProfileGroupLastMessageController(
         generation++
         job?.cancel()
         job = null
+        confirmedExpiry?.cancel()
+        confirmedExpiry = null
         affectedDuringRead.clear()
         scope = null
         context = null
@@ -170,15 +183,15 @@ internal class ProfileGroupLastMessageController(
     }
 
     /**
-     * Replaces any pending read and discards invalidations collected for that attempt. A confirmation may leave
-     * the chat's current loaded answer on screen.
+     * Replaces any pending read and discards invalidations collected for that attempt. A new arrival can leave
+     * an eligible answer visible while the next read runs.
      */
-    private fun launchRead(keepUnconfirmed: Boolean = false) {
+    private fun launchRead(keepShown: Boolean = false) {
         val attempt = ++generation
         job?.cancel()
         affectedDuringRead.clear()
         newestArrivalDuringRead = null
-        if (!keepUnconfirmed) show(ProfileGroupLastMessageUiState.Loading)
+        if (!keepShown) show(ProfileGroupLastMessageUiState.Loading)
         val scope = scope ?: return
         val context = context ?: return
         job = scope.launch { read(context, attempt) }
@@ -200,11 +213,8 @@ internal class ProfileGroupLastMessageController(
                 if (deadline != null && deadline <= nowMillis()) {
                     delay(MIN_EXPIRY_WAIT_MILLIS)
                 } else {
-                    show(result.toUiState())
-                    if (deadline == null) return
-                    // Hide the answer at its deadline while the next local read runs.
-                    delay((deadline - nowMillis()).coerceAtLeast(MIN_EXPIRY_WAIT_MILLIS))
-                    if (isCurrent(attempt)) state = ProfileGroupLastMessageUiState.Loading
+                    publishRead(result, deadline)
+                    return
                 }
             }
         } catch (cancellation: CancellationException) {
@@ -224,7 +234,7 @@ internal class ProfileGroupLastMessageController(
             affected -> true
             arrival == null -> false
             found == null -> true
-            else -> ProfileLastMessagePosition(found.timelineAt, found.messageIdHex) < arrival
+            else -> found.position() < arrival
         }
     }
 
@@ -238,8 +248,25 @@ internal class ProfileGroupLastMessageController(
         return isCurrent(attempt)
     }
 
-    /** Shows what a read found, or that one is running, in place of any loaded answer. */
+    /** A confirmed answer still expires on time while a newer arrival is being read. */
+    private fun publishRead(
+        result: ProfileGroupLastMessageResult,
+        deadline: Long?,
+    ) {
+        show(result.toUiState())
+        if (deadline != null) {
+            confirmedExpiry =
+                scope?.launch {
+                    delay((deadline - nowMillis()).coerceAtLeast(MIN_EXPIRY_WAIT_MILLIS))
+                    if (canApply()) launchRead()
+                }
+        }
+    }
+
+    /** Shows what a read found, or that one is running, in place of any previously shown answer. */
     private fun show(next: ProfileGroupLastMessageUiState) {
+        confirmedExpiry?.cancel()
+        confirmedExpiry = null
         unconfirmed = null
         state = next
     }
@@ -290,6 +317,9 @@ internal fun rememberProfileGroupLastMessageController(
     }
     return controller
 }
+
+/** Orders a loaded or queried preview in the same way as the conversation timeline. */
+private fun ProfileGroupLastMessageResult.Found.position() = ProfileLastMessagePosition(timelineAt, messageIdHex)
 
 /** Leaves blank attachment previews for the row to localize. */
 private fun ProfileGroupLastMessageResult.toUiState(): ProfileGroupLastMessageUiState =

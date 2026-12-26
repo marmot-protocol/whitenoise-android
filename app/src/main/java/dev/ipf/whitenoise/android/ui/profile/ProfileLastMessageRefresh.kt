@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.AutomaticAttachmentHold
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
+import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasLeftProfileGroup
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
@@ -15,8 +16,10 @@ import dev.ipf.whitenoise.android.state.isEligibleGroupMemberMessage
 import dev.ipf.whitenoise.android.state.openRuntimeEventStream
 import dev.ipf.whitenoise.android.state.rememberHiddenMessageStoreRecoveryRevision
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -137,23 +140,53 @@ internal fun rememberProfileLastMessageRefresh(
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
-        val stream =
-            appState.marmotOrNull()?.let {
-                runCatchingCancellable { appState.openRuntimeEventStream() }.getOrNull()
-            }
-        start(context)
-        if (stream == null) return@LaunchedEffect
+        observeProfileProjection(
+            open = { appState.openRuntimeEventStream() },
+            hasRuntime = { appState.marmotOrNull() != null },
+            start = { start(context) },
+            recover = controller::rereadFromHidden,
+            onEvent = { controller.onProjectionEvent(it, context) },
+        )
+    }
+}
+
+/** Delay between attempts to reopen a profile's projection subscription after a missed interval. */
+private const val PROFILE_PROJECTION_RETRY_MILLIS = 5_000L
+
+/** Subscribes before the first read and covers the missed interval with a fresh read on reconnection. */
+internal suspend fun observeProfileProjection(
+    open: suspend () -> RuntimeEventStream,
+    hasRuntime: () -> Boolean,
+    start: () -> Unit,
+    recover: () -> Unit,
+    onEvent: (MarmotEventFfi) -> Unit,
+    io: CoroutineDispatcher = Dispatchers.IO,
+) {
+    var started = false
+    do {
+        val stream = if (hasRuntime()) runCatchingCancellable { open() }.getOrNull() else null
         try {
-            runCatchingCancellable {
-                while (true) {
-                    val event = withContext(Dispatchers.IO) { stream.next() } ?: break
-                    controller.onProjectionEvent(event, context)
+            if (!started) {
+                start()
+                started = true
+            } else if (stream != null) {
+                recover()
+            }
+            if (stream != null) {
+                runCatchingCancellable {
+                    while (true) onEvent(withContext(io) { stream.next() } ?: break)
                 }
             }
         } finally {
-            withContext(NonCancellable) { runCatching { stream.destroy() } }
+            if (stream != null) withContext(NonCancellable) { stream.destroyOn(io) }
         }
-    }
+        if (hasRuntime()) delay(PROFILE_PROJECTION_RETRY_MILLIS)
+    } while (hasRuntime())
+}
+
+/** Releases the native subscription off the caller's dispatcher, even when it has already ended. */
+private suspend fun RuntimeEventStream.destroyOn(io: CoroutineDispatcher) {
+    withContext(io) { runCatching { destroy() } }
 }
 
 /** A failed delete or hide can make a newer answer eligible again without changing stored history. */

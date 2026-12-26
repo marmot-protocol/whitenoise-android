@@ -12,12 +12,18 @@ import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
+import dev.ipf.whitenoise.android.state.RuntimeEventStream
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The profile tracks removals, edits and ineligible rows in its own account and group (#4892). */
@@ -57,13 +63,14 @@ class ProfileLastMessageInvalidationTest {
             var reads = 0
             val member = "ab".repeat(32)
             val context = ProfileGroupContext(ACCOUNT, GROUP, member)
+            val newerRead = CompletableDeferred<ProfileGroupLastMessageResult>()
             val controller =
                 ProfileGroupLastMessageController(
                     find = { _, _ ->
                         if (++reads == 1) {
                             ProfileGroupLastMessageResult.Found(SHOWN_ID, 10uL, "First", null)
                         } else {
-                            ProfileGroupLastMessageResult.Found("new", 20uL, "Second", null)
+                            newerRead.await()
                         }
                     },
                     canApply = { true },
@@ -79,9 +86,18 @@ class ProfileLastMessageInvalidationTest {
             runCurrent()
             assertEquals(1, reads)
 
+            val olderArrival = newMessage.copy(messageIdHex = "older", timelineAt = 9uL)
+            controller.onProjectionEvent(projectionEvent(listOf(upsert(olderArrival))), context)
+            runCurrent()
+            assertEquals(1, reads)
+            assertEquals(SHOWN_ID, (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+
             controller.onProjectionEvent(projectionEvent(listOf(upsert(newMessage))), context)
             runCurrent()
             assertEquals(2, reads)
+            assertEquals(SHOWN_ID, (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+            newerRead.complete(ProfileGroupLastMessageResult.Found("new", 20uL, "Second", null))
+            runCurrent()
             assertEquals("new", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
         }
 
@@ -146,6 +162,68 @@ class ProfileLastMessageInvalidationTest {
                     runCurrent()
                 }
             }
+        }
+
+    /** Reopening a closed stream covers the missed arrival and continues receiving later events. */
+    @Test
+    fun aClosedProjectionSubscriptionRereadsAndKeepsWatching() =
+        runTest {
+            var stored = ProfileGroupLastMessageResult.Found(SHOWN_ID, 10uL, "First", null)
+            var opens = 0
+            var disposals = 0
+            var reads = 0
+            val member = "ab".repeat(32)
+            val context = ProfileGroupContext(ACCOUNT, GROUP, member)
+            val first = Channel<MarmotEventFfi>()
+            val resumed = Channel<MarmotEventFfi>()
+            val controller =
+                ProfileGroupLastMessageController(
+                    find = { _, _ ->
+                        reads++
+                        stored
+                    },
+                    canApply = { true },
+                )
+            val observer =
+                backgroundScope.launch {
+                    observeProfileProjection(
+                        open = {
+                            val events = if (++opens == 1) first else resumed
+                            object : RuntimeEventStream {
+                                override suspend fun next() = events.receiveCatching().getOrNull()
+
+                                override fun destroy() {
+                                    disposals++
+                                }
+                            }
+                        },
+                        hasRuntime = { true },
+                        start = { controller.start(backgroundScope, context) },
+                        recover = controller::rereadFromHidden,
+                        onEvent = { controller.onProjectionEvent(it, context) },
+                        io = StandardTestDispatcher(testScheduler),
+                    )
+                }
+            runCurrent()
+            assertEquals(1, reads)
+            first.close()
+            stored = ProfileGroupLastMessageResult.Found("missed", 20uL, "Missed", null)
+            runCurrent()
+            assertEquals(1, disposals)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(2, reads)
+            assertEquals("missed", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+
+            stored = ProfileGroupLastMessageResult.Found("live", 30uL, "Live", null)
+            val event = projectionEvent(listOf(upsert(record(GROUP, "live", at = 30uL, sender = member))))
+            assertTrue(resumed.trySend(event).isSuccess)
+            runCurrent()
+            assertEquals(3, reads)
+            assertEquals("live", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+            observer.cancel()
+            runCurrent()
+            assertEquals(2, disposals)
         }
 
     private fun upsert(
