@@ -10,9 +10,10 @@ import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatFolderSource
-import dev.ipf.whitenoise.android.state.heldRowsPartial
+import dev.ipf.whitenoise.android.state.heldRowsMayMissChats
 import dev.ipf.whitenoise.android.state.loadedRowFolderIds
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
@@ -22,8 +23,8 @@ import java.util.Locale
 
 /**
  * Computes memoized folder management rows using a single precomputed muted-chat set instead of nested scans. While
- * shown, an account with a folder that only filters loaded rows asks the chat list to read every chat, and that
- * folder is marked partial until those chats are held.
+ * shown, an account with a folder that only filters held rows asks the chat list to read every chat, and that
+ * folder's count is marked a lower bound until it can be exact.
  */
 @Composable
 internal fun rememberChatFolderManageItems(
@@ -40,7 +41,8 @@ internal fun rememberChatFolderManageItems(
     val nativeFolders = appState.chatFolderMembership?.folders
     val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
     val mutedIds = remember(activeChats, archivedChats) { precomputeMutedChatIds(activeChats, archivedChats) }
-    val partialIds = rememberPartialCountFolderIds(appState, accountRef, storeState, smartFolderFacts)
+    val loadedRowIds = rememberEveryChatCountDemand(appState, accountRef, storeState, smartFolderFacts)
+    val rowsMayMissChats = appState.chatsController?.heldRowsMayMissChats() == true
     return remember(
         folders,
         storeState,
@@ -53,38 +55,36 @@ internal fun rememberChatFolderManageItems(
         nativeFolders,
         smartFolderFacts,
         mutedIds,
-        partialIds,
+        loadedRowIds,
+        rowsMayMissChats,
     ) {
+        val title = { item: ChatListItem -> chatListItemDisplayTitle(item, appState, groupTitleCopy) }
         folders.map { folder ->
+            val count =
+                folderChatCount(folder, appState, accountRef, mutedIds, smartFolderFacts, title) { rule, source ->
+                    folder.id in loadedRowIds &&
+                        loadedRowCountIsLowerBound(rowsMayMissChats, rule, source, smartFolderFacts, title)
+                }
             ChatFolderManageItem(
                 id = folder.id,
                 name = folder.name,
                 systemKind = folder.systemKind,
-                chatCount =
-                    folderChatCount(
-                        folder = folder,
-                        appState = appState,
-                        accountRef = accountRef,
-                        mutedIds = mutedIds,
-                        accountFacts = smartFolderFacts,
-                        displayTitle = { chatListItemDisplayTitle(it, appState, groupTitleCopy) },
-                    ),
+                chatCount = count.chats,
                 canMoveUp = folders.firstOrNull()?.id != folder.id,
                 canMoveDown = folders.lastOrNull()?.id != folder.id,
                 description = folder.description,
-                countPartial = folder.id in partialIds,
+                countPartial = count.lowerBound,
             )
         }
     }
 }
 
 /**
- * The folders whose counts are lower bounds. A folder that only filters loaded rows can count only the chats the list
- * holds, so while these counts are shown and the account has one, the list reads every chat (#6387), and leaving
- * releases it.
+ * The account's folders that only filter held rows. A held-row count covers only the chats the list holds, so while
+ * these counts are shown and the account has such a folder, the list reads every chat (#6387), and leaving releases it.
  */
 @Composable
-private fun rememberPartialCountFolderIds(
+private fun rememberEveryChatCountDemand(
     appState: WhiteNoiseAppState,
     accountRef: String?,
     storeState: Any,
@@ -101,34 +101,26 @@ private fun rememberPartialCountFolderIds(
         demand?.update { it + 1 }
         onDispose { demand?.update { it - 1 } }
     }
-    val heldRowsPartial = controller?.heldRowsPartial() == true
-    val activeChats = appState.chatListItems
-    val archivedChats = appState.archivedChatListItems
-    return remember(loadedRowIds, heldRowsPartial, activeChats, archivedChats, accountRef) {
-        val ruleOf = { id: String -> accountRef?.let { appState.chatFolderPreferences.folderRule(it, id) } }
-        partialCountFolderIds(loadedRowIds, heldRowsPartial, ruleOf, activeChats, archivedChats)
-    }
+    return loadedRowIds
 }
 
 /**
- * The [loadedRowIds] folders whose counts are lower bounds: all of them while the held rows may be missing chats
- * ([heldRowsPartial]), otherwise those whose people rule still waits for a held chat's members to load.
+ * Whether a held-row folder's count over [source] is only a lower bound: the held rows may still miss chats
+ * ([rowsMayMissChats]), a people rule still waits for a held chat's members, or an automatic rule cannot yet judge a
+ * held chat, such as a direct chat whose counterpart is unresolved. The last uses the same evaluation as the count.
  */
-internal fun partialCountFolderIds(
-    loadedRowIds: Set<String>,
-    heldRowsPartial: Boolean,
-    ruleOf: (folderId: String) -> ChatFolderRule?,
-    activeChats: List<ChatListItem>,
-    archivedChats: List<ChatListItem>,
-): Set<String> =
-    if (heldRowsPartial) {
-        loadedRowIds
-    } else {
-        loadedRowIds.filterTo(HashSet()) { id ->
-            val rule = ruleOf(id)
-            memberBasedFolderPending(rule, chatFolderSource(rule, activeChats, archivedChats))
-        }
-    }
+internal fun loadedRowCountIsLowerBound(
+    rowsMayMissChats: Boolean,
+    rule: ChatFolderRule?,
+    source: List<ChatListItem>,
+    accountFacts: SmartFolderAccountFacts,
+    displayTitle: (ChatListItem) -> String,
+): Boolean {
+    val automatic = rule?.smartFilter?.let(SmartFolderCodec::decode)
+    return rowsMayMissChats ||
+        memberBasedFolderPending(rule, source) ||
+        smartFolderUnresolvedCount(automatic, source, accountFacts, displayTitle) > 0
+}
 
 /** Precomputes muted group IDs once across active and archived chats so folder counts check mute state in O(1). */
 internal fun precomputeMutedChatIds(
@@ -140,7 +132,16 @@ internal fun precomputeMutedChatIds(
         archivedChats.forEach { if (it.engineMuted()) add(it.group.groupIdHex) }
     }
 
-/** Number of chats the folder currently holds: MarmotKit's count over every chat, or the loaded rows it matches. */
+/** A folder's chat count in Settings and whether it is only a lower bound. */
+internal data class FolderChatCount(
+    val chats: Int,
+    val lowerBound: Boolean,
+)
+
+/**
+ * Number of chats the folder currently holds: MarmotKit's exact count over every chat, or the held rows it matches,
+ * which [lowerBound] judges over the same folder source.
+ */
 @Suppress("LongParameterList")
 private fun folderChatCount(
     folder: ChatFolder,
@@ -149,9 +150,11 @@ private fun folderChatCount(
     mutedIds: Set<String>,
     accountFacts: SmartFolderAccountFacts,
     displayTitle: (ChatListItem) -> String,
-): Int {
-    if (accountRef == null) return 0
-    return appState.nativeFolderMembership(accountRef, folder.id)?.ids?.size ?: run {
+    lowerBound: (rule: ChatFolderRule?, source: List<ChatListItem>) -> Boolean,
+): FolderChatCount {
+    if (accountRef == null) return FolderChatCount(0, lowerBound = false)
+    val native = appState.nativeFolderMembership(accountRef, folder.id)
+    return native?.let { FolderChatCount(it.ids.size, lowerBound = false) } ?: run {
         val rule = appState.chatFolderPreferences.folderRule(accountRef, folder.id)
         val source = chatFolderSource(rule, appState.chatListItems, appState.archivedChatListItems)
         val ids =
@@ -165,6 +168,6 @@ private fun folderChatCount(
                 displayTitle = displayTitle,
                 accountFacts = accountFacts,
             )
-        source.count { it.group.groupIdHex.lowercase(Locale.ROOT) in ids }
+        FolderChatCount(source.count { it.group.groupIdHex.lowercase(Locale.ROOT) in ids }, lowerBound(rule, source))
     }
 }

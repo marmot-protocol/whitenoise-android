@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -213,15 +215,7 @@ class ChatFolderCompleteSourceTest {
             awaitCompleteSourceCondition { fixture.controller.items.size == BOUNDED_ROWS }
             var shown by mutableStateOf(true)
             var items: List<ChatFolderManageItem> = emptyList()
-            composeRule.setUiOtherContent {
-                if (shown) {
-                    val storeState by fixture.appState.chatFolderPreferences.state
-                        .collectAsState()
-                    val folders = fixture.appState.chatFolderPreferences.foldersFor(ACCOUNT)
-                    val copy = GroupTitleCopy("", "", "Group")
-                    items = rememberChatFolderManageItems(fixture.appState, ACCOUNT, folders, storeState, 0, copy)
-                }
-            }
+            composeRule.setUiOtherContent { if (shown) items = fixture.manageItems() }
             awaitOnScreen { fixture.completeOpens.get() == 1 }
             composeRule.runOnIdle {
                 val row = items.single { it.id == titleFolder }
@@ -241,6 +235,39 @@ class ChatFolderCompleteSourceTest {
             awaitOnScreen { fixture.controller.items.size == BOUNDED_ROWS }
             awaitOnScreen { fixture.completeReleases.get() == 1 }
         }
+    }
+
+    /** Settings opened before the first rows counts a held-row folder as a lower bound until every chat is held. */
+    @Test
+    fun settingsCountsStayLowerBoundsBeforeTheFirstRows() {
+        CompleteSourceFixture(needles = setOf(240), holdComplete = true).use { fixture ->
+            val titleFolder = fixture.folder("Needle")
+            fixture.appState.attachChatsController(fixture.controller)
+            var items: List<ChatFolderManageItem> = emptyList()
+            composeRule.setUiOtherContent { items = fixture.manageItems() }
+            composeRule.runOnIdle {
+                assertNull(fixture.controller.presentedChatListFrame)
+                assertTrue("no rows are held yet", items.single { it.id == titleFolder }.countPartial)
+            }
+            fixture.start()
+            awaitOnScreen { fixture.completeOpens.get() == 1 }
+            composeRule.runOnIdle { assertTrue(items.single { it.id == titleFolder }.countPartial) }
+            fixture.releaseComplete()
+            awaitOnScreen { fixture.controller.items.size == TOTAL_ROWS }
+            composeRule.runOnIdle {
+                val row = items.single { it.id == titleFolder }
+                assertFalse(row.countPartial)
+                assertEquals(1, row.chatCount)
+            }
+        }
+    }
+
+    /** Settings → Chat folders' rows for the fixture's account. */
+    @Composable
+    private fun CompleteSourceFixture.manageItems(): List<ChatFolderManageItem> {
+        val storeState by appState.chatFolderPreferences.state.collectAsState()
+        val folders = appState.chatFolderPreferences.foldersFor(ACCOUNT)
+        return rememberChatFolderManageItems(appState, ACCOUNT, folders, storeState, 0, GroupTitleCopy("", "", "Group"))
     }
 
     /** Lets the screen recompose and the main looper run until [condition] holds, then lets the screen catch up. */

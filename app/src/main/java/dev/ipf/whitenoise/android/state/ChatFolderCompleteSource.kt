@@ -53,6 +53,13 @@ private fun ChatFolderPreferences.readsLoadedRows(
  */
 internal fun ChatsController.heldRowsPartial(): Boolean = presentedChatListFrame?.rowsPartial == true
 
+/**
+ * Whether the held rows may still be missing chats, counting the time before the first presentation as missing them.
+ * Settings → Chat folders reads this, since it can open before the chat list's first rows, when its counts would
+ * otherwise read as exact zeros. Chats reads [heldRowsPartial], since its startup shows its own loading state.
+ */
+internal fun ChatsController.heldRowsMayMissChats(): Boolean = presentedChatListFrame?.rowsPartial != false
+
 /** The mark for rows staged from [windows] at [revision], recording whether those windows stop short of an end. */
 internal fun stagedChatListFrameMark(
     windows: ChatListWindowSet,
