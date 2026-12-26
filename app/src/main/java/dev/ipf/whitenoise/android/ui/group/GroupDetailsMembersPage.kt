@@ -44,6 +44,7 @@ import dev.ipf.whitenoise.android.state.cancelPendingInvite
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.rememberSurfaceContainerLowBackdrop
 import dev.ipf.whitenoise.android.ui.common.trackWhiteNoiseHeader
 import dev.ipf.whitenoise.android.ui.settings.LocalSettingsNativeViewport
@@ -85,6 +86,7 @@ internal class GroupDetailsMemberSections(
     val openMembers: () -> Unit,
     val rosterLoadError: @Composable () -> Unit,
     val invites: GroupInviteTracking,
+    val selection: GroupMemberSelection,
     val expiredInvites: @Composable () -> ExpiredInvitePlacement = { ExpiredInvitePlacement.EMPTY },
     val expiredInvite: @Composable (ExpiredInviteRow) -> Unit = {},
 ) {
@@ -104,10 +106,9 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
     val clipboard = inputs.clipboard
     var membersExpanded by inputs.expandedState
     var membersAutoOpened by inputs.autoOpenedState
-    val memberQuery by inputs.queryState
-    val detailsMorph = inputs.sheets.detailsMorph
     val rosterLoadStatus = inputs.rosterLoadStatus
     val deviceStatus = rememberGroupMemberDeviceStatus(controller, isDm)
+    val selection = rememberGroupMemberSelection(controller, activeAccountIdHex, membersExpanded)
     // #612 order with the Members page's sort, filters and ranked search (GroupMemberListControls.kt).
     val memberViewState =
         rememberGroupMemberListViewState(controller, membersExpanded, deviceStatus.canSeePeerStatus)
@@ -115,13 +116,13 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         rememberGroupMemberRosterLists(inputs, membersExpanded, memberViewState.value, deviceStatus)
     }
     val memberHeader: @Composable (List<AppGroupMemberRecordFfi>) -> Unit = { visibleMembers ->
-        GroupMemberListHeader(inputs, memberViewState, membersExpanded, visibleMembers, deviceStatus)
+        GroupMemberListHeader(inputs, memberViewState, membersExpanded, visibleMembers, deviceStatus, selection)
     }
     val invites = rememberGroupInviteTracking(appState, controller, isDm)
     val inviteNotices = if (isDm) null else rememberGroupInviteNotices(appState, controller)
     // Screen-level scope: scrolling a row out of the lazy list never cancels its dismissal.
     val dismissExpired = rememberExpiredInviteDismisser(inviteNotices)
-    val memberRow = memberRowSection(inputs, invites.deliveries, inviteNotices, deviceStatus, dismissExpired)
+    val memberRow = memberRowSection(inputs, invites.deliveries, inviteNotices, deviceStatus, dismissExpired, selection)
     val pendingInviteRow: @Composable (GroupPendingInvite) -> Unit = { invite ->
         GroupPendingInviteRow(
             appState = appState,
@@ -151,6 +152,7 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
         openMembers = openMembers,
         rosterLoadError = rosterLoadError,
         invites = invites,
+        selection = selection,
         expiredInvites = {
             rememberExpiredInvitePlacement(
                 rosterReady,
@@ -164,13 +166,18 @@ internal fun groupDetailsMemberSections(inputs: GroupDetailsMembersInputs): Grou
     )
 }
 
-/** One member card with this account's invitation status for them and, when it expired, its Dismiss action. */
+/**
+ * One member card with this account's invitation status for them and, when it expired, its Dismiss action. The card
+ * follows [selection].
+ */
+@Composable
 private fun memberRowSection(
     inputs: GroupDetailsMembersInputs,
     inviteDeliveries: GroupInviteDeliveries?,
     inviteNotices: GroupInviteNotices?,
     deviceStatus: GroupMemberDeviceStatus,
     onDismissExpired: (String) -> Unit,
+    selection: GroupMemberSelection,
 ): @Composable (Int, AppGroupMemberRecordFfi, Int, GroupMemberRosterSurface) -> Unit {
     val appState = inputs.sheets.appState
     val controller = inputs.sheets.controller
@@ -195,6 +202,7 @@ private fun memberRowSection(
             onCopy = { clipboard.copy(it) },
             inviteNotices = inviteNotices,
             onDismissExpired = onDismissExpired,
+            selection = selection.row(member.memberIdHex),
         )
     }
 }
@@ -272,13 +280,14 @@ internal fun SettingsGroupScope.groupMembersHubRow(
     }
 }
 
-/** The members page: the full roster as a lazy list under its own route. */
+/** The members page: the full roster as a lazy list under its own route, where an admin can also select people. */
 @Suppress("FunctionNaming", "ComposableNaming")
 @Composable
 @NonRestartableComposable
 internal fun GroupDetailsMembersPage(
     inputs: GroupDetailsMembersInputs,
     sections: GroupDetailsMemberSections,
+    actions: GroupDetailsActions,
 ) {
     val controller = inputs.sheets.controller
     val onBack = inputs.sheets.onBack
@@ -286,11 +295,12 @@ internal fun GroupDetailsMembersPage(
     val listState = inputs.listState
     var membersExpanded by inputs.expandedState
     val membersAutoOpened by inputs.autoOpenedState
-    val memberSearchOpen by inputs.searchOpenState
-    val pendingInviteRow = sections.pendingInvite
     val detailsMorph = inputs.sheets.detailsMorph
+    val selection = sections.selection
     val closeMembers = { if (membersAutoOpened) onBack() else membersExpanded = false }
     BackHandler(onBack = closeMembers)
+    // Registered last, so Back ends selection before it leaves the page.
+    BackHandler(enabled = selection.selecting, onBack = selection.ticks::close)
     inputs.sheets.detailsRoute {
         // Lazy: opening a large group composes only the member rows on screen.
         val lists = if (rosterReady) sections.roster() else null
@@ -309,23 +319,16 @@ internal fun GroupDetailsMembersPage(
                 listState = listState,
                 feedback = inputs.groupFeedback,
                 roster = roster,
+                selecting = groupMemberSelectionChrome(inputs, selection, lists?.displayed.orEmpty()),
             ) {
                 if (visibleMembers == null) {
                     item(key = "roster-status") { inputs.rosterLoadStatus() }
                 } else {
                     // Recent local admissions stay visible above long rosters and existing native invite plans.
                     items(items = localInvites.asReversed(), key = { "${it.queued}:${it.memberRef}" }) {
-                        pendingInviteRow(it)
+                        sections.pendingInvite(it)
                     }
-                    item(key = "roster-header") {
-                        Column {
-                            PinnedWhile(memberSearchOpen) { sections.header(visibleMembers) }
-                            if (!memberSearchOpen) {
-                                // Inside the header item, so the first member row keeps its lazy index.
-                                GroupInvitePlanCards(sections.invites.plans) { inputs.clipboard.copy(it) }
-                            }
-                        }
-                    }
+                    item(key = "roster-header") { MembersPageHeader(inputs, sections, visibleMembers) }
                     items(
                         count = visibleMembers.size,
                         key = { memberKeys[it] },
@@ -333,10 +336,28 @@ internal fun GroupDetailsMembersPage(
                     ) { index ->
                         sections.row(index, visibleMembers[index], visibleMembers.size, roster)
                     }
-                    items(items = waitingInvites, key = { "${it.queued}:${it.memberRef}" }) { pendingInviteRow(it) }
+                    items(waitingInvites, key = { "${it.queued}:${it.memberRef}" }) { sections.pendingInvite(it) }
                     items(items = expiredInvites, key = { "expired:${it.key}" }) { sections.expiredInvite(it) }
                 }
             }
+            GroupMemberRemovalReview(inputs, selection, actions)
+        }
+    }
+}
+
+/** The heading, search and filters, then the durable invite plans. They share one item, so rows keep their index. */
+@Composable
+private fun MembersPageHeader(
+    inputs: GroupDetailsMembersInputs,
+    sections: GroupDetailsMemberSections,
+    visibleMembers: List<AppGroupMemberRecordFfi>,
+) {
+    val memberSearchOpen by inputs.searchOpenState
+    Column {
+        PinnedWhile(memberSearchOpen) { sections.header(visibleMembers) }
+        if (!memberSearchOpen) {
+            // Inside the header item, so the first member row keeps its lazy index.
+            GroupInvitePlanCards(sections.invites.plans) { inputs.clipboard.copy(it) }
         }
     }
 }
@@ -362,8 +383,10 @@ internal fun rememberGroupPendingInvites(
 /**
  * Full roster destination: the Members title over a plain back arrow, with no top-bar actions and no
  * add-members affordance — adding members belongs to the group info screen alone. The caller retains
- * its native renderer and controller-owned selection and mutations. The roster is lazy, so opening a
- * large group composes only the rows on screen; [roster] measures the list as its viewport and outline.
+ * its native renderer and controller-owned mutations. While the admin is [selecting] people, the title is
+ * their count, Close replaces Back and the actions sit in a pinned bar, as in the chat list. The roster is
+ * lazy, so opening a large group composes only the rows on screen; [roster] measures the list as its
+ * viewport and outline.
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -372,9 +395,16 @@ internal fun GroupMembersScreen(
     listState: LazyListState,
     roster: GroupMemberRosterSurface,
     feedback: @Composable () -> Unit = {},
+    selecting: GroupMemberSelectionChrome? = null,
     content: LazyListScope.() -> Unit,
 ) {
-    SettingsScaffold(title = stringResource(R.string.members), onBack = onBack) {
+    SettingsScaffold(
+        title = stringResource(R.string.members),
+        onBack = selecting?.onClose ?: onBack,
+        navigation = if (selecting == null) WhiteNoiseTopBarNavigation.Back else WhiteNoiseTopBarNavigation.Close,
+        titleContent = selecting?.let { { GroupMemberSelectionTitle(it.count) } },
+        bottomBar = { selecting?.let { GroupMemberSelectionBar(enabled = it.canRemove, onRemove = it.onRemove) } },
+    ) {
         Column(Modifier.fillMaxSize().testTag("chat_info.members_screen")) {
             feedback()
             CompositionLocalProvider(LocalSettingsNativeViewport provides roster.viewport) {

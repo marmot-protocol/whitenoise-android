@@ -97,9 +97,10 @@
       {
         "surface": "string:profile_view_picture",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsHeader.kt",
-        "anchor": "R.string.profile_view_picture",
+        "anchor": "viewPictureButton(",
         "test_ids": [
-          "GRP-001"
+          "GRP-001",
+          "AXY-025"
         ]
       }
     ],

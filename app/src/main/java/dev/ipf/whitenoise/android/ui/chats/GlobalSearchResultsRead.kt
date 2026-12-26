@@ -60,11 +60,19 @@ internal fun GlobalSearchTimelineReader.pacedBy(
         } else {
             val newestOfAll = query.before == null && searched.fanOutGroups == null
             typingPause
-                .measure({ newestOfAll && (!typingPause.knowsReadTime || (!narrowed && !it.hasMoreBefore)) }) { page(query) }
+                .measure({ isRepresentativeSearchPage(newestOfAll, typingPause, narrowed, it) }) { page(query) }
                 .also { moreText = it.hasMoreBefore }
         }
     }
 }
+
+/** Whether a measured page may shorten [typingPause]; narrowed or partial pages only set an unknown wait. */
+private fun isRepresentativeSearchPage(
+    newestOfAll: Boolean,
+    typingPause: SearchTypingPause,
+    narrowed: Boolean,
+    page: TimelinePageFfi,
+): Boolean = newestOfAll && (!typingPause.knowsReadTime || (!narrowed && !page.hasMoreBefore))
 
 /**
  * Rereads from the head, or from the rows older than [from], until the old continuation [through] (or MDK's end) is

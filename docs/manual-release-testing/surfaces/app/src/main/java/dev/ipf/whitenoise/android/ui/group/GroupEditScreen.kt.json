@@ -144,10 +144,11 @@
       {
         "surface": "string:profile_view_picture",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupEditScreen.kt",
-        "anchor": "R.string.profile_view_picture",
+        "anchor": "viewPictureButton(",
         "test_ids": [
           "GRP-001",
-          "GRP-025"
+          "GRP-025",
+          "AXY-025"
         ]
       },
       {

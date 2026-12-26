@@ -11,6 +11,16 @@
           "SET-129"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Camera and widget setup text in the app language",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppLanguageResources.kt",
+        "anchor": "abstract class AppLanguageActivity",
+        "test_ids": [
+          "SET-136"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []
