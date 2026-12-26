@@ -547,13 +547,10 @@ internal class AttachmentTransferCoordinator(
         return key in cancellations && acknowledgement == AttachmentCancellationState.Pending
     }
 
-    /**
-     * Removes per-key state and its guards once no joinable owner, observer, waiter or unconfirmed Cancel needs them.
-     * A timed-out Cancel keeps its claim, because native may still confirm it.
-     */
+    /** Removes per-key state and its guards once no joinable owner, observer, waiter or pending Cancel needs them. */
     private fun retireStateIfUnused(key: String) {
         val idle = active[key]?.isJoinable() != true && !availabilitySignals.hasWaiters(key)
-        if (observerCounts[key] == 0 && idle && key !in cancellations) {
+        if (observerCounts[key] == 0 && idle && !isCancellationPending(key)) {
             observerCounts.remove(key)
             terminalLifetimes.remove(key)
             refreshLifetimes.remove(key)

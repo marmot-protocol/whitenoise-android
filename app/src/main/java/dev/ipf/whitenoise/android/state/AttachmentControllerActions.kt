@@ -49,16 +49,16 @@ internal fun ConversationController.retryAttachmentTransfer(
     nativeAttachmentStateReads["$messageIdHex#$attachmentIndex"] = SUPERSEDED_STATE_READ to NOT_REQUESTED
     attachmentTransfers.supersedeNativeOutcomeRead("$messageIdHex#$attachmentIndex")
     forgiveRetriedAttachment(messageIdHex, attachmentIndex)
+    val transferKey = attachmentTransferKey(messageIdHex, attachmentIndex)
     return appState.retryAttachmentDownload(
         request,
         onAccepted = {
+            attachmentTransfers.clearPendingCancellation(transferKey)
             val current = appState.attachmentOpens.isCurrentUserAction(token)
-            if (current && canDeliver()) {
-                attachmentTransfers.clearPendingCancellation(attachmentTransferKey(messageIdHex, attachmentIndex))
-                onAccepted()
-            }
+            if (current && canDeliver()) onAccepted()
         },
         onFailure = { failure ->
+            attachmentTransfers.clearPendingCancellation(transferKey)
             val current = appState.attachmentOpens.isCurrentUserAction(token)
             if (current && canDeliver()) {
                 deliverAttachmentRetryFailure(

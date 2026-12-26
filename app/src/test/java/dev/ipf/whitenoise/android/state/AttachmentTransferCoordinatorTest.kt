@@ -624,9 +624,9 @@ class AttachmentTransferCoordinatorTest {
             }
         }
 
-    /** A confirmation after the deadline still lands when the card left and returned in between. */
+    /** Leaving and returning after a settled Cancel rejection retires the stale Unconfirmed claim. */
     @Test
-    fun lateCancelConfirmationSurvivesTheCardLeavingAndReturning() =
+    fun settledCancelFailureRetiresWhenTheCardLeaves() =
         withCoordinator { coordinator ->
             coordinator.acquireState("file", initiallyAvailable = false)
             val unwinding = unwindingTransfer(coordinator)
@@ -636,10 +636,8 @@ class AttachmentTransferCoordinatorTest {
             coordinator.releaseState("file")
 
             val state = coordinator.acquireState("file", initiallyAvailable = false)
-            assertEquals(AttachmentCancellationState.Unconfirmed, coordinator.cancellationState("file").value)
-            acknowledge(true)
-            assertEquals(AttachmentTransferState.Cancelled, state.value)
             assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+            assertEquals(AttachmentTransferState.Resolving, state.value)
         }
 
     /** A verified cache hit started before Cancel still promotes to Available while a miss stays fenced. */
@@ -669,18 +667,15 @@ class AttachmentTransferCoordinatorTest {
             }
         }
 
-    /** An accepted in-place retry clears a retained unconfirmed Cancel claim even without starting a load. */
+    /** An accepted or rejected in-place retry clears an active Cancel claim while the card stays mounted. */
     @Test
     fun clearPendingCancellationClearsUnconfirmedClaimForInPlaceRetry() =
         withCoordinator { coordinator ->
-            coordinator.acquireState("file", initiallyAvailable = false)
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
             val unwinding = unwindingTransfer(coordinator)
             val acknowledge = coordinator.cancel("file")
             acknowledge(false)
             unwinding.finish()
-            coordinator.releaseState("file")
-
-            val state = coordinator.acquireState("file", initiallyAvailable = false)
             assertEquals(AttachmentCancellationState.Unconfirmed, coordinator.cancellationState("file").value)
 
             coordinator.clearPendingCancellation("file")
