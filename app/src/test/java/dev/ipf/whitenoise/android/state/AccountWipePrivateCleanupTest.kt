@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
@@ -83,6 +84,12 @@ class AccountWipePrivateCleanupTest {
                 "onboardingRecoveryRequired" -> false
                 "onboardingSnapshot" -> null
                 "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                "accountNip65Relays" ->
+                    if (wiped) {
+                        throw MarmotKitException.UnknownAccount(arguments?.firstOrNull() as? String ?: "")
+                    } else {
+                        emptyList<String>()
+                    }
                 "accountUnreadSummary", "chatList" -> emptyList<Any>()
                 "toString" -> "AccountWipePrivateCleanupMarmotFake"
                 "hashCode" -> System.identityHashCode(proxy)
@@ -254,6 +261,7 @@ class AccountWipePrivateCleanupTest {
             assertTrue(state.clearWipedDrafts(WIPED))
             assertTrue("drafts of an account that was never removed must survive", kept.isFile)
             assertNotNull(state.accountWipeCleanupJournal().pendingFor(WIPED))
+            wiped = true
             state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), state.accountListLifetime.advance())
             withTimeout(RETRY_TIMEOUT_MS) { while (kept.exists()) delay(RETRY_POLL_MS) }
             assertNull(state.readAccountWipeCleanup { pendingFor(WIPED) })
@@ -270,6 +278,7 @@ class AccountWipePrivateCleanupTest {
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
             assertTrue(chatDirectory.setWritable(false))
             try {
+                wiped = true
                 val token = state.accountListLifetime.advance()
                 state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), token)
                 withTimeout(RETRY_TIMEOUT_MS) {
@@ -330,6 +339,7 @@ class AccountWipePrivateCleanupTest {
             assertTrue(journal.record(AccountWipeCleanup(WIPED, shareAccount = null)))
             assertTrue(journalDirectory().setWritable(false))
             try {
+                wiped = true
                 val token = state.accountListLifetime.advance()
                 state.scheduleAccountResidueReconciliation(listOf(account(SURVIVING)), token)
                 withTimeout(RETRY_TIMEOUT_MS) { while (removed.exists()) delay(RETRY_POLL_MS) }

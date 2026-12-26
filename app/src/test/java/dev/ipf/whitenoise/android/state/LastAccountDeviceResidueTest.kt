@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
@@ -427,6 +428,12 @@ class LastAccountDeviceResidueTest {
                             cachedAccounts
                         }
                     "attachmentDownloadPolicy" -> AttachmentDownloadPolicyFfi(true, 2_000uL, 300uL, 40uL)
+                    "accountNip65Relays" ->
+                        if (wiped) {
+                            throw MarmotKitException.UnknownAccount(arguments?.firstOrNull() as? String ?: "")
+                        } else {
+                            emptyList<String>()
+                        }
                     "accountUnreadSummary", "chatList" -> emptyList<Any>()
                     "toString" -> "LastAccountDeviceResidueMarmotFake"
                     "hashCode" -> System.identityHashCode(proxy)

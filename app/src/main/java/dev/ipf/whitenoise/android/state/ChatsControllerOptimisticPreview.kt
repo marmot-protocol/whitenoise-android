@@ -561,7 +561,9 @@ internal fun ChatsController.commitOptimisticSentPreview(
     // Re-evaluate an echo that arrived while this send was still pending.
     // An exact confirmed id retires this entry; an id mismatch is offered to
     // the next still-pending identical send instead.
-    entry.pendingAuthoritativeRow?.let { row -> foldOptimisticChatListBaseline(state, row) }
+    entry.pendingAuthoritativeRow?.let { row ->
+        foldOptimisticChatListBaseline(state, state.baselineRow.keepingLastMessageOf(row))
+    }
     state.entries[optimisticMessageIdHex]?.let { committedEntry ->
         state.entries.entries.removeAll { (messageIdHex, candidate) ->
             messageIdHex != optimisticMessageIdHex &&
@@ -619,7 +621,7 @@ internal fun ChatsController.rollbackOptimisticSentPreview(
     removedEntry
         ?.pendingAuthoritativeRow
         ?.takeIf { row -> row.lastMessage?.deliveryState == ChatListMessageDeliveryStateFfi.DELIVERED }
-        ?.let { row -> foldOptimisticChatListBaseline(state, row) }
+        ?.let { row -> foldOptimisticChatListBaseline(state, state.baselineRow.keepingLastMessageOf(row)) }
     materializeOptimisticChatListPreview(rowKey, state)
     scheduleRecompute()
 }

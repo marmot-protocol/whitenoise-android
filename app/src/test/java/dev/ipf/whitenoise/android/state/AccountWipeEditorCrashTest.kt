@@ -1,6 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.whitenoise.android.audio.VoiceDraftStore
+import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
 import dev.ipf.whitenoise.android.media.editor.EditorAttachmentSession
 import dev.ipf.whitenoise.android.media.editor.EditorSessionPhase
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
@@ -22,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /**
  * Ends the process at each step of Sign Out & Wipe around the photo-editor cleanup. The next start must remove the
@@ -65,6 +71,41 @@ class AccountWipeEditorCrashTest {
             assertEquals(emptySet<Any>(), restarted.editorSessionStore.attachmentKeys())
             assertEquals(emptySet<String>(), payloads.values.keys)
             assertEquals(emptySet<String>(), sourceRecords.values.keys)
+        }
+
+    /** A crash before native removal whose later account list omits the profile due to a read error keeps all files. */
+    @Test
+    fun anUnreadableAccountMissingFromTheListKeepsItsOriginalsAndVoiceDrafts() =
+        runBlocking {
+            seedPhotoEdits(WIPED, SURVIVING)
+            val voiceDrafts = VoiceDraftStore(context.noBackupFilesDir.resolve("voice-drafts"))
+            val voiceKey = VoiceNoteKey(WIPED, "aa11bb22")
+            val capture =
+                voiceDrafts
+                    .recordingDirectory(voiceKey)
+                    .resolve("voice.m4a")
+                    .apply { writeBytes(minimalCleanM4aBytes()) }
+            val voiceFile = checkNotNull(voiceDrafts.commit(voiceKey, capture, 1_500L, stopReason = null)).file
+            assertTrue(voiceFile.exists())
+            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+
+            val unreadable =
+                openWithLookup(SURVIVING) { throw MarmotKitException.TransportClosed() }
+            unreadable.reconcileResidue()
+
+            unreadable.assertKept(WIPED)
+            unreadable.assertKept(SURVIVING)
+            assertTrue(voiceFile.exists())
+            assertTrue(unreadable.readAccountWipeCleanup { hasRecord(WIPED) })
+
+            val confirmed =
+                openWithLookup(SURVIVING) { account -> throw MarmotKitException.UnknownAccount(account) }
+            confirmed.reconcileResidue()
+
+            assertFalse(confirmed.readAccountWipeCleanup { hasRecord(WIPED) })
+            assertNull(payloads.values[WIPED])
+            assertFalse(voiceFile.exists())
+            confirmed.assertKept(SURVIVING)
         }
 
     /** The native removal never happened, so the account keeps its drafts and originals on every later start. */
@@ -164,6 +205,38 @@ class AccountWipeEditorCrashTest {
                 accountIdHexResolver = { null },
                 accounts = labels.map { StateRecords.accountSummary(label = it, accountIdHex = "id-$it") },
                 activeAccountRef = labels.lastOrNull(),
+            )
+        state.replaceStore("editorSessionStore", EditorSessionStore(sessionRecords))
+        state.replaceStore("editorSourceStore", EditorSourceStore(payloads, sourceRecords))
+        return state
+    }
+
+    /** Opens the app with a fake native runtime whose `accountNip65Relays` runs [onLookup]. */
+    private fun openWithLookup(
+        vararg labels: String,
+        onLookup: (String) -> List<String>,
+    ): WhiteNoiseAppState {
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "accountNip65Relays" -> onLookup(arguments?.firstOrNull() as? String ?: "")
+                    "toString" -> "AccountWipeEditorCrashMarmotFake"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                }
+            } as MarmotInterface
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { null },
+                accounts = labels.map { StateRecords.accountSummary(label = it, accountIdHex = "id-$it") },
+                activeAccountRef = labels.lastOrNull(),
+                initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
             )
         state.replaceStore("editorSessionStore", EditorSessionStore(sessionRecords))
         state.replaceStore("editorSourceStore", EditorSourceStore(payloads, sourceRecords))

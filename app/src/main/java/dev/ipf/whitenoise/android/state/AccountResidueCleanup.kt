@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.notifications.clearNotificationEmojiArtwork
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.removeAccount
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -229,3 +231,21 @@ internal inline fun attemptResidueCleanup(
     runCatching(cleanup)
         .onFailure { appStateDebug { "$area cleanup failed: ${it.javaClass.simpleName}" } }
         .isSuccess
+
+/**
+ * Confirms with MDK that [account] is genuinely absent rather than skipped by an unreadable account record.
+ * Only an explicit [MarmotKitException.UnknownAccount] confirms removal when a native runtime is attached;
+ * any read or storage error keeps the record pending so a surviving profile's files are never deleted.
+ */
+@Suppress("TooGenericExceptionCaught") // Non-UnknownAccount native failures must leave unconfirmed records pending.
+internal suspend fun WhiteNoiseAppState.confirmNativeAccountRemoved(account: String): Boolean {
+    if (marmotOrNull() == null) return true
+    return try {
+        marmotIo { accountNip65Relays(account) }
+        false
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        generateSequence<Throwable>(error) { it.cause }.any { it is MarmotKitException.UnknownAccount }
+    }
+}

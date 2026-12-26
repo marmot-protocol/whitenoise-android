@@ -87,6 +87,28 @@ class OptimisticSentPreviewWaitingRowTest {
         assertTrue(controller.projection().manuallyMarkedUnread)
     }
 
+    /** With two waiting sends, confirming the first keeps a newer unread mark even if the second later fails. */
+    @Test
+    fun confirmingAnOlderWaitingMessageKeepsANewerUnreadMark() {
+        val controller = controllerWithAWaitingSend()
+        controller.applyChatListActionRow(waitingRow())
+        controller.applyOptimisticSentPreview(CHAT, preview("temp-2", "second", 30uL))
+        val secondWaiting =
+            row(CHAT, "Beta", 30uL)
+                .withLast("native-2", "second", PENDING)
+                .copy(manuallyMarkedUnread = true, hasUnread = true)
+        controller.applyChatListActionRow(secondWaiting)
+
+        controller.commitOptimisticSentPreview(CHAT, "temp", "native")
+        assertTrue(controller.projection().manuallyMarkedUnread)
+        assertTrue(controller.projection().hasUnread)
+
+        controller.failOptimisticSentPreview(CHAT, "temp-2")
+        assertTrue(controller.projection().manuallyMarkedUnread)
+        controller.rollbackOptimisticSentPreview(CHAT, "temp-2")
+        assertTrue(controller.projection().manuallyMarkedUnread)
+    }
+
     /** A visible one-chat list whose newest message is still waiting to be sent. */
     private fun controllerWithAWaitingSend(before: ChatListRowFfi.() -> ChatListRowFfi = { this }): ChatsController =
         controllerWithRows(row(CHAT, "Beta", 10uL).before()).apply {
