@@ -11,6 +11,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private const val RETENTION_LOG_GROUP_LENGTH = 8
+private const val MILLIS_PER_SECOND = 1_000L
 
 /**
  * Sweeps closed conversations across signed-in accounts (#745) when a deadline falls due.
@@ -56,13 +57,16 @@ internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
  * [handledGroupIdHex] is skipped and its outcome returned instead, so an
  * open conversation's controller can process its own group against the
  * loaded timeline's precise cache keys. Returns null when the sweep
- * failed or no group matched [handledGroupIdHex].
+ * failed or no group matched [handledGroupIdHex]. It also clears the
+ * account's saved forward once a source deadline has passed (#6383),
+ * even when the engine sweep then fails.
  */
 internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     accountRef: String,
     nowMillis: Long,
     handledGroupIdHex: String? = null,
 ): RetentionSweepGroupOutcomeFfi? {
+    forwardRequestPersistence.discardExpired(accountRef, (nowMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong())
     val report =
         runCatchingCancellable {
             try {

@@ -13,6 +13,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
+import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
@@ -144,19 +146,25 @@ internal fun MessageBubbleForwardAvailability.overlayState(
         localActionsRestricted = localActionsRestricted,
     )
 
-/** Computes the bubble's live forward overlay state from explicit sheet-open and snapshot fields. */
+/**
+ * Computes the bubble's live forward overlay state from explicit sheet-open and snapshot fields. The bubble recomposes
+ * at its source's disappearing deadline, and a snapshot past it at [nowSeconds] closes the picker (#6383).
+ */
 internal fun MessageBubbleForwardAvailability.overlayState(
     isActionMenuOpen: Boolean,
     forwardSheetOpen: Boolean,
     forwardSnapshot: ForwardMessagePayload?,
     deleted: Boolean,
     localActionsRestricted: Boolean = false,
+    nowSeconds: ULong = forwardEpochSecondsNow(),
 ): MessageBubbleForwardOverlayState {
     val currentEligibility = if (isActionMenuOpen || forwardSheetOpen) eligibility.value else null
     val livePayload = (currentEligibility as? ForwardEligibility.Eligible)?.payload
-    // Text is self-contained; a media snapshot still needs an unchanged live source.
+    // Text is self-contained; a media snapshot still needs an unchanged live source. Neither outlives its deadline.
     val openPayload =
-        forwardSnapshot?.takeIf { !localActionsRestricted && it.matchesLiveBubblePayload(livePayload) }
+        forwardSnapshot?.takeIf {
+            !localActionsRestricted && it.matchesLiveBubblePayload(livePayload) && !it.isSourceExpiredAt(nowSeconds)
+        }
     val pickerVisible = forwardSheetOpen && !deleted && openPayload != null
     val reprobing = if (forwardSheetOpen) isReprobing.value else false
     val confirmEnabled = !reprobing || openPayload is ForwardMessagePayload.Text
@@ -271,8 +279,8 @@ internal fun persistForwardSheetState(
 }
 
 /**
- * Validates restored media forward requests against authoritative controller state, off-window MDK lookup for
- * unloaded rows, and off-main native availability before allowing confirmation. Preserves requests through
+ * Validates restored media and text forward requests against authoritative controller state, off-window MDK lookup
+ * for unloaded rows, and off-main native availability before allowing confirmation. Preserves requests through
  * transient errors with bounded retry and discards only on authoritative invalidity or absence.
  */
 @Composable

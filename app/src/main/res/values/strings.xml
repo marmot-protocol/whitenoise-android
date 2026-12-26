@@ -640,7 +640,7 @@
     <string name="forward_failed_publish_timeout">Sending hasn’t finished and may still go through. Retry checks it without sending it twice.</string>
     <string name="forward_failed_publish">Couldn\'t send messages</string>
     <string name="forward_payload_too_large">These attachments are too large to forward together</string>
-    <string name="forward_failed_expired">The attachment expired before it could be forwarded</string>
+    <string name="forward_failed_expired">The message expired before it could be forwarded</string>
     <string name="forward_failed_session_changed">Account changed. Close and try again.</string>
     <string name="forward_failed_after_partial">%1$s · Sent %2$d of %3$d messages</string>
     <plurals name="forward_completed_summary">

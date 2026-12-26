@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.whitenoise.android.core.ForwardAttachmentSource
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.media.AndroidKeystoreDiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import kotlinx.coroutines.CoroutineDispatcher
@@ -164,6 +165,24 @@ internal class ForwardRequestPersistence(
                 request.sourceAccountRef == account || request.destinationAccountRef == account
             }
         if (removed) changes.update { it + 1 }
+    }
+
+    /**
+     * Retires [account]'s unresolved forward once any source's saved disappearing deadline has passed at [nowSeconds],
+     * so expired text does not wait in the encrypted slot until its chat is reopened (#6383). Like [discard], it runs
+     * on the app scope, so a retention sweep never waits on the store.
+     */
+    fun discardExpired(
+        account: String,
+        nowSeconds: ULong,
+    ) {
+        scope.launch {
+            val removed =
+                store.removeIf { request ->
+                    request.sourceAccountRef == account && request.payloads.any { it.isSourceExpiredAt(nowSeconds) }
+                }
+            if (removed) changes.update { it + 1 }
+        }
     }
 
     /**
@@ -349,6 +368,7 @@ private fun encodePayload(payload: ForwardMessagePayload): JSONObject =
                 .put(KEY_SOURCE_GROUP, payload.sourceGroupIdHex)
                 .put(KEY_SOURCE_MESSAGE, payload.sourceMessageIdHex)
                 .put(KEY_TEXT, payload.text)
+                .put(KEY_EXPIRES_AT, payload.expiresAtSeconds?.toString() ?: JSONObject.NULL)
         is ForwardMessagePayload.Media ->
             JSONObject()
                 .put(KEY_KIND, KIND_MEDIA)
@@ -380,6 +400,8 @@ private fun decodePayload(json: JSONObject): ForwardMessagePayload =
                 sourceGroupIdHex = json.getString(KEY_SOURCE_GROUP),
                 sourceMessageIdHex = json.getString(KEY_SOURCE_MESSAGE),
                 text = json.getString(KEY_TEXT),
+                // Text saved before forwards carried a deadline has no key, so it decodes as none (#6383).
+                expiresAtSeconds = json.optNullableString(KEY_EXPIRES_AT)?.toULong(),
             )
         KIND_MEDIA -> {
             val attachments = json.getJSONArray(KEY_ATTACHMENTS)
@@ -460,7 +482,7 @@ private fun decodeReference(json: JSONObject): MediaAttachmentReferenceFfi {
     )
 }
 
-/** The string at [key], or null when the value is JSON null. */
+/** The string at [key], or null when the value is JSON null or the key is absent. */
 private fun JSONObject.optNullableString(key: String): String? = if (isNull(key)) null else getString(key)
 
 /** True while [accountRef] can still own one side of a forwarding operation. */

@@ -615,7 +615,7 @@
     <string name="forward_failed_publish_timeout">Lähettäminen ei ole valmis ja voi vielä onnistua. Uusi yritys tarkistaa sen lähettämättä kahdesti.</string>
     <string name="forward_failed_publish">Viestejä ei voitu lähettää</string>
     <string name="forward_payload_too_large">Nämä liitteet ovat yhdessä liian suuria välitettäviksi</string>
-    <string name="forward_failed_expired">Liite vanheni ennen kuin se voitiin välittää</string>
+    <string name="forward_failed_expired">Viesti vanheni ennen kuin se voitiin välittää</string>
     <string name="forward_failed_session_changed">Tili vaihtui. Sulje ja yritä uudelleen.</string>
     <string name="forward_failed_after_partial">%1$s · Lähetetty %2$d/%3$d viestiä</string>
     <plurals name="forward_completed_summary">

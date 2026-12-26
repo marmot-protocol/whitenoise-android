@@ -39,7 +39,7 @@ internal const val FORWARD_INDETERMINATE_RETRY_LIMIT = 2
 internal const val FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS = 250L
 internal const val FORWARD_NATIVE_FRESHNESS_INTERVAL_MS = 60_000L
 
-/** Tri-state live non-cache source validation for an open or restored media forward payload. */
+/** Tri-state live non-cache source validation for an open or restored media or text forward payload. */
 internal enum class ForwardMediaSourceState {
     /** Authoritative timeline state for this source message has not been established yet. */
     Pending,

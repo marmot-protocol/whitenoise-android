@@ -509,7 +509,7 @@
     <string name="forward_failed_publish_timeout">Gönderme henüz bitmedi ve yine de tamamlanabilir. Yeniden denemek, iki kez göndermeden durumu kontrol eder.</string>
     <string name="forward_failed_publish">Mesajlar gönderilemedi</string>
     <string name="forward_payload_too_large">Bu ekler birlikte iletilemeyecek kadar büyük</string>
-    <string name="forward_failed_expired">Ek iletilemeden önce süresi doldu</string>
+    <string name="forward_failed_expired">Mesajın süresi iletilemeden önce doldu</string>
     <string name="forward_failed_session_changed">Hesap değişti. Kapatıp tekrar deneyin.</string>
     <string name="forward_failed_after_partial">%1$s · %3$d mesajın %2$d tanesi gönderildi</string>
     <plurals name="forward_completed_summary">

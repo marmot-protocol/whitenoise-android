@@ -496,7 +496,7 @@
     <string name="forward_failed_publish_timeout">傳送尚未完成，仍可能成功。重試會檢查傳送狀態，不會重複傳送。</string>
     <string name="forward_failed_publish">無法傳送訊息</string>
     <string name="forward_payload_too_large">這些附件合計過大，無法轉發</string>
-    <string name="forward_failed_expired">附件在轉發前已過期</string>
+    <string name="forward_failed_expired">訊息在轉發前已過期</string>
     <string name="forward_failed_session_changed">帳號已變更。請關閉後重試。</string>
     <string name="forward_failed_after_partial">%1$s · 已傳送 %2$d / %3$d 則訊息</string>
     <plurals name="forward_completed_summary">

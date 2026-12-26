@@ -379,7 +379,10 @@ internal class RestoredForwardValidationState(
     val verifySubmit: (suspend () -> Boolean)?,
 )
 
-/** Runs off-window source validation, native probing and freshness tracking for [RestoredForwardMediaSheetHost]. */
+/**
+ * Runs off-window source validation, native probing and freshness tracking for [RestoredForwardMediaSheetHost], and
+ * folds in [rememberRestoredTextForwardValidation] so a gone text source discards the restore like a gone media one.
+ */
 @Composable
 internal fun rememberRestoredForwardValidation(
     appState: WhiteNoiseAppState,
@@ -419,12 +422,17 @@ internal fun rememberRestoredForwardValidation(
             trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs, mediaPayloads)
         }
     }
+    val text = rememberRestoredTextForwardValidation(appState, controller, request)
     val gate =
         restoredForwardGateState(sourceState, missingSlots, trackers.probeVerdict.value, account, generation, revision)
     return RestoredForwardValidationState(
-        gate = gate,
-        canSubmit = { trackers.canSubmit(mediaPayloads) },
-        verifySubmit = trackers.verifySubmit(mediaPayloads, pendingPayloads, account, generation),
+        gate = gate.withTextSource(text.sourceState),
+        canSubmit = { trackers.canSubmit(mediaPayloads) && text.canSubmit() },
+        verifySubmit =
+            combineRestoredSubmitChecks(
+                text.verifySubmit,
+                trackers.verifySubmit(mediaPayloads, pendingPayloads, account, generation),
+            ),
     )
 }
 

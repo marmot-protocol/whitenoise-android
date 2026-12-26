@@ -81,6 +81,7 @@ class CrossAccountForwardProcessRecreationTest {
                     sourceGroupIdHex = "aa".repeat(32),
                     sourceMessageIdHex = "01".repeat(32),
                     text = "private forwarded text",
+                    expiresAtSeconds = 987uL,
                 ),
                 ForwardMessagePayload.Media(
                     sourceGroupIdHex = "aa".repeat(32),
@@ -163,7 +164,7 @@ class CrossAccountForwardProcessRecreationTest {
             }
         }
 
-    /** A request round-trips across store recreation with identity and order intact. */
+    /** A request round-trips across store recreation with identity, order and each source deadline intact. */
     @Test
     fun requestRoundTripsAcrossStoreRecreationPreservingIdentityAndOrder() {
         val request = request()
@@ -177,6 +178,20 @@ class CrossAccountForwardProcessRecreationTest {
         val media = restored.payloads[1] as ForwardMessagePayload.Media
         assertEquals(listOf(0, 1), media.attachments.map(ForwardAttachmentSource::attachmentIndex))
         assertEquals(listOf("first.png", "second.png"), media.attachments.map { it.reference?.fileName })
+        assertEquals(listOf(987uL, 1234uL), restored.payloads.map(ForwardMessagePayload::expiresAtSeconds))
+    }
+
+    /** A text forward saved before text carried a source deadline still decodes, with no deadline (#6383). */
+    @Test
+    fun textStoredWithoutASourceDeadlineStillDecodes() {
+        val text = request().payloads.first() as ForwardMessagePayload.Text
+        val legacy =
+            encodePendingForwardRequest(request().copy(payloads = listOf(text)))
+                .decodeToString()
+                .replace(Regex(""","?"expiresAtSeconds":"[^"]*""""), "")
+                .encodeToByteArray()
+        val restored = checkNotNull(decodePendingForwardRequest(legacy)).payloads.single()
+        assertEquals(text.copy(expiresAtSeconds = null), restored)
     }
 
     /** A request stored before upload branch identity existed still decodes, with no identity. */
