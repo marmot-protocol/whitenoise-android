@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.DiagnosticRow
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import java.util.Locale
 
 internal const val MLS_REQUIRED_COMPONENTS_TAG = "group_info.mls_required_components"
@@ -81,7 +81,7 @@ internal fun MlsRequiredComponentsSection(
     val unknownLabel = stringResource(R.string.mls_component_unknown)
     Column(
         modifier = modifier.fillMaxWidth().testTag(MLS_REQUIRED_COMPONENTS_TAG),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
     ) {
         Text(
             text = label,
@@ -97,7 +97,7 @@ internal fun MlsRequiredComponentsSection(
             val entry = formatMlsRequiredComponent(componentId, unknownLabel)
             Row(
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(

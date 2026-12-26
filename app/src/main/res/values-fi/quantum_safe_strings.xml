@@ -1,18 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="quantum_safe_ready">Päivitetty kvanttiturvalliseksi</string>
+    <string name="quantum_safe_ready">Valmis kvanttiturvallisiin keskusteluihin</string>
     <string name="quantum_safe_ready_details">Tämä laite on päivitetty. Uudet keskustelut voivat olla kvanttiturvallisia, kun kaikki muutkin niissä ovat päivittäneet.</string>
     <string name="quantum_safe_badge">Kvanttiturvallinen</string>
-    <string name="classical_badge">Perinteinen</string>
+    <string name="classical_badge">Tavallinen</string>
     <string name="key_package_current_slots">Tämä laite</string>
     <string name="key_package_device_checking">Tarkistetaan tätä laitetta…</string>
-    <string name="key_package_device_ready_detail">Uudet keskustelut voivat olla kvanttiturvallisia, kun kaikki niissä ovat päivittäneet.</string>
+    <string name="key_package_device_ready_detail">Keskustelut päivittyvät, kun kaikki ovat päivittäneet jokaisen laitteen.</string>
     <string name="key_package_device_not_published">Ei vielä päivitetty kvanttiturvalliseksi</string>
     <string name="key_package_device_not_published_detail">Pidä White Noise auki ja yhteydessä verkkoon, kun tätä laitetta päivitetään.</string>
     <string name="key_package_device_unavailable">Laitteen tila ei ole saatavilla</string>
     <string name="key_package_device_failed">Tätä laitetta ei voitu tarkistaa</string>
     <string name="key_package_device_refresh_detail">Tarkista uudelleen päivittämällä.</string>
-    <string name="key_package_device_help">Avainpaketteja käytetään vain uusiin kutsuihin. Jos haluat nähdä, onko keskustelu kvanttiturvallinen, avaa se ja napauta sen nimeä.</string>
     <string name="key_package_other_relay">Muut avainpaketit</string>
     <string name="key_package_status_published">Julkaistu</string>
     <string name="key_package_status_not_published">Ei julkaistu</string>

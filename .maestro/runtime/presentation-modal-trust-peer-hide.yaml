@@ -1,0 +1,28 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-peer-hide
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: "peer.key.warning"
+- tapOn:
+    id: "peer.key.warning"
+- assertVisible:
+    text: "^Encryption key changed$"
+- assertVisible:
+    id: "confirmation.confirm"
+    containsChild:
+      text: "^Hide$"
+- tapOn:
+    id: "confirmation.cancel"
+- assertNotVisible:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "peer.key.warning"
+- tapOn:
+    id: "peer.key.warning"
+- assertVisible:
+    text: "^Encryption key changed$"
+- tapOn:
+    id: "confirmation.confirm"
+- assertVisible:
+    id: "presentation.complete"
