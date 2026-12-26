@@ -837,9 +837,9 @@
     <string name="keep_connected">Pidä yhteys päällä</string>
     <string name="native_push">Push-ilmoitukset</string>
     <string name="native_push_subtitle">Käyttää Googlen palvelimia (Firebase Cloud Messaging) herättämään sovelluksen, kun releellä on uusia tapahtumia.</string>
-    <string name="native_push_missing_server_subtitle">Ei käytettävissä: tähän koontiversioon ei ole määritetty push-palvelinta.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Vaatii yhteensopivat Google Play -palvelut.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Ei käytettävissä: Firebasea ei ole määritetty tai sen käynnistys epäonnistui.</string>
+    <string name="native_push_missing_server_subtitle">Push-ilmoitukset eivät ole käytettävissä tässä koontiversiossa.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push-ilmoitukset vaativat Google Play -palvelut.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push-ilmoitukset eivät ole käytettävissä, koska Firebasea ei ole määritetty tai sen käynnistys epäonnistui.</string>
     <string name="notification_categories">Ilmoitusluokat</string>
     <string name="notification_scope_default_all_chats">Käytä yleistä oletusta</string>
     <string name="notification_scope_custom_chat">Mukautettu tälle keskustelulle</string>
@@ -1277,7 +1277,7 @@
     <string name="onboarding_recover_setup_title">Profiilia ei voi avata</string>
     <string name="onboarding_recover_setup_for">Nollaa profiilin %1$s käyttöönotto</string>
     <string name="onboarding_recover_setup_confirm">Nollaa käyttöönotto</string>
-    <string name="onboarding_recover_setup_explanation">White Noise ei voi jatkaa tämän profiilin tallennettua käyttöönottoa loppuun. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa profiilin ulos tältä laitteelta. Releissä jo julkaistut tiedot jäävät sinne. Nollaus ei lähetä mitään uutta.\n\nVarmista ennen nollausta, että sinulla on profiilin yksityinen avain tai pääsy sen allekirjoitussovellukseen. Tarvitset jommankumman kirjautuaksesi uudelleen sisään.</string>
+    <string name="onboarding_recover_setup_explanation">Tallennettua käyttöönottoa ei voitu viimeistellä. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa tämän profiilin ulos tältä laitteelta. Releiden tiedot säilyvät ennallaan, eikä mitään uutta julkaista.\n\nVarmista ennen nollausta, että sinulla on tämän profiilin yksityinen avain tai allekirjoitussovellus uudelleenkirjautumista varten.</string>
     <string name="onboarding_recover_setup_success">Käyttöönotto nollattu. Kirjaudu uudelleen sisään ottaaksesi profiilin käyttöön.</string>
     <string name="onboarding_recover_setup_failed">Käyttöönoton nollaus ei onnistunut. Yritä uudelleen.</string>
     <string name="group_recovery_automatic_failed">Automaattinen palautus epäonnistui.</string>
@@ -2071,7 +2071,7 @@
     <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen värit. Kuplat pysyvät sisältä puhtaan mustina.</string>
     <string name="more_options">Lisää vaihtoehtoja</string>
     <string name="tts_warning_title">Ulkoinen tekstistä puheeksi -moottori</string>
-    <string name="tts_warning_message">Valittu tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat puheen laitteella, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
+    <string name="tts_warning_message">Tämä tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat offline-puheen, asenna offline-moottori, kuten RHVoice tai eSpeak NG, ja valitse se Asetuksissa.</string>
     <string name="tts_warning_proceed">Puhu silti</string>
     <string name="tts_settings_engine_title">Moottori</string>
     <string name="tts_settings_rate_title">Puhenopeus</string>
@@ -2670,8 +2670,8 @@
     <string name="photo_editor_original_edited">Muokatut kuvat käyttävät korkeaa laatua. Alkuperäinen kuva säilytetään jatkomuokkausta varten.</string>
     <string name="audit_upload_title">Jaa ryhmien diagnostiikkalokit</string>
     <string name="audit_upload_subtitle">Jakaa kaikkien tämän laitteen profiilien ryhmien diagnostiikkalokit.</string>
-    <string name="audit_upload_confirm_title">Jaetaanko ryhmien diagnostiikkalokit White Noiselle?</string>
-    <string name="audit_upload_disclosure">Kaikkien tämän laitteen profiilien ryhmien diagnostiikkalokit lähetetään White Noisen audit-keräimeen, jota ylläpitää Internet Privacy Foundation. Myös jo tallennettuja lokeja voidaan lähettää. Ne voivat sisältää ryhmien ja viestien tunnuksia, releiden osoitteita, aikaleimoja, pseudonyymejä tiliviittauksia, asennustunnuksen, laitemallin ja sovellusversion, mutta eivät koskaan viestien sisältöä tai yksityisiä avaimia. Lokit ovat arkaluonteisia, niitä käytetään luotettavuuden selvittämiseen, ja ne ovat erillään käyttötietojen jakamisesta. Poistaminen käytöstä lopettaa uuden tallennuksen ja lähetykset. Käynnissä oleva lähetys voi vielä valmistua. Olemassa olevat lokit, täällä tai lähetetyt, säilyvät. Peruuta pitää jakamisen pois päältä.</string>
+    <string name="audit_upload_confirm_title">Jaa diagnostiikkalokit</string>
+    <string name="audit_upload_disclosure">• Mitä jaetaan: arkaluonteiset ryhmien diagnostiikkalokit kaikista tämän laitteen profiileista lähetetään Internet Privacy Foundationin ylläpitämään White Noisen audit-keräimeen luotettavuuden selvittämiseksi (myös soveltuvia tallennettuja lokeja voidaan lähettää). Ne sisältävät ryhmien ja viestien tunnuksia, releiden osoitteita, aikaleimoja, pseudonyymejä tiliviittauksia, asennustunnuksen, laitemallin ja sovellusversion.\n\n• Ei koskaan jaeta: viestien sisältöä tai yksityisiä avaimia. Erillään käyttötietojen jakamisesta.\n\n• Käytöstä poistaminen: lopettaa uuden tallennuksen ja lähetykset (käynnissä oleva lähetys voi vielä valmistua). Olemassa olevat lokit, täällä tai lähetetyt, säilyvät. Peruuta pitää jakamisen pois päältä.</string>
     <string name="audit_upload_confirm">Ota automaattinen jakaminen käyttöön</string>
     <string name="audit_upload_renew">Jakamisen ehdot ovat muuttuneet. Tarkista ne ennen kuin otat lokit uudelleen käyttöön.</string>
     <string name="diagnostics_group_disclosure">Käytämme näitä epäonnistuneiden lähetysten, puuttuvien viestien ja synkronointiongelmien jäljittämiseen. Ihmiset näkyvät vain tiivisteviittauksina. Lokit sisältävät kyllä teknisiä tunnuksia ja aikaleimattuja jäsenyysmuutoksia. Ne eivät koskaan sisällä viestien sisältöä, profiilien tai ryhmien nimiä eikä yksityisiä avaimia.</string>
@@ -2965,7 +2965,7 @@
     <string name="settings_search_alias_date_time_format">ajan muoto|päivämäärän muoto|kello|12 tunnin|24 tunnin|AM/PM</string>
     <string name="invited_as_account">Kutsuttu tilinä %1$s</string>
     <string name="notification_reacted_hidden">reagoi viestiin</string>
-    <string name="profile_private_key_use_help">Sen avulla voit kirjautua muihin Nostr-sovelluksiin samalla identiteetillä ja samalla julkisella avaimella. Anna se vain sovelluksille, joihin luotat, tai säilytä sitä allekirjoitussovelluksessa, kuten Amberissa, joka allekirjoittaa muiden sovellusten puolesta antamatta niille avainta.</string>
+    <string name="profile_private_key_use_help">Kirjaudu sillä muihin Nostr-sovelluksiin samalla identiteetillä. Anna se vain sovelluksille, joihin luotat sen säilyttämisessä, tai pidä se allekirjoitussovelluksessa, kuten Amberissa, joka allekirjoittaa antamatta sovelluksille avainta.</string>
     <string name="conversation_pane_placeholder">Valitse keskustelu</string>
     <string name="notification_preview_full">Nimi ja viesti</string>
     <string name="notification_preview_full_detail">Näyttää lähettäjän ja viestin tekstin</string>

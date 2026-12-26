@@ -706,9 +706,9 @@
     <string name="keep_connected">Оставаться на связи</string>
     <string name="native_push">Push-уведомления</string>
     <string name="native_push_subtitle">Использует серверы Google (Firebase Cloud Messaging), чтобы разбудить приложение, когда у реле появляются новые события.</string>
-    <string name="native_push_missing_server_subtitle">Недоступно: в этой сборке не настроен push-сервер.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Требуются совместимые сервисы Google Play.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Недоступно: Firebase не настроен или не удалось запустить.</string>
+    <string name="native_push_missing_server_subtitle">Push-уведомления недоступны в этой сборке.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Для push-уведомлений требуются сервисы Google Play.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push-уведомления недоступны, так как Firebase не настроен или не удалось запустить.</string>
     <string name="notification_categories">Категории уведомлений</string>
     <string name="notification_scope_default_all_chats">Использовать общие настройки</string>
     <string name="notification_scope_custom_chat">Особые настройки для этого чата</string>
@@ -1098,7 +1098,7 @@
     <string name="private_key">Закрытый ключ</string>
     <string name="profile_public_key_help">Поделитесь, чтобы люди могли вас найти и связаться с вами.</string>
     <string name="profile_private_key_help">Держите её в секрете. Тот, у кого она есть, управляет вашим профилем, а восстановить её нельзя.</string>
-    <string name="profile_private_key_use_help">Используйте его для входа в другие приложения Nostr с той же личностью и открытым ключом. Передавайте его только приложениям, которым доверяете его хранение, или храните в приложении-подписанте, например Amber: оно подписывает для других приложений, не передавая им ключ.</string>
+    <string name="profile_private_key_use_help">Используйте его для входа в другие приложения Nostr с той же личностью. Передавайте его только приложениям, которым доверяете его хранение, или храните в приложении для подписи, например Amber, чтобы оно подписывало, не передавая ключ приложениям.</string>
     <string name="public_key_copied">Открытый ключ скопирован.</string>
     <string name="private_key_revealed">Закрытый ключ показан. Используйте «Копировать», чтобы получить его.</string>
     <string name="private_key_hidden">Закрытый ключ скрыт</string>
@@ -1979,7 +1979,7 @@
     <string name="more_options">Больше возможностей</string>
 
     <string name="tts_warning_title">Внешний движок синтеза речи</string>
-    <string name="tts_warning_message">Выбранный движок синтеза речи — отдельное приложение, которое может отправлять расшифрованный текст сообщения на серверы разработчика. Для речи на устройстве установите RHVoice или eSpeak NG из F-Droid или Zapstore и выберите его в настройках.</string>
+    <string name="tts_warning_message">Этот движок синтеза речи — отдельное приложение, которое может отправлять расшифрованный текст сообщений на серверы разработчика. Для автономной речи установите офлайн-движок, например RHVoice или eSpeak NG, и выберите его в настройках.</string>
     <string name="tts_warning_proceed">Всё равно озвучить</string>
     <string name="tts_settings_engine_title">Движок</string>
     <string name="tts_settings_rate_title">Скорость речи</string>
@@ -2422,7 +2422,7 @@
     <string name="onboarding_recover_setup_title">Не удалось открыть этот профиль</string>
     <string name="onboarding_recover_setup_for">Сбросить настройку для %1$s</string>
     <string name="onboarding_recover_setup_confirm">Сбросить настройку</string>
-    <string name="onboarding_recover_setup_explanation">White Noise не может завершить сохранённую настройку входа в этот профиль. Сброс удалит эту настройку и завершит сеанс профиля на этом устройстве. То, что уже опубликовано в реле, останется там. При сбросе ничего нового не отправляется.\n\nПеред сбросом убедитесь, что у вас есть закрытый ключ профиля или доступ к его приложению для подписи. Ключ или приложение понадобятся для повторного входа.</string>
+    <string name="onboarding_recover_setup_explanation">Не удалось завершить сохранённую настройку входа. Сброс очистит эту незавершённую настройку и выйдет из этого профиля на данном устройстве. Данные в реле останутся нетронутыми, ничего нового не публикуется.\n\nПеред сбросом убедитесь, что у вас есть закрытый ключ или приложение для подписи этого профиля, чтобы войти снова.</string>
     <string name="onboarding_recover_setup_success">Настройка сброшена. Войдите снова, чтобы настроить этот профиль.</string>
     <string name="onboarding_recover_setup_failed">Не удалось сбросить настройку. Попробуйте ещё раз.</string>
     <string name="group_recovery_automatic_failed">Автоматическое восстановление не удалось.</string>
@@ -2670,8 +2670,8 @@
     <string name="video_unmute">Включить звук</string>
     <string name="audit_upload_title">Делиться диагностическими журналами групп</string>
     <string name="audit_upload_subtitle">Передаёт диагностические журналы групп всех профилей здесь.</string>
-    <string name="audit_upload_confirm_title">Отправлять диагностические журналы групп в White Noise?</string>
-    <string name="audit_upload_disclosure">Диагностические журналы групп всех профилей здесь загружаются в аудиторский сборщик White Noise, которым управляет Internet Privacy Foundation. Уже сохранённые журналы тоже могут загрузиться. Они могут содержать ID групп и сообщений, адреса реле, метки времени, псевдонимные ссылки на аккаунты, ID установки, модель устройства и версию приложения, но никогда содержимое сообщений или закрытые ключи. Они конфиденциальны, нужны для изучения надёжности и отделены от передачи данных об использовании. Выключение останавливает новую запись и загрузки; текущая может завершиться. Существующие журналы, здесь или загруженные, остаются. «Отмена» оставляет передачу выключенной.</string>
+    <string name="audit_upload_confirm_title">Отправлять диагностические журналы</string>
+    <string name="audit_upload_disclosure">• Что передаётся: конфиденциальные диагностические журналы групп всех профилей здесь загружаются в аудиторский сборщик White Noise под управлением Internet Privacy Foundation для изучения надёжности (подходящие сохранённые журналы тоже могут загрузиться). Они включают ID групп и сообщений, адреса реле, метки времени, псевдонимные ссылки на аккаунты, ID установки, модель устройства и версию приложения.\n\n• Никогда не передаётся: содержимое сообщений и закрытые ключи. Отдельно от передачи данных об использовании.\n\n• При выключении: останавливается новая запись и загрузки (текущая может завершиться). Существующие журналы, здесь или загруженные, остаются. «Отмена» оставляет передачу выключенной.</string>
     <string name="audit_upload_confirm">Включить автоматическую отправку</string>
     <string name="audit_upload_renew">Условия передачи изменились. Проверьте их, прежде чем снова включать журналы.</string>
     <string name="diagnostics_group_disclosure">С их помощью мы отслеживаем неотправленные и потерянные сообщения и сбои синхронизации. Участники отображаются только как хешированные ссылки. Журналы содержат технические ID и изменения состава с отметками времени. Никогда — содержимое сообщений, имена профилей или групп и закрытые ключи.</string>

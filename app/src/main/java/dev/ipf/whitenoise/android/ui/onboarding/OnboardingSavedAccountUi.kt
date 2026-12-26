@@ -31,9 +31,12 @@ import dev.ipf.whitenoise.android.ui.common.PublicKeyCopyText
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
+import dev.ipf.whitenoise.android.ui.common.amoledSecondaryOutlineBorder
+import dev.ipf.whitenoise.android.ui.common.amoledSecondaryOutlinedButtonColors
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
@@ -47,7 +50,16 @@ data class OnboardingSavedAccountUi(
     /** Another of the account's devices unlinked this one, so it can only be removed here and signed in anew. */
     val unlinked: Boolean = false,
     val npub: String = "",
-)
+) {
+    /** True when tapping this saved account triggers destructive recovery or unlinked-profile removal. */
+    val isDestructiveAction: Boolean get() = recoveryRequired || unlinked
+}
+
+/** Selects the saved account surfaced on the Welcome screen, matching [OnboardingSavedAccountActions]. */
+internal fun primarySavedAccount(
+    accounts: List<OnboardingSavedAccountUi>,
+    reactivatingAccountLabel: String?,
+): OnboardingSavedAccountUi? = accounts.firstOrNull { it.label == reactivatingAccountLabel } ?: accounts.firstOrNull()
 
 internal fun onboardingSavedAccounts(appState: WhiteNoiseAppState): List<OnboardingSavedAccountUi> =
     appState.accounts
@@ -82,23 +94,36 @@ internal fun OnboardingSavedAccountActions(
     var pickerVisible by remember { mutableStateOf(false) }
     var recoveryAccountLabel by remember { mutableStateOf<String?>(null) }
     val recoveryEnabled by rememberUpdatedState(enabled && reactivatingAccountLabel == null)
-    val continuing = accounts.firstOrNull { it.label == reactivatingAccountLabel } ?: accounts.firstOrNull()
+    val continuing = primarySavedAccount(accounts, reactivatingAccountLabel)
 
     /** Selects a saved account, routing recovery-required accounts to their prompt. */
     fun select(account: OnboardingSavedAccountUi) {
         if (!recoveryEnabled) return
         pickerVisible = false
-        val needsConsent = account.recoveryRequired || account.unlinked
-        if (needsConsent) recoveryAccountLabel = account.label else onContinue(account.label)
+        if (account.isDestructiveAction) recoveryAccountLabel = account.label else onContinue(account.label)
     }
     continuing?.let { account ->
-        WhiteNoiseButton(
-            onClick = { select(account) },
-            enabled = enabled,
-            loading = reactivatingAccountLabel == account.label,
-            loadingLabel = stringResource(R.string.onboarding_signing_in),
-            modifier = Modifier.fillMaxWidth().testTag(ONBOARDING_SAVED_ACCOUNT_TAG),
-        ) { Text(onboardingSavedAccountActionLabel(account)) }
+        val actionLoading = reactivatingAccountLabel == account.label
+        val actionModifier = Modifier.fillMaxWidth().testTag(ONBOARDING_SAVED_ACCOUNT_TAG)
+        if (account.isDestructiveAction) {
+            WhiteNoiseOutlinedButton(
+                onClick = { select(account) },
+                enabled = enabled,
+                loading = actionLoading,
+                loadingLabel = stringResource(R.string.onboarding_signing_in),
+                border = amoledSecondaryOutlineBorder(enabled || actionLoading),
+                colors = amoledSecondaryOutlinedButtonColors(actionLoading),
+                modifier = actionModifier,
+            ) { Text(onboardingSavedAccountActionLabel(account)) }
+        } else {
+            WhiteNoiseButton(
+                onClick = { select(account) },
+                enabled = enabled,
+                loading = actionLoading,
+                loadingLabel = stringResource(R.string.onboarding_signing_in),
+                modifier = actionModifier,
+            ) { Text(onboardingSavedAccountActionLabel(account)) }
+        }
         if (accounts.size > 1) {
             TextButton(onClick = { pickerVisible = true }, enabled = enabled) {
                 Text(stringResource(R.string.onboarding_choose_profile))

@@ -660,9 +660,9 @@
     <string name="keep_connected">Resta connesso</string>
     <string name="native_push">Notifiche push</string>
     <string name="native_push_subtitle">Usa i server Google (Firebase Cloud Messaging) per riattivare l’app quando il relay ha nuovi eventi.</string>
-    <string name="native_push_missing_server_subtitle">Non disponibile: questa build non ha un server push configurato.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Richiede servizi Google Play compatibili.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Non disponibile: Firebase non è configurato o non si è avviato.</string>
+    <string name="native_push_missing_server_subtitle">Le notifiche push non sono disponibili in questa build.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Le notifiche push richiedono i servizi Google Play.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Le notifiche push non sono disponibili perché Firebase non è configurato o non si è avviato.</string>
     <string name="notification_categories">Categorie di notifiche</string>
     <string name="notification_scope_default_all_chats">Usa impostazione globale</string>
     <string name="notification_scope_custom_chat">Personalizzata per questa chat</string>
@@ -1040,7 +1040,7 @@
     <string name="private_key">Chiave privata</string>
     <string name="profile_public_key_help">Condividila così le persone possono trovarti e contattarti.</string>
     <string name="profile_private_key_help">Tienila privata. Chi la possiede controlla il tuo profilo e non può essere recuperata.</string>
-    <string name="profile_private_key_use_help">Usala per accedere ad altre app Nostr con la stessa identità e chiave pubblica. Affidala solo ad app di cui ti fidi, oppure conservala in un’app di firma come Amber, che firma per altre app senza consegnare loro la chiave.</string>
+    <string name="profile_private_key_use_help">Usala per accedere ad altre app Nostr con la stessa identità. Affidala solo ad app di cui ti fidi per conservarla, oppure tienila in un’app di firma come Amber che firma senza consegnare loro la chiave.</string>
     <string name="public_key_copied">Chiave pubblica copiata</string>
     <string name="private_key_revealed">Chiave privata mostrata. Usa Copia per ottenerla.</string>
     <string name="private_key_hidden">Chiave privata nascosta</string>
@@ -1874,7 +1874,7 @@
     <string name="more_options">Altre opzioni</string>
 
     <string name="tts_warning_title">Motore di sintesi vocale esterno</string>
-    <string name="tts_warning_message">Il motore di sintesi vocale selezionato è un\'app separata che può inviare il testo decifrato del messaggio ai server del suo sviluppatore. Per la voce sul dispositivo, installa RHVoice o eSpeak NG da F-Droid o Zapstore e sceglilo nelle impostazioni.</string>
+    <string name="tts_warning_message">Questo motore di sintesi vocale è un’app separata che può inviare il testo decifrato dei messaggi ai server del suo sviluppatore. Per la sintesi offline, installa un motore offline come RHVoice o eSpeak NG e sceglilo nelle impostazioni.</string>
     <string name="tts_warning_proceed">Leggi comunque</string>
     <string name="tts_settings_engine_title">Motore</string>
     <string name="tts_settings_rate_title">Velocità del parlato</string>
@@ -2310,7 +2310,7 @@
     <string name="onboarding_recover_setup_title">Impossibile aprire questo profilo</string>
     <string name="onboarding_recover_setup_for">Reimposta la configurazione di %1$s</string>
     <string name="onboarding_recover_setup_confirm">Reimposta configurazione</string>
-    <string name="onboarding_recover_setup_explanation">White Noise non riesce a completare la configurazione di accesso salvata per questo profilo. La reimpostazione cancella la configurazione e disconnette il profilo da questo dispositivo. Ciò che è già stato pubblicato sui relay rimane lì. La reimpostazione non invia nulla di nuovo.\n\nPrima di reimpostare la configurazione, assicurati di avere la chiave privata del profilo o di poter usare la sua app di firma. Ti servirà per accedere di nuovo.</string>
+    <string name="onboarding_recover_setup_explanation">La configurazione di accesso salvata non è riuscita a completarsi. La reimpostazione cancella questa configurazione incompleta e disconnette questo profilo da questo dispositivo. I dati sui relay restano invariati e non viene pubblicato nulla di nuovo.\n\nPrima di reimpostare, assicurati di avere la chiave privata o l’app di firma di questo profilo per accedere di nuovo.</string>
     <string name="onboarding_recover_setup_success">Configurazione cancellata. Accedi di nuovo per configurare questo profilo.</string>
     <string name="onboarding_recover_setup_failed">Impossibile reimpostare la configurazione. Riprova.</string>
     <string name="group_recovery_automatic_failed">Ripristino automatico non riuscito.</string>
@@ -2550,8 +2550,8 @@
     <string name="video_unmute">Riattiva audio</string>
     <string name="audit_upload_title">Condividi i log diagnostici dei gruppi</string>
     <string name="audit_upload_subtitle">Condivide i log diagnostici dei gruppi di tutti i profili qui.</string>
-    <string name="audit_upload_confirm_title">Condividere i log diagnostici dei gruppi con White Noise?</string>
-    <string name="audit_upload_disclosure">I log diagnostici dei gruppi di tutti i profili qui vengono caricati sul raccoglitore di audit di White Noise, gestito da Internet Privacy Foundation. Possono essere caricati anche i log già salvati. Possono includere ID di gruppi e messaggi, indirizzi dei relay, marcature temporali, riferimenti pseudonimi agli account, un ID di installazione, modello del dispositivo e versione dell’app, mai contenuti dei messaggi o chiavi private. Sono sensibili, servono a indagare sull’affidabilità e sono separati dalla condivisione dell’uso. Disattivando si fermano nuove registrazioni e caricamenti; uno in corso può concludersi. I log esistenti, qui o caricati, restano. Annulla lascia la condivisione disattivata.</string>
+    <string name="audit_upload_confirm_title">Condividi log diagnostici</string>
+    <string name="audit_upload_disclosure">• Cosa viene condiviso: i log diagnostici sensibili dei gruppi di tutti i profili qui vengono caricati sul raccoglitore di audit di White Noise, gestito da Internet Privacy Foundation, per indagare sull’affidabilità (possono essere caricati anche i log salvati idonei). Includono ID di gruppi e messaggi, indirizzi dei relay, marcature temporali, riferimenti pseudonimi agli account, ID di installazione, modello del dispositivo e versione dell’app.\n\n• Mai condiviso: contenuti dei messaggi o chiavi private. Separato dalla condivisione dell’uso.\n\n• Disattivazione: ferma nuove registrazioni e caricamenti (uno in corso può concludersi). I log esistenti, qui o caricati, restano. Annulla lascia la condivisione disattivata.</string>
     <string name="audit_upload_confirm">Attiva condivisione automatica</string>
     <string name="audit_upload_renew">Dettagli di condivisione cambiati. Controllali prima di riattivare i log.</string>
     <string name="diagnostics_group_disclosure">Li usiamo per rintracciare invii non riusciti, messaggi mancanti e problemi di sincronizzazione. Le persone compaiono solo come riferimenti con hash. I log contengono ID tecnici e modifiche ai membri con data e ora. Mai contenuti dei messaggi, nomi di profilo o di gruppo, né chiavi private.</string>

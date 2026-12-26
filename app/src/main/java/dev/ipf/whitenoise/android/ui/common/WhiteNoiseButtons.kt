@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -37,6 +39,8 @@ import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 private const val DISABLED_CONTENT_ALPHA = 0.38f
+private const val AMOLED_SECONDARY_OUTLINE_ALPHA = 0.45f
+private const val AMOLED_SECONDARY_CONTENT_ALPHA = 0.78f
 
 /**
  * Primary task button: 56 dp tall, 24/8 dp padding, optional in-progress state that keeps the filled look and
@@ -133,11 +137,13 @@ fun WhiteNoiseOutlinedButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     loadingLabel: String? = null,
+    border: BorderStroke = ButtonDefaults.outlinedButtonBorder(enabled || loading),
+    colors: ButtonColors? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     require(!loading || !loadingLabel.isNullOrBlank()) { "A loading button needs a visible progress label." }
-    val colors =
-        if (loading) {
+    val resolvedColors =
+        colors ?: if (loading) {
             ButtonDefaults.outlinedButtonColors(disabledContentColor = MaterialTheme.colorScheme.onSurface)
         } else {
             ButtonDefaults.outlinedButtonColors()
@@ -146,8 +152,8 @@ fun WhiteNoiseOutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = WhiteNoiseButtonDefaults.TaskHeight).announcedProgress(loading),
         enabled = enabled && !loading,
-        colors = colors,
-        border = ButtonDefaults.outlinedButtonBorder(enabled || loading),
+        colors = resolvedColors,
+        border = border,
         contentPadding = WhiteNoiseButtonDefaults.TaskContentPadding,
     ) {
         if (loading) LoadingContent(checkNotNull(loadingLabel)) else content()
@@ -231,3 +237,27 @@ internal fun WhiteNoiseFilledIconButton(
         )
     }
 }
+
+/** Muted secondary outline on AMOLED so secondary buttons step back behind a full-white primary outline. */
+@Composable
+internal fun amoledSecondaryOutlineBorder(enabled: Boolean = true): BorderStroke =
+    if (isAmoledSurfaceTheme()) {
+        val alpha = if (enabled) AMOLED_SECONDARY_OUTLINE_ALPHA else DISABLED_CONTENT_ALPHA
+        BorderStroke(1.dp, Color.White.copy(alpha = alpha))
+    } else {
+        ButtonDefaults.outlinedButtonBorder(enabled)
+    }
+
+/** Subdued content color for secondary outlined buttons on AMOLED; null elsewhere so defaults apply. */
+@Composable
+internal fun amoledSecondaryOutlinedButtonColors(loading: Boolean = false): ButtonColors? =
+    if (isAmoledSurfaceTheme()) {
+        val contentColor = Color.White.copy(alpha = AMOLED_SECONDARY_CONTENT_ALPHA)
+        ButtonDefaults.outlinedButtonColors(
+            contentColor = contentColor,
+            disabledContentColor =
+                if (loading) contentColor else Color.White.copy(alpha = DISABLED_CONTENT_ALPHA),
+        )
+    } else {
+        null
+    }

@@ -62,6 +62,14 @@ class AuditUploadConsentScreenshotTest : ShotsComposeTest() {
                 }
             }
         }
+        composeRule.onNodeWithText("Share diagnostic logs").assertIsDisplayed()
+        composeRule.onNodeWithText("What is shared:", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("sensitive", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("eligible stored logs may also upload", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Never shared:", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Turning it off:", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("here or uploaded, stay", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("audit.consent.actions").assertIsDisplayed()
         composeRule.onNodeWithText("Enable automatic sharing").assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").assertIsDisplayed()
         if (name != null) composeRule.onRoot().captureRoboImage("src/test/snapshots/audit_upload_consent_$name.png")

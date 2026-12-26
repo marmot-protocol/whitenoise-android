@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -41,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /**
@@ -353,8 +355,15 @@ internal fun AuditUploadConsentContent(
     onConfirm: () -> Unit,
 ) {
     Column(
-        Modifier.widthIn(max = 360.dp).padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier
+            .widthIn(max = AUDIT_CONSENT_MAX_WIDTH)
+            .padding(
+                start = WhiteNoiseSpacing.Section,
+                top = WhiteNoiseSpacing.Section,
+                end = WhiteNoiseSpacing.Section,
+                bottom = WhiteNoiseSpacing.CompactScreenMargin,
+            ),
+        verticalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
     ) {
         Text(stringResource(R.string.audit_upload_confirm_title), style = MaterialTheme.typography.headlineSmall)
         Text(
@@ -366,11 +375,19 @@ internal fun AuditUploadConsentContent(
                     .fadingVerticalScroll(rememberScrollState()),
             style = MaterialTheme.typography.bodyMedium,
         )
-        TextButton(modifier = Modifier.fillMaxWidth(), onClick = onConfirm) {
-            Text(stringResource(R.string.audit_upload_confirm))
-        }
-        TextButton(modifier = Modifier.fillMaxWidth(), onClick = onDismiss) {
-            Text(stringResource(R.string.cancel))
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().testTag("audit.consent.actions"),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm, Alignment.End),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        ) {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.cancel))
+            }
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.audit_upload_confirm))
+            }
         }
     }
 }
+
+private val AUDIT_CONSENT_MAX_WIDTH = 360.dp

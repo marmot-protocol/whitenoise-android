@@ -658,9 +658,9 @@
     <string name="keep_connected">Verbunden bleiben</string>
     <string name="native_push">Push-Benachrichtigungen</string>
     <string name="native_push_subtitle">Nutzt Google-Server (Firebase Cloud Messaging), um die App zu wecken, wenn das Relay neue Ereignisse hat.</string>
-    <string name="native_push_missing_server_subtitle">Nicht verfügbar: Dieser Build hat keinen Push-Server konfiguriert.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Erfordert kompatible Google Play-Dienste.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Nicht verfügbar: Firebase ist nicht konfiguriert oder konnte nicht starten.</string>
+    <string name="native_push_missing_server_subtitle">Push-Benachrichtigungen sind in diesem Build nicht verfügbar.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push-Benachrichtigungen erfordern Google Play-Dienste.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push-Benachrichtigungen sind nicht verfügbar, weil Firebase nicht konfiguriert ist oder nicht starten konnte.</string>
     <string name="notification_categories">Benachrichtigungskategorien</string>
     <string name="notification_scope_default_all_chats">Globalen Standard verwenden</string>
     <string name="notification_scope_custom_chat">Benutzerdefiniert für diesen Chat</string>
@@ -1038,7 +1038,7 @@
     <string name="private_key">Privater Schlüssel</string>
     <string name="profile_public_key_help">Teile ihn, damit andere dich finden und sich mit dir verbinden können.</string>
     <string name="profile_private_key_help">Halte ihn geheim. Wer ihn hat, steuert dein Profil, und er lässt sich nicht wiederherstellen.</string>
-    <string name="profile_private_key_use_help">Melde dich damit in anderen Nostr-Apps mit derselben Identität und demselben öffentlichen Schlüssel an. Gib ihn nur Apps, denen du ihn anvertrauen möchtest, oder bewahre ihn in einer Signer-App wie Amber auf, die für andere Apps signiert, ohne ihnen den Schlüssel zu geben.</string>
+    <string name="profile_private_key_use_help">Melde dich damit in anderen Nostr-Apps mit derselben Identität an. Gib ihn nur Apps, denen du ihn anvertrauen möchtest, oder bewahre ihn in einer Signer-App wie Amber auf, die signiert, ohne Apps den Schlüssel zu geben.</string>
     <string name="public_key_copied">Öffentlicher Schlüssel kopiert</string>
     <string name="private_key_revealed">Privater Schlüssel sichtbar. Kopiere ihn mit „Kopieren“.</string>
     <string name="private_key_hidden">Privater Schlüssel verborgen</string>
@@ -1869,7 +1869,7 @@
     <string name="more_options">Weitere Optionen</string>
 
     <string name="tts_warning_title">Externe Sprachausgabe</string>
-    <string name="tts_warning_message">Die ausgewählte Sprachausgabe ist eine separate App, die entschlüsselten Nachrichtentext an die Server des Entwicklers senden kann. Für Sprache auf dem Gerät installieren Sie RHVoice oder eSpeak NG über F-Droid oder Zapstore und wählen es in den Einstellungen.</string>
+    <string name="tts_warning_message">Diese Sprachausgabe ist eine separate App, die entschlüsselten Nachrichtentext an die Server ihres Entwicklers senden kann. Für Offline-Sprache installiere eine Offline-Engine wie RHVoice oder eSpeak NG und wähle sie in den Einstellungen.</string>
     <string name="tts_warning_proceed">Trotzdem sprechen</string>
     <string name="tts_settings_engine_title">Sprachausgabe</string>
     <string name="tts_settings_rate_title">Sprechgeschwindigkeit</string>
@@ -2324,7 +2324,7 @@
     <string name="onboarding_recover_setup_title">Dieses Profil lässt sich nicht öffnen</string>
     <string name="onboarding_recover_setup_for">Einrichtung für %1$s zurücksetzen</string>
     <string name="onboarding_recover_setup_confirm">Einrichtung zurücksetzen</string>
-    <string name="onboarding_recover_setup_explanation">White Noise kann die gespeicherte Anmeldeeinrichtung für dieses Profil nicht abschließen. Beim Zurücksetzen wird diese Einrichtung gelöscht und das Profil auf diesem Gerät abgemeldet. Was bereits auf Relays veröffentlicht wurde, bleibt dort. Beim Zurücksetzen wird nichts Neues gesendet.\n\nStell vor dem Zurücksetzen sicher, dass du den privaten Schlüssel für dieses Profil oder Zugriff auf seine Signatur-App hast. Du brauchst ihn oder die App, um dich erneut anzumelden.</string>
+    <string name="onboarding_recover_setup_explanation">Die gespeicherte Anmeldeeinrichtung konnte nicht abgeschlossen werden. Beim Zurücksetzen wird diese unvollständige Einrichtung gelöscht und das Profil auf diesem Gerät abgemeldet. Relay-Daten bleiben unverändert und es wird nichts Neues veröffentlicht.\n\nStell vor dem Zurücksetzen sicher, dass du den privaten Schlüssel oder die Signatur-App dieses Profils hast, um dich erneut anzumelden.</string>
     <string name="onboarding_recover_setup_success">Einrichtung gelöscht. Melde dich erneut an, um dieses Profil einzurichten.</string>
     <string name="onboarding_recover_setup_failed">Die Einrichtung konnte nicht zurückgesetzt werden. Versuch es noch einmal.</string>
     <string name="group_recovery_automatic_failed">Automatische Wiederherstellung fehlgeschlagen.</string>
@@ -2564,8 +2564,8 @@
     <string name="video_unmute">Stummschaltung aufheben</string>
     <string name="audit_upload_title">Gruppendiagnoseprotokolle teilen</string>
     <string name="audit_upload_subtitle">Teilt Gruppen-Diagnoseprotokolle für alle Profile hier.</string>
-    <string name="audit_upload_confirm_title">Gruppen-Diagnoseprotokolle mit White Noise teilen?</string>
-    <string name="audit_upload_disclosure">Gruppen-Diagnoseprotokolle aller Profile hier werden zum White-Noise-Auditdienst der Internet Privacy Foundation hochgeladen. Bereits gespeicherte Protokolle können ebenfalls hochgeladen werden. Sie können Gruppen- und Nachrichten-IDs, Relay-Adressen, Zeitstempel, pseudonyme Kontoverweise, eine Installations-ID, Gerätemodell und App-Version enthalten, nie Nachrichteninhalte oder private Schlüssel. Sie sind sensibel, dienen der Untersuchung der Zuverlässigkeit und sind von der Nutzungsfreigabe getrennt. Beim Ausschalten enden neue Aufzeichnungen und Uploads; ein laufender Upload kann noch abschließen. Bestehende Protokolle, hier oder hochgeladen, bleiben. „Abbrechen“ lässt die Freigabe aus.</string>
+    <string name="audit_upload_confirm_title">Diagnoseprotokolle teilen</string>
+    <string name="audit_upload_disclosure">• Was geteilt wird: sensible Gruppen-Diagnoseprotokolle aller Profile hier werden an den White-Noise-Auditdienst der Internet Privacy Foundation hochgeladen, um die Zuverlässigkeit zu untersuchen (geeignete gespeicherte Protokolle können ebenfalls hochgeladen werden). Sie enthalten Gruppen- und Nachrichten-IDs, Relay-Adressen, Zeitstempel, pseudonyme Kontoverweise, Installations-ID, Gerätemodell und App-Version.\n\n• Nie geteilt: Nachrichteninhalte oder private Schlüssel. Getrennt von der Nutzungsfreigabe.\n\n• Beim Ausschalten: neue Aufzeichnungen und Uploads enden (ein laufender Upload kann noch abschließen). Bestehende Protokolle, hier oder hochgeladen, bleiben. „Abbrechen“ lässt die Freigabe aus.</string>
     <string name="audit_upload_confirm">Automatisches Teilen aktivieren</string>
     <string name="audit_upload_renew">Die Freigabedetails haben sich geändert. Prüfe sie, bevor du Protokolle wieder aktivierst.</string>
     <string name="diagnostics_group_disclosure">Damit verfolgen wir fehlgeschlagene Sendungen, fehlende Nachrichten und Synchronisierungsprobleme. Personen erscheinen nur als gehashte Referenzen. Protokolle enthalten technische IDs und Mitgliedschaftsänderungen mit Zeitstempel. Nie Nachrichteninhalte, Profil- oder Gruppennamen oder private Schlüssel.</string>

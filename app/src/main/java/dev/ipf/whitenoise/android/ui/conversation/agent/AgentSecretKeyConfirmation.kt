@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.OutgoingSecretKind
 import dev.ipf.whitenoise.android.core.agent.AgentItemBody
@@ -60,6 +61,8 @@ internal fun confirmSecretKeyBeforeSend(
             confirmation.dismissPendingSend()
             question.secretIds().forEach { fields[it]?.removeSecretKeys() }
         },
+        privateKeyTitleRes = R.string.agent_secret_send_title_nsec,
+        encryptedKeyTitleRes = R.string.agent_secret_send_title_ncryptsec,
     )
     return { given ->
         val kind = secretAnswerKeyKind(question, given)

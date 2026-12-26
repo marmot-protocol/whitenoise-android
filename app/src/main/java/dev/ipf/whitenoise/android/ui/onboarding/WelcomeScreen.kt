@@ -42,6 +42,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.amoledSecondaryOutlineBorder
+import dev.ipf.whitenoise.android.ui.common.amoledSecondaryOutlinedButtonColors
 import dev.ipf.whitenoise.android.ui.common.nativePageBody
 import dev.ipf.whitenoise.android.ui.common.whiteNoiseVerticalScroll
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
@@ -187,26 +189,21 @@ internal fun WelcomeScreen(
                 )
             }
             SettingsNativeViewport { viewport ->
-                // Match the shared buttons' native default shape and actual enabled/loading borders.
-                val signInBorder = ButtonDefaults.outlinedButtonBorder(!busy)
+                val signInBorder = amoledSecondaryOutlineBorder(!busy)
                 val signInContour =
                     rememberSettingsNativeSurface(
                         destination = "welcome-sign-in",
                         shape = ButtonDefaults.shape,
                         strokeColor = (signInBorder.brush as? SolidColor)?.value ?: Color.Unspecified,
                     ).first
-                val signUpBorder = amoledOutlineBorder(!busy || creatingIdentity)
-                val signUpContour =
-                    rememberSettingsNativeSurface(
-                        destination = "welcome-sign-up",
-                        shape = ButtonDefaults.shape,
-                        strokeColor = (signUpBorder?.brush as? SolidColor)?.value ?: Color.Unspecified,
-                    ).first
+                val hasSavedAccounts = savedAccounts.isNotEmpty()
+                val hasContinuableSavedAccount =
+                    primarySavedAccount(savedAccounts, reactivatingAccountLabel)?.isDestructiveAction == false
                 Column(
                     modifier =
                         Modifier
                             .then(
-                                if (savedAccounts.isNotEmpty() || offlineErrorVisible) {
+                                if (hasSavedAccounts || offlineErrorVisible) {
                                     Modifier.weight(1f, fill = false)
                                 } else {
                                     Modifier
@@ -231,20 +228,67 @@ internal fun WelcomeScreen(
                     WhiteNoiseOutlinedButton(
                         onClick = onSignIn,
                         enabled = !busy,
+                        border = signInBorder,
+                        colors = amoledSecondaryOutlinedButtonColors(),
                         modifier = Modifier.fillMaxWidth().then(signInContour).testTag("onboarding.welcome.sign_in"),
                     ) {
                         Text(stringResource(R.string.onboarding_login))
                     }
-                    WhiteNoiseButton(
-                        onClick = onSignUp,
-                        enabled = !busy,
-                        loading = creatingIdentity,
-                        loadingLabel = stringResource(R.string.creating_identity_title),
-                        modifier = Modifier.fillMaxWidth().then(signUpContour).testTag("onboarding.welcome.sign_up"),
-                    ) { Text(stringResource(R.string.onboarding_sign_up)) }
+                    WelcomeSignUpButton(
+                        demoted = hasContinuableSavedAccount,
+                        busy = busy,
+                        creatingIdentity = creatingIdentity,
+                        onSignUp = onSignUp,
+                    )
                 }
             }
         }
+    }
+}
+
+/**
+ * Welcome Sign up button: filled primary when no saved account exists, demoted to outlined when a saved-account
+ * Continue CTA already holds primary emphasis.
+ */
+@Suppress("FunctionNaming")
+@Composable
+private fun WelcomeSignUpButton(
+    demoted: Boolean,
+    busy: Boolean,
+    creatingIdentity: Boolean,
+    onSignUp: () -> Unit,
+) {
+    val signUpBorder =
+        if (demoted) {
+            amoledSecondaryOutlineBorder(!busy || creatingIdentity)
+        } else {
+            amoledOutlineBorder(!busy || creatingIdentity)
+        }
+    val signUpContour =
+        rememberSettingsNativeSurface(
+            destination = "welcome-sign-up",
+            shape = ButtonDefaults.shape,
+            strokeColor = (signUpBorder?.brush as? SolidColor)?.value ?: Color.Unspecified,
+        ).first
+    val modifier = Modifier.fillMaxWidth().then(signUpContour).testTag("onboarding.welcome.sign_up")
+    if (demoted) {
+        WhiteNoiseOutlinedButton(
+            onClick = onSignUp,
+            enabled = !busy,
+            loading = creatingIdentity,
+            loadingLabel = stringResource(R.string.creating_identity_title),
+            border = requireNotNull(signUpBorder),
+            colors = amoledSecondaryOutlinedButtonColors(creatingIdentity),
+            modifier = modifier,
+        ) { Text(stringResource(R.string.onboarding_sign_up)) }
+    } else {
+        WhiteNoiseButton(
+            onClick = onSignUp,
+            enabled = !busy,
+            loading = creatingIdentity,
+            loadingLabel = stringResource(R.string.creating_identity_title),
+            modifier = modifier,
+        ) { Text(stringResource(R.string.onboarding_sign_up)) }
     }
 }
 
