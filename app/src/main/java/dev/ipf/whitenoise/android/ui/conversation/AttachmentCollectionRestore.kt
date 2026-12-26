@@ -185,7 +185,12 @@ internal suspend fun seedPreparedChunk(
                 imageOverflowed = false,
                 visualFailureToast = visualFailureToast,
             )
-        val caption = run.caption.takeIf { chunk.carriesCaption }
+        val caption =
+            if (chunk.carriesCaption) {
+                run.caption ?: operation.followUpCaption
+            } else {
+                operation.followUpCaption
+            }
         seeded =
             sender
                 .seedPreparedAttachments(

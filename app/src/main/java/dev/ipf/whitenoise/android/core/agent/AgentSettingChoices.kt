@@ -26,15 +26,38 @@ internal fun parseAgentSetting(
             .toList()
     val suggested = if (setting.isNull("options")) suggestedChoices(harness, id, model) else emptyList()
     val value = AgentItemSanitizer.singleLineOrNull(setting.stringOrNull("value"), MAX_AGENT_PATH_LENGTH)
+    val options = if (suggested.isEmpty()) offered else (suggested + listOfNotNull(value)).distinct()
     return AgentSessionSetting(
         id = id,
         label = AgentItemSanitizer.singleLine(setting.optString("label"), MAX_AGENT_LABEL_LENGTH),
         value = value,
-        options = if (suggested.isEmpty()) offered else (suggested + listOfNotNull(value)).distinct(),
+        options = options,
         approve = setting.optBoolean("approve"),
         suggested = suggested.isNotEmpty(),
         requiredOwner = if (setting.optBoolean("owner_only")) owner?.takeIf { it.isNotBlank() } else null,
+        optionLabels = parseOptionLabels(setting, options, value),
     )
+}
+
+/**
+ * Parses published `option_labels` (marmot-agents D-201) bounded to this setting's resolved options and current value,
+ * ignoring non-string or blank labels so display falls back to the wire value.
+ */
+private fun parseOptionLabels(
+    setting: JSONObject,
+    options: List<String>,
+    value: String?,
+): Map<String, String> {
+    val raw = setting.optJSONObject("option_labels") ?: return emptyMap()
+    val keys = (options + listOfNotNull(value)).distinct()
+    return buildMap {
+        keys.forEach { key ->
+            val sanitized =
+                (raw.opt(key) as? String)
+                    ?.let { AgentItemSanitizer.singleLineOrNull(it, MAX_AGENT_LABEL_LENGTH) }
+            if (sanitized != null) put(key, sanitized)
+        }
+    }
 }
 
 /**

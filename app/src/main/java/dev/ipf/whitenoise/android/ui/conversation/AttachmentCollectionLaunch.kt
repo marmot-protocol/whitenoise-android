@@ -29,6 +29,7 @@ import dev.ipf.whitenoise.android.state.planAttachmentChunks
 import dev.ipf.whitenoise.android.state.registerVisibleCollectionHandoff
 import dev.ipf.whitenoise.android.state.releaseCollectionResume
 import dev.ipf.whitenoise.android.state.replanned
+import dev.ipf.whitenoise.android.state.resolveFollowUpAgentMentions
 import dev.ipf.whitenoise.android.state.resumedWithout
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.shouldAcceptMediaUploadForAccount
@@ -54,6 +55,7 @@ internal data class CollectionSendRequest(
     /** The declared types of the photos Send took before the composer prepared them, by slot id. */
     val unpreparedPhotos: Map<String, String> = emptyMap(),
     val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
+    val followUpAgentMentions: List<String> = emptyList(),
 ) {
     /** The slot ids of [unpreparedPhotos]. */
     val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
@@ -147,25 +149,43 @@ internal fun ConversationMediaSender.startCollectionSend(
                     // Without the lease, stale cleanup could delete private sources before their chunk is read.
                     return@launchMutation appState.present(R.string.share_import_storage)
                 }
+            val followUpMentions =
+                request.followUpAgentMentions.ifEmpty {
+                    appState.resolveFollowUpAgentMentions(controller, request.caption)
+                }
+            val resolvedRequest =
+                if (followUpMentions == request.followUpAgentMentions) {
+                    request
+                } else {
+                    request.copy(followUpAgentMentions = followUpMentions)
+                }
             val shared = SharedReadDeadline(providerReadTimeoutMs)
-            val sizes = resolveCollectionItemSizes(context, request, shared.forSizes(request).leftMs)
+            val sizes = resolveCollectionItemSizes(context, resolvedRequest, shared.forSizes(resolvedRequest).leftMs)
             val operation =
                 withContext(Dispatchers.IO) {
                     val sizing = CollectionSizing(appState.mediaQuality, sizes)
-                    val plan = planCollectionOperation(context, account, groupIdHex, request, registry.now(), sizing)
+                    val plan =
+                        planCollectionOperation(
+                            context,
+                            account,
+                            groupIdHex,
+                            resolvedRequest,
+                            registry.now(),
+                            sizing,
+                        )
                     stagedOperation = plan
-                    val copied = appState.copyStoredCollectionSources(context, plan, request, permit)
-                    holdEarlyPhotos(context, copied, request, permit, shared)
+                    val copied = appState.copyStoredCollectionSources(context, plan, resolvedRequest, permit)
+                    holdEarlyPhotos(context, copied, resolvedRequest, permit, shared)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome = appState.admitCollectionOperation(request, operation, sessionEpoch, admission)
+            val outcome = appState.admitCollectionOperation(resolvedRequest, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation
             completion.accept()
             controller.registerVisibleCollectionHandoff(operation.id, startedAtElapsedMs)
             onAfterSend()
-            val run = request.startRun(operation, sessionEpoch)
+            val run = resolvedRequest.startRun(operation, sessionEpoch)
             val held = lease.also { lease = null }
             AttachmentCollectionSender { latestCollectionSender(account, groupIdHex) ?: original }.drive(run, held)
         } catch (_: UnverifiedStoredDraftPdf) {
@@ -233,6 +253,7 @@ internal fun planCollectionOperation(
         chunks = planAttachmentChunks(id, all.map { (item, size) -> PlannedCollectionItem(item.id, item.kind, size) }),
         createdAtMs = nowMs,
         updatedAtMs = nowMs,
+        followUpAgentMentions = request.followUpAgentMentions,
     )
 }
 

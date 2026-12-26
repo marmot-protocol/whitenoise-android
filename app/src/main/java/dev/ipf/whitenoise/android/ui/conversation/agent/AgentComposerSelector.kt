@@ -94,7 +94,7 @@ private fun AgentComposerSelector(
     AgentComposerSelector(
         entries = entries.map { it.copy(targeted = currentTarget.equals(it.pubkeyHex, ignoreCase = true)) },
         onSet = { entry, setting, value ->
-            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+            senders[entry.pubkeyHex]?.send(AgentRequest.Set(setting.id, value, setting.requestSummary(value)))
         },
         onDetails = { onDetails(null) },
         onAgentDetails = onDetails,
@@ -164,6 +164,8 @@ internal fun rememberAgentSelectorEntries(
                     senders[hex] = sender
                     val idle = sender.status == AgentRequestStatus.Idle
                     val session = overview.session.session
+                    val sessionReadPending =
+                        controller.agentTimeline.sessionReads.mayHideRunningSession(overview.session)
                     val mark = agentMarkFor(session, overview.session.harness, overview.body.settings, seen)
                     // An item that names no session cannot replace the mark a named session will come back to.
                     if (session != null) SideEffect { seenMarks[hex] = mark }
@@ -176,7 +178,7 @@ internal fun rememberAgentSelectorEntries(
                         label = overview.body.label,
                         promptHolders = overview.body.rights.promptHolderNames(viewer, nameOf),
                         lab = mark.lab,
-                        settings = agentSelectorSettings(overview, viewer, readOnly, idle),
+                        settings = agentSelectorSettings(overview, viewer, readOnly || sessionReadPending, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                         picture = picture,
                         knownModel = mark.model,

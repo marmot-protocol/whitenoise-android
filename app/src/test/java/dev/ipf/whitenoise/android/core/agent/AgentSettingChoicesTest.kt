@@ -94,6 +94,62 @@ class AgentSettingChoicesTest {
         assertEquals(listOf("model", "effort", "mode"), settings.map { it.id })
     }
 
+    /** Published option_labels are sanitized, bounded to known options/value, and fall back to wire values. */
+    @Test
+    fun optionLabelsParseSanitizeAndFallbackToWireValue() {
+        val answers =
+            setting("answers")
+                .put("label", "Answers in this group")
+                .put("value", "mentions")
+                .put("options", JSONArray(listOf("mentions", "every_message", "default")))
+                .put(
+                    "option_labels",
+                    JSONObject()
+                        .put("mentions", "Only when\nmentioned\u202E")
+                        .put("every_message", "Every message")
+                        .put("default", "   ")
+                        .put("unused_token", "Should be ignored"),
+                )
+        val activity =
+            setting("activity")
+                .put("label", "Activity sent")
+                .put("value", "limited")
+                .put("options", JSONArray(listOf("full", "limited")))
+                .put(
+                    "option_labels",
+                    JSONObject()
+                        .put("full", 42)
+                        .put("limited", "Status only"),
+                )
+        val malformed =
+            setting("mode")
+                .put("label", "Mode")
+                .put("value", "plan")
+                .put("options", JSONArray(listOf("default", "plan")))
+                .put("option_labels", JSONArray(listOf("not-an-object")))
+
+        val parsed = read("codex", answers, activity, malformed).associateBy { it.id }
+
+        val parsedAnswers = parsed.getValue("answers")
+        assertEquals(
+            mapOf("mentions" to "Only when mentioned", "every_message" to "Every message"),
+            parsedAnswers.optionLabels,
+        )
+        assertEquals("Only when mentioned", parsedAnswers.displayValue)
+        assertEquals("Every message", parsedAnswers.displayOption("every_message"))
+        assertEquals("default", parsedAnswers.displayOption("default"))
+        assertEquals("Answers in this group · Every message", parsedAnswers.requestSummary("every_message"))
+
+        val parsedActivity = parsed.getValue("activity")
+        assertEquals(mapOf("limited" to "Status only"), parsedActivity.optionLabels)
+        assertEquals("Status only", parsedActivity.displayValue)
+        assertEquals("full", parsedActivity.displayOption("full"))
+
+        val parsedMode = parsed.getValue("mode")
+        assertTrue(parsedMode.optionLabels.isEmpty())
+        assertEquals("plan", parsedMode.displayValue)
+    }
+
     private fun setting(id: String) = JSONObject().put("id", id).put("label", id)
 
     private fun read(

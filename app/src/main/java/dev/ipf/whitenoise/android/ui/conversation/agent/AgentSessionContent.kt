@@ -70,7 +70,8 @@ internal fun AgentSessionContent(
 
 /**
  * Lists the new-session button, each setting, the agent's own actions and its slash-command help, with requests
- * disabled while the viewer cannot send. Without [sessionCanSend] only New session can be used.
+ * disabled while the viewer cannot send. Settings and New session act on the current session item whatever its state
+ * (D-175, D-190); without [sessionCanSend] only own actions stay disabled.
  */
 @Composable
 private fun AgentSessionControls(
@@ -88,7 +89,7 @@ private fun AgentSessionControls(
         AgentRequestStatusLabel(actions)
         // Settings read as rows with their current value; the session's actions follow as buttons.
         session.settings.forEach { setting ->
-            val allowed = actions.enabled && sessionCanSend && rights.allowsChange(setting, viewer)
+            val allowed = actions.enabled && rights.allowsChange(setting, viewer)
             AgentSessionSettingControl(setting, actions.copy(enabled = allowed))
         }
         TextButton(
@@ -132,7 +133,7 @@ internal fun AgentSessionSettingControl(
     val apply: (String) -> Unit = { value ->
         if (expanded && actions.canSend) {
             expanded = false
-            actions.onSend(AgentRequest.Set(setting.id, value, "${setting.label} · $value"))
+            actions.onSend(AgentRequest.Set(setting.id, value, setting.requestSummary(value)))
         }
     }
     AgentActivityDetailsReveal(expanded, rememberAgentDisclosure(setting.id, expanded)) { modifier ->
@@ -144,7 +145,7 @@ internal fun AgentSessionSettingControl(
                 Column(Modifier.selectableGroup()) {
                     setting.options.forEach { value ->
                         WhiteNoiseChoiceRow(
-                            title = value,
+                            title = setting.displayOption(value),
                             selected = value == setting.value,
                             onClick = { apply(value) },
                             enabled = actions.canSend && value != setting.value,
@@ -186,7 +187,7 @@ private fun AgentSessionSettingRow(
                 color =
                     if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            setting.value?.let { value ->
+            setting.displayValue?.let { value ->
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium,

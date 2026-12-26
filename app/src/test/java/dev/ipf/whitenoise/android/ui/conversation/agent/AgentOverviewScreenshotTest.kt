@@ -43,6 +43,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.core.agent.AgentNoticeKind
 import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
+import dev.ipf.whitenoise.android.core.agent.AgentSessionAction
 import dev.ipf.whitenoise.android.core.agent.AgentSessionCommand
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
@@ -104,6 +105,55 @@ class AgentOverviewScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithText("Can prompt: Alice").assertExists()
         composeRule.onNodeWithText("Reasoning effort").assertIsNotEnabled()
         composeRule.onNodeWithText("New session").assertIsNotEnabled()
+    }
+
+    /** A joined group session (session == null) enables settings with option_labels while gating own actions. */
+    @Test fun overviewJoinedSessionSettingsLight() {
+        val everyone = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
+        val base = overview(AgentStatus.Idle, rights = everyone)
+        val settings =
+            listOf(
+                AgentSessionSetting(
+                    id = "answers",
+                    label = "Answers in this group",
+                    value = "mentions",
+                    options = listOf("mentions", "every_message"),
+                    optionLabels = mapOf("mentions" to "Only when mentioned", "every_message" to "Every message"),
+                ),
+                AgentSessionSetting(
+                    id = "activity",
+                    label = "Activity sent",
+                    value = "limited",
+                    options = listOf("full", "limited", "none"),
+                    optionLabels = mapOf("full" to "Everything", "limited" to "Status only", "none" to "Nothing"),
+                ),
+            )
+        val joinedBody =
+            base.body.copy(
+                title = null,
+                settings = settings,
+                actions = listOf(AgentSessionAction("compact", "Compact", null)),
+                commands = emptyList(),
+            )
+        val joined =
+            AgentOverview(
+                session = base.session.copy(state = AgentItemState.Done, session = null, body = joinedBody),
+                body = joinedBody,
+                status = AgentStatus.Idle,
+            )
+        val requests = record(joined, dark = false, "agent_overview_joined_settings_light")
+        composeRule.onNodeWithText("Only when mentioned").assertExists()
+        composeRule.onNodeWithText("Status only").assertExists()
+        composeRule.onNodeWithText("Compact").assertIsNotEnabled()
+        composeRule
+            .onNodeWithText("Answers in this group")
+            .assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("Every message").performClick()
+        assertEquals(
+            listOf(AgentRequest.Set("answers", "every_message", "Answers in this group · Every message")),
+            requests,
+        )
     }
 
     /** An admin can name the group after the session's title from Actions; one tap runs the rename once. */

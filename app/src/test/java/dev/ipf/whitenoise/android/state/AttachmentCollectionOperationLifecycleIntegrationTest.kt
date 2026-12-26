@@ -582,6 +582,91 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             assertTrue("its record is deleted", fixture.journalFiles.isEmpty())
         }
 
+    /** Follow-up chunks carry the operation's agent mentions on initial runs without repeating caption prose. */
+    @Test
+    fun followUpChunksCarryAgentMentionsOnInitialRun() =
+        lifecycle { fixture ->
+            val agentNpub = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            val docs = List(3) { document(it) }
+            val operation = addressedDocumentOperation(fixture, "addressed-collection", docs, listOf(agentNpub))
+            assertTrue(fixture.registry.start(operation))
+            val run =
+                CollectionRun(
+                    operation.id,
+                    operation.accountRef,
+                    operation.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = "@$agentNpub inspect these files",
+                    preparedDocuments = docs.toMap(),
+                )
+            val job = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("addressed collection finished") { fixture.operation == null }
+                assertEquals(
+                    listOf("@$agentNpub inspect these files", "@$agentNpub", "@$agentNpub"),
+                    fixture.calls.publishes,
+                )
+            } finally {
+                job.cancel()
+            }
+        }
+
+    /** A resumed operation without caption prose still addresses every remaining chunk to its journaled mentions. */
+    @Test
+    fun resumedCollectionCarriesJournaledAgentMentions() =
+        lifecycle { fixture ->
+            val agentNpub = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            val docs = List(3) { document(it) }
+            val operation = addressedDocumentOperation(fixture, "resumed-addressed", docs, listOf(agentNpub))
+            val resumedOp =
+                operation.withChunkState(
+                    operation.chunks[0].id,
+                    CollectionChunkState.ACCEPTED,
+                    CollectionItemState.PUBLISHED,
+                    fixture.registry.now() + 1,
+                )
+            assertTrue(fixture.registry.start(resumedOp))
+            val run =
+                CollectionRun(
+                    resumedOp.id,
+                    resumedOp.accountRef,
+                    resumedOp.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = null,
+                    preparedDocuments = docs.toMap(),
+                )
+            val job = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("resumed addressed collection finished") { fixture.operation == null }
+                assertEquals(listOf("@$agentNpub", "@$agentNpub"), fixture.calls.publishes)
+            } finally {
+                job.cancel()
+            }
+        }
+
+    private fun addressedDocumentOperation(
+        fixture: Fixture,
+        id: String,
+        docs: List<Pair<Uri, PendingAttachment>>,
+        mentions: List<String>,
+    ): AttachmentCollectionOperation {
+        val planned = docs.indices.map { PlannedCollectionItem("d$it", CollectionItemKind.DOCUMENT, 64L) }
+        val now = fixture.registry.now()
+        return AttachmentCollectionOperation(
+            id = id,
+            accountRef = requireNotNull(fixture.controller.boundAccountRef),
+            groupIdHex = fixture.controller.group.groupIdHex,
+            items =
+                planned.mapIndexed { index, item ->
+                    CollectionItem(item.id, docs[index].first.toString(), item.kind)
+                },
+            chunks = planAttachmentChunks(id, planned),
+            createdAtMs = now,
+            updatedAtMs = now,
+            followUpAgentMentions = mentions,
+        )
+    }
+
     private companion object {
         const val AWAIT_ROUNDS = 5_000
         const val AWAIT_SLEEP_MS = 1L

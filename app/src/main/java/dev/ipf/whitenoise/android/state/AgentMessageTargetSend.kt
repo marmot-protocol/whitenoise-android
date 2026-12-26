@@ -14,21 +14,23 @@ internal suspend fun warmAgentTargetNpub(controller: ConversationController?) {
 
 /**
  * Adds the saved group target only when neither a reply nor the native parser supplies an explicit agent recipient.
- * Returns null when the captured route cannot be resolved.
+ * When [allowBlank] is true (staged attachment sends), a blank caption with an active group target resolves to
+ * `"@$agentNpub"`. Returns null when the captured route cannot be resolved.
  */
 @Suppress("ReturnCount") // Plain text, explicit recipients and unavailable native addressing have different outcomes.
 internal suspend fun WhiteNoiseAppState.addressGroupTextForAgent(
     controller: ConversationController,
     text: String,
+    allowBlank: Boolean = false,
 ): String? {
     val targetHex = currentControllerTargetHex(controller) ?: return text
-    if (text.isBlank()) return text
+    if (!allowBlank && text.isBlank()) return text
     if (!controller.hasVerifiedRoster()) return null
     val account = controller.conversationAccountRef ?: return null
     val members = controller.members
     val replySender = controller.replyingTo?.sender
     if (replySender != null && isExplicitAgentRecipient(account, targetHex, members, replySender)) return text
-    val mentions = readAgentPromptMentions(text.trim()) ?: return null
+    val mentions = if (text.isBlank()) emptySet() else readAgentPromptMentions(text.trim()) ?: return null
     if (mentions.any { isExplicitAgentRecipient(account, targetHex, members, it) }) return text
     val npub = profiles.cachedNpub(targetHex) ?: resolveNpubForDisplay(targetHex)
     return npub
@@ -81,15 +83,17 @@ internal fun WhiteNoiseAppState.captureAgentPromptRoute(
 }
 
 /** Revalidates the original send route after reading the model, leaving an altered draft available. */
+@Suppress("LongParameterList") // Controller, progress, text, follow-up flag, prompt capture and blank-caption option.
 internal suspend fun WhiteNoiseAppState.prepareAgentAddressedComposerPrompt(
     controller: ConversationController,
     progress: AgentRequestProgress,
     text: String,
     allowFollowUp: Boolean,
     composerPrompt: ComposerAgentPrompt? = null,
+    allowBlank: Boolean = false,
 ): AgentAddressedComposerPrompt? {
     val sameRoute = captureAgentPromptRoute(controller)
-    val addressed = addressGroupTextForAgent(controller, text)
+    val addressed = addressGroupTextForAgent(controller, text, allowBlank = allowBlank)
     if (addressed == null) {
         if (!controller.hasVerifiedRoster()) present(R.string.toast_send_membership_verifying)
         return null
@@ -125,6 +129,7 @@ internal fun WhiteNoiseAppState.sendAgentAddressedCaption(
                     caption.text,
                     allowFollowUp = false,
                     composerPrompt = caption,
+                    allowBlank = true,
                 ) ?: return@launchMutation
             handedOff = true
             send(prompt.text)

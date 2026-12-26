@@ -277,7 +277,11 @@ internal fun encodeCollectionOperation(
         .put("cleanupOnly", operation.cleanupOnly)
         .put("sentEarly", operation.sentEarly)
         .put("sentCaption", operation.sentCaption?.let(::encodeSentCaption))
-        .put("chunks", chunks)
+        .apply {
+            if (operation.followUpAgentMentions.isNotEmpty()) {
+                put("followUpMentions", JSONArray(operation.followUpAgentMentions))
+            }
+        }.put("chunks", chunks)
         .toString()
         .toByteArray(StandardCharsets.UTF_8)
 }
@@ -370,5 +374,11 @@ internal fun decodeCollectionOperation(bytes: ByteArray): AttachmentCollectionOp
         cleanupOnly = json.optBoolean("cleanupOnly"),
         sentEarly = json.optBoolean("sentEarly"),
         sentCaption = decodeSentCaption(json.optJSONObject("sentCaption")),
+        followUpAgentMentions =
+            json
+                .optJSONArray("followUpMentions")
+                ?.let { array ->
+                    List(array.length()) { array.optString(it) }.filter(String::isNotBlank)
+                }.orEmpty(),
     )
 }
