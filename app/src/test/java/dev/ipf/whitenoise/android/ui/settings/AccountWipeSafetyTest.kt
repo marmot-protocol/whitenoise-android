@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -75,6 +77,22 @@ class AccountWipeSafetyTest {
     @Test
     fun aLocalKeyWithNoRecordedStageGetsTheBackupStep() {
         render(stage = null)
+        openWipe()
+        assertBackupStepInsteadOfTheSheet()
+    }
+
+    /** A clipboard copy is not a durable copy, and the wipe clears the app's own clipboard, so the step stays (#6379). */
+    @Test
+    fun copyingTheKeyToTheClipboardStillGetsTheBackupStep() {
+        render(PrivateKeyReminderStage.Pending)
+        composeRule.onNodeWithText(context.getString(R.string.copy_private_key)).performScrollTo().performClick()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        awaitCondition("the private key must reach the clipboard") {
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString() == RAW_KEY
+        }
         openWipe()
         assertBackupStepInsteadOfTheSheet()
     }
@@ -219,15 +237,22 @@ class AccountWipeSafetyTest {
         return checkNotNull(accept) { "with App Lock on the wipe must ask for the device credential" }
     }
 
-    /** Waits for the started wipe to reach MDK's account wipe, idling the main looper between its IO hops. */
-    private fun awaitNativeWipe() {
+    /** Waits for the started wipe to reach MDK's account wipe. */
+    private fun awaitNativeWipe() =
+        awaitCondition("the confirmed wipe must reach the native wipe: $nativeCalls") { NATIVE_WIPE in nativeCalls }
+
+    /** Waits for [condition], idling the main looper between the IO hops that settle it, and fails with [message]. */
+    private fun awaitCondition(
+        message: String,
+        condition: () -> Boolean,
+    ) {
         val deadline = System.nanoTime() + WIPE_TIMEOUT_NANOS
-        while (NATIVE_WIPE !in nativeCalls && System.nanoTime() < deadline) {
+        while (!condition() && System.nanoTime() < deadline) {
             composeRule.waitForIdle()
             ShadowLooper.idleMainLooper()
             Thread.sleep(10)
         }
-        assertTrue("the confirmed wipe must reach the native wipe: $nativeCalls", NATIVE_WIPE in nativeCalls)
+        assertTrue(message, condition())
     }
 
     /** The backup step is shown, and neither the sheet nor its promise of a second sign-in is. */
@@ -292,7 +317,7 @@ class AccountWipeSafetyTest {
     private fun AccountSummaryFfi.externalSigner() = copy(localSigning = false, externalSigning = true)
 
     /**
-     * A signed-in [account] whose native runtime answers the screen's public-key read and the wipe's group reads, and
+     * A signed-in [account] whose native runtime answers the screen's key reads and the wipe's group reads, and
      * records every call after the screen settles. MDK's wipe itself fails, which leaves the account signed in.
      */
     private fun fixtureState(account: AccountSummaryFfi): WhiteNoiseAppState {
@@ -304,6 +329,9 @@ class AccountWipeSafetyTest {
                 ->
                 when (method.name) {
                     "npub" -> "npub1syntheticwipesafety"
+                    "revealNsec" -> RAW_KEY
+                    // The profile display warms its fallback name in the background, which is no wipe work.
+                    "defaultProfilePseudonym" -> "Wipe fixture"
                     "chatList", "quarantinedGroups" -> emptyList<Any>().also { nativeCalls += method.name }
                     "toString" -> "AccountWipeSafetyProxy"
                     "hashCode" -> System.identityHashCode(proxy)
@@ -329,6 +357,7 @@ class AccountWipeSafetyTest {
         const val ACCOUNT_REF = "wipe-account"
         val ACCOUNT_ID = "a".repeat(64)
         const val NATIVE_WIPE = "signOutAndWipe"
+        val RAW_KEY = "nsec1" + "q".repeat(58)
         const val WIPE_TIMEOUT_NANOS = 10_000_000_000L
     }
 }

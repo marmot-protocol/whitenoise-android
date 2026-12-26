@@ -61,6 +61,18 @@ class PrivateKeyRemindersTest {
         assertTrue(reminders.shows(account(SIGNED_UP), hasConversations = true))
     }
 
+    /**
+     * Older versions stored a clipboard copy and a file export alike as `Saved`, so that stored value cannot prove a
+     * durable copy. A wipe treats it as no saved copy, the safer reading for the key, and the reminder stays retired.
+     */
+    @Test
+    fun aSavedStageFromAnOlderVersionStillGetsTheBackupStep() {
+        assertTrue(preferences.edit().putString("private_key_reminder.$SIGNED_UP", "Saved").commit())
+        val reminders = PrivateKeyReminders(preferences)
+        assertTrue("an older saved stage may be a clipboard copy", reminders.noSavedCopyRecorded(account(SIGNED_UP)))
+        assertFalse(reminders.shows(account(SIGNED_UP), hasConversations = true))
+    }
+
     /** Not now and a copy or export each retire the reminder, and it stays retired after a restart. */
     @Test
     fun notNowAndSavingTheKeyRetireTheReminderForGood() {
