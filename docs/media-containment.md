@@ -182,6 +182,8 @@ unavailable until app-process restart, exactly as without this proof. From Andro
 kills the process, while a background thread files the record. A record filed too
 late is kept under the worker's isolated UID, where the app cannot see it.
 `dumpsys activity exit-info <package>` shows the UID under which a record was filed.
+On an emulator with root, `scripts/stop_starting_decoder.sh` causes this kill for one
+decoder and prints whether and when the app was shown its record.
 
 Referenced Nostr-event video no longer streams into an app-process extractor. Play downloads the one public HTTPS resource through the validated media client into a private per-player directory under `cache/nostr_video`, refusing a declared or streamed size over the decoder input limit, then plays that file through the same isolated player as local attachments. Playlists are never expanded: HLS links and typed HLS variants are not offered for in-app playback and stay ordinary links. The download refuses to fill the app's disk reserve. Dismissal releases the player and deletes its directory; startup deletes directories left by earlier processes, and the session wipe covers the folder. No production source constructs ExoPlayer; `AttachmentMediaContainmentCoverageTest` scans every Kotlin and Java file in the main source set for platform audio, video and image parsers, ExoPlayer and Media3 extractors outside the isolated workers.
 
