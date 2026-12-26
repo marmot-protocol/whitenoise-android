@@ -25,11 +25,12 @@ import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.ui.chats.ChatsScreen
 import dev.ipf.whitenoise.android.ui.chats.chatListFilterChipTag
+import dev.ipf.whitenoise.android.ui.chats.loadedRowFolderPending
 import dev.ipf.whitenoise.android.ui.common.FULL_SCREEN_LOADING_TEST_TAG
 import dev.ipf.whitenoise.android.ui.navigation.mainShellFolderEffects
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderManageItem
 import dev.ipf.whitenoise.android.ui.settings.rememberChatFolderManageItems
-import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -66,7 +67,11 @@ class ChatFolderCompleteSourceTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         listOf("whitenoise.chat_folders", ChatFolderSecureStore.SECURE_PREFERENCES_NAME).forEach { name ->
-            context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear().commit()
+            context
+                .getSharedPreferences(name, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
         }
         store = ChatFolderPreferences(context).also { it.foldersFor(ACCOUNT) }
     }
@@ -95,6 +100,24 @@ class ChatFolderCompleteSourceTest {
         assertFalse(store.folderNeedsCompleteChatList(ACCOUNT, keyword, HYDRATED))
         assertFalse(store.folderNeedsCompleteChatList(ACCOUNT, pending, SmartFolderAccountFacts.UNKNOWN))
         assertFalse(store.folderNeedsCompleteChatList(ACCOUNT, "deleted-folder", HYDRATED))
+        assertEquals(emptySet<String>(), store.loadedRowFolderIds(ACCOUNT, SmartFolderAccountFacts.UNKNOWN))
+    }
+
+    /**
+     * Only a selected folder that asked for every chat waits on it: an empty title folder shows loading while the held
+     * rows stop short, and a pending-send folder still waiting to hydrate, which asked for nothing, does not.
+     */
+    @Test
+    fun onlyFoldersThatAskedForEveryChatWaitForIt() {
+        CompleteSourceFixture(needles = setOf(240)).use { fixture ->
+            val titleFolder = fixture.folder("Needle")
+            val pending = fixture.pendingSendFolder()
+            fixture.start()
+            awaitCompleteSourceCondition { fixture.controller.items.size == BOUNDED_ROWS }
+            assertTrue(loadedRowFolderPending(fixture.appState, fixture.controller, titleFolder, ownRead = false))
+            assertFalse(loadedRowFolderPending(fixture.appState, fixture.controller, pending, ownRead = false))
+            assertFalse(loadedRowFolderPending(fixture.appState, fixture.controller, titleFolder, ownRead = true))
+        }
     }
 
     /**
@@ -220,10 +243,18 @@ class ChatFolderCompleteSourceTest {
         }
     }
 
-    /** Advances the main looper until [condition] holds, then lets the screen catch up. */
+    /** Lets the screen recompose and the main looper run until [condition] holds, then lets the screen catch up. */
     private fun awaitOnScreen(condition: () -> Boolean) {
-        awaitCompleteSourceCondition(condition)
-        composeRule.waitForIdle()
+        repeat(250) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            if (condition()) {
+                composeRule.waitForIdle()
+                return
+            }
+            Thread.sleep(10)
+        }
+        throw AssertionError("Screen condition did not hold")
     }
 
     /** Creates a folder with [rule], [manual] members and [sort], returning its ID. */
@@ -339,6 +370,15 @@ private class CompleteSourceFixture(
         return requireNotNull(store.commitFolderDraft(account, null, name, "", emptySet(), needle)).id
     }
 
+    /** Creates a folder of chats with unsent messages, returning its ID. */
+    fun pendingSendFolder(): String {
+        store.foldersFor(account)
+        val condition = SmartFolderFilter.Condition(FolderField.PENDING_SEND, FolderMode.PRESENT, emptySet())
+        val filter = SmartFolderCodec.encode(SmartFolderFilter.Group(children = listOf(condition)))
+        val rule = ChatFolderRule(smartFilter = filter)
+        return requireNotNull(store.commitFolderDraft(account, null, "Unsent", "", emptySet(), rule)).id
+    }
+
     /** Creates a People folder following [PEER], returning its ID. */
     fun peopleFolder(): String {
         store.foldersFor(account)
@@ -349,8 +389,8 @@ private class CompleteSourceFixture(
     /** Selects [folderId] the way the shell does: the folder decides whether the list reads every chat. */
     fun select(folderId: String?) {
         val facts = SmartFolderAccountFacts.of(emptyList())
-        controller.folderSource.complete.value =
-            folderId != null && store.folderNeedsCompleteChatList(account, folderId, facts)
+        val complete = folderId?.let { store.folderNeedsCompleteChatList(account, it, facts) } == true
+        controller.folderSource.complete.value = complete
     }
 
     /** Lets a held complete-list open finish. */

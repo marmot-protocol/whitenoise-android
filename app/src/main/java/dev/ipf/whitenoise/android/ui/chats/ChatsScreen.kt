@@ -1419,16 +1419,14 @@ internal fun ChatsScreen(
                     val emptyPageScroll = key(listEmpty, showArchived, unreadOnly) { rememberScrollState() }
                     val unreadRefreshPending = unreadOnly && completeUnreadSnapshot == null
                     val folderRowsPending =
-                        selectedFolder != null &&
-                            selectedFolderQuery == null &&
-                            loadedRowFolderPending(unreadOnly || searchActive, loadError != null, controller)
+                        loadedRowFolderPending(appState, controller, selectedFolder?.id, unreadOnly || searchActive)
+                    val rowsPending = unreadRefreshPending || (folderRowsPending && loadError == null)
                     val failedUnreadSnapshot = unreadOnly && unreadFilter.snapshot.readFailed
                     val loadingSource = controller.isLoading && sourceList.isEmpty()
                     val blockingLoad = loadFailurePlacement == LoadFailurePlacement.FullScreen
                     val activeEmptyPageScroll =
                         emptyPageScroll.takeUnless {
-                            unreadRefreshPending || folderRowsPending || failedUnreadSnapshot || loadingSource ||
-                                blockingLoad
+                            rowsPending || failedUnreadSnapshot || loadingSource || blockingLoad
                         }
                     ChatListUnreadPullSurface(
                         unreadOnly = unreadOnly,
@@ -1549,7 +1547,7 @@ internal fun ChatsScreen(
                                         Text(stringResource(R.string.pull_unread_retry))
                                     }
                                 }
-                            (unreadRefreshPending || folderRowsPending) && listEmpty -> LoadingScreen()
+                            rowsPending && listEmpty -> LoadingScreen()
                             loadingSource -> {
                                 val slowCopy = stringResource(R.string.chat_list_startup_slow)
                                 LoadingScreen(message = slowCopy.takeIf { controller.startupTakingLonger })

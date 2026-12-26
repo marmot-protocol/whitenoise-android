@@ -783,7 +783,7 @@ class ChatsController private constructor(
                             }
                             chatListStream.publishIfCurrent(initialFrame) { rows ->
                                 replacePresentedChatRows(rows, chatListStream.installed(ChatListViewFfi.CHATS))
-                                stagedChatListFrame = ChatListFrameMark(chatListStream, initialFrame.revision)
+                                stagedChatListFrame = stagedChatListFrameMark(chatListStream, initialFrame.revision)
                             }
                             appState.schedulePendingLocalGroupDeleteCleanup()
                             appState.recordAccountSwitchLocalRowsReady(accountRef, chatRows.size)

@@ -55,7 +55,12 @@ class ChatFoldersScreenScreenshotTest : ShotsComposeTest() {
 
     /** A people folder counted only over the loaded chats shows its count as a lower bound (#6387). */
     @Test fun partialCountLight() =
-        capture("chat_folders_partial_count_light", dark = false, amoled = false, partial = true)
+        capture(
+            "chat_folders_partial_count_light",
+            dark = false,
+            amoled = false,
+            partial = true,
+        )
 
     /** The lower-bound count keeps the row's content and actions in large RTL text and dark theme. */
     @Test
