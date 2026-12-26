@@ -404,6 +404,7 @@ class NotificationReactionRemovalRaceTest {
         emitStartupNotification = false,
         notificationUsersHaveDisplayNames = false,
         localDisplayName = if (lateCorrection) null else "Alice",
+        keepFirstPostContentDeadline = lateCorrection,
         onDisplayName = { _, _ ->
             check(identityReady.await(5, TimeUnit.SECONDS))
             "Alice"

@@ -210,6 +210,8 @@ class AppStateContactPictureTest {
             assertNull("the Clear retired the private pixels", AvatarImageLoader.cachedImage(private))
             assertEquals("the card shows what the row shows", Color.GREEN, app.writtenCardPixel("contact"))
             app.setAppLockScreenVisibleForTest(true)
+            assertEquals("a lock screen the user left hides nothing", Color.GREEN, app.writtenCardPixel("contact"))
+            app.setAppInForeground(true)
             assertEquals(notificationMonogramBackgroundColor(SEED), app.writtenCardPixel("contact"))
         }
 
@@ -240,6 +242,7 @@ class AppStateContactPictureTest {
             val refresh = app.lateRowIdentity("a", directItem(asset))
             val loader = checkNotNull(refresh.storedLoader)
             assertEquals("contact", refresh.contact)
+            app.setAppInForeground(true)
             app.setAppLockScreenVisibleForTest(true)
             assertNull(loader())
             app.setAppLockScreenVisibleForTest(false)
