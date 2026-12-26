@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">Enregistrer d’abord votre clé privée ?</string>
+    <string name="sign_out_and_wipe_backup_body">Rien n’indique à White Noise qu’une copie de la clé privée de ce compte a été enregistrée. L’effacement supprime la clé stockée sur cet appareil et, sans copie, vous ne pourrez plus vous connecter à ce compte.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Effacer sans enregistrer</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">Rien n’indique à White Noise qu’une copie de votre clé privée a été enregistrée. Sans copie, vous ne pourrez plus vous connecter à ce compte, et les anciens groupes, messages et médias disparaissent de cet appareil.</string>
+    <string name="sign_out_and_wipe_auth_title">Confirmez votre identité pour effacer ce compte</string>
+</resources>
