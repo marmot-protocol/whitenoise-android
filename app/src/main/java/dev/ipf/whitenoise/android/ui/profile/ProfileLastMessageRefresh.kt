@@ -81,7 +81,7 @@ internal fun rememberProfileLastMessageRefresh(
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
-        observeProfileLocalHideRollback(appState, controller, context)
+        observeProfileRemovalRollback(appState, controller, context)
     }
     LaunchedEffect(controller, context) {
         if (context == null) return@LaunchedEffect
@@ -120,8 +120,8 @@ internal fun rememberProfileLastMessageRefresh(
     }
 }
 
-/** A failed local hide can make a newer answer eligible again without changing the persistent hide list. */
-private suspend fun observeProfileLocalHideRollback(
+/** A failed delete or hide can make a newer answer eligible again without changing stored history. */
+private suspend fun observeProfileRemovalRollback(
     appState: WhiteNoiseAppState,
     controller: ProfileGroupLastMessageController,
     context: ProfileGroupContext,
@@ -130,7 +130,8 @@ private suspend fun observeProfileLocalHideRollback(
         appState.conversationControllers
             .newestMatching(context.accountRef, context.groupIdHex)
             ?.batchDeletePresentation
-            ?.localHideRollbackRevision ?: 0L
+            ?.takeUnless { it.retired }
+            ?.removalRollbackRevision ?: 0L
     }.drop(1).collect { revision ->
         if (revision != 0L) controller.rereadFromHidden()
     }

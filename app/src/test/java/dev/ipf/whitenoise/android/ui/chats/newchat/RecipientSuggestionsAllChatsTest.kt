@@ -254,6 +254,31 @@ class RecipientSuggestionsAllChatsTest {
     @Test
     fun anUnexplainedRemovalWithholdsOlderPeopleUntilARead() = deletingTheOlderChat(MembershipRemoval.Ambiguous)
 
+    /** The next live group update recovers even when a roster has never loaded in this picker. */
+    @Test
+    fun theFirstFailedOlderRosterRetriesOnALiveGroupUpdate() {
+        var reads = 0
+        val state =
+            suggestionsState(
+                olderRoster = {
+                    if (++reads == 1) error("temporary first roster read failure")
+                    roster(PEER_B)
+                },
+            )
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { reads == 1 }
+        composeRule.waitForIdle()
+        assertEquals(listOf(PEER_A), suggestedPeople())
+
+        composeRule.runOnIdle {
+            controller.foldGroupRecordForTest(group(OLDER).copy(name = "Older group"))
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+        assertEquals(2, reads)
+    }
+
     /** A roster whose reread failed is read again after a second invalidation and suggests the new member. */
     @Test
     fun aFailedRereadOfAnInvalidatedOlderRosterRetriesOnTheNextInvalidation() {

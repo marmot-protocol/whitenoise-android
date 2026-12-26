@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.profile
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,7 +16,10 @@ import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
 import dev.ipf.whitenoise.android.state.hydratedRecord
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,7 +30,7 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** A preview shown on the first frame reaches its deadline even while the event subscription is still opening. */
+/** The loaded preview respects its deadline and live chat changes while confirmation is pending. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en")
 class ProfileGroupLastMessageLoadedExpiryTest {
@@ -122,6 +126,61 @@ class ProfileGroupLastMessageLoadedExpiryTest {
         composeRule.onNodeWithText("soon gone", substring = true).assertDoesNotExist()
         assertEquals(0, reads)
         controller.onCleared()
+    }
+
+    /** A newer live preview replaces the held confirmation, even when that read returns its stale answer later. */
+    @Test
+    fun aStaleConfirmationCannotRestoreThePreviousLoadedMessage() {
+        val older = ProfileGroupLastMessageResult.Found("older", 7uL, "original preview", null)
+        val newer = ProfileGroupLastMessageResult.Found("newer", 8uL, "new live preview", null)
+        val loaded = mutableStateOf(older)
+        val firstReadStarted = CompletableDeferred<Unit>()
+        val staleAnswer = CompletableDeferred<ProfileGroupLastMessageResult.Found>()
+        val staleAnswerReturned = CompletableDeferred<Unit>()
+        val appState =
+            ConversationActionFixtures.appState(
+                ConversationActionFixtures.native { name, _ -> error("no event stream: $name") },
+            )
+        appState.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), TARGET_REF)
+        var reads = 0
+
+        try {
+            composeRule.setUiOtherContent {
+                val preview =
+                    rememberProfileGroupLastMessageController(
+                        appState = appState,
+                        context = ProfileGroupContext(TARGET_REF, GROUP_ID, TARGET_ID),
+                        presentationId = 1L,
+                        canApply = { true },
+                        find = { _, _ ->
+                            if (++reads == 1) {
+                                withContext(NonCancellable) {
+                                    firstReadStarted.complete(Unit)
+                                    staleAnswer.await().also { staleAnswerReturned.complete(Unit) }
+                                }
+                            } else {
+                                newer
+                            }
+                        },
+                        loaded = { loaded.value },
+                    )
+                ProfileGroupLastMessageRow(state = preview.state, onOpen = {}, onRetry = {})
+            }
+            composeRule.waitUntil { firstReadStarted.isCompleted }
+            composeRule.onNodeWithText("original preview", substring = true).assertExists()
+
+            composeRule.runOnIdle { loaded.value = newer }
+            composeRule.onNodeWithText("new live preview", substring = true).assertExists()
+            composeRule.onNodeWithText("original preview", substring = true).assertDoesNotExist()
+
+            composeRule.runOnIdle { staleAnswer.complete(older) }
+            composeRule.waitUntil { staleAnswerReturned.isCompleted }
+            composeRule.onNodeWithText("new live preview", substring = true).assertExists()
+            composeRule.onNodeWithText("original preview", substring = true).assertDoesNotExist()
+            assertEquals(2, reads)
+        } finally {
+            staleAnswer.complete(older)
+        }
     }
 
     private companion object {

@@ -14,6 +14,10 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** The most time a speculative answer may occupy the serial reader before a visible screen can read. */
+private const val READ_AHEAD_TIMEOUT_MILLIS = 1_500L
 
 /** The account, group, runtime and role a readiness answer was given to. Another owner never sees that answer. */
 internal data class AccountDevicesReadOwner(
@@ -112,9 +116,12 @@ internal class ConversationAccountDevices(
     val freshReadFailed: Boolean get() = failed?.let { it == revision } == true && !confirmedForVisit
 
     /** Asks for a fresh answer to [wanted]. A read this visit already asked for is reused. */
-    fun request(wanted: AccountDevicesReadRevision) {
+    fun request(wanted: AccountDevicesReadRevision) = request(AccountDevicesRequest(wanted, visit))
+
+    /** Keeps one serial reader for both screen visits and speculative requests. */
+    private fun request(request: AccountDevicesRequest) {
         failed = null
-        requested.value = AccountDevicesRequest(wanted, visit)
+        requested.value = request
         if (reader == null) reader = controller.controllerScope.launch { serveRequests() }
     }
 
@@ -127,7 +134,9 @@ internal class ConversationAccountDevices(
         readAheadStarted = true
         controller.controllerScope.launch {
             val wanted = snapshotFlow { revision?.takeIf { it.membersVerified } }.filterNotNull().first()
-            if (!controller.isDm && settled == null && requested.value == null) request(wanted)
+            if (!controller.isDm && settled == null && requested.value == null) {
+                request(AccountDevicesRequest(wanted, visit = 0))
+            }
         }
     }
 
@@ -138,12 +147,17 @@ internal class ConversationAccountDevices(
             requested.collect { request ->
                 val wanted = request?.revision
                 if (wanted == null || wanted.owner != owner) return@collect
-                val readiness = controller.readAccountDevicesReadiness()
+                val readiness =
+                    if (request.visit == 0) {
+                        withTimeoutOrNull(READ_AHEAD_TIMEOUT_MILLIS) { controller.readAccountDevicesReadiness() }
+                    } else {
+                        controller.readAccountDevicesReadiness()
+                    }
                 // A failed read keeps the last answer and is remembered, so the screen can offer to read again.
                 if (revision?.owner == owner) {
                     if (readiness != null) {
                         settled = AccountDevicesAnswer(readiness, wanted, request.visit)
-                    } else if (request.visit == visit) {
+                    } else if (request.visit != 0 && request.visit == visit) {
                         failed = wanted
                     }
                 }

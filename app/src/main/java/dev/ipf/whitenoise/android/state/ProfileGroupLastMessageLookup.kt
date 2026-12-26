@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
+import dev.ipf.whitenoise.android.core.agent.isAgentOwnThreadMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -289,6 +290,7 @@ private fun TimelineMessageRecordFfi.isEligibleGroupMemberMessage(
 ): Boolean =
     sender.equals(senderIdHex, ignoreCase = true) &&
         invalidationStatus == null &&
+        !isAgentOwnThreadMessage() &&
         isTimelineMessageVisible(messageIdHex, hiddenIds) &&
         !isRetentionExpiredForSearch(this, nowMillis) &&
         // No needle: this admits a body or an accepted attachment, and excludes edits, reactions,

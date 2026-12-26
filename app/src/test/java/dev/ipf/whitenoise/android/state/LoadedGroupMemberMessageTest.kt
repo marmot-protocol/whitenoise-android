@@ -2,9 +2,13 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineThreadRefFfi
+import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
+import dev.ipf.whitenoise.android.core.agent.AgentItemReader
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.ACCOUNT_REF
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.SENDER_ID
@@ -35,6 +39,31 @@ class LoadedGroupMemberMessageTest {
         withOpenChat(listOf(older, newest, someoneElses)) {
             assertEquals(newest.messageIdHex, loadedMessageId())
         }
+
+    /** A reply the transcript keeps inside the agent's own thread can never be the profile preview. */
+    @Test
+    fun neitherTheLoadedNorTheStoredAnswerQuotesAnAgentOwnThreadReply() {
+        val hidden =
+            newest.copy(
+                kind = THREAD_MESSAGE_KIND,
+                thread = TimelineThreadRefFfi(hexId(4), hexId(4)),
+                tags =
+                    listOf(
+                        MessageTagFfi(listOf("K", AgentItemReader.ITEM_KIND.toString())),
+                        MessageTagFfi(listOf("P", SENDER_ID)),
+                    ),
+            )
+        val page = TimelinePageFfi(listOf(older, hidden), hasMoreBefore = false, hasMoreAfter = false)
+
+        withOpenChat(page.messages) {
+            assertEquals(older.messageIdHex, loadedMessageId())
+        }
+        runBlocking {
+            val stored =
+                readLatestGroupMemberMessage(GROUP_ID, SENDER_ID, emptySet(), System.currentTimeMillis()) { page }
+            assertEquals(older.messageIdHex, (stored as ProfileGroupLastMessageResult.Found).messageIdHex)
+        }
+    }
 
     /** A deletion this device just made hides the message before MDK reports it back. */
     @Test

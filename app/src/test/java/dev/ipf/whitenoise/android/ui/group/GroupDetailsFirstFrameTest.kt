@@ -44,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
 
 /** Group Info opens with what the chat already knows, and nothing on it moves when a fresh answer arrives (#6403). */
 @RunWith(RobolectricTestRunner::class)
@@ -122,6 +123,30 @@ class GroupDetailsFirstFrameTest {
 
         compose.runOnIdle { fresh.complete(eligible) }
         compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled()
+    }
+
+    /** A visit eventually serves a fresh answer even if the speculative request never completes. */
+    @Test fun aStalledReadAheadCannotStrandThisVisitsRead() {
+        val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
+        var reads = 0
+        val controller = overviewController(admin = true) { if (++reads == 1) awaitCancellation() else eligible }
+        runBlocking { controller.refreshManagementState() }
+        controller.accountDevices.readAhead()
+        compose.waitUntil { reads == 1 }
+
+        try {
+            compose.setUiOtherContent {
+                GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+            }
+            compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+            ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
+            compose.waitUntil { controller.accountDevices.confirmedForVisit }
+
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).performScrollTo().assertIsEnabled()
+            assertEquals(2, reads)
+        } finally {
+            compose.runOnIdle { controller.onCleared() }
+        }
     }
 
     /** After this visit's read fails, a tap reads again, and only a successful answer lets the admin turn it on. */

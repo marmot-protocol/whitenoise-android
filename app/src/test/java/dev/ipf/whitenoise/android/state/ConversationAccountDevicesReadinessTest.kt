@@ -215,6 +215,7 @@ class ConversationAccountDevicesReadinessTest {
                     reply.await()
                 },
             ) { controller ->
+                controller.membersVerified = true
                 visit(controller)
                 controller.accountDevices.readAhead()
                 flushReadiness()
@@ -260,6 +261,7 @@ class ConversationAccountDevicesReadinessTest {
                 controller.members += peer
                 controller.group = controller.group.copy(name = "")
                 assertTrue(controller.isDm)
+                controller.membersVerified = true
                 controller.accountDevices.readAhead()
                 flushReadiness()
                 assertEquals(0, calls)

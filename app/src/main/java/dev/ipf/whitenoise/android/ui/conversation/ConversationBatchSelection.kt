@@ -515,25 +515,32 @@ internal class BatchDeletePresentation {
     val retryState = mutableStateOf<BatchDeleteRetryState?>(null)
     val pendingIds = mutableStateOf<Set<String>>(emptySet())
     val pendingLocalHideIds = mutableStateOf<Set<String>>(emptySet())
-    var localHideRollbackRevision by mutableLongStateOf(0L)
+    var removalRollbackRevision by mutableLongStateOf(0L)
         private set
 
-    /** Settles an admitted hide and lets profile reads detect failures even between frames. */
-    fun finishLocalHide(
+    /** Settles an admitted delete or hide and lets profile reads detect failures even between frames. */
+    fun finishPendingRemoval(
         messageId: String,
-        succeeded: Boolean,
+        mayRestore: Boolean,
     ) {
-        val pending = pendingLocalHideIds.value
+        val pending = pendingIds.value
         if (messageId !in pending) return
-        pendingLocalHideIds.value = pending - messageId
-        if (!succeeded) localHideRollbackRevision++
+        pendingIds.value = pending - messageId
+        pendingLocalHideIds.value -= messageId
+        if (mayRestore) noteRemovalRollback()
     }
 
-    /** Releases any local hides that did not produce a result before the batch ended. */
-    fun releasePendingLocalHides() {
-        if (pendingLocalHideIds.value.isEmpty()) return
+    /** Releases any deletes or hides that did not produce a result before the batch ended. */
+    fun releasePendingRemovals(mayRestore: (String) -> Boolean) {
+        val pending = pendingIds.value
+        pendingIds.value = emptySet()
         pendingLocalHideIds.value = emptySet()
-        localHideRollbackRevision++
+        if (!retired && pending.any(mayRestore)) noteRemovalRollback()
+    }
+
+    /** Signals a released removal even if admission and rollback share one snapshot. */
+    fun noteRemovalRollback() {
+        if (!retired) removalRollbackRevision++
     }
 
     /** Account cleanup retires this presentation even when the original route was already closed. */

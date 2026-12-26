@@ -28,8 +28,9 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
         memberCacheByGroup.containsKey(groupIdHex) ||
             presentationMembersByGroup.containsKey(groupIdHex)
     val hasPendingFetch = memberFetches.isFetchPending(groupIdHex)
-    if (!hasSnapshot && !hasPendingFetch) return false
     memberFetches.forgetForInvalidation(groupIdHex)
+    // An open picker may already have missed this roster without holding a cache entry or a pending read.
+    if (!hasSnapshot && !hasPendingFetch) return false
     memberCacheByGroup[groupIdHex]?.let { members ->
         val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
         presentationMembersByGroup =

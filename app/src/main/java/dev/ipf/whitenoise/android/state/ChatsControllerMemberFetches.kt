@@ -213,7 +213,7 @@ internal class ChatListMemberFetches(
         selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
     }
 
-    /** Advances whenever a cached or pending roster is invalidated so open pickers reread off-window groups. */
+    /** Lets open pickers reread unresolved off-window groups after a roster update, including failed first reads. */
     var invalidationRevision by mutableLongStateOf(0L)
         private set
 

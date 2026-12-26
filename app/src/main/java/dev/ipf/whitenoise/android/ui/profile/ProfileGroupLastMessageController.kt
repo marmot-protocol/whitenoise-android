@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -67,12 +68,13 @@ internal class ProfileGroupLastMessageController(
     private val canApply: () -> Boolean,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     loaded: ProfileGroupLastMessageResult.Found? = null,
+    private val loadedNow: ((ProfileGroupContext) -> ProfileGroupLastMessageResult.Found?)? = null,
 ) {
     var state by mutableStateOf(loaded?.toUiState() ?: ProfileGroupLastMessageUiState.Loading)
         private set
 
     /** The loaded answer while it is shown and no read has confirmed it yet. */
-    private var unconfirmed = loaded
+    private var unconfirmed by mutableStateOf(loaded)
 
     private var generation = 0L
     private var job: Job? = null
@@ -95,21 +97,25 @@ internal class ProfileGroupLastMessageController(
      * moment the answer is presented, because [start] waits for the event subscription.
      */
     suspend fun expireLoadedAnswer() {
-        val shown = unconfirmed ?: return
-        val deadline = shown.expiresAtMillis ?: return
-        delay((deadline - nowMillis()).coerceAtLeast(0L))
-        if (unconfirmed === shown) show(ProfileGroupLastMessageUiState.Loading)
+        snapshotFlow { unconfirmed }.collectLatest { shown ->
+            val deadline = shown?.expiresAtMillis ?: return@collectLatest
+            delay((deadline - nowMillis()).coerceAtLeast(0L))
+            if (unconfirmed === shown && canApply()) show(ProfileGroupLastMessageUiState.Loading)
+        }
     }
 
     /**
-     * Drops the loaded answer once the conversation behind it stops giving it, which covers a deletion that lands
-     * before the event subscription opens. Returns true once no unconfirmed answer is left to watch.
+     * Replaces the confirmation when the open chat supplies a different loaded answer or withdraws its answer.
+     * Returns true once no unconfirmed answer or valid owner is left to watch.
      */
-    fun dropLoadedAnswerUnless(current: ProfileGroupLastMessageResult.Found?): Boolean {
+    fun applyLoadedAnswer(current: ProfileGroupLastMessageResult.Found?): Boolean {
+        if (!canApply()) return true
         val shown = unconfirmed ?: return true
         if (current == shown) return false
-        show(ProfileGroupLastMessageUiState.Loading)
-        return true
+        unconfirmed = current
+        state = current?.toUiState() ?: ProfileGroupLastMessageUiState.Loading
+        launchRead(keepUnconfirmed = current != null)
+        return current == null
     }
 
     /** Hides whatever is shown and reads again, after what may be shown about this member changed. */
@@ -151,8 +157,8 @@ internal class ProfileGroupLastMessageController(
     }
 
     /**
-     * Replaces any pending read and discards invalidations collected for that attempt. Only the first read may
-     * leave the loaded answer on screen.
+     * Replaces any pending read and discards invalidations collected for that attempt. A confirmation may leave
+     * the chat's current loaded answer on screen.
      */
     private fun launchRead(keepUnconfirmed: Boolean = false) {
         val attempt = ++generation
@@ -172,7 +178,7 @@ internal class ProfileGroupLastMessageController(
         try {
             while (isCurrent(attempt)) {
                 val result = find(context, nowMillis())
-                if (!isCurrent(attempt)) return
+                if (!canPublishRead(context, attempt)) return
                 val found = result as? ProfileGroupLastMessageResult.Found
                 val wasAffected = found != null && found.messageIdHex.lowercase(Locale.ROOT) in affectedDuringRead
                 affectedDuringRead.clear()
@@ -194,6 +200,16 @@ internal class ProfileGroupLastMessageController(
         } catch (_: Exception) {
             if (isCurrent(attempt)) show(ProfileGroupLastMessageUiState.Unavailable)
         }
+    }
+
+    /** Checks the loaded answer before publishing, even if its snapshot observer has yet to run. */
+    private fun canPublishRead(
+        context: ProfileGroupContext,
+        attempt: Long,
+    ): Boolean {
+        if (!isCurrent(attempt)) return false
+        if (unconfirmed != null && loadedNow != null) applyLoadedAnswer(loadedNow.invoke(context))
+        return isCurrent(attempt)
     }
 
     /** Shows what a read found, or that one is running, in place of any loaded answer. */
@@ -222,6 +238,7 @@ internal fun rememberProfileGroupLastMessageController(
     loaded: (ProfileGroupContext) -> ProfileGroupLastMessageResult.Found? = appState::loadedLatestGroupMemberMessage,
 ): ProfileGroupLastMessageController {
     val currentCanApply by rememberUpdatedState(canApply)
+    val currentLoaded by rememberUpdatedState(loaded)
     // The read scope must outlive the LaunchedEffect that starts it: that effect completes as soon
     // as the first read settles, so retrying into its scope would launch into a completed scope and
     // strand the row on Loading. A composition scope stays active until the sheet leaves
@@ -234,12 +251,13 @@ internal fun rememberProfileGroupLastMessageController(
                 canApply = { currentCanApply() },
                 // Read without observation, so a conversation change never recomposes the sheet's whole body.
                 loaded = context?.let { Snapshot.withoutReadObservation { loaded(it) } },
+                loadedNow = { currentLoaded(it) },
             )
         }
     DisposableEffect(controller) { onDispose { controller.close() } }
     LaunchedEffect(controller) { controller.expireLoadedAnswer() }
     LaunchedEffect(controller) {
-        if (context != null) snapshotFlow { loaded(context) }.first(controller::dropLoadedAnswerUnless)
+        if (context != null) snapshotFlow { currentLoaded(context) }.first(controller::applyLoadedAnswer)
     }
     rememberProfileLastMessageRefresh(appState, controller, context) { boundContext ->
         controller.start(compositionScope, boundContext)
