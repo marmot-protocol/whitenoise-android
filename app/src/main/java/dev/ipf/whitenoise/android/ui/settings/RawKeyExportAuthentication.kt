@@ -133,7 +133,7 @@ internal class RawKeyExportPrompt(
         val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
         when {
             host == null -> fail(CredentialOutcome.Interrupted)
-            !isCredentialAvailable(host) -> onFailed(R.string.toast_app_lock_screen_lock_required)
+            !isCredentialAvailable(host) -> fail(CredentialOutcome.NoCredentialConfigured)
             else -> launch(host, onAuthenticated)
         }
     }
@@ -173,8 +173,10 @@ internal class RawKeyExportPrompt(
                 },
             )
         }.onFailure {
-            if (finish(request)) request.cancel()
-            fail(CredentialOutcome.Unavailable)
+            if (finish(request)) {
+                request.cancel()
+                fail(CredentialOutcome.Unavailable)
+            }
         }
     }
 
@@ -194,13 +196,16 @@ internal class RawKeyExportPrompt(
         }
     }
 
-    /** Reports [outcome]'s reason, logging it with the framework's [errorCode] and nothing about the account. */
+    /**
+     * Reports [outcome]'s reason, logging it with the framework's [errorCode] and nothing about the account. A missing
+     * screen lock is logged too, with no code, so a diagnostics upload shows that refusal as well.
+     */
     private fun fail(
         outcome: CredentialOutcome,
         errorCode: Int? = null,
     ) {
         logUnlockNotVerified(outcome, errorCode)
-        onFailed(outcome.failureMessage ?: R.string.device_unlock_failed)
+        onFailed(outcome.keyActionFailureMessage)
     }
 
     /** Accepts only the first terminal event for this exact challenge. */
@@ -210,6 +215,18 @@ internal class RawKeyExportPrompt(
         return true
     }
 }
+
+/**
+ * The message for a key or settings unlock that ended this way. Device linking lets an action through when no screen
+ * lock is set, but these actions refuse it and ask for one.
+ */
+private val CredentialOutcome.keyActionFailureMessage: Int
+    get() =
+        if (this == CredentialOutcome.NoCredentialConfigured) {
+            R.string.toast_app_lock_screen_lock_required
+        } else {
+            failureMessage ?: R.string.device_unlock_failed
+        }
 
 /** Launches the framework [BiometricPrompt] bound to [cryptoObject] for a raw-key or destructive-action challenge. */
 private fun authenticateRawKeyExportPrompt(

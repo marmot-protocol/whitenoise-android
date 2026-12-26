@@ -1,36 +1,52 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
 import android.hardware.biometrics.BiometricPrompt
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.EraseAllAppDataState
+import dev.ipf.whitenoise.android.state.EraseAllOutcome
+import dev.ipf.whitenoise.android.state.ErasedAccount
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 
 /**
- * The separate prompt for key export, history backups, erasing app data and the device authentication setting names
- * why an unlock did not go through, as device linking does (#6219).
+ * The separate prompt for key export, erasing app data and the device authentication setting names why an unlock did
+ * not go through, as device linking does (#6219).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -85,24 +101,87 @@ class KeyActionUnlockCoverageTest {
         assertEquals(0, harness.runs)
     }
 
-    /** Stopping the screen during a History backups unlock reports the interruption once and runs nothing late. */
+    /**
+     * A key action refused because the device has no screen lock is logged as `NoCredentialConfigured` with no
+     * framework code, like every other unlock that does not go through, and still shows the screen-lock message.
+     */
     @Test
-    fun historyBackupsReportsAnUnlockInterruptedByAStop() {
+    fun aRefusalForAMissingScreenLockIsLogged() {
         val harness = PromptHarness(Robolectric.buildActivity(Activity::class.java).create().get())
-        val gate =
-            HistoryBackupsActionGate(
-                challengeFor = { harness.prompt },
-                allChallenges = { listOf(harness.prompt) },
-                canAuthorize = { true },
-            )
+        harness.available = false
+        val earlierLogs = ShadowLog.getLogsForTag(UNLOCK_LOG_TAG).size
 
-        gate.authorize(HistoryBackupAuthAction.RevealWords) { harness.runs++ }
-        gate.interrupt()
-        harness.deliverSuccess(harness.bound)
-        gate.interrupt()
+        harness.prompt.request { harness.runs++ }
 
-        assertEquals(listOf(R.string.device_unlock_interrupted), harness.failures)
+        assertEquals(listOf(R.string.toast_app_lock_screen_lock_required), harness.failures)
+        assertEquals(
+            listOf("unlock_not_verified outcome=NoCredentialConfigured code=none"),
+            ShadowLog.getLogsForTag(UNLOCK_LOG_TAG).drop(earlierLogs).map { it.msg },
+        )
         assertEquals(0, harness.runs)
+    }
+
+    /**
+     * With App Lock on, a Retry from the report of accounts an erase kept whose unlock does not go through names the
+     * reason inside that report, which stays open and would cover the app's notice, and announces it. The reason
+     * belongs to the report, not to its composition: App Lock removes the report while it shows, as after Home during
+     * the prompt, and on unlock the reason is back and in view, even when the report is long enough to scroll. A
+     * recreated activity drops the composition the same way. The unlock fails here because Robolectric has no
+     * Keystore, which a phone reports as unavailable.
+     */
+    @Test
+    fun anEraseRetryReasonShowsInTheOpenReport() {
+        val activity = composeRule.activity
+        shadowOf(activity.getSystemService(KeyguardManager::class.java)).setIsDeviceSecure(true)
+        activity
+            .getSharedPreferences("whitenoise", Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(AppLockController.REQUIRE_APP_UNLOCK_KEY, true)
+            .commit()
+        val appState = testAppState(activity)
+        val kept = (1..LONG_REPORT_ACCOUNTS).map { ErasedAccount("p$it", "Profile $it", erased = false, report = null) }
+        appState.eraseAllAppData.outcome = EraseAllOutcome(kept, accountsRemain = true)
+        val locked = mutableStateOf(false)
+        composeRule.setContent { WhiteNoiseTheme { if (!locked.value) EraseAllAppDataChrome(appState) } }
+
+        composeRule.onNodeWithTag(ERASE_ALL_APP_DATA_RETRY_TAG).performScrollTo().performClick()
+
+        val text = activity.getString(R.string.app_lock_auth_unavailable)
+        val reason = composeRule.onNodeWithText(text, useUnmergedTree = true)
+        val announced =
+            composeRule.onNode(
+                SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite) and
+                    hasAnyDescendant(hasText(text)),
+                useUnmergedTree = true,
+            )
+        reason.assertIsDisplayed()
+        announced.assertExists()
+        composeRule.runOnIdle {
+            assertNull(appState.toast)
+            assertNotNull(appState.eraseAllAppData.outcome)
+        }
+        composeRule.runOnIdle { locked.value = true }
+        reason.assertDoesNotExist()
+        composeRule.runOnIdle { locked.value = false }
+        reason.assertIsDisplayed()
+        announced.assertExists()
+    }
+
+    /** A Retry's unlock reason belongs to its report: the same report keeps it, and a new or closed one drops it. */
+    @Test
+    fun anEraseRetryReasonGoesWithItsReport() {
+        val erase = EraseAllAppDataState()
+        val report = EraseAllOutcome(listOf(ErasedAccount("b", "Bob", erased = false, report = null)), true)
+        erase.outcome = report
+        erase.retryUnlockFailure = R.string.device_unlock_cancelled
+
+        erase.outcome = report
+        assertEquals(R.string.device_unlock_cancelled, erase.retryUnlockFailure)
+        erase.outcome = report.copy()
+        assertNull(erase.retryUnlockFailure)
+        erase.retryUnlockFailure = R.string.device_unlock_cancelled
+        erase.outcome = null
+        assertNull(erase.retryUnlockFailure)
     }
 
     /** An unlock that fails while an export dialog is open is told in the dialog, and otherwise as the app's notice. */
@@ -129,14 +208,7 @@ class KeyActionUnlockCoverageTest {
     @Test
     fun anExportDialogsReasonOutlivesTheStopThatClosesIt() {
         val activity = composeRule.activity
-        val appState =
-            WhiteNoiseAppState(
-                context = activity,
-                draftStore = DraftStore.forContext(activity),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "acct-a",
-            )
+        val appState = testAppState(activity)
         val ui = ProfileKeysUiState().apply { openRawExport() }
         val screen = composeRule.runOnUiThread { ScreenLifecycle() }
         composeRule.setContent {
@@ -246,6 +318,22 @@ class KeyActionUnlockCoverageTest {
     }
 
     private companion object {
+        /** Enough kept profiles that the report scrolls on the test screen. */
+        const val LONG_REPORT_ACCOUNTS = 12
+
+        /** The tag every unlock that does not go through is logged under. */
+        const val UNLOCK_LOG_TAG = "DeviceUnlock"
+
+        /** An app with no signed-in account, enough to present notices and hold an erase report. */
+        fun testAppState(activity: ComponentActivity) =
+            WhiteNoiseAppState(
+                context = activity,
+                draftStore = DraftStore.forContext(activity),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = "acct-a",
+            )
+
         /** A fresh initialized cipher, standing in for the Keystore one the prompt binds. */
         fun encryptCipher(): Cipher {
             val key = KeyGenerator.getInstance("AES").apply { init(128) }.generateKey()
