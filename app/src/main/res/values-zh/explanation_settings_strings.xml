@@ -19,7 +19,7 @@
     <string name="explanation_developer_key_packages">显示为此账户发布的密钥包（他人可借此邀请您加入群组），并可对其进行管理。</string>
     <string name="explanation_developer_quarantined_groups">列出无法安全加载的群组，并可重试恢复。不会删除任何内容。</string>
     <string name="explanation_quarantine_refresh">重新加载被隔离的群组列表，不会重试恢复。</string>
-    <string name="explanation_quarantine_retry">让共享引擎重新验证此群组。不会删除历史记录、绕过检查或重新加入群组。</string>
+    <string name="explanation_quarantine_retry">重新检查此群组。不会删除消息、跳过安全检查或重新加入群组。</string>
     <string name="explanation_notifications_push">使用 Google Firebase Cloud Messaging 短暂唤醒 White Noise，应用随后会安全地检查消息。本地通知则改为保持连接。</string>
     <string name="explanation_notifications_local">开启通知期间保持持久连接，并在此设备上生成通知，而不使用推送。</string>
     <string name="explanation_diagnostics_usage">分享此设备上所有个人资料的功能使用情况和应用性能，附带临时会话 ID 和可重置的安装 ID，绝不包含账户或群组 ID。</string>

@@ -239,7 +239,7 @@ class LocalizationResourceTest {
         )
     }
 
-    /** Keeps protocol jargon out of UI copy except the explicitly named NIP-05 profile address fields. */
+    /** Keeps protocol jargon out of user-visible UI copy. */
     @Test
     fun userVisibleStringsDoNotExposeRawNipIdentifiers() {
         val resDir =
@@ -261,16 +261,12 @@ class LocalizationResourceTest {
         val offenders =
             resourceFiles.flatMap { file ->
                 userVisibleValues(file)
-                    .filter { (key, value) ->
-                        forbiddenNipPattern.findAll(value).any { match ->
-                            key != "nip_05" || match.value != "NIP-05"
-                        }
-                    }.map { (key, value) -> "${file.path}: $key=\"$value\"" }
+                    .filter { (_, value) -> forbiddenNipPattern.containsMatchIn(value) }
+                    .map { (key, value) -> "${file.path}: $key=\"$value\"" }
             }
 
         assertTrue(
-            "User-visible string values must not expose raw NIP identifiers " +
-                "(except NIP-05 in the two profile address labels). Replace other identifiers with a " +
+            "User-visible string values must not expose raw NIP identifiers. Replace other identifiers with a " +
                 "human-readable description (see #381). Offenders:\n" +
                 offenders.joinToString("\n"),
             offenders.isEmpty(),
@@ -559,7 +555,6 @@ class LocalizationResourceTest {
                 "message",
                 "message_info_status",
                 "mls",
-                "nip_05",
                 "no",
                 "notification_channel_messages",
                 // "Mentions" is the same word in French as in English.
@@ -811,6 +806,8 @@ class LocalizationResourceTest {
                         "download_audio",
                         // "Standard" is the same word in Italian.
                         "classical_badge",
+                        // "Account" is the standard Italian loan word used across account labels.
+                        "group_action_account_role",
                     ),
                 "values-pt" to
                     setOf(

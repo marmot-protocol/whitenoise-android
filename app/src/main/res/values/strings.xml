@@ -231,8 +231,8 @@
     <string name="leave_and_delete_message">Leave this group and delete its history from this device?</string>
     <string name="toast_left_chat_delete_failed">Left group. Local deletion failed.</string>
     <string name="group_reset_action">Reset and wait for a new invite</string>
-    <string name="group_reset_dialog_title">Reset this group?</string>
-    <string name="group_reset_dialog_message">Clears this group’s history and encryption state on this device. Nothing is sent. To rejoin, you’ll need a new invite created by an admin after the reset.</string>
+    <string name="group_reset_dialog_title">Reset group</string>
+    <string name="group_reset_dialog_message">Clears this group’s messages on this device. Nothing is sent. To rejoin, you’ll need a new invite that an admin creates after the reset.</string>
     <string name="group_reset_confirm">Reset</string>
     <string name="toast_group_reset_done">Group reset. It will reappear when a new invite arrives.</string>
     <string name="toast_group_reset_already_waiting">This group is already waiting for a new invite.</string>
@@ -448,6 +448,8 @@
     <string name="mention_picker_member">Mention %1$s</string>
     <string name="mentioned_you">You were mentioned</string>
     <string name="invite_pending">Invite pending: %1$s</string>
+    <string name="invite_pending_plain">Invite pending</string>
+    <string name="group_management_pending_invitations">Pending invitations</string>
     <string name="member_removal_pending">Removal pending: %1$s</string>
     <string name="latest_group_error">Latest group error: %1$s</string>
     <string name="actions">Actions</string>
@@ -940,7 +942,7 @@
     <string name="preview">Preview</string>
     <string name="no_active_account_period">No active account.</string>
     <string name="about">About</string>
-    <string name="nip_05">NIP-05 address</string>
+    <string name="nip_05">Nostr address</string>
     <string name="profile_picture_hint">Public HTTPS image URL</string>
     <string name="profile_picture_invalid">Only public HTTPS image URLs are allowed.</string>
     <string name="profile_picture_edit">Edit profile picture</string>
@@ -2978,6 +2980,7 @@
     </plurals>
     <string name="group_change_invite_anyway">Invite anyway</string>
     <string name="group_action_acting_account">Acting account</string>
+    <string name="group_action_account_role">Account</string>
     <string name="group_action_local_nickname">Local nickname: %1$s</string>
     <plurals name="group_action_groups_count">
         <item quantity="one">%1$d group</item>
@@ -3270,7 +3273,7 @@
     <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>
     <!-- Summary on Group management hub row for an admin when disappearing messages is active; %1$s is the timer duration. -->
     <!-- Summary on Group management hub row for a member when disappearing messages is active; %1$s is the timer duration. -->
-    <string name="group_reset_device_only_subtitle">Clears history and encryption state on this device only</string>
+    <string name="group_reset_device_only_subtitle">Clears this group’s messages on this device only</string>
     <string name="chat_abandon_device_only_subtitle">Removes this chat on this device only; nothing is sent</string>
     <string name="profile_mute_in_group_subtitle">Hide notifications from them in this group</string>
     <string name="profile_muted_in_group_subtitle">Notifications from them are hidden in this group</string>

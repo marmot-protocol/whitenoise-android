@@ -19,7 +19,7 @@
     <string name="explanation_developer_key_packages">Bu hesap için yayımlanan, başkalarının seni gruplara davet etmesini sağlayan anahtar paketlerini gösterir ve yönetmene izin verir.</string>
     <string name="explanation_developer_quarantined_groups">Güvenli biçimde yüklenemeyen grupları listeler ve kurtarmayı yeniden denemene izin verir. Hiçbir şey silinmez.</string>
     <string name="explanation_quarantine_refresh">Karantinadaki grupların listesini yeniden yükler. Kurtarmayı yeniden denemez.</string>
-    <string name="explanation_quarantine_retry">Bu grup için paylaşılan altyapının doğrulamasını yeniden dener. Geçmişi silmez, denetimleri atlamaz ve gruba yeniden katılmaz.</string>
+    <string name="explanation_quarantine_retry">Bu grubu yeniden kontrol eder. Mesajları silmez, güvenlik kontrollerini atlamaz veya gruba yeniden katılmaz.</string>
     <string name="explanation_notifications_push">White Noise uygulamasını kısa süre uyandırmak için Google Firebase Cloud Messaging kullanır; uygulama sonra mesajları güvenli biçimde kontrol eder. Yerel bildirimler bunun yerine bağlantıyı açık tutar.</string>
     <string name="explanation_notifications_local">Bildirimler açıkken kalıcı bir bağlantı tutar ve bildirimleri push yerine bu cihazda oluşturur.</string>
     <string name="explanation_diagnostics_usage">Bu cihazdaki tüm profiller için özellik kullanımını ve uygulama performansını, geçici bir oturum kimliği ve sıfırlanabilir bir kurulum kimliğiyle paylaşır. Hesap veya grup kimlikleri asla dahil edilmez.</string>

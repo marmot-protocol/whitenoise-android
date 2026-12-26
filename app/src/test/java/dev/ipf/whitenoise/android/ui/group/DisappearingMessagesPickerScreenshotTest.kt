@@ -105,6 +105,26 @@ class DisappearingMessagesPickerScreenshotTest : ShotsRobolectricTest() {
         composeRule.runOnIdle { assertEquals(300L, picked) }
     }
 
+    /** On AMOLED, the inline pruning confirmation uses black fill with an error outline and confirms normally. */
+    @Test fun pruningPickConfirmsInlineOnAmoled() {
+        var picked: Long? = null
+        render(
+            currentSecs = 0L,
+            dark = true,
+            amoled = true,
+            onPick = { picked = it },
+            requiresConfirmation = { it > 0L },
+        )
+        tapPreset(300L)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_TAG).assertIsDisplayed()
+        composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_ACTION_TAG).assertIsDisplayed()
+        captureScreenRoboImage("src/test/snapshots/disappearing_messages_sheet_confirm_amoled.png")
+        composeRule.onNodeWithTag(DISAPPEARING_CONFIRM_ACTION_TAG).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.advanceTimeUntil(timeoutMillis = 5_000L) { picked != null }
+        composeRule.runOnIdle { assertEquals(300L, picked) }
+    }
+
     /** Cancelling the warning restores the current selection and keeps the sheet open. */
     @Test fun cancellingInlineConfirmKeepsCurrentTimer() {
         var picked: Long? = null

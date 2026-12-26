@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Trop volumineuse pour ses relais. Nouvelle tentative en cours.</string>
+    <string name="group_member_invitation_delayed_too_large">Invitation trop volumineuse pour ses relais. Nouvelle tentative en cours.</string>
     <string name="group_member_invitation_expired">Invitation expirée. Retirez puis réinvitez.</string>
     <string name="group_member_invitation_expired_off_roster">Invitation expirée</string>
     <string name="group_member_invitation_expired_own_device">Invitation pour un autre appareil expirée</string>

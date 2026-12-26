@@ -1,17 +1,29 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -28,19 +40,28 @@ import dev.ipf.whitenoise.android.state.ExpiredInviteRowKind
 import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.PendingWelcomeRecord
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.memberInviteNotice
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.group.ExpiredInviteRowContent
 import dev.ipf.whitenoise.android.ui.group.GroupExpiredInvitesNotice
+import dev.ipf.whitenoise.android.ui.group.GroupMemberRosterRow
 import dev.ipf.whitenoise.android.ui.group.MemberExpiredInviteDismissAction
+import dev.ipf.whitenoise.android.ui.group.detailsController
+import dev.ipf.whitenoise.android.ui.group.detailsGroup
+import dev.ipf.whitenoise.android.ui.group.detailsMember
 import dev.ipf.whitenoise.android.ui.group.inviteNoticeStatusLine
 import dev.ipf.whitenoise.android.ui.group.memberRoleLabel
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -129,8 +150,90 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
             }
         }
         val desc = app.getString(R.string.group_invite_dismiss_expired_own_device_description)
-        composeRule.onNodeWithContentDescription(desc).assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithContentDescription(desc)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         assertEquals(1, dismissed)
+    }
+
+    /**
+     * Exercises the production [GroupMemberRosterRow] with an expired invitation: Dismiss sits side-by-side outside the
+     * row click target with a >= 48dp touch target, and each click fires only its own callback.
+     */
+    @Test fun productionMemberRosterRowAndTrailingDismissHaveSeparateNonNestedClickTargets() {
+        val fixture = detailsController(detailsGroup(), verifiedRoster = true)
+        val linusNpub = "npub1linus0000000000000000000000000000000000000000000000000000"
+        fixture.appState.profiles.apply {
+            npubs.put(LINUS, linusNpub)
+            seedPresentationForTest(LINUS, ProfilePresentation("Linus Torvalds", null))
+        }
+        val notices = fixtureNotices()
+        val dismissed = mutableListOf<String>()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                GroupMemberRosterRow(
+                    appState = fixture.appState,
+                    controller = fixture.controller,
+                    member = detailsMember(LINUS),
+                    index = 0,
+                    count = 1,
+                    isSelfRow = false,
+                    mutationPending = false,
+                    nativeGroup = Any(),
+                    suppressChrome = { false },
+                    inviteNotices = notices,
+                    onDismissExpired = { dismissed += it },
+                )
+            }
+        }
+        val desc = app.getString(R.string.group_invite_dismiss_expired_description, "Linus Torvalds")
+        val dismissNode =
+            composeRule
+                .onNodeWithContentDescription(desc)
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+        val rowClickNode =
+            composeRule.onNode(
+                hasClickAction() and
+                    hasAnyAncestor(hasTestTag("chat_info.member.$LINUS")) and
+                    !hasTestTag("group-member-dismiss-expired.$LINUS"),
+                useUnmergedTree = true,
+            )
+        assertSideBySideNonNested(rowClickNode, dismissNode)
+        rowClickNode.performClick()
+        composeRule.runOnIdle {
+            assertEquals(linusNpub, fixture.appState.pendingProfileNpub)
+            assertEquals(emptyList<String>(), dismissed)
+            fixture.appState.clearPresentedProfile()
+        }
+        dismissNode.performClick()
+        composeRule.runOnIdle {
+            assertNull(fixture.appState.pendingProfileNpub)
+            assertEquals(listOf(LINUS), dismissed)
+        }
+    }
+
+    /** Asserts [dismissNode] sits beside [rowClickNode] in the same vertical band and has no clickable ancestor. */
+    private fun assertSideBySideNonNested(
+        rowClickNode: SemanticsNodeInteraction,
+        dismissNode: SemanticsNodeInteraction,
+    ) {
+        val rowBounds = rowClickNode.getUnclippedBoundsInRoot()
+        val dismissBounds = dismissNode.getUnclippedBoundsInRoot()
+        assertTrue("Dismiss must sit beside row click target", dismissBounds.left >= rowBounds.right)
+        assertTrue(
+            "Dismiss must share row vertical band",
+            dismissBounds.top < rowBounds.bottom && dismissBounds.bottom > rowBounds.top,
+        )
+        var ancestor = dismissNode.fetchSemanticsNode().parent
+        while (ancestor != null) {
+            assertFalse("Dismiss must not nest in clickable ancestor", SemanticsActions.OnClick in ancestor.config)
+            ancestor = ancestor.parent
+        }
     }
 
     /** Group details overview notice renders only when count >= 1 and opens Members when tapped. */
@@ -241,16 +344,26 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
                         isSelf = false,
                         mutationPending = false,
                     )
-                PersonRow(
-                    segmented = false,
-                    title = title,
-                    subtitle = memberRoleLabel(isAdmin, updating = false),
-                    secondaryContent = notice?.let { inviteNoticeStatusLine(it, memberIdHex) },
-                    avatarSeed = memberIdHex,
-                    avatarUrl = null,
-                )
-                if (notice is GroupInviteNotice.Expired) {
-                    MemberExpiredInviteDismissAction(memberIdHex, title, notices) {}
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        PersonRow(
+                            segmented = false,
+                            title = title,
+                            subtitle = memberRoleLabel(isAdmin, updating = false),
+                            secondaryContent = notice?.let { inviteNoticeStatusLine(it, memberIdHex) },
+                            avatarSeed = memberIdHex,
+                            avatarUrl = null,
+                        )
+                    }
+                    if (notice is GroupInviteNotice.Expired) {
+                        MemberExpiredInviteDismissAction(
+                            memberIdHex,
+                            title,
+                            notices,
+                            onDismissExpired = {},
+                            modifier = Modifier.padding(end = Dimens.spaceXs),
+                        )
+                    }
                 }
             }
             BELOW_ROSTER_ROWS.forEach { (row, title) ->

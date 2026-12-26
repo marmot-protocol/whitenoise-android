@@ -10,6 +10,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,11 +26,14 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 /**
- * The filter entry beside a list's search field: a plain icon that fills while a filter is active. It is one button
- * whose colors change, so focus stays on it when a choice changes the active state. [activeExplanation] is offered on
- * a long press while active.
+ * The filter entry beside a list's search field: a plain icon that fills while a filter is active (or takes a crisp
+ * black surface with white outline on AMOLED, matching [WhiteNoiseFilledIconButton]). Within a theme it stays one
+ * button whose colors change, so focus stays on it when a choice changes the active state. [activeExplanation] is
+ * offered on a long press while active.
  */
 @Composable
 internal fun WhiteNoiseFilterIconButton(
@@ -38,17 +43,38 @@ internal fun WhiteNoiseFilterIconButton(
     modifier: Modifier = Modifier,
     activeExplanation: Explanation? = null,
 ) {
-    IconButton(
-        onClick = onClick,
-        modifier =
-            modifier
-                .semantics {
-                    contentDescription = description
-                    selected = active
-                }.explainOnLongPress(activeExplanation.takeIf { active }),
-        colors = if (active) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.iconButtonColors(),
-    ) {
-        Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null)
+    val buttonModifier =
+        modifier
+            .semantics {
+                contentDescription = description
+                selected = active
+            }.explainOnLongPress(activeExplanation.takeIf { active })
+    if (isAmoledSurfaceTheme()) {
+        val scheme = MaterialTheme.colorScheme
+        OutlinedIconButton(
+            onClick = onClick,
+            modifier = buttonModifier,
+            colors =
+                if (active) {
+                    IconButtonDefaults.outlinedIconButtonColors(
+                        containerColor = scheme.surface,
+                        contentColor = scheme.onSurface,
+                    )
+                } else {
+                    IconButtonDefaults.iconButtonColors()
+                },
+            border = if (active) amoledOutlineBorder() else null,
+        ) {
+            Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null)
+        }
+    } else {
+        IconButton(
+            onClick = onClick,
+            modifier = buttonModifier,
+            colors = if (active) IconButtonDefaults.filledIconButtonColors() else IconButtonDefaults.iconButtonColors(),
+        ) {
+            Icon(painterResource(R.drawable.ic_filter_list), contentDescription = null)
+        }
     }
 }
 

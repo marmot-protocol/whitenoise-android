@@ -21,7 +21,7 @@
     <string name="explanation_developer_quarantined_groups">Lists groups that could not be safely loaded and lets you retry recovery. Nothing is deleted.</string>
     <string name="explanation_developer_streaming_debug" translatable="false">Shows MLS signaling and other hidden events inline in conversations. Meant for debugging.</string>
     <string name="explanation_quarantine_refresh">Reloads the list of quarantined groups. It does not retry recovery.</string>
-    <string name="explanation_quarantine_retry">Retries the shared engine validation for this group. It does not delete history, bypass checks or rejoin the group.</string>
+    <string name="explanation_quarantine_retry">Checks this group again. It doesn’t delete messages, skip security checks, or rejoin the group.</string>
     <string name="explanation_notifications_push">Uses Google Firebase Cloud Messaging to briefly wake White Noise, which then checks securely for messages. Local notifications keep a connection open instead.</string>
     <string name="explanation_notifications_local">Keeps a persistent connection while notifications are on and creates them on this device, instead of using push.</string>
     <string name="explanation_diagnostics_usage">Shares feature use and app performance for all profiles on this device, with a temporary session ID and a resettable installation ID. It never includes account or group IDs.</string>

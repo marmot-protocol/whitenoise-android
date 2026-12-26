@@ -25,8 +25,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.ui.chats.newchat.GROUP_REVIEW_ACTOR_HEX
 import dev.ipf.whitenoise.android.ui.chats.newchat.GROUP_REVIEW_ACTOR_NPUB
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
@@ -187,12 +189,15 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithText(app.getString(R.string.chat_abandon_dialog_title)).assertIsDisplayed()
         val chat = app.getString(R.string.abandon_identity_chat, DM.conversationTitle)
         val targetBounds = composeRule.onNodeWithText(chat).assertIsDisplayed().getUnclippedBoundsInRoot()
-        val role = app.getString(R.string.group_action_acting_account)
+        val role = app.getString(R.string.group_action_account_role)
         val roleBounds =
             composeRule.onNodeWithText(role, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertEquals(targetBounds.left, roleBounds.left)
         assertTrue(roleBounds.top - targetBounds.bottom <= 18.dp)
-        val account = composeRule.onNodeWithContentDescription("$role, $GROUP_REVIEW_ACTOR_NPUB").assertIsDisplayed()
+        val account =
+            composeRule
+                .onNodeWithContentDescription("$role, ${DM.accountRef}, $GROUP_REVIEW_ACTOR_NPUB")
+                .assertIsDisplayed()
         val accountBounds = account.getUnclippedBoundsInRoot()
         assertTrue(accountBounds.bottom - accountBounds.top >= 48.dp)
         account.performClick()
@@ -204,6 +209,154 @@ class GroupAbandonmentDialogScreenshotTest : ShotsComposeTest() {
         composeRule.waitForIdle()
         assertEquals(0, confirms)
         assertEquals(1, dismissals)
+    }
+
+    /** A single signed-in account hides the acting account row and uses plain English reset copy. */
+    @Test fun singleAccountGroupResetHidesAccountRowAndUsesPlainEnglish() {
+        val singleState =
+            emptyAppState(
+                accounts = listOf(testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX)),
+                activeAccountRef = GROUP.accountRef,
+            ).withGroupReviewActorNpub()
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = singleState,
+            )
+        }
+        composeRule.onNodeWithText("Reset group").assertIsDisplayed()
+        composeRule.onNodeWithText("Reset this group?").assertDoesNotExist()
+        composeRule.onNodeWithTag("group.action.acting_account").assertDoesNotExist()
+        composeRule
+            .onNodeWithText(app.getString(R.string.group_reset_dialog_message))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("encryption state", substring = true).assertDoesNotExist()
+    }
+
+    /** Multi-account group reset shows the plain profile name instead of a raw npub while keeping npub copyable. */
+    @Test fun multiAccountGroupResetShowsProfileNameInsteadOfRawNpub() {
+        val multiState =
+            emptyAppState(
+                accounts =
+                    listOf(
+                        testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                        testAccount("work", "c".repeat(64)),
+                    ),
+                activeAccountRef = "work",
+            ).withGroupReviewActorNpub()
+        multiState.profiles.seedPresentationForTest(GROUP_REVIEW_ACTOR_HEX, ProfilePresentation("Maya Lin", null))
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = multiState,
+            )
+        }
+        val role = app.getString(R.string.group_action_account_role)
+        composeRule.onNodeWithText(role, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Maya Lin", useUnmergedTree = true).assertIsDisplayed()
+        composeRule
+            .onNodeWithText(IdentityFormatter.short(GROUP_REVIEW_ACTOR_NPUB, prefix = 8, suffix = 4))
+            .assertDoesNotExist()
+        val account =
+            composeRule.onNodeWithContentDescription("$role, Maya Lin, $GROUP_REVIEW_ACTOR_NPUB").assertIsDisplayed()
+        account.performClick()
+        assertClipboardText(GROUP_REVIEW_ACTOR_NPUB)
+    }
+
+    /** A retained signed-out account does not count as a second signed-in account, so the acting row stays hidden. */
+    @Test fun signedOutAccountDoesNotShowActingAccountRow() {
+        val stateWithSignedOut =
+            emptyAppState(
+                accounts =
+                    listOf(
+                        testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                        testAccount("signed-out", "c".repeat(64)).copy(signedOut = true),
+                    ),
+                activeAccountRef = GROUP.accountRef,
+            ).withGroupReviewActorNpub()
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = stateWithSignedOut,
+            )
+        }
+        composeRule.onNodeWithTag("group.action.acting_account").assertDoesNotExist()
+    }
+
+    /** TalkBack spoken description strips raw emoji shortcodes from the account name while keeping the full npub. */
+    @Test fun multiAccountSpokenDescriptionStripsEmojiShortcodesAndKeepsNpub() {
+        val multiState =
+            emptyAppState(
+                accounts =
+                    listOf(
+                        testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                        testAccount("work", "c".repeat(64)),
+                    ),
+                activeAccountRef = "work",
+            ).withGroupReviewActorNpub()
+        multiState.profiles.seedPresentationForTest(
+            GROUP_REVIEW_ACTOR_HEX,
+            ProfilePresentation("Maya :marmot: Lin", null),
+        )
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = multiState,
+            )
+        }
+        val role = app.getString(R.string.group_action_account_role)
+        composeRule
+            .onNodeWithContentDescription("$role, Maya Marmot Lin, $GROUP_REVIEW_ACTOR_NPUB")
+            .assertIsDisplayed()
+            .performClick()
+        assertClipboardText(GROUP_REVIEW_ACTOR_NPUB)
+        composeRule
+            .onNodeWithContentDescription(":marmot:", substring = true)
+            .assertDoesNotExist()
+    }
+
+    /** Two signed-in accounts sharing a display name show the captured account's shortened key for disambiguation. */
+    @Test fun collidingSignedInAccountNamesShowCapturedShortKey() {
+        val otherHex = "c".repeat(64)
+        val otherNpub = "npub1other0000000000000000000000000000000000000000000000000000"
+        val collidingState =
+            emptyAppState(
+                accounts =
+                    listOf(
+                        testAccount(GROUP.accountRef, GROUP_REVIEW_ACTOR_HEX),
+                        testAccount("work", otherHex),
+                    ),
+                activeAccountRef = "work",
+            ).withGroupReviewActorNpub()
+        collidingState.profiles.npubs.put(otherHex, otherNpub)
+        collidingState.profiles.seedPresentationForTest(GROUP_REVIEW_ACTOR_HEX, ProfilePresentation("Maya Lin", null))
+        collidingState.profiles.seedPresentationForTest(otherHex, ProfilePresentation("Maya Lin", null))
+        composeRule.setFeatureShotContent {
+            GroupAbandonmentDialog(
+                target = GROUP,
+                status = GroupAbandonmentStatus.Review,
+                onConfirm = {},
+                onDismiss = {},
+                appState = collidingState,
+            )
+        }
+        val expectedShortKey = IdentityFormatter.short(GROUP_REVIEW_ACTOR_NPUB, prefix = 8, suffix = 4)
+        val otherShortKey = IdentityFormatter.short(otherNpub, prefix = 8, suffix = 4)
+        composeRule.onNodeWithText("Maya Lin", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(expectedShortKey, useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(otherShortKey, useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** While the forget runs, confirm is disabled so repeated taps cannot submit again. */
