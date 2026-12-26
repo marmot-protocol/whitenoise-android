@@ -6,6 +6,9 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
+import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
+import dev.ipf.whitenoise.android.media.editor.InMemoryEditorPayloads
+import dev.ipf.whitenoise.android.media.editor.InMemoryEditorStrings
 import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.media.editor.NoOpEditorStringStore
@@ -219,6 +222,7 @@ class ComposerProviderReadLimitsTest {
                 activeAccountRef = ACCOUNT,
                 messageDraftRepository = repository,
             )
+        app.keepPhotoSourcesInMemory()
         val group = conversationTimelineTestGroup().copy(groupIdHex = "c".repeat(64))
         val controller = ConversationController(app, initialGroup = group, startOnConstruction = false)
         val owner =
@@ -238,6 +242,17 @@ class ComposerProviderReadLimitsTest {
             withContext(NonCancellable) { app.mutationsScope.coroutineContext[Job]?.cancelAndJoin() }
             Dispatchers.resetMain()
         }
+    }
+
+    /**
+     * Gives the composer a photo store that works. The app's own store needs the AndroidKeyStore, which Robolectric
+     * does not have, so every photo would fail its first read, give its bytes back and be read a second time.
+     */
+    private fun WhiteNoiseAppState.keepPhotoSourcesInMemory() {
+        WhiteNoiseAppState::class.java
+            .getDeclaredField("editorSourceStore")
+            .apply { isAccessible = true }
+            .set(this, EditorSourceStore(InMemoryEditorPayloads(), InMemoryEditorStrings()))
     }
 
     /** Registers one provider entry whose open waits [openDelayMs], optionally held on [release]. */
