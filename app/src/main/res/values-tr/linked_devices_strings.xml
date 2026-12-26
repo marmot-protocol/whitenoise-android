@@ -69,6 +69,8 @@
     <string name="link_device_ended_rejected">Bu oturum açma, cihazlarınızdan birinde reddedildi.</string>
     <string name="link_device_ended_link_failed">Bağlama tamamlanmadı. Cihaz bir süre daha listede kalabilir.</string>
     <string name="link_device_action_failed">Bu bağlama adımı tamamlanamadı</string>
+    <string name="link_device_lost_detail">Bağlama kesintiye uğradı. Diğer cihazınızdaki eski isteği kapatın, ardından tekrar deneyin.</string>
+    <string name="link_device_read_failed">Bu cihazın bağlanıp bağlanmadığı kontrol edilemedi. Hiçbir şey iptal edilmedi.</string>
     <string name="link_device_comparison_ready">Bu cihazı bağlamayı tamamlayın.</string>
     <string name="link_device_in_progress">Bağlama sürüyor</string>
     <string name="link_request_title">Yeni cihaz bağlansın mı?</string>
@@ -217,6 +219,7 @@
     <string name="link_consent_with_me">Yeni cihaz yanımda</string>
     <string name="link_consent_wait_seconds">%1$d sn bekleyin…</string>
     <string name="link_consent_unlock">Emojileri karşılaştırmak için bu telefonun kilidini açın</string>
+    <string name="link_consent_relocked">White Noise ekrandan ayrıldığı için yeniden kilitlendi. Emojileri karşılaştırmak için kilidi açın.</string>
     <string name="link_device_auth_title">Bu cihazı bağlamak için kimliğinizi doğrulayın</string>
     <string name="device_move_auth_title">Bu cihazı taşımak için kimliğinizi doğrulayın</string>
     <string name="device_detail_remove_auth_title">Bu cihazı kaldırmak için kimliğinizi doğrulayın</string>

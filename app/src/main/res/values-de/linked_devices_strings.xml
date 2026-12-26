@@ -69,6 +69,8 @@
     <string name="link_device_ended_rejected">Diese Anmeldung wurde auf einem deiner Geräte abgelehnt.</string>
     <string name="link_device_ended_link_failed">Die Verknüpfung wurde nicht abgeschlossen. Das Gerät wird möglicherweise noch eine Weile aufgeführt.</string>
     <string name="link_device_action_failed">Dieser Verknüpfungsschritt konnte nicht abgeschlossen werden</string>
+    <string name="link_device_lost_detail">Die Verknüpfung wurde unterbrochen. Schließe die alte Anfrage auf deinem anderen Gerät und versuche es dann erneut.</string>
+    <string name="link_device_read_failed">Es konnte nicht geprüft werden, ob dieses Gerät gerade verknüpft wird. Es wurde nichts abgebrochen.</string>
     <string name="link_device_comparison_ready">Schließe die Verknüpfung dieses Geräts ab.</string>
     <string name="link_device_in_progress">Verknüpfung läuft</string>
     <string name="link_request_title">Neues Gerät verknüpfen?</string>
@@ -217,6 +219,7 @@
     <string name="link_consent_with_me">Neues Gerät ist bei mir</string>
     <string name="link_consent_wait_seconds">%1$d s warten…</string>
     <string name="link_consent_unlock">Entsperre dieses Telefon, um Emojis zu vergleichen</string>
+    <string name="link_consent_relocked">Wieder gesperrt, weil White Noise den Bildschirm verlassen hat. Entsperre, um Emojis zu vergleichen.</string>
     <string name="link_device_auth_title">Bestätige deine Identität, um dieses Gerät zu verknüpfen</string>
     <string name="device_move_auth_title">Bestätige deine Identität, um dieses Gerät zu verschieben</string>
     <string name="device_detail_remove_auth_title">Bestätige deine Identität, um dieses Gerät zu entfernen</string>

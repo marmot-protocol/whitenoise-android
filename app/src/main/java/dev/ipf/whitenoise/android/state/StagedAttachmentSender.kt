@@ -17,12 +17,13 @@ import kotlinx.coroutines.withContext
  *   early refusal off the main thread, so [dispatch] must still claim the send itself (see
  *   [StagedAttachmentSendClaim]), because a send can start between this check and the dispatch.
  * @param dispatch starts the composer's own attachment send on the main thread and reports whether it was
- *   accepted, reporting false without sending when another send already owns the shelf.
+ *   accepted, reporting false without sending when another send already owns the shelf. It claims the handover
+ *   it is given right before the first message is published and sends nothing once that is refused.
  */
 internal class StagedAttachmentSender(
     private val hasStaged: () -> Boolean,
     private val isBusy: () -> Boolean,
-    private val dispatch: (caption: String, onResult: (Boolean) -> Unit) -> Unit,
+    private val dispatch: (caption: String, handover: StagedSendHandover, onResult: (Boolean) -> Unit) -> Unit,
 ) {
     /** Whether an ordinary Send from this composer would carry staged attachments. */
     fun hasStagedAttachments(): Boolean = hasStaged()
@@ -33,20 +34,47 @@ internal class StagedAttachmentSender(
      * Returns true once the message is visibly pending, after calling [onPendingShown], and false when
      * nothing was published (busy, nothing staged, or rejected) so the caller can keep its draft. The
      * [isBusy] check here is a fast refusal, the authoritative claim is taken inside [dispatch] on the main thread.
+     * [claimHandover] can still refuse the send while its attachments are being prepared.
      */
     suspend fun sendWithCaption(
         caption: String,
+        claimHandover: () -> Boolean = { true },
         onPendingShown: () -> Unit,
     ): Boolean {
         if (!hasStaged() || isBusy()) return false
         val result = CompletableDeferred<Boolean>()
+        val handover = StagedSendHandover(claimHandover, onPendingShown)
         // The composer's send touches Compose state, so it starts on the main thread like a Send tap.
         withContext(Dispatchers.Main.immediate) {
-            dispatch(caption) { accepted ->
-                if (accepted) onPendingShown()
+            dispatch(caption, handover) { accepted ->
+                if (accepted) handover.published()
                 result.complete(accepted)
             }
         }
         return result.await()
+    }
+}
+
+/**
+ * The single point where a staged send stops being recallable, shared by every message the send publishes.
+ *
+ * Preparing attachments takes time, so whoever asked for the send may take it back until [claim] succeeds.
+ * All calls belong on the main thread.
+ */
+internal class StagedSendHandover(
+    private val claimHandover: () -> Boolean = { true },
+    private val onPublished: () -> Unit = {},
+) {
+    private var claimed: Boolean? = null
+    private var reported = false
+
+    /** Asks the owner once; later messages of the same send share that answer. */
+    fun claim(): Boolean = claimed ?: claimHandover().also { claimed = it }
+
+    /** Reports the first message that is visibly pending, even while its upload still runs. */
+    fun published() {
+        if (reported) return
+        reported = true
+        onPublished()
     }
 }

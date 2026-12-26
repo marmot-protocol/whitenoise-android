@@ -222,9 +222,9 @@ class BiometricCryptoBindingTest {
         attempt({ boundCrypto }, BiometricPrompt.AUTHENTICATION_RESULT_TYPE_DEVICE_CREDENTIAL)
         assertEquals(
             listOf(
-                CredentialOutcome.Cancelled,
-                CredentialOutcome.Cancelled,
-                CredentialOutcome.Cancelled,
+                CredentialOutcome.Failed,
+                CredentialOutcome.Failed,
+                CredentialOutcome.Failed,
                 CredentialOutcome.Verified,
                 CredentialOutcome.Verified,
             ),
@@ -285,13 +285,19 @@ class BiometricCryptoBindingTest {
             errorPrompt.request { outcome = it }
             callback!!.onAuthenticationError(code, "err-$code")
             val expected =
-                if (
-                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL ||
-                    code == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS
-                ) {
-                    CredentialOutcome.Unavailable
-                } else {
-                    CredentialOutcome.Cancelled
+                when (code) {
+                    BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED -> CredentialOutcome.Cancelled
+                    BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> CredentialOutcome.Interrupted
+                    BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT,
+                    BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT_PERMANENT,
+                    -> CredentialOutcome.LockedOut
+                    BiometricPrompt.BIOMETRIC_ERROR_TIMEOUT -> CredentialOutcome.TimedOut
+                    BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE,
+                    BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
+                    BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
+                    BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL,
+                    -> CredentialOutcome.Unavailable
+                    else -> CredentialOutcome.Failed
                 }
             assertEquals("error code $code", expected, outcome)
             assertFalse("error code $code must fail closed", outcome!!.allowsAction)

@@ -69,6 +69,8 @@
     <string name="link_device_ended_rejected">Cette connexion a été refusée sur l’un de vos appareils.</string>
     <string name="link_device_ended_link_failed">L’association ne s’est pas terminée. L’appareil peut rester dans la liste un certain temps.</string>
     <string name="link_device_action_failed">Impossible de terminer cette étape de l’association</string>
+    <string name="link_device_lost_detail">L’association a été interrompue. Fermez l’ancienne demande sur votre autre appareil, puis réessayez.</string>
+    <string name="link_device_read_failed">Impossible de vérifier si cet appareil est en cours d’association. Rien n’a été annulé.</string>
     <string name="link_device_comparison_ready">Terminez l’association de cet appareil.</string>
     <string name="link_device_in_progress">Association en cours</string>
     <string name="link_request_title">Associer un nouvel appareil ?</string>
@@ -218,6 +220,7 @@
     <string name="link_consent_with_me">Le nouvel appareil est avec moi</string>
     <string name="link_consent_wait_seconds">Patientez %1$d s…</string>
     <string name="link_consent_unlock">Déverrouillez ce téléphone pour comparer les émojis</string>
+    <string name="link_consent_relocked">Verrouillé à nouveau, car White Noise a quitté l’écran. Déverrouillez pour comparer les émojis.</string>
     <string name="link_device_auth_title">Confirmez votre identité pour associer cet appareil</string>
     <string name="device_move_auth_title">Confirmez votre identité pour déplacer cet appareil</string>
     <string name="device_detail_remove_auth_title">Confirmez votre identité pour supprimer cet appareil</string>

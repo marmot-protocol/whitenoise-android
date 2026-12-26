@@ -62,6 +62,7 @@ internal fun allowedAvatarSource(
  * this starts decoding runs in [pictureDomain]'s worker, single-use unless the caller names one, such as
  * [AvatarImageLoader.publicProfiles] for a person's published picture. [followedAccount] names the person this avatar
  * shows, as public-key hex, so it carries the followed-person badge while the active account follows them.
+ * [LocalInvitePictureHold] withholds [profileOwner]'s remote picture like [allowRemoteFetch] does.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList") // Presentation, cache, animation, and remote-fetch consent inputs.
@@ -85,7 +86,8 @@ internal fun Avatar(
     profileOwner: String? = followedAccount ?: seed,
 ) {
     val color = avatarBackgroundColor(seed, paletteIndexOverride)
-    val effectivePictureUrl = allowedAvatarSource(pictureUrl, allowRemoteFetch)
+    val fetchAllowed = allowRemoteFetch && LocalInvitePictureHold.current?.covers(profileOwner) != true
+    val effectivePictureUrl = allowedAvatarSource(pictureUrl, fetchAllowed)
     // Seed from the in-memory cache so re-entering a screen shows an
     // already-loaded avatar immediately, with no placeholder flash and no
     // re-fetch. key(seed, effectivePictureUrl) re-creates the state holder when either
@@ -96,7 +98,7 @@ internal fun Avatar(
     // key instead of displaying the old bitmap transiently.
     val privateSource = PrivateContactAvatarLoader.isPrivate(effectivePictureUrl)
     val lifetime = AvatarImageLoader.currentCacheLifetime()
-    val seedImage = initialUrlImage.takeIf { allowRemoteFetch }
+    val seedImage = initialUrlImage.takeIf { fetchAllowed }
     val loadedUrlImage by
         key(seed, effectivePictureUrl, picture, lifetime, profileOwner, pictureDomain, publicUrl) {
             rememberRecoverableAvatar(

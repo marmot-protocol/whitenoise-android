@@ -28,6 +28,7 @@ import dev.ipf.whitenoise.android.share.SharePayload
 import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseAlertDialog
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.formatFileSize
 import dev.ipf.whitenoise.android.ui.testing.exposePerformanceTestTags
 
 /** Payload-free progress and recovery stay behind the shell's existing app-lock gate. */
@@ -54,7 +55,8 @@ internal fun ShareImportStatus(
                 text = {
                     Column {
                         progress?.let {
-                            Text(stringResource(R.string.share_import_progress, it.item, it.count, it.bytes))
+                            val size = formatFileSize(LocalContext.current, it.bytes)
+                            Text(stringResource(R.string.share_import_progress, it.item, it.count, size))
                         }
                         val total = progress?.total
                         if (progress != null && total != null) {

@@ -269,6 +269,14 @@
         "test_ids": [
           "PRO-019"
         ]
+      },
+      {
+        "surface": "Account setup state exists before background work or a screen uses it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
+        "anchor": "internal val accountSetup =",
+        "test_ids": [
+          "CHL-058"
+        ]
       }
     ]
   },

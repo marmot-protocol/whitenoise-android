@@ -6,10 +6,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,7 +56,8 @@ private fun DeviceLinkOffers.observedStage(accountIdHex: String): DeviceLinkOffe
 /**
  * Offers to link this device once after a sign-in that found the account on another installation, and shows the
  * linking steps over the app when the offer or the chat list's reminder asks for them. [blocked] holds both back
- * while the app is locked or another protected flow is on screen.
+ * while the app is locked or another protected flow is on screen. Why the steps' last unlock did not go through is
+ * kept here, above that lock, for the same account and the same opening of the steps only (#6219).
  */
 @Composable
 internal fun DeviceLinkOfferHost(
@@ -64,10 +69,12 @@ internal fun DeviceLinkOfferHost(
     // A failed account read publishes an empty list that is not authoritative, so only a real read prunes offers.
     val accountsRead = appState.accountListLoaded
     LaunchedEffect(accountIds, accountsRead) { if (accountsRead) offers.retainAccounts(accountIds) }
-    val accountIdHex = appState.linkOfferAccount()?.takeUnless { blocked } ?: return
+    val account = appState.linkOfferAccount()
     val linkingFor by offers.linkingAccount.collectAsState()
+    val unlockFailure = rememberSaveable(account, linkingFor) { mutableStateOf<CredentialOutcome?>(null) }
+    val accountIdHex = account?.takeUnless { blocked } ?: return
     if (linkingFor == accountIdHex) {
-        DeviceLinkOfferSteps(appState, offers)
+        DeviceLinkOfferSteps(appState, offers, unlockFailure)
     } else if (offers.observedStage(accountIdHex) == DeviceLinkOfferStage.Offer) {
         DeviceLinkOfferDialog(
             onLink = { offers.openLinking(accountIdHex) },
@@ -79,16 +86,30 @@ internal fun DeviceLinkOfferHost(
 /**
  * This device's linking steps over the whole window. The tap that opens them re-reads MDK and starts a request
  * only when the read succeeded and none is under way. Steps redrawn later, after a lock or a rotation, start
- * nothing: an ended link stays ended until the user chooses Try again. Closing only hides the steps.
+ * nothing: an ended link stays ended until the user chooses Try again. Closing only hides the steps. An unlock
+ * that does not go through shows its reason on the steps until the next attempt. The reason is kept in
+ * [unlockFailureState], which the host holds while App Lock hides the steps; the unlock gate is not, so a start
+ * after the lock asks again.
  */
 @Composable
 private fun DeviceLinkOfferSteps(
     appState: WhiteNoiseAppState,
     offers: DeviceLinkOffers,
+    unlockFailureState: MutableState<CredentialOutcome?>,
 ) {
     val controller = rememberDeviceLinkController(appState) ?: return
     val scope = rememberCoroutineScope()
-    val auth = rememberLinkedDevicesAuth(appState, controller, controller.accountRef to appState.runtimeGeneration)
+    // The steps cover the app's notices, so an unlock that did not go through is told on them. The host saves it, so
+    // a reason given as the activity stops still shows once it is recreated.
+    var unlockFailure by unlockFailureState
+    val auth =
+        rememberLinkedDevicesAuth(appState, controller, controller.accountRef to appState.runtimeGeneration) {
+            unlockFailure = it
+        }
+    val startNewLink = {
+        unlockFailure = null
+        authorizeDeviceLinkStart(scope, controller, auth)
+    }
     val failureMessage = rememberLinkFailureMessage(controller)
     DeviceLinkOfferSettled(appState, controller)
     LaunchedEffect(controller) {
@@ -96,7 +117,7 @@ private fun DeviceLinkOfferSteps(
         val state = controller.link?.newDevice
         val startable = !controller.linkReadFailed && !state.inProgress() && state !is NewDeviceLinkStateFfi.Linked
         // Only the tap that opened the steps starts a request. Redrawn steps show MDK's state, ended or not.
-        if (offers.takeStartRequest() && startable) authorizeDeviceLinkStart(scope, controller, auth)
+        if (offers.takeStartRequest() && startable) startNewLink()
     }
     DeviceFullScreenDialog(
         onDismiss = offers::closeLinking,
@@ -106,10 +127,10 @@ private fun DeviceLinkOfferSteps(
             LinkThisDeviceRoute(
                 controller = controller,
                 onClose = offers::closeLinking,
-                failureMessage = failureMessage,
+                failureMessage = unlockFailure?.failureMessage ?: failureMessage,
                 externalSigner = appState.signsExternally(controller.accountRef),
                 closeNavigation = true,
-                onStartNewLink = { authorizeDeviceLinkStart(scope, controller, auth) },
+                onStartNewLink = startNewLink,
             )
         }
     }

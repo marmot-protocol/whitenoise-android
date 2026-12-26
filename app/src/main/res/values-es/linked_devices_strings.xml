@@ -69,6 +69,8 @@
     <string name="link_device_ended_rejected">Este inicio de sesión fue rechazado en uno de tus dispositivos.</string>
     <string name="link_device_ended_link_failed">La vinculación no terminó. Es posible que el dispositivo siga en la lista durante un tiempo.</string>
     <string name="link_device_action_failed">No se pudo completar ese paso de la vinculación</string>
+    <string name="link_device_lost_detail">La vinculación se interrumpió. Cierra la solicitud anterior en tu otro dispositivo y vuelve a intentarlo.</string>
+    <string name="link_device_read_failed">No se pudo comprobar si este dispositivo se está vinculando. No se canceló nada.</string>
     <string name="link_device_comparison_ready">Termina de vincular este dispositivo.</string>
     <string name="link_device_in_progress">Vinculación en curso</string>
     <string name="link_request_title">¿Vincular un dispositivo nuevo?</string>
@@ -217,6 +219,7 @@
     <string name="link_consent_with_me">Tengo el dispositivo nuevo conmigo</string>
     <string name="link_consent_wait_seconds">Espera %1$d s…</string>
     <string name="link_consent_unlock">Desbloquea este teléfono para comparar los emojis</string>
+    <string name="link_consent_relocked">Se bloqueó de nuevo porque White Noise salió de la pantalla. Desbloquea para comparar los emojis.</string>
     <string name="link_device_auth_title">Confirma tu identidad para vincular este dispositivo</string>
     <string name="device_move_auth_title">Confirma tu identidad para mover este dispositivo</string>
     <string name="device_detail_remove_auth_title">Confirma tu identidad para eliminar este dispositivo</string>

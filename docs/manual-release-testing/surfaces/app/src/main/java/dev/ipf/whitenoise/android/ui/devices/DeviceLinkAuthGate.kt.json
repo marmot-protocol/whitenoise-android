@@ -40,19 +40,57 @@
         ]
       },
       {
-        "surface": "Linked devices auth: R.string.link_device_action_failed",
+        "surface": "Linked devices auth: R.string.link_device_auth_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
-        "anchor": "R.string.link_device_action_failed",
+        "anchor": "R.string.link_device_auth_title",
         "test_ids": [
-          "SET-064",
-          "SET-065",
           "SET-079"
         ]
       },
       {
-        "surface": "Linked devices auth: R.string.link_device_auth_title",
+        "surface": "Device linking unlock: R.string.app_lock_auth_locked",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
-        "anchor": "R.string.link_device_auth_title",
+        "anchor": "R.string.app_lock_auth_locked",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Device linking unlock: R.string.app_lock_auth_timed_out",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.app_lock_auth_timed_out",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Device linking unlock: R.string.app_lock_auth_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.app_lock_auth_unavailable",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Device linking unlock: R.string.device_unlock_cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.device_unlock_cancelled",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Device linking unlock: R.string.device_unlock_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.device_unlock_failed",
+        "test_ids": [
+          "SET-079"
+        ]
+      },
+      {
+        "surface": "Device linking unlock: R.string.device_unlock_interrupted",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkAuthGate.kt",
+        "anchor": "R.string.device_unlock_interrupted",
         "test_ids": [
           "SET-079"
         ]

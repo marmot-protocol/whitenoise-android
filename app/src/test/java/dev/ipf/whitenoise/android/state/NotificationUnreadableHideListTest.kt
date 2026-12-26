@@ -133,7 +133,7 @@ internal class NotificationUnreadableHideListTest : NotificationCandidateRetryTe
                 store.locked.set(true)
                 posted.countDown()
             }
-        withFixture { fixture ->
+        withFixture(keepFirstPostContentDeadline = true) { fixture ->
             senderNameRead.set {
                 posted.await(WAIT_MS, TimeUnit.MILLISECONDS)
                 LATE_NAME

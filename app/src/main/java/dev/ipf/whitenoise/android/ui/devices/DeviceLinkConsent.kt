@@ -42,6 +42,7 @@ import kotlinx.coroutines.isActive
 
 internal const val DEVICE_LINK_WITH_ME_TAG = "device_link.consent.with_me"
 internal const val DEVICE_LINK_DECLINE_TAG = "device_link.consent.decline"
+internal const val DEVICE_LINK_CONSENT_FAILED_TAG = "device_link.consent.failed"
 private const val CALL_CONSENT_DELAY_MS = 10_000L
 private const val CALL_MODE_CHECK_MS = 1_000L
 
@@ -51,6 +52,11 @@ internal data class DeviceLinkConsentProfile(
     val avatarUrl: String?,
 )
 
+/**
+ * The approving device's request over the whole window: the repeated-request warning, or the consent step that must
+ * be unlocked before [content] may approve. [notes] come from the request host, so the step's explanation of the last
+ * unlock outlasts App Lock hiding this dialog (#6219).
+ */
 @Suppress("LongParameterList")
 @Composable
 internal fun DeviceLinkConsentDialog(
@@ -58,6 +64,7 @@ internal fun DeviceLinkConsentDialog(
     watcher: DeviceLinkRequestWatcher,
     request: DeviceLinkRequest,
     prompt: DeviceLinkPromptFfi,
+    notes: DeviceLinkConsentNotes,
     canRespond: () -> Boolean,
     onReport: () -> Unit,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
@@ -89,6 +96,7 @@ internal fun DeviceLinkConsentDialog(
                         },
                         onClose = watcher::close,
                         onReport = onReport,
+                        notes = notes,
                         content = content,
                     )
                 }
@@ -99,8 +107,12 @@ internal fun DeviceLinkConsentDialog(
 
 /**
  * Presents the anti-scam consent step before revealing the emoji comparison, requiring fresh biometric-or-PIN
- * verification when a screen lock is configured (failing closed on prompt/Keystore errors and re-locking on `ON_STOP`),
- * while allowing phones without a screen lock to proceed.
+ * verification when a screen lock is configured while allowing phones without a screen lock to proceed. An unlock
+ * that does not go through names its reason, and a stop that finds the prompt still open, as when a dark mode change
+ * recreates the page, is an interruption. Android ends the prompt itself on Home and screen off, as a cancel. A
+ * finished unlock stays with the request and its emoji while competing requests briefly take it out of comparison.
+ * Leaving the app locks it again, and the page says so. The explanation is kept in [notes], which the request host
+ * holds above App Lock; the unlock lives in this page and ends with it (#6219).
  */
 @Suppress("LongParameterList")
 @Composable
@@ -110,33 +122,34 @@ internal fun DeviceLinkConsentGate(
     stillCurrent: () -> Boolean,
     onClose: () -> Unit,
     onReport: () -> Unit,
+    notes: DeviceLinkConsentNotes = rememberDeviceLinkConsentNotes(prompt.promptId),
     createPrompt: (Activity?) -> DeviceLinkCredentialPrompt = ::DeviceLinkCredentialPrompt,
     content: @Composable (canApprove: () -> Boolean) -> Unit,
 ) {
-    val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
-    if (comparing == null) {
-        content { false }
-        return
-    }
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val activity = context.findActivity()
-    val device = remember(activity, prompt.promptId, comparing.code) { createPrompt(activity) }
+    val device = remember(activity, prompt.promptId) { createPrompt(activity) }
     DisposableEffect(device) { onDispose(device::cancel) }
-    var verified by remember(prompt.promptId, comparing.code) { mutableStateOf(false) }
-    var error by remember(prompt.promptId, comparing.code) { mutableStateOf<Int?>(null) }
+    val lock = rememberDeviceLinkConsentLock(notes)
+    val comparing = prompt.state as? DeviceLinkPromptStateFfi.Comparing
+    val verified = comparing != null && lock.unlockedCode == comparing.code
     val audio = context.getSystemService(AudioManager::class.java)
-    var call by rememberLinkCallWarning(audio, lifecycle, verified, prompt.promptId)
+    var call by rememberLinkCallWarning(audio, lifecycle, comparing != null, verified, prompt.promptId)
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        device.cancel()
-        verified = false
+        device.interrupt()
+        lock.relock()
         call = LinkCallWarning(onCall = false, warnedAt = 0L, canContinue = true)
+    }
+    if (comparing == null) {
+        content { false }
+        return
     }
     val canReveal = {
         lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) && stillCurrent()
     }
     if (verified) {
-        content { verified && canReveal() }
+        content { lock.unlockedCode == comparing.code && canReveal() }
     } else {
         DeviceLinkConsentPage(
             profile = profile,
@@ -144,24 +157,12 @@ internal fun DeviceLinkConsentGate(
             onCall = call.onCall,
             canContinue = call.canContinue,
             countdownSeconds = call.remainingSeconds,
-            error = error,
+            error = lock.message,
             onContinue = {
                 val currentCall = linkCallWarning(audio, call)
                 call = currentCall
                 if (currentCall.canContinue && canReveal()) {
-                    device.request { outcome ->
-                        if (canReveal()) {
-                            verified = outcome.allowsAction
-                            error =
-                                when (outcome) {
-                                    CredentialOutcome.Unavailable -> R.string.link_device_action_failed
-                                    CredentialOutcome.Verified,
-                                    CredentialOutcome.NoCredentialConfigured,
-                                    CredentialOutcome.Cancelled,
-                                    -> null
-                                }
-                        }
-                    }
+                    device.request { outcome -> lock.settle(outcome, comparing.code, canReveal()) }
                 }
             },
             onClose = onClose,
@@ -170,16 +171,22 @@ internal fun DeviceLinkConsentGate(
     }
 }
 
+/**
+ * Remembers whether the approving device is on a call, and since when, for request [promptId]. The pause starts again
+ * each time the request enters comparison, so it counts from when the consent page appears, and the call is checked
+ * only while that page shows: while [comparing] and not yet [verified].
+ */
 @Composable
 private fun rememberLinkCallWarning(
     audio: AudioManager?,
     lifecycle: Lifecycle,
+    comparing: Boolean,
     verified: Boolean,
     promptId: String,
 ): MutableState<LinkCallWarning> {
-    val call = remember(promptId) { mutableStateOf(linkCallWarning(audio)) }
-    LaunchedEffect(audio, lifecycle, verified, promptId) {
-        if (!verified) {
+    val call = remember(promptId, comparing) { mutableStateOf(linkCallWarning(audio)) }
+    LaunchedEffect(audio, lifecycle, comparing, verified, promptId) {
+        if (comparing && !verified) {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (isActive) {
                     call.value = linkCallWarning(audio, call.value)

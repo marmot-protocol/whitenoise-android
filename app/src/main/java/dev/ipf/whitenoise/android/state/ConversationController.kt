@@ -1553,7 +1553,7 @@ class ConversationController(
         if (allowEdit) {
             editingMessageId?.let { return submitComposerEdit(it, trimmed) }
         }
-        val replyTarget = replyTargetForSend(replyingTo?.messageIdHex?.takeIf { consumeReply }).getOrElse { return }
+        val replyTarget = replyTargetForHandover(consumeReply, draft).getOrElse { return }
         val sendHostAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.MESSAGE_SEND)
         val outboundVisibleAttempt = appState.beginHostPerformance(HostPerformanceOperationFfi.OUTBOUND_MESSAGE_VISIBLE)
 
@@ -2277,18 +2277,12 @@ class ConversationController(
             if (updatedName == null && updatedDescription == null) return@withMutationLockResult true
             runCatchingCancellable {
                 val before = group
-                appState.withGroupCommitLock(account, group.groupIdHex) {
-                    groupProfileUpdater(account, group.groupIdHex, updatedName, updatedDescription)
+                withLocalGroupProfileEdit(updatedName, updatedDescription) {
+                    appState.withGroupCommitLock(account, group.groupIdHex) {
+                        groupProfileUpdater(account, group.groupIdHex, updatedName, updatedDescription)
+                    }
+                    applyLocalGroupProfile(before, updatedName, updatedDescription, account)
                 }
-                // Reflect the committed profile locally so the header and every chat-list
-                // projection agree immediately, rather than after the group-state
-                // subscription converges (#2696).
-                applyLocalGroupProfile(
-                    before = before,
-                    updatedName = updatedName,
-                    updatedDescription = updatedDescription,
-                    account = account,
-                )
                 presentConversationTransient(R.string.toast_group_updated)
                 true
             }.onFailure {

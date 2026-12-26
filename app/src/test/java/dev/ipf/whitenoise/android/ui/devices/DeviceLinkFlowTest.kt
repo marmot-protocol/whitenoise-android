@@ -205,7 +205,7 @@ class DeviceLinkFlowTest {
         val request = mutableStateOf(DeviceLinkRequest("account", "first", 0L))
         var linked: DeviceLinkChoices? = null
         compose.setUiOtherContent {
-            DeviceLinkApprovalGate(1, request.value, blocked.value) { draft ->
+            DeviceLinkApprovalGate(1, request.value, blocked.value) { draft, _ ->
                 val state = DeviceLinkPromptStateFfi.Comparing(CODE)
                 DeviceLinkRequestContent(state, null, { linked = it }, {}, {}, draft = draft)
             }

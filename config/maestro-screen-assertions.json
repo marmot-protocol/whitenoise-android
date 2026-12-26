@@ -2674,6 +2674,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DmAddToGroupsScreen.kt",
+      "symbol": "DmAddToGroupsScreen",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-dm-add-to-groups",
+          "selector": {
+            "text": "Add Maestro Bob to groups"
+          },
+          "scope": "The chat info route's own Add to a group page over a native conversation names the other person; Back dismisses it. This case does not cover group selection, native invitations or withheld invite pictures."
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupChangeConfirmationDialog.kt",
       "symbol": "GroupChangeConfirmationDialog",
       "bindings": [
@@ -2976,6 +2989,25 @@
             "id": "chat_info.members_screen"
           },
           "scope": "six-account native group opens expanded roster, sees sixth member and returns without membership mutation."
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "symbol": "GroupMemberRemovalReview",
+      "bindings": [
+        {
+          "case": "groups-members-select-cancel",
+          "selector": {
+            "text": "Remove 1 member\\?"
+          },
+          "scope": "The confirmation for selected members, opened from the selection bar of a six-account native group and dismissed with Cancel. No membership change is confirmed or sent.",
+          "entry_assertion": {
+            "text": "Remove 1 member\\?"
+          },
+          "opened_by": {
+            "id": "chat_info.member_selection.remove"
+          }
         }
       ]
     },

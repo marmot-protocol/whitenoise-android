@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.audio
 
 import android.content.ComponentName
 import android.content.Context
+import android.speech.SpeechRecognizer
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,8 +33,10 @@ class ConversationDictationBoundaryCaptureTest {
                 val stream = checkNotNull(capture.openProviderStream())
                 val session =
                     AndroidConversationDictationPlatformSession(
-                        context,
-                        ComponentName(context.packageName, "TestRecognitionService"),
+                        SpeechRecognizer.createSpeechRecognizer(
+                            context,
+                            ComponentName(context.packageName, "TestRecognitionService"),
+                        ),
                         stream,
                         object : ConversationDictationRecognitionListener {
                             override fun onReady() = Unit
@@ -44,7 +47,7 @@ class ConversationDictationBoundaryCaptureTest {
 
                             override fun onError(error: ConversationDictationFailure) = Unit
                         },
-                        waitForProvider = true,
+                        offline = OfflineSpeechSession(context, { arrayListOf() }, OfflineSpeechRequests()),
                         providerIsCurrent = { true },
                     )
                 try {

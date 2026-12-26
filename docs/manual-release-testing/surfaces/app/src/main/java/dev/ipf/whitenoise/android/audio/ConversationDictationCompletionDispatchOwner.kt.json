@@ -10,6 +10,14 @@
         "test_ids": [
           "DIC-002"
         ]
+      },
+      {
+        "surface": "Dictation send taken back before its handover",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCompletionDispatchOwner.kt",
+        "anchor": "fun recall(",
+        "test_ids": [
+          "DIC-002"
+        ]
       }
     ]
   },

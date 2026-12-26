@@ -28,8 +28,8 @@ and [foreground-service types](https://developer.android.com/develop/background-
 `ConversationDictationCompletionIntent` distinguishes an automatic endpoint
 choice from an explicit gesture and a committed delivery. Silence seals capture
 and selects the configured default. Until delivery commits, the first explicit
-Paste or Send overrides that default; another explicit gesture cannot change
-it. The controller owns the capture lease and facade; the recognition coordinator
+Paste or Send overrides that default. A committed Send can still be replaced by
+Paste or Cancel until its handover, described below. The controller owns the capture lease and facade; the recognition coordinator
 owns generation fences, replay provenance, transcript spans and bounded retries.
 The completion owner owns validation, conditional draft writes and one dispatch claim.
 The foreground card and in-app controls read that
@@ -38,6 +38,17 @@ without owning lifecycle or recognition.
 
 Paste writes the transcript to the draft. Send follows the existing immutable
 origin payload, reply, account, target and semantic draft-generation fences.
+
+A Send has two steps inside its one dispatch claim. Reserving sets the captured
+draft aside and stays reversible through translation, recipient lookup, earlier
+sends and the group lock. The handover is the point of no return: adding the
+pending message when the chat is open, or the first MDK send call when it is not.
+Handover and take-back compete for the claim on the main thread. When Paste or
+Cancel wins, no MDK send call is made, the captured draft returns, a pending agent
+model choice stays unused, and Paste inserts the original transcript rather than a
+partial translation. When the handover wins, every control closes and stays closed
+through retries. Text typed in the meantime is kept beside the returned draft.
+
 A pre-transport rejection becomes `SendBlocked`, retaining the transcript and
 original draft separately. Retry explicitly submits the retained transcript
 against the unchanged origin without recording again. If the composer has changed,

@@ -243,6 +243,60 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         )
     }
 
+    /** A failure can be taken while its audio is still being written, and is then not delivered a second time. */
+    @Test
+    fun aReportedFailureCanBeTakenBeforeItsFeedCloses() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val inWrite = CountDownLatch(1)
+        val releaseWrite = CountDownLatch(1)
+        val capture =
+            sealedCapture(
+                pcmBuffer(),
+                ConversationDictationAudioPipeWriter { _, _, _, _ ->
+                    inWrite.countDown()
+                    releaseWrite.awaitSignal()
+                    0
+                },
+            )
+        val stream = checkNotNull(capture.openProviderStream {})
+        val delivered = mutableListOf<ConversationDictationFailure>()
+        val taken = mutableListOf<ConversationDictationFailure>()
+        val session =
+            AndroidConversationDictationPlatformSession(
+                SpeechRecognizer.createSpeechRecognizer(context, offlineSpeechRecognitionService),
+                stream,
+                object : ConversationDictationRecognitionListener by QuietRecognitionListener {
+                    /** Records the ordinary delivery. */
+                    override fun onError(error: ConversationDictationFailure) {
+                        delivered += error
+                    }
+                },
+                offline = null,
+                providerIsCurrent = { true },
+            )
+        try {
+            session.startWithCallerAudio()
+            shadowOf(context.mainLooper).idle()
+            inWrite.awaitSignal()
+            assertFalse("nothing is reported yet", session.takeReportedFailure { taken += it })
+
+            shadowOf(checkNotNull(ShadowSpeechRecognizer.getLatestSpeechRecognizer()))
+                .triggerOnError(SpeechRecognizer.ERROR_NETWORK)
+            shadowOf(context.mainLooper).idle()
+            assertTrue("the delivery waits for the feed", delivered.isEmpty())
+            assertTrue(session.takeReportedFailure { taken += it })
+            closeFeed(stream, releaseWrite)
+            shadowOf(context.mainLooper).idle()
+
+            assertEquals(listOf(ConversationDictationFailure.Network), taken)
+            assertTrue(delivered.isEmpty())
+        } finally {
+            releaseWrite.countDown()
+            session.destroy()
+            capture.discard {}
+        }
+    }
+
     private enum class ClaimDisposition {
         SilentFinal,
         SilentWithFollowingSpeech,
@@ -254,6 +308,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val beforeTerminal: Boolean = false,
     )
 
+    /** Ends the provider's request while audio is still written and checks who may still use that audio. */
     private fun verifyEarlyPlatformTerminal(
         error: Int?,
         hasSpeech: Boolean,
@@ -289,8 +344,10 @@ class ConversationDictationCallerAudioProviderTerminalTest {
         val terminals = mutableListOf<String?>()
         val session =
             AndroidConversationDictationPlatformSession(
-                context,
-                ComponentName(context.packageName, "TestRecognitionService"),
+                SpeechRecognizer.createSpeechRecognizer(
+                    context,
+                    ComponentName(context.packageName, "TestRecognitionService"),
+                ),
                 stream,
                 object : ConversationDictationRecognitionListener {
                     override fun onReady() = Unit
@@ -305,7 +362,7 @@ class ConversationDictationCallerAudioProviderTerminalTest {
                         terminals += error.name
                     }
                 },
-                waitForProvider = false,
+                offline = null,
                 providerIsCurrent = { true },
             )
         try {

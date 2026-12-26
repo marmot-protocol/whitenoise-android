@@ -69,6 +69,8 @@
     <string name="link_device_ended_rejected">Este login foi rejeitado em um dos seus dispositivos.</string>
     <string name="link_device_ended_link_failed">A vinculação não terminou. O dispositivo pode continuar na lista por um tempo.</string>
     <string name="link_device_action_failed">Não foi possível concluir essa etapa da vinculação</string>
+    <string name="link_device_lost_detail">A vinculação foi interrompida. Feche a solicitação anterior no seu outro dispositivo e tente novamente.</string>
+    <string name="link_device_read_failed">Não foi possível verificar se este dispositivo está sendo vinculado. Nada foi cancelado.</string>
     <string name="link_device_comparison_ready">Conclua a vinculação deste dispositivo.</string>
     <string name="link_device_in_progress">Vinculação em andamento</string>
     <string name="link_request_title">Vincular um novo dispositivo?</string>
@@ -218,6 +220,7 @@
     <string name="link_consent_with_me">Estou com o novo dispositivo</string>
     <string name="link_consent_wait_seconds">Aguarde %1$d s…</string>
     <string name="link_consent_unlock">Desbloqueie este telefone para comparar os emojis</string>
+    <string name="link_consent_relocked">Bloqueado de novo porque o White Noise saiu da tela. Desbloqueie para comparar os emojis.</string>
     <string name="link_device_auth_title">Confirme sua identidade para vincular este dispositivo</string>
     <string name="device_move_auth_title">Confirme sua identidade para mover este dispositivo</string>
     <string name="device_detail_remove_auth_title">Confirme sua identidade para remover este dispositivo</string>

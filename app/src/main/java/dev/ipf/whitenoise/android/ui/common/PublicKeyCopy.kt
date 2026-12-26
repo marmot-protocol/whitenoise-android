@@ -207,6 +207,19 @@ private suspend fun PointerInputScope.copyOnShortTap(
 }
 
 /**
+ * The Copy public key action of a label that shows [npub], for a row that sets actions of its own. TalkBack lists the
+ * actions of the row it is on and not those of a label inside it, so such a row has to include this one.
+ */
+@Composable
+internal fun publicKeyCopyAction(npub: String): CustomAccessibilityAction {
+    val copy = rememberPublicKeyCopy(npub)
+    return CustomAccessibilityAction(stringResource(R.string.public_key_copy_action_with_value, npub)) {
+        copy()
+        true
+    }
+}
+
+/**
  * Copies the latest [npub] through the shared clipboard copier.
  */
 @Composable

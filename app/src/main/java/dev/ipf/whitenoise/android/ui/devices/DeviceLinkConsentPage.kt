@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
@@ -94,6 +97,10 @@ internal fun DeviceLinkConsentPage(
             }
             error?.let {
                 WhiteNoiseCallout(
+                    modifier =
+                        Modifier
+                            .testTag(DEVICE_LINK_CONSENT_FAILED_TAG)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
                     text = stringResource(it),
                     icon = R.drawable.ic_error,
                     isError = true,

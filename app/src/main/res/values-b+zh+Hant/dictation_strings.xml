@@ -35,4 +35,7 @@
     <string name="dictation_waiting_for_unlock">聽寫已暫存。解鎖應用程式後即可貼上。</string>
     <string name="dictation_provider_missing">安裝 Offline Speech to Text，即可在此裝置上聽寫。</string>
     <string name="dictation_provider_setup_needed">請先開啟一次 Offline Speech to Text 完成設定，然後重試。</string>
+    <string name="speech_model_needed">請在 Offline Speech to Text 中設定語音模型，然後重試。</string>
+    <string name="speech_model_downloading">語音模型仍在下載。請在下載完成後重試。</string>
+    <string name="speech_language_unsupported">此語言不受所選語音模型支援。</string>
 </resources>
