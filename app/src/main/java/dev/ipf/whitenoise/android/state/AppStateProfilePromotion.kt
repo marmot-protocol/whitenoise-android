@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
@@ -89,7 +90,7 @@ private fun WhiteNoiseAppState.isProfilePromotionBlockedByQueue(
 private fun WhiteNoiseAppState.mayStartProfilePromotion(
     owner: GroupRosterQueueOwner,
     target: String,
-    runtime: AppMarmotRuntime?,
+    runtime: MarmotInterface?,
 ): Boolean =
     mayStartMemberChange(owner.accountRef, owner.memberChanges, runtime) &&
         !isProfilePromotionBlockedByQueue(owner, target)
