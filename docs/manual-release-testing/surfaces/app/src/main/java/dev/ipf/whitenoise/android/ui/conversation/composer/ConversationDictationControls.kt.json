@@ -146,6 +146,30 @@
           "DIC-001",
           "DIC-002"
         ]
+      },
+      {
+        "surface": "string:discard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
+        "anchor": "R.string.discard",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dismiss",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
+        "anchor": "R.string.dismiss",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
+        "anchor": "R.string.dictation_unsaved_title",
+        "test_ids": [
+          "DIC-033"
+        ]
       }
     ],
     "source_coverage": [
@@ -160,7 +184,7 @@
       {
         "surface": "Blocked-send failure status stays in the dictation control beside its recovery actions while the temporary banner is at the top",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationControls.kt",
-        "anchor": "if (state.reason == ConversationDictationFailure.SendBlocked && state.cause != null) {",
+        "anchor": "state.reason == ConversationDictationFailure.SendBlocked && state.cause != null ->",
         "test_ids": [
           "CON-034",
           "DIC-002"

@@ -10,12 +10,16 @@ internal const val DICTATION_NOT_SENT_NOTIFICATION_TAG = "dictation-not-sent"
 /**
  * Says that Send on the dictation card sent nothing, and where the dictation is. The card is gone by then and the app
  * is not in front, so its own notices would stay unread. Transcription may still run or fail afterwards, so it promises
- * the dictation and not the words. Names no words, chat or account.
+ * the dictation and not the words. With [chatGone] the words are not in a chat either, only in the app. Names no
+ * words, chat or account.
  */
-internal fun notifyDictationNotSent(context: Context) {
+internal fun notifyDictationNotSent(
+    context: Context,
+    chatGone: Boolean = false,
+) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     ConversationDictationForegroundService.ensureChannel(context)
-    val text = context.getString(R.string.dictation_not_sent_text)
+    val text = context.getString(if (chatGone) R.string.dictation_unsaved_text else R.string.dictation_not_sent_text)
     val notification =
         Notification
             .Builder(context, ConversationDictationForegroundService.CHANNEL_ID)

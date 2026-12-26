@@ -8816,6 +8816,15 @@
       "bindings": [],
       "remaining": "The warning requires a group member whose own device is out of date, which needs a second installation. GRP-044 covers the warning icon, its reason and OK. GroupMemberListViewScreenshotTest covers them on the real Members page.",
       "second_device": ["GRP-044"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+      "symbol": "ConversationDictationUnsavedTextDialog",
+      "bindings": [],
+      "remaining": "The dialog needs real recognized speech and a second installation whose admin removes the person during the dictation. Its words, Copy and Close are covered by JVM tests and manual DIC-033.",
+      "second_device": [
+        "DIC-033"
+      ]
     }
   ]
 }

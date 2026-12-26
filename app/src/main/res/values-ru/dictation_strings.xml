@@ -36,6 +36,9 @@
     <string name="dictation_finishing_microphone">Закрытие микрофона…</string>
     <string name="dictation_audio_state_unavailable">Не удалось проверить сохранённое аудио. Сохраните его и попробуйте снова.</string>
     <string name="dictation_original_conversation">Завершите диктовку в исходном разговоре.</string>
+    <string name="dictation_unsaved_title">Диктовка не сохранена</string>
+    <string name="dictation_unsaved_text">Вы больше не можете писать в этом чате. Скопируйте текст, если он вам ещё нужен.</string>
+    <string name="dictation_unsaved_show">Показать текст</string>
     <string name="dictation_provider_missing">Установите Offline Speech to Text, чтобы диктовать на этом устройстве.</string>
     <string name="dictation_provider_setup_needed">Откройте Offline Speech to Text один раз, чтобы завершить настройку, и повторите попытку.</string>
     <string name="speech_model_needed">Настройте модель распознавания речи в Offline Speech to Text, затем повторите попытку.</string>

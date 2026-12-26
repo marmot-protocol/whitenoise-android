@@ -34,6 +34,9 @@
     <string name="dictation_finishing_microphone">Fermeture du microphone…</string>
     <string name="dictation_audio_state_unavailable">Impossible de vérifier l’audio conservé. Gardez-le et réessayez.</string>
     <string name="dictation_original_conversation">Terminez la dictée dans la conversation d’origine.</string>
+    <string name="dictation_unsaved_title">Dictée non enregistrée</string>
+    <string name="dictation_unsaved_text">Vous ne pouvez plus écrire dans ce chat. Copiez le texte si vous en avez encore besoin.</string>
+    <string name="dictation_unsaved_show">Afficher le texte</string>
     <string name="dictation_provider_missing">Installez Offline Speech to Text pour dicter sur cet appareil.</string>
     <string name="dictation_provider_setup_needed">Ouvrez Offline Speech to Text une fois pour terminer la configuration, puis réessayez.</string>
     <string name="speech_model_needed">Configurez un modèle de reconnaissance vocale dans Offline Speech to Text, puis réessayez.</string>

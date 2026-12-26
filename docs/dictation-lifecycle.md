@@ -161,8 +161,13 @@ foreground lease, so Android may still end the process and lose them.
 
 The end of a chat removes its audio at once, whether the recording waits, is being
 retried, is queued or was set aside. Words that are already in the draft go with the
-chat. Words that never reached a draft are the only copy left, so the failure keeps
-showing them until it is dismissed, without Retry.
+chat. Words that never reached a draft are the only copy left, so they outlive the
+chat as text without audio. The same goes for a Send that finds that the person is no
+longer in the chat. The controls then say “Dictation not saved” and offer Show text
+and Discard. Show text opens the words to read and copy. Retry, Paste and Send are
+gone, and nothing else writes, sends or records for that chat: no return to the app,
+no unlock, no button on a card and no late answer. Until the words are discarded a
+new dictation is refused, and a notice says why.
 
 App Lock never destroys a recording. When the lock screen appears during a
 dictation that still records or that silence completed, the dictation ends as an

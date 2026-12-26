@@ -34,6 +34,9 @@
     <string name="dictation_finishing_microphone">Chiusura del microfono…</string>
     <string name="dictation_audio_state_unavailable">Impossibile verificare l’audio conservato. Conservalo e riprova.</string>
     <string name="dictation_original_conversation">Termina la dettatura nella conversazione originale.</string>
+    <string name="dictation_unsaved_title">Dettatura non salvata</string>
+    <string name="dictation_unsaved_text">Non puoi più scrivere in quella chat. Copia il testo se ti serve ancora.</string>
+    <string name="dictation_unsaved_show">Mostra testo</string>
     <string name="dictation_provider_missing">Installa Offline Speech to Text per dettare su questo dispositivo.</string>
     <string name="dictation_provider_setup_needed">Apri Offline Speech to Text una volta per completare la configurazione, poi riprova.</string>
     <string name="speech_model_needed">Configura un modello di riconoscimento vocale in Offline Speech to Text, poi riprova.</string>

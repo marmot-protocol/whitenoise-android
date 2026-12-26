@@ -110,6 +110,16 @@ class DictationReturnNoticeCoverageTest {
         }
     }
 
+    /** Words of a chat that is gone wait in the shell. The recording of another chat can still be finished there. */
+    @Test
+    fun aRecordingIsNotCalledLostBecauseAnotherChatIsGone() {
+        visit("the other chat is gone", Landing.ChatList) { visit ->
+            visit.loseTheOtherChat()
+            visit.comeBack()
+            visit.assertMentioned(Landing.ChatList)
+        }
+    }
+
     /** Leaves the app from every screen, lets a dictation fail meanwhile and checks where [wayBack] ends. */
     private fun everyLanding(
         lockDelay: AppLockDelay? = null,
@@ -218,6 +228,15 @@ class DictationReturnNoticeCoverageTest {
         /** Sets a recording of the origin chat aside, as a dictation that failed behind another app does. */
         fun loseADictation() = app.conversationDictation.setAside(fixture.target.groupIdHex)
 
+        /** Leaves unsaved words of the other chat in charge, after this person was removed from it. */
+        fun loseTheOtherChat() =
+            with(app.conversationDictation) {
+                val target = dictationTarget(groupOf(Landing.OtherChat))
+                val reason = ConversationDictationFailure.Unknown
+                state = ConversationDictationState.Failed(SESSION + 1, target, reason, retainedTranscript = "words")
+                draftTargetRemoved = true
+            }
+
         /** Checks how often the recording was mentioned on the way to [landing] and that later returns stay quiet. */
         fun assertMentioned(landing: Landing) {
             awaitScreen(landing)
@@ -277,6 +296,7 @@ class DictationReturnNoticeCoverageTest {
             composeRule.runOnIdle { app.appLock.updateRequired(false) }
             if (::activity.isInitialized) activity.pause().stop().destroy()
             app.conversationDictation.parkedRecoveries.clear()
+            app.conversationDictation.cancel()
         }
 
         /** Waits until [screen] is what the shell shows. */
@@ -312,14 +332,7 @@ class DictationReturnNoticeCoverageTest {
 
     /** Keeps a recording of [groupIdHex] that nobody has heard about yet. */
     private fun ConversationDictationController.setAside(groupIdHex: String) {
-        val target =
-            ConversationDictationTarget(
-                accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
-                groupIdHex = groupIdHex,
-                capturedDraft = TextFieldValue(""),
-                capturedDraftRevision = 0L,
-                mode = ConversationDictationMode.InApp,
-            )
+        val target = dictationTarget(groupIdHex)
         val failed = ConversationDictationState.Failed(SESSION, target, ConversationDictationFailure.NoMatch)
         val audio =
             object : ConversationDictationParkedAudio {
@@ -334,6 +347,16 @@ class DictationReturnNoticeCoverageTest {
         mentionUnseenRecovery()
         assertTrue("nobody can read a notice behind another app", SESSION in unseenRecoverySessions)
     }
+
+    /** A dictation into the empty draft of [groupIdHex]. */
+    private fun dictationTarget(groupIdHex: String) =
+        ConversationDictationTarget(
+            accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+            groupIdHex = groupIdHex,
+            capturedDraft = TextFieldValue(""),
+            capturedDraftRevision = 0L,
+            mode = ConversationDictationMode.InApp,
+        )
 
     /** Puts [appState] on its ready surface with a bootstrap in flight, so the Activity starts no native runtime. */
     private fun seedStartup(

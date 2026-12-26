@@ -86,15 +86,22 @@ internal fun ConversationDictationController.discardOfferedRecording() {
     if (recoveryHandedToComposer) cancelSession()
 }
 
+/** Whether [target] is the dictation whose chat is gone. A recording that waits in another chat is not affected. */
+internal fun ConversationDictationController.lostTheChatOf(target: ConversationDictationTarget): Boolean {
+    val current = state.target
+    return draftTargetRemoved && current == target
+}
+
 /**
  * Mentions every failed recording that still waits once, as soon as someone who can read it has landed somewhere else
  * than in its chat. Until the shell knows where that is, nothing is said: the chat that was open before proves nothing.
+ * Words whose chat is gone wait in the shell itself, so no chat is named for them.
  */
 internal fun ConversationDictationController.mentionUnseenRecovery() {
     val place = landing ?: return
     unseenRecoverySessions.removeAll { sessionId ->
         val waiting =
-            (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == sessionId }
+            (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == sessionId && !draftTargetRemoved }
                 ?: parkedRecoveries.map { it.failure }.firstOrNull { it.sessionId == sessionId }
         waiting == null || place.shows(waiting.target) || onRecoveryElsewhere(waiting.target)
     }

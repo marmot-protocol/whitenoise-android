@@ -18,6 +18,14 @@
         "test_ids": [
           "DIC-034"
         ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-033"
+        ]
       }
     ],
     "source_coverage": [

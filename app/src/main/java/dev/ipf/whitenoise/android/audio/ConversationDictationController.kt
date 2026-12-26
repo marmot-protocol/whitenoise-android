@@ -238,7 +238,9 @@ internal class ConversationDictationController internal constructor(
 
     /** Where the person is, or null while the shell cannot say, as behind App Lock or while a notification opens. */
     internal var landing: DictationLanding? = null
-    internal var draftTargetRemoved = false
+
+    /** This person lost the chat of the current dictation, so nothing may be written, sent or recorded for it. */
+    internal var draftTargetRemoved by mutableStateOf(false)
     internal var recoveryTimeoutHandle: ConversationDictationTimeoutHandle? = null
     internal var recoveryDeadlineElapsedMillis: Long? = null
     internal var recoveryProtectionExpired = false
@@ -745,8 +747,8 @@ internal class ConversationDictationController internal constructor(
             "event=retry requested=true failure=${failed.reason.name} " +
                 "finish_requested=$finishRequested retained_transcript=${!failed.retainedTranscript.isNullOrBlank()}",
         )
-        if (failed.reason == ConversationDictationFailure.DeliveryUnknown) {
-            conversationDictationDiagnostic("event=retry accepted=false reason=delivery_unknown")
+        retryRefusal(failed)?.let {
+            conversationDictationDiagnostic("event=retry accepted=false reason=$it")
             return
         }
         val pendingAudio = runCatching(platform::callerAudioHasPending).getOrNull() ?: return

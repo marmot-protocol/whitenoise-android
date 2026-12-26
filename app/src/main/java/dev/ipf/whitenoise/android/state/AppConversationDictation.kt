@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.endMessageEditDictation
+import dev.ipf.whitenoise.android.audio.lostTheChatOf
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
@@ -104,6 +105,9 @@ internal class AppConversationDictation(
     /** Lifecycle checks and the chat list observe dictation without creating a controller in an idle process. */
     internal fun initializedController(): ConversationDictationController? = initialized
 
+    /** True while words wait whose chat this person can no longer write in. */
+    private val chatGone: Boolean get() = initialized?.draftTargetRemoved == true
+
     /** Notifies an active dictation before a conversation screen detaches so reply/edit mismatches stay latched. */
     internal fun noteConversationControllerDetaching(controller: ConversationController) {
         initialized?.noteMountedOriginDetaching(
@@ -167,9 +171,11 @@ internal class AppConversationDictation(
                 preferredWords = host::preferredSpeechWords,
                 onSendBlocked = { failure ->
                     val cause = failure?.let { AppText.Resource(dictationFailureLabelResource(appContext, it)) }
-                    host.presentDictationSendBlocked(appContext, cause)
+                    host.presentDictationSendBlocked(appContext, cause, chatGone)
                 },
-                onRecoveryElsewhere = { host.presentDictationRecoveryElsewhere() },
+                onRecoveryElsewhere = {
+                    host.presentDictationRecoveryElsewhere(chatGone = initialized?.lostTheChatOf(it) == true)
+                },
             ).also { initialized = it }
         }
 

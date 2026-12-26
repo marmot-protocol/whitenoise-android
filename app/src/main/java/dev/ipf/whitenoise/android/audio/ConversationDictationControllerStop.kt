@@ -3,11 +3,20 @@ package dev.ipf.whitenoise.android.audio
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 
-/** Preserves origin validation while the user explicitly chooses what to do with recovered text. */
+/**
+ * Preserves origin validation while the user explicitly chooses what to do with recovered text. Text whose chat is
+ * gone has no destination left, so it stays exactly as it is shown.
+ */
 internal fun ConversationDictationController.deliverRetainedTranscript(
     failed: ConversationDictationState.Failed,
     mode: ConversationDictationDeliveryMode,
 ) {
+    if (draftTargetRemoved) {
+        conversationDictationDiagnostic(
+            "event=completion_action action=${mode.name} source=explicit accepted=false reason=target_removed",
+        )
+        return
+    }
     if (mode == ConversationDictationDeliveryMode.SendOnFinish) completion.dispatch.resetBlockedNotice()
     recoveryTimeoutHandle?.cancel()
     recoveryTimeoutHandle = null

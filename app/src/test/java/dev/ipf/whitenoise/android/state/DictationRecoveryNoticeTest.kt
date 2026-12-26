@@ -36,6 +36,16 @@ internal class DictationRecoveryNoticeTest {
         assertNull("the notice is not limited to a chat that is closed", shown.conversation)
     }
 
+    /** Words whose chat is gone cannot be finished there, so the notice sends nobody to it. */
+    @Test
+    fun wordsWithoutTheirChatAreNotAnnouncedAsARecordingInIt() {
+        assertTrue(host().presentDictationRecoveryElsewhere(chatGone = true))
+
+        val shown = requireNotNull(notices.transient)
+        assertEquals(AppText.Resource(R.string.dictation_unsaved_title), shown.title)
+        assertEquals(AppText.Resource(R.string.dictation_unsaved_text), shown.detail)
+    }
+
     /** Behind another app or App Lock nobody can read a notice, so it stays unsaid until the next return. */
     @Test
     fun aHiddenAppKeepsTheNoticeForLater() {
@@ -64,6 +74,18 @@ internal class DictationRecoveryNoticeTest {
         }
         cancelDictationNotSent(context)
         assertTrue("the next dictation removes it", shadowOf(notifications).allNotifications.isEmpty())
+    }
+
+    /** A Send that failed because the chat is gone left its words in no chat, so the notification names none. */
+    @Test
+    fun aBlockedSendWithoutItsChatIsReportedWithoutOne() {
+        host(foreground = false).presentDictationSendBlocked(context, cause = null, chatGone = true)
+
+        val posted = shadowOf(notifications).allNotifications.single()
+        assertEquals("Not sent", posted.extras.getString(Notification.EXTRA_TITLE))
+        val text = context.getString(R.string.dictation_unsaved_text)
+        assertEquals(text, posted.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        cancelDictationNotSent(context)
     }
 
     /** In front of the person the notice at the top is enough. */

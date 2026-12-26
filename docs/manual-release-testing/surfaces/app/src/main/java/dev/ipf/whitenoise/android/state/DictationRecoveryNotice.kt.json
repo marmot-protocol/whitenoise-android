@@ -36,6 +36,22 @@
         "test_ids": [
           "DIC-033"
         ]
+      },
+      {
+        "surface": "string:dictation_unsaved_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "R.string.dictation_unsaved_title",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-033"
+        ]
       }
     ]
   }
