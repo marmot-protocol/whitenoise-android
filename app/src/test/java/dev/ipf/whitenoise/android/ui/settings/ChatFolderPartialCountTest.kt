@@ -22,6 +22,7 @@ class ChatFolderPartialCountTest {
     private val other = "b".repeat(64)
     private val people = ChatFolderRule(includeMemberPubkeys = setOf(other))
     private val title = ChatFolderRule(keyword = "needle")
+    private val facts = SmartFolderAccountFacts.UNKNOWN
     private val withoutAgent =
         SmartFolderFilter
             .Condition(FolderField.PARTICIPANTS, FolderMode.EXCLUDES, setOf(agent))
@@ -67,8 +68,7 @@ class ChatFolderPartialCountTest {
         rule: ChatFolderRule,
         held: List<ChatListItem>,
         placed: Set<String> = emptySet(),
-    ): Boolean =
-        held.heldRowCountIsLowerBound(rowsMayMissChats, rule, placed, SmartFolderAccountFacts.UNKNOWN) { "Group" }
+    ): Boolean = held.heldRowCountIsLowerBound(rowsMayMissChats, rule, placed, facts) { "Group" }
 
     /** A held group chat with [other] in it, whose members have loaded when [resolved]. */
     private fun group(
