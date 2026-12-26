@@ -41,11 +41,13 @@ internal object PushWakeRecoveryScheduler {
             val workManager by lazy { WorkManager.getInstance(context) }
             var queued = emptyList<WorkInfo>()
             var behindCapped = false
+            val store = PushTokenStore.create(context)
             schedule(
-                store = PushTokenStore.create(context),
+                store = store,
                 states = {
+                    val attempts = store.pushWakeAttempts()
                     val others = workManager.getWorkInfosForUniqueWork(WORK_NAME).get().filter { it.id != caller }
-                    queued = others.filter(::ownsPushWake)
+                    queued = others.filter { ownsPushWake(it, attempts) }
                     behindCapped = queued.size < others.size
                     queued.map { it.state }
                 },
@@ -71,7 +73,7 @@ internal object PushWakeRecoveryScheduler {
      * Injectable transaction boundary used by both real database integration and deterministic race tests.
      * When recovery is due now but a queued successor still waits out a backoff or cooldown that no longer applies,
      * [advance] pulls it forward instead of leaving every later wake behind it. [behindCapped] reports a request that
-     * [states] left out because it sits at the worker's run cap, which a new successor still waits behind.
+     * [states] left out because its runs left cannot cover the episode, which a new successor still waits behind.
      */
     internal fun schedule(
         store: PushTokenStore,
@@ -116,12 +118,17 @@ internal fun pushWakeSuccessorDelayMs(
     }
 
 /**
- * A queued request that already ran four times exits at the worker's run cap without reading the store. A system stop
- * during its fourth run, or an older install, can leave one behind, so it never owns a newer wake or an owed reopen.
+ * A queued request owns a newer wake only while its runs left cover the episode's attempts left, that is, while it has
+ * run no more often than the episode has spent [attempts], since it exits at the worker's run cap without reading the
+ * store. One that already ran four times, left by a system stop during its fourth run or by an older install, never
+ * does. Nor does one that retried more often, as after an edge reopened the episode once its cooldown ended.
  */
-private fun ownsPushWake(info: WorkInfo): Boolean =
+private fun ownsPushWake(
+    info: WorkInfo,
+    attempts: Int,
+): Boolean =
     when (info.state) {
-        WorkInfo.State.ENQUEUED -> info.runAttemptCount < PUSH_WAKE_MAX_ATTEMPTS
+        WorkInfo.State.ENQUEUED -> info.runAttemptCount < PUSH_WAKE_MAX_ATTEMPTS && info.runAttemptCount <= attempts
         else -> true
     }
 

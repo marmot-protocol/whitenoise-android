@@ -37,6 +37,12 @@ internal fun PushTokenStore.admitSpentPushWakeEpisodeLocked(
     }
 }
 
+/** True once a spent episode's cooldown has ended and an edge during that cooldown asked for a new episode. */
+internal fun PushTokenStore.pushWakeReopenDue(nowMs: Long): Boolean =
+    synchronized(PushTokenStore.LOCK) {
+        pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS && pushWakeReopenRequested() && pushWakeRetryDelay(nowMs) == 0L
+    }
+
 /**
  * Reopens a spent episode once its cooldown has ended, but only when an edge during that cooldown asked for it.
  * The new episode gets the full four-attempt budget. Returns false only when the reopen fails to persist.
@@ -44,11 +50,7 @@ internal fun PushTokenStore.admitSpentPushWakeEpisodeLocked(
 @SuppressLint("ApplySharedPref")
 internal fun PushTokenStore.reopenRequestedPushWakeEpisode(nowMs: Long): Boolean =
     synchronized(PushTokenStore.LOCK) {
-        val due =
-            pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS &&
-                pushWakeReopenRequested() &&
-                pushWakeRetryDelay(nowMs) == 0L
-        if (!due) return@synchronized true
+        if (!pushWakeReopenDue(nowMs)) return@synchronized true
         preferences.edit().clearPushWakeEpisode().commit()
     }
 
