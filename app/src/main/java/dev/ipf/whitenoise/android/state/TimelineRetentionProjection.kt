@@ -73,3 +73,11 @@ internal fun firstMessageOrder(messageIds: Iterable<String>): Map<String, Int> =
 internal fun hasLocalExpiryDeadline(message: TimelineMessage): Boolean =
     message.record.retentionExpiresAt?.let { it > 0uL } == true ||
         message.retentionAtSendSeconds?.let { it > 0uL } == true
+
+/** The epoch second at which [item] hides locally, from MDK's deadline or its pinned send-time retention, or null. */
+internal fun ConversationController.localExpirySeconds(item: TimelineMessage): ULong? {
+    if (!hasLocalExpiryDeadline(item)) return null
+    return DisappearingMessageSweep
+        .resolveLocalExpirySeconds(localExpiryRow(item, expiryOrderFor(item)))
+        ?.takeIf { shouldApplyLocalDisappearingExpiry(item.record) }
+}

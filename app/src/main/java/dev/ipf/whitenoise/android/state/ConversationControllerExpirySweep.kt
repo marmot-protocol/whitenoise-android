@@ -190,12 +190,7 @@ internal fun ConversationController.retainedExpiryRow(messageId: String): Pair<T
 
 /** The wall-clock deadline in milliseconds of the retained row [messageId], or null without a resolved deadline. */
 internal fun ConversationController.retainedRowExpiryDeadlineMillis(messageId: String): Long? {
-    val seconds =
-        retainedExpiryRow(messageId)?.let { (item, row) ->
-            DisappearingMessageSweep
-                .resolveLocalExpirySeconds(row)
-                ?.takeIf { shouldApplyLocalDisappearingExpiry(item.record) }
-        } ?: return null
+    val seconds = retainedTimelineItem(messageId)?.let { localExpirySeconds(it) } ?: return null
     return java.util.concurrent.TimeUnit.SECONDS
         .toMillis(seconds.coerceAtMost(Long.MAX_VALUE.toULong()).toLong())
 }

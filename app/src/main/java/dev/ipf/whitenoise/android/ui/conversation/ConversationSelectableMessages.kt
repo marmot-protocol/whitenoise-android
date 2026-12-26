@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
+import dev.ipf.whitenoise.android.core.withTextDeadline
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.FORWARD_NATIVE_FRESHNESS_INTERVAL_MS
 import dev.ipf.whitenoise.android.state.MessageStatus
@@ -15,6 +16,7 @@ import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentSetFor
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.isOptimisticMessageId
+import dev.ipf.whitenoise.android.state.localExpirySeconds
 import dev.ipf.whitenoise.android.state.mediaReferencesFor
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import kotlinx.coroutines.flow.collectLatest
@@ -315,7 +317,7 @@ private fun liveSelectableMessage(
                 editedText,
                 eligibilityNowSeconds,
                 extraCachedIndices,
-            )
+            ).withTextDeadline { controller.localExpirySeconds(item) }
         }
     return BatchMessageSelection(
         action =

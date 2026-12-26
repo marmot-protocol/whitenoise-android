@@ -57,16 +57,15 @@ internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
  * [handledGroupIdHex] is skipped and its outcome returned instead, so an
  * open conversation's controller can process its own group against the
  * loaded timeline's precise cache keys. Returns null when the sweep
- * failed or no group matched [handledGroupIdHex]. It also clears the
- * account's saved forward once a source deadline has passed (#6383),
- * even when the engine sweep then fails.
+ * failed or no group matched [handledGroupIdHex]. After the engine
+ * sweep, even a failed one, it also clears the account's saved forward
+ * once a source deadline has passed (#6383).
  */
 internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     accountRef: String,
     nowMillis: Long,
     handledGroupIdHex: String? = null,
 ): RetentionSweepGroupOutcomeFfi? {
-    retireExpiredPendingForward(accountRef, nowMillis)
     val report =
         runCatchingCancellable {
             try {
@@ -78,7 +77,8 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
             retentionWakes.pruneFailed(accountRef)
             appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
         }.getOrNull()
-            ?: return null
+    retireExpiredPendingForward(accountRef, nowMillis)
+    if (report == null) return null
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()
     return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)

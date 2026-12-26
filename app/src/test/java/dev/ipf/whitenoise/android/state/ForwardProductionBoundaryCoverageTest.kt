@@ -17,10 +17,11 @@ class ForwardProductionBoundaryCoverageTest {
         assertTrue("uploadMedia(" in body)
         assertTrue("send = false" in body)
         assertTrue("uploadedReferences[messageIndex]" in body)
-        assertTrue("sendPreparedMediaWithClientToken(" in body)
+        val admit = transportSource().readText().functionBody("MarmotInterface.admitForward")
+        assertTrue("sendPreparedMediaWithClientToken(" in admit)
         assertFalse(
             Regex("sendPreparedMediaWithClientToken\\([^)]*source\\.reference", RegexOption.DOT_MATCHES_ALL)
-                .containsMatchIn(body),
+                .containsMatchIn(admit),
         )
     }
 

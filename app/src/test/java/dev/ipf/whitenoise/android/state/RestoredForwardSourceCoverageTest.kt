@@ -289,14 +289,12 @@ class RestoredForwardSourceCoverageTest {
     fun retentionSweepClearsASavedForwardPastItsDeadline() =
         runBlocking {
             val store = ForwardTestPendingStore()
-            val seenByEngineSweep = CopyOnWriteArrayList<PendingForwardRequest?>()
             val appState =
                 proxyAppState { name, _ ->
                     if (!name.startsWith("sweepExpiredRetention")) unexpected(name)
-                    seenByEngineSweep += store.current
                     RetentionSweepReportFfi(groups = emptyList())
                 }
-            // A slow store lane, so a cleanup the sweep did not wait for would still be pending at the engine sweep.
+            // A slow store lane, so a cleanup the sweep did not wait for would still be pending when it returns.
             val slowLane =
                 Executor { task ->
                     lane.execute {
@@ -315,8 +313,7 @@ class RestoredForwardSourceCoverageTest {
             appState.runRetentionSweep("another-account", nowMillis = 100_000L)
             assertEquals("a live or other account's forward stays", saved, store.current)
             appState.runRetentionSweep(account, nowMillis = 100_000L)
-            assertNull("the forward must be cleared before the sweep goes on", seenByEngineSweep.last())
-            assertNull(store.current)
+            assertNull("the forward must be cleared before the sweep returns", store.current)
         }
 
     /** A message MDK already owns counts as sent on Retry, even past its deadline, and is never admitted again. */

@@ -101,6 +101,16 @@ internal sealed interface ForwardEligibility {
     ) : ForwardEligibility
 }
 
+/**
+ * This eligibility with [deadlineSeconds] as an eligible text's source deadline when its record carried none, as a
+ * pending send's does until MDK projects it (#6383). [deadlineSeconds] is read only when it is needed.
+ */
+internal fun ForwardEligibility.withTextDeadline(deadlineSeconds: () -> ULong?): ForwardEligibility {
+    val text = (this as? ForwardEligibility.Eligible)?.payload as? ForwardMessagePayload.Text
+    if (text == null || text.expiresAtSeconds != null) return this
+    return deadlineSeconds()?.let { ForwardEligibility.Eligible(text.copy(expiresAtSeconds = it)) } ?: this
+}
+
 /** A host-era attachment whose source has no remote locator can only be forwarded from local bytes. */
 internal fun forwardMediaNeedsLocalBytes(reference: MediaAttachmentReferenceFfi): Boolean {
     val hasSourceEpoch = reference.sourceEpoch != 0uL
