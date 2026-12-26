@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.withholdsPictures
 
 /**
  * Whether [userAccountIdHex] is blocked (or block state is unresolved/unavailable) for this conversation's bound
@@ -49,8 +50,9 @@ internal val ConversationController.outboundBlockedByBlockOrInvite: Boolean
 
 /**
  * Whether automatic remote fetches (attachments, remote GIPHY, stickers, custom emoji, reaction artwork, JPEG
- * previews, Nostr event cards, or avatars) are blocked for [senderPubkeyHex] in this conversation because the
- * invite is pending/unresolved, the DM peer is blocked, or [senderPubkeyHex] is blocked.
+ * previews, or Nostr event cards) are blocked for [senderPubkeyHex] in this conversation because the
+ * invite is pending/unresolved, the DM peer is blocked, or [senderPubkeyHex] is blocked. People's pictures ask
+ * [remotePictureBlockedFor].
  */
 internal fun ConversationController.automaticMediaBlockedFor(senderPubkeyHex: String? = null): Boolean =
     automaticMediaBlockedByPendingInvite ||
@@ -58,11 +60,28 @@ internal fun ConversationController.automaticMediaBlockedFor(senderPubkeyHex: St
         (senderPubkeyHex != null && isSenderBlockedInMirror(senderPubkeyHex))
 
 /**
- * Whether header/details remote avatar fetches must fail closed for this conversation: while the invite awaits
- * confirmation or confirmation is unresolved, while a DM peer is blocked, or while [peerAccount] is blocked.
+ * Whether no picture of this conversation or its people may be requested (#6279): the invite is pending or
+ * unresolved, the user has left, is leaving or was removed, or the chat was deleted. MDK can refuse an open chat after
+ * a removal before it sends the record of it. Attachments and other media keep [automaticMediaBlockedByPendingInvite].
+ */
+internal val ConversationController.withholdsPictures: Boolean
+    get() =
+        automaticMediaBlockedByPendingInvite ||
+            selfMembership.chatDeleted ||
+            (terminalConversationUnavailable && selfMembership.selfLeft && !group.isDeviceRemovedCopy()) ||
+            (group.withholdsPictures && !selfMembership.stays)
+
+/** Whether [personHex]'s picture may not be requested here, because pictures are withheld or a person is blocked. */
+internal fun ConversationController.remotePictureBlockedFor(personHex: String?): Boolean =
+    withholdsPictures ||
+        automaticMediaBlockedFor(personHex)
+
+/**
+ * Whether header/details remote avatar fetches must fail closed for this conversation: while its pictures are
+ * withheld, while a DM peer is blocked, or while [peerAccount] is blocked.
  */
 internal fun ConversationController.headerRemoteAvatarFetchBlocked(peerAccount: String? = avatarAccount): Boolean =
-    automaticMediaBlockedByPendingInvite ||
+    withholdsPictures ||
         dmPeerBlocked ||
         (peerAccount != null && isSenderBlockedInMirror(peerAccount))
 

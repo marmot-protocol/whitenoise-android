@@ -17,7 +17,8 @@
         "anchor": "fun SenderAvatar(",
         "test_ids": [
           "INT-001",
-          "PRO-021"
+          "PRO-021",
+          "PRO-022"
         ]
       },
       {

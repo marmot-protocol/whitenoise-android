@@ -486,7 +486,7 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
     val storedShown = firstPost.avatars.storedConversationBitmap != null
     val row = if (storedShown) null else storedConversationIdentity(update)
     val storedSender = firstPost.avatars.storedSenderPicture(row, update.sender.accountIdHex)
-    val warmed = notificationAvatarCoordinator.preWarm(update, firstPost.engineMuted, storedSender.held)
+    val warmed = preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)
     val pictures =
         firstPost.avatars
             .lateIdentitySources(
@@ -503,26 +503,25 @@ private suspend fun WhiteNoiseAppState.prepareLateNotificationIdentity(
                 storedShown = storedShown,
                 row = { row?.takeUnless { reaction && it.contact != null } },
                 encryptedGroupLoader = { encryptedGroupIdentityLoader(update) },
-                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update.sender.accountIdHex, group) },
+                urlLoader = { url, domain, group -> latePictureLoader(url, domain, update, group) },
             ).copy(storedSenderLoader = storedSender.loader)
     return if (pictures.mayRefresh) LateNotificationIdentity(content, pictures) else null
 }
 
-/** Late refresh reuses the first post's cache and worker; device and App Lock gate remote fetch and publication. */
+/** Late refresh reuses the first post's cache and worker; device, App Lock and the chat gate fetch and publication. */
 private fun WhiteNoiseAppState.latePictureLoader(
     url: String,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
-    sender: String?,
+    update: NotificationUpdateFfi,
     group: Boolean,
-): suspend () -> Bitmap? =
-    lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
-        AvatarImageLoader.loadBitmap(target, trust, sender, group, ::notificationRemoteAvatarFetchAllowed)
+): suspend () -> Bitmap? {
+    val mayRequest = notificationPicturePermission(update)
+    return lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
+        AvatarImageLoader.loadBitmap(target, trust, update.sender.accountIdHex, group, allowRemoteFetch = mayRequest)
     }
+}
 
-/**
- * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
- * records that picture for the row's peer, so a cleared private choice shows it while no chat list holds the row.
- */
+/** Retains the row's stored peer picture so clearing a private override still works without a mounted list. */
 internal fun WhiteNoiseAppState.lateRowIdentity(
     account: String,
     item: ChatListItem,
@@ -563,13 +562,11 @@ internal fun WhiteNoiseAppState.contactPictureOverride(
 
 /** #3311: resolves cached URL or encrypted group pictures while gating Blossom downloads on device and App Lock. */
 internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: NotificationUpdateFfi): AvatarLoader? {
-    val group =
-        runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
-            .getOrNull()
-            ?.takeUnless { it.pendingConfirmation }
+    val group = notificationPictureGroup(update)
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex
+    val mayRequest = notificationPicturePermission(update, checkUrl = false)
     return cachedUrl?.let { cached -> { cached.takeUnless { appLock.coversApp } } }
         ?: if (groupId == null || key == null) {
             null
@@ -581,10 +578,10 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
                     else ->
                         runCatchingCancellable {
                             GroupAvatarImageLoader
-                                .load(key, ::notificationRemoteAvatarFetchAllowed) {
+                                .load(key, allowRemoteFetch = mayRequest) { mayStart ->
                                     marmotTransfer {
-                                        takeIf { notificationRemoteAvatarFetchAllowed() }
-                                            ?.downloadGroupBlossomImage(update.accountRef, groupId)
+                                        if (pictureRow(update) == null) return@marmotTransfer null
+                                        if (mayStart()) downloadGroupBlossomImage(update.accountRef, groupId) else null
                                     }
                                 }?.asAndroidBitmap()
                                 ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }

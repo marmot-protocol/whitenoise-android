@@ -6,13 +6,20 @@ import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ProfileInviteContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.openAccountProfileWith
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
+import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.picturesOf
 
-/** The picker supplies its actions and status. Only the recipient's account identifies an official profile. */
+/**
+ * The picker supplies its actions and status. Only the recipient's account identifies an official profile. The person
+ * shows initials until [picturesOf] has a reason to load their picture (#6279).
+ */
 @Composable
 internal fun RecipientPersonRow(
     person: NewMessagePerson,
@@ -39,37 +46,41 @@ internal fun RecipientPersonRow(
     // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
     val pendingFollow =
         candidate.isFollowing && followedAccount != null && LocalFollowedPeople.current === FollowedPeople.None
-    PersonRow(
-        title = candidate.displayName,
-        subtitle = key.subtitle,
-        avatarSeed = candidate.accountIdHex,
-        avatarUrl = person.avatarUrl,
-        avatarDomain = AvatarImageLoader.publicProfiles(),
-        officialAccount = candidate.accountIdHex,
-        publicKey = key.publicKey,
-        publicKeyInTitle = key.inTitle,
-        modifier = modifier,
-        index = index,
-        count = count,
-        isFollowed = isFollowed || pendingFollow,
-        followedAccount = followedAccount,
-        readyAccount = readyAccount,
-        selectionState = selectionState,
-        enabled = enabled,
-        publicKeyCopyEnabled = publicKeyCopyEnabled,
-        nativeDestination = nativeDestination,
-        onClick = onClick,
-        onLongClick = onLongClick,
-        wrapPublicKey = wrapPublicKey,
-        titleMaxLines = titleMaxLines,
-        secondaryContent =
-            lookalikeSecondaryContent(
-                candidate.takeUnless { isFollowed }?.lookalikeCandidate(),
-                secondaryContent,
-                candidatePictureUrl = candidate.searchProfile?.picture,
-            ),
-        trailing = trailing,
-    )
+    val pictures = picturesOf(candidate)
+    WithPicturePermission(pictures) {
+        PersonRow(
+            title = candidate.displayName,
+            subtitle = key.subtitle,
+            avatarSeed = candidate.accountIdHex,
+            avatarUrl = person.avatarUrl,
+            avatarDomain = AvatarImageLoader.publicProfiles(),
+            allowRemoteAvatarFetch = pictures?.mayRequest(candidate.accountIdHex) != false,
+            officialAccount = candidate.accountIdHex,
+            publicKey = key.publicKey,
+            publicKeyInTitle = key.inTitle,
+            modifier = modifier,
+            index = index,
+            count = count,
+            isFollowed = isFollowed || pendingFollow,
+            followedAccount = followedAccount,
+            readyAccount = readyAccount,
+            selectionState = selectionState,
+            enabled = enabled,
+            publicKeyCopyEnabled = publicKeyCopyEnabled,
+            nativeDestination = nativeDestination,
+            onClick = onClick,
+            onLongClick = onLongClick,
+            wrapPublicKey = wrapPublicKey,
+            titleMaxLines = titleMaxLines,
+            secondaryContent =
+                lookalikeSecondaryContent(
+                    candidate.takeUnless { isFollowed }?.lookalikeCandidate(),
+                    secondaryContent,
+                    candidatePictureUrl = candidate.searchProfile?.picture,
+                ),
+            trailing = trailing,
+        )
+    }
 }
 
 /** Discovery can have raw labels and an address before a profile reaches the local cache. */
@@ -91,12 +102,17 @@ internal fun WhiteNoiseAppState.ownsRecipientPicker(
         !signOutInProgress &&
         !wipeInProgress
 
-/** Keep the row origin and discovery context while a missing display key resolves off the main thread. */
+/**
+ * Keep the row origin and discovery context while a missing display key resolves off the main thread. The profile
+ * follows the same rule for its pictures as the row (#6279): someone the user looked up loads, a page that belongs to a
+ * chat keeps that chat as the origin, and for everyone else the profile names a list of people as its origin.
+ */
 internal fun WhiteNoiseAppState.presentCandidateProfile(
     candidate: RecipientSearch.Candidate,
     origin: Rect?,
     isCurrent: () -> Boolean,
 ) {
+    /** Presents the person under [npub], with what discovery already knows. */
     fun present(npub: String) {
         if (!isCurrent()) return
         if (candidate.searchProfile != null) {
@@ -106,10 +122,19 @@ internal fun WhiteNoiseAppState.presentCandidateProfile(
         }
     }
 
+    /** Opens the profile, at once or after its key is known. */
+    fun open() =
+        if (candidate.npub.isBlank()) {
+            openAccountProfileWith(candidate.accountIdHex, ::present)
+        } else {
+            present(candidate.npub)
+        }
+
     if (!isCurrent()) return
-    if (candidate.npub.isBlank()) {
-        openAccountProfileWith(candidate.accountIdHex, ::present)
+    if (candidate.isLookedUp || pendingProfileSheet.openingInvite != null) {
+        open()
     } else {
-        present(candidate.npub)
+        val list = ProfileInviteContext(activeAccountRef, groupIdHex = null, withheldAtOpening = true)
+        pendingProfileSheet.openedFrom(list, ::open)
     }
 }

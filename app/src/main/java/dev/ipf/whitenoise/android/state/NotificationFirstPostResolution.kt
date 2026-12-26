@@ -508,11 +508,13 @@ internal class NotificationAvatarCoordinator(
     /**
      * Warms the pictures used by the posted card; a reaction needs only its sender's picture. With [senderStored]
      * MDK already holds the sender's picture, so its address is resolved as a fallback but not contacted (#6081).
+     * A download that had to wait asks [mayRequest] again when its turn comes.
      */
     suspend fun preWarm(
         update: NotificationUpdateFfi,
         engineMuted: Boolean,
         senderStored: Boolean = false,
+        mayRequest: () -> Boolean = { true },
     ): PreWarmedNotificationAvatars {
         val eligible =
             shouldPreWarmNotificationAvatars(
@@ -525,14 +527,15 @@ internal class NotificationAvatarCoordinator(
         val published =
             dev.ipf.whitenoise.android.media.MediaTrustDomain
                 .publicProfiles(update.accountRef)
-        preWarmIfUnlocked(target.senderAvatarUrl.takeUnless { senderStored }, published, target.senderAccountIdHex)
+        val senderId = target.senderAccountIdHex
+        preWarmIfUnlocked(target.senderAvatarUrl.takeUnless { senderStored }, published, mayRequest, senderId)
         val sender =
-            if (target.senderAccountIdHex != null && !remoteAvatarFetchLocked()) {
+            if (senderId != null && !remoteAvatarFetchLocked()) {
                 bestEffort { senderAvatarUrl(update) }
             } else {
                 null
             }
-        preWarmIfUnlocked(sender.takeUnless { senderStored }, published, target.senderAccountIdHex)
+        preWarmIfUnlocked(sender.takeUnless { senderStored }, published, mayRequest, senderId)
         val group =
             if (target.resolveGroupAvatar && !remoteAvatarFetchLocked()) {
                 bestEffort { groupAvatarUrl(update) }
@@ -540,7 +543,7 @@ internal class NotificationAvatarCoordinator(
                 null
             }
         // A group's URL picture has host-chosen bytes, so it decodes single-use, never in the conversation's worker.
-        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
+        preWarmIfUnlocked(group, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, mayRequest, publicUrl = true)
         return if (remoteAvatarFetchLocked()) {
             PreWarmedNotificationAvatars(null, null)
         } else {
@@ -549,12 +552,13 @@ internal class NotificationAvatarCoordinator(
     }
 
     /**
-     * Prevents remote avatar fetches while device lock or App Lock blocks them. The picture decodes in
-     * [domain]: the public profiles for a sender, single-use for a group's URL.
+     * Prevents remote avatar fetches while device lock or App Lock blocks them, or once [mayRequest] refuses. The
+     * picture decodes in [domain]: the public profiles for a sender, single-use for a group's URL.
      */
     private fun preWarmIfUnlocked(
         url: String?,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
+        mayRequest: () -> Boolean,
         owner: String? = null,
         publicUrl: Boolean = false,
     ) {
@@ -565,7 +569,7 @@ internal class NotificationAvatarCoordinator(
             owner = owner,
             publicUrl = publicUrl,
             allowPreWarm = { !remoteAvatarFetchLocked() },
-            allowRemoteFetch = { !remoteAvatarFetchLocked() },
+            allowRemoteFetch = { !remoteAvatarFetchLocked() && mayRequest() },
         )
     }
 

@@ -46,8 +46,8 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserExcepti
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -485,6 +485,6 @@ private fun SenderAvatar(
         pictureUrl = appState.contactAvatarSource(sender),
         pictureDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = sender,
-        allowRemoteFetch = !controller.automaticMediaBlockedFor(sender),
+        allowRemoteFetch = !controller.remotePictureBlockedFor(sender),
     )
 }

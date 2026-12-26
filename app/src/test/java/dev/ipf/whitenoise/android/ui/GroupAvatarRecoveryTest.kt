@@ -12,9 +12,11 @@ import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
 import dev.ipf.whitenoise.android.state.AccountSwitchPreloadPolicy
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -126,17 +128,23 @@ class GroupAvatarRecoveryTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val chatLists = mutableListOf<ChatsController>()
+
     /** Starts each synthetic runtime with an empty process-only avatar cache. */
     @Before
     fun clearCache() = GroupAvatarImageLoader.clear()
 
     /** Retires detached requests without changing persisted application data. */
     @After
-    fun retireRequests() = clearCache()
+    fun retireRequests() {
+        chatLists.forEach(ChatsController::onCleared)
+        clearCache()
+    }
 
     /** A peer fallback uses its own profile for policy checks even when the group supplies the seed. */
     @Test fun peerPictureWithoutFollowBadgeUsesThePeerAsOwner() {
         val state = appState { error("no encrypted image") }
+        chatLists += state.attachChatListKnowing(UiOtherFixtures.groupRecord("group", "nostr-group"))
         val requested = AtomicReference<Triple<String?, String?, Boolean>>()
         AvatarImageLoader.clear()
         AvatarImageLoader.attachScopedFetcher { viewer, owner, _, _, publicUrl ->
@@ -174,6 +182,7 @@ class GroupAvatarRecoveryTest {
                 check(online.get()) { "synthetic offline request" }
                 imageBytes()
             }
+        chatLists += state.attachChatListKnowing(group())
         try {
             composeRule.setContent { GroupAvatar(state, group(), "Group Avatar", "group", 64.dp) }
             composeRule.waitUntil(5_000) { attempted.isCompleted }
@@ -209,12 +218,14 @@ class GroupAvatarRecoveryTest {
                 }
                 imageBytes()
             }
+        chatLists += state.attachChatListKnowing(group())
         GroupAvatarImageLoader.putCached(cacheKey(ACCOUNT_B), ImageBitmap(2, 2))
         try {
             composeRule.setContent { GroupAvatar(state, group(), "Group Avatar", "group", 64.dp) }
             composeRule.waitUntil(5_000) { oldStarted.isCompleted }
             val oldFetchJob = currentDetachedFetch()
             activateAccountB(state, scope)
+            composeRule.runOnIdle { chatLists += state.attachChatListKnowing(group()) }
             composeRule.onNodeWithText("G").assertExists()
             assertNull(GroupAvatarImageLoader.peek(cacheKey(ACCOUNT_B)))
             composeRule.runOnIdle { releaseOld.complete(Unit) }

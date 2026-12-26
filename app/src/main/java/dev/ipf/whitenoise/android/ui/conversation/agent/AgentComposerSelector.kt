@@ -40,9 +40,9 @@ import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.agentShortcutPinned
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.canSendAgentControl
 import dev.ipf.whitenoise.android.state.eligibleControllerTargetHex
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.common.shapedPressFeedback
 import dev.ipf.whitenoise.android.ui.common.shapedTouchTarget
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerActionRowHeight
@@ -141,7 +141,7 @@ internal fun rememberAgentSelectorEntries(
         agents.map { slot ->
             val hex = slot.pubkeyHex
             val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentHeaderAvatarSize)
-            val allowRemoteAvatar = !controller.automaticMediaBlockedFor(hex)
+            val allowRemoteAvatar = !controller.remotePictureBlockedFor(hex)
             val overview = slot.agent?.overview
             val seen = seenMarks[hex] ?: windowMarks[hex]
             if (overview == null) {

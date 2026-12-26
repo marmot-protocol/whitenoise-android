@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.encryptedGroupIdentityLoader
 import dev.ipf.whitenoise.android.state.notificationRemoteAvatarFetchAllowed
 import dev.ipf.whitenoise.android.state.preWarmProfileAvatar
+import dev.ipf.whitenoise.android.state.stateBChatRow
 import dev.ipf.whitenoise.android.state.stateBNotificationUpdate
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import kotlinx.coroutines.CompletableDeferred
@@ -178,7 +179,7 @@ class NotificationAvatarLockConcurrencyTest {
                     marmotTransferDispatcher = marmotDispatcher,
                 )
 
-            // Step 1: resolve loader while unlocked (`groupDetails` runs immediately on marmotIo).
+            // Step 1: resolve loader while unlocked (the reads of the row and details run immediately on marmotIo).
             val loader = requireNotNull(state.encryptedGroupIdentityLoader(groupUpdate()))
 
             // Step 2: hold the transfer dispatcher so the marmotTransfer download task queues without executing yet.
@@ -395,7 +396,7 @@ class NotificationAvatarLockConcurrencyTest {
         shadowOf(keyguard).setIsDeviceLocked(locked)
     }
 
-    /** Builds a minimal Marmot runtime answering `groupDetails` and optionally `downloadGroupBlossomImage`. */
+    /** A minimal Marmot runtime with the row and details of [group] and optionally `downloadGroupBlossomImage`. */
     private fun groupRuntime(
         group: AppGroupRecordFfi,
         onBlossomDownload: (() -> ByteArray)? = null,
@@ -427,6 +428,7 @@ class NotificationAvatarLockConcurrencyTest {
                 _,
                 ->
                 when (method.name.substringBefore('-')) {
+                    "chatListRow" -> stateBChatRow().copy(groupIdHex = group.groupIdHex)
                     "groupDetails" -> details
                     "downloadGroupBlossomImage" ->
                         onBlossomDownload?.invoke() ?: error("unexpected Blossom download")

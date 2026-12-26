@@ -27,13 +27,13 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.GroupInviteNotice
 import dev.ipf.whitenoise.android.state.GroupInviteNotices
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.inboxRelayInstructionsRes
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.memberInviteNotice
 import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentProfileInGroup
 import dev.ipf.whitenoise.android.state.profileGroupContextFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
@@ -371,7 +371,7 @@ private fun GroupMemberPersonRow(
         onLongClick = start,
         trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = opensProfile && open == null),
         avatarDomain = AvatarImageLoader.publicProfiles(),
-        allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
+        allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(member.memberIdHex),
     )
 }
 

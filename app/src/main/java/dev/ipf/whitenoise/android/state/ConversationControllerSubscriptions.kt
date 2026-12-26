@@ -441,6 +441,7 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     val update = if (description == named.description) named else named.copy(description = description)
     val previousGroup = group
     if (update.leaveBlocked) observedBlockedLeave = true
+    selfMembership.stays = observedBlockedLeave && update.isJoinedAfterLeave()
     if (update.selfMembership.isGroupEviction()) {
         observedBlockedLeave = false
         cancelledLeaveAwaitingRoster = false

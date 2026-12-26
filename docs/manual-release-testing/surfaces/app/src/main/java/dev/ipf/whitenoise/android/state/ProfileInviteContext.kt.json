@@ -8,7 +8,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileInviteContext.kt",
         "anchor": "fun WhiteNoiseAppState.holdsInvitePictures(",
         "test_ids": [
-          "PRO-021"
+          "PRO-021",
+          "PRO-022",
+          "PRO-024"
         ]
       },
       {
@@ -16,7 +18,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileInviteContext.kt",
         "anchor": "fun WhiteNoiseAppState.openChatRowProfile(",
         "test_ids": [
-          "PRO-021"
+          "PRO-021",
+          "PRO-022",
+          "PRO-024"
         ]
       }
     ]

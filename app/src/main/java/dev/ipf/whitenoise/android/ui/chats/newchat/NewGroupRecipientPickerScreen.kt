@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.forEachKnownPerson
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.account.startingAccount
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
@@ -225,7 +226,8 @@ private fun rememberNewGroupPickerMatches(
         if (identifier && resolutionHex != null) {
             resolvedHex
                 ?.let { hex ->
-                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), appState.npubForDisplay(hex)))
+                    val npub = appState.npubForDisplay(hex)
+                    listOf(RecipientSearch.Candidate(hex, appState.displayName(hex), npub, isLookedUp = true))
                 }.orEmpty()
         } else {
             recipientDirectoryMatches(
@@ -311,20 +313,12 @@ private class RecipientCandidateAccumulator(
     private val inDmGroupIdByHex = HashMap<String, String>()
     private val groupIdsByHex = HashMap<String, MutableSet<String>>()
 
+    /** Adds everyone [item] makes known, with what kind of chat it is. */
     fun absorb(item: ChatListItem) {
         val dm = item.isDm()
         val dmGroupIdHex = item.id.takeIf { dm }
         val groupId = item.id.takeUnless { dm }
-        // Group rosters give the members. A DM's roster, though, often holds only
-        // the active account — the counterpart isn't an enumerable member — so
-        // also take the resolved DM counterpart and the latest message's sender
-        // (the recent-sender source) to surface DM partners.
-        item.memberSnapshot?.members?.forEach { member ->
-            note(member.memberIdHex, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
-        }
-        note(item.otherMemberAccount, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
-        note(item.latest?.sender, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
-        note(item.group.welcomerAccountIdHex, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId)
+        item.forEachKnownPerson { note(it, dm = dm, dmGroupIdHex = dmGroupIdHex, groupId = groupId) }
     }
 
     fun toCandidates(
@@ -346,14 +340,15 @@ private class RecipientCandidateAccumulator(
             )
         }
 
+    /** Notes one person of a chat, unless it is the active account. */
     private fun note(
-        rawHex: String?,
+        rawHex: String,
         dm: Boolean,
         dmGroupIdHex: String?,
         groupId: String?,
     ) {
-        val hex = rawHex?.trim()?.lowercase(Locale.ROOT)
-        if (hex.isNullOrEmpty() || hex == activeNormalized) return
+        val hex = rawHex.trim().lowercase(Locale.ROOT)
+        if (hex.isEmpty() || hex == activeNormalized) return
         order.add(hex)
         if (dm) {
             inDm.add(hex)

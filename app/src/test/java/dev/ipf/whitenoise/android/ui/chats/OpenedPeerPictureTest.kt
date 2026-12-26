@@ -26,8 +26,10 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.STORED_AVATAR_KEY_PREFIX
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ContactPictureReference
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.ui.profile.PersonProfileOwner
 import dev.ipf.whitenoise.android.ui.profile.rememberOpenedProfileAvatar
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
@@ -53,10 +55,12 @@ class OpenedPeerPictureTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val fetchedUrls = CopyOnWriteArrayList<String>()
+    private var chats: ChatsController? = null
 
     /** Release the synthetic photo and restore the process-wide profile loader. */
     @After
     fun tearDown() {
+        chats?.onCleared()
         AvatarImageLoader.clear()
         AvatarImageLoader.resetProfileImageFetcherForTests()
     }
@@ -112,6 +116,7 @@ class OpenedPeerPictureTest {
     @Test
     fun heldDmAvatarReusesOnlyTheOpenedProfileUntilTheCacheIsCleared() {
         val state = viewerWithSyntheticProfile()
+        chats = state.attachChatListKnowing(heldDm().group)
         val stale = "https://profiles.example/older.png"
         assertNotNull(AvatarImageLoader.decodeAndCache(stale, TINY_PNG, AvatarImageLoader.currentCacheLifetime()))
         val row = mutableStateOf<ChatListItem?>(heldDm(url = stale, acquisition = null))

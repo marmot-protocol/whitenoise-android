@@ -23,8 +23,8 @@ import dev.ipf.whitenoise.android.core.agent.AgentItemBody
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.AgentAccountBadge
@@ -168,7 +168,7 @@ private fun AgentRowAvatar(
     controller: ConversationController,
 ) {
     val hex = agentItem.agentPubkeyHex
-    val allowRemoteFetch = !controller.automaticMediaBlockedFor(hex)
+    val allowRemoteFetch = !controller.remotePictureBlockedFor(hex)
     val picture = rememberAgentAvatarPicture(hex, controller, appState, AgentRowAvatarSize)
     Avatar(
         title = agentName,

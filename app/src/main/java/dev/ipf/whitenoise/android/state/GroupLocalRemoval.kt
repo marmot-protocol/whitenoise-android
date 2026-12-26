@@ -132,10 +132,7 @@ internal suspend fun WhiteNoiseAppState.deleteChatGroupLocalWithRecovery(
             )
         withContext(NonCancellable) {
             withContext(Dispatchers.Main.immediate) {
-                if (runtimeGeneration == runtime) {
-                    runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
-                    receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
-                }
+                if (runtimeGeneration == runtime) forgetDeletedGroup(account, groupIdHex)
             }
             onNativeCommitted()
             if (pending != null) {
@@ -207,10 +204,7 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLocalGroupDeleteCleanups
                     cleanup = {
                         withContext(NonCancellable) {
                             withContext(Dispatchers.Main.immediate) {
-                                if (runtimeGeneration == runtime) {
-                                    runtimeMirrors.groupSync.forgetGroupProgress(it.account, it.groupIdHex)
-                                    receivedVoiceTranscripts.forgetGroup(it.account, it.groupIdHex)
-                                }
+                                if (runtimeGeneration == runtime) forgetDeletedGroup(it.account, it.groupIdHex)
                                 dismissLocalDeleteFailure(it.account, it.groupIdHex)
                             }
                             finishLocalGroupDeleteCleanup(it, captureIsCurrent)

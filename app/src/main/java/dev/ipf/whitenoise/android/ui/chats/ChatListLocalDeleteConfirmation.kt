@@ -51,6 +51,7 @@ internal fun ChatListLocalDeleteConfirmation(
                         avatar.image,
                         groupAnimation = avatar.groupAnimation,
                         colorSeed = item.avatarColorSeed,
+                        permission = avatar.permission,
                     ),
                     actionLabel = stringResource(R.string.delete_from_device),
                 )

@@ -70,11 +70,11 @@ private suspend fun ConversationController.settleDeclinedInvite(
     }
     val pageOpen = mutationPresentation.ownsCurrentPresentation()
     if (pageOpen && inviteGeneration(group) == decline.invitation) {
-        group = group.copy(pendingConfirmation = false, archived = true)
+        group = declinedInvite(group)
         appState.attachedChatList.applyLocalGroupUpdate(group, account)
         presentConversationTransient(R.string.toast_invite_declined)
     } else if (controllerCleared && ownsLeftDecline(decline)) {
-        val declined = (listedGroup ?: group).copy(pendingConfirmation = false, archived = true)
+        val declined = declinedInvite(listedGroup ?: group)
         appState.attachedChatList.applyLocalGroupUpdate(declined, account)
     }
     if (pageOpen && !decline.left) close()

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
-import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -28,9 +27,6 @@ import dev.ipf.marmotkit.SelectedAvatarFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
-import dev.ipf.whitenoise.android.core.agent.AgentItem
-import dev.ipf.whitenoise.android.core.agent.AgentItemBody
-import dev.ipf.whitenoise.android.core.agent.AgentItemState
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -39,6 +35,9 @@ import dev.ipf.whitenoise.android.state.ReactionParticipant
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cacheKey
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
+import dev.ipf.whitenoise.android.ui.chats.PictureWorkers
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
@@ -48,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.group
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.installBlockedSender
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.membersSnapshot
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleAgentItem
+import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleAgentOverview
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.sampleOperation
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.timelineMessage
 import dev.ipf.whitenoise.android.ui.conversation.agent.AgentItemRowContext
@@ -78,7 +78,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
@@ -145,12 +144,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                 SoleAdminDeletePicker(listOf(blockedMember), state, onPick = {}, onDismiss = {})
             }
         }
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
+        settleAvatarLoads()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
@@ -175,12 +169,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                 TransferAdminSheet(accepted, state, busy = false, onPick = {}, onDismiss = {})
             }
         }
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
+        settleAvatarLoads()
         composeRule.onNode(hasText("Mallory"), useUnmergedTree = true).assertExists()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
@@ -251,7 +240,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         try {
             composeRule.setContent { WhiteNoiseTheme { AgentSurfaces(state, controller) } }
             composeRule.waitUntil(10_000) { fixture.avatarReads.get() > 0 }
-            settleAvatarLoads()
+            settleAvatarLoads(PictureWorkers(readHeld = { !releaseRead.isCompleted }))
             assertNull(AvatarImageLoader.cachedImage(key))
             assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
         } finally {
@@ -295,14 +284,8 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             accountRefOverride = accountRef,
         ).also { trackedControllers += it }
 
-    private fun settleAvatarLoads() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settleAvatarLoads(workers: PictureWorkers = PictureWorkers()) = composeRule.awaitPictureWork(workers)
 
     /** Encodes the known magenta pixels for the held native read. */
     private fun pictureBytes(): ByteArray {
@@ -424,6 +407,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
         return null
     }
 
+    /** Draws every secondary place that shows a person of the blocked conversation. */
     @Composable
     @Suppress("FunctionNaming")
     private fun SecondaryAvatarSurfaces(
@@ -441,7 +425,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                     status = AgentStatus.Idle,
                     lab = null,
                     settings = emptyList(),
-                    allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(SENDER_HEX),
+                    allowRemoteAvatarFetch = !controller.remotePictureBlockedFor(SENDER_HEX),
                 ),
             size = 24.dp,
         )
@@ -468,7 +452,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             participants = listOf(ReactionParticipant(SENDER_HEX, "👍", 1uL)),
             appState = state,
             onRemoveOwnReaction = null,
-            allowRemoteAvatarFetch = { sender -> !controller.automaticMediaBlockedFor(sender) },
+            allowRemoteAvatarFetch = { sender -> !controller.remotePictureBlockedFor(sender) },
         )
     }
 
@@ -491,27 +475,6 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                 initialMemberSnapshot = membersSnapshot(SENDER_HEX, SECOND_MEMBER_HEX),
             ),
         ).onEach { trackedControllers += it }
-
-    private fun sampleAgentOverview(): AgentOverview {
-        val sessionBody = AgentItemBody.Session(settings = emptyList(), title = "Session")
-        return AgentOverview(
-            session =
-                AgentItem(
-                    rowId = "session-1",
-                    agentPubkeyHex = SENDER_HEX,
-                    version = 1,
-                    state = AgentItemState.Running,
-                    title = "Session",
-                    text = "",
-                    itemId = "session-1",
-                    session = "s1",
-                    turn = null,
-                    body = sessionBody,
-                ),
-            body = sessionBody,
-            status = AgentStatus.Idle,
-        )
-    }
 
     private companion object {
         const val AGENT_ROW_TAG = "agent-row"

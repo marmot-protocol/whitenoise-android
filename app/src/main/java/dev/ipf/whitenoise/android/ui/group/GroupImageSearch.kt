@@ -166,17 +166,12 @@ internal fun ImageSearchPreview(
     subtitle: String,
     presentation: ImagePreviewPresentation,
     // Web search results and typed URLs are no account's published profile: each decodes single-use.
-    imageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
-    },
+    imageLoader: suspend (String) -> ImageBitmap? = ::loadWebImage,
     imageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
     when (presentation) {
         ImagePreviewPresentation.Avatar ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(
                     title = title,
                     seed = seed,
@@ -184,6 +179,8 @@ internal fun ImageSearchPreview(
                     pictureUrl = previewUrl,
                     publicUrl = true,
                     pictureDomain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+                    // The user picked this address here, and it is nobody's profile picture, so no chat decides.
+                    permission = null,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -280,9 +277,7 @@ internal fun ImageSearchSheet(
     removeImageLabel: String? = null,
     applyImageLabel: String? = null,
     searchClient: ImageSearchClient = remember { DuckDuckGoImageSearchClient() },
-    resultImageLoader: suspend (String) -> ImageBitmap? = {
-        AvatarImageLoader.load(it, dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique, publicUrl = true)
-    },
+    resultImageLoader: suspend (String) -> ImageBitmap? = ::loadWebImage,
     resultImageCacheLookup: (String) -> ImageBitmap? = { AvatarImageLoader.peek(it) },
 ) {
     val sheetState = suppliedSheetState ?: rememberModalBottomSheetState(skipPartiallyExpanded = true)

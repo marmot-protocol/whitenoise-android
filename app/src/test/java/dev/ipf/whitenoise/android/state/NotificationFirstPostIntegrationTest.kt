@@ -429,6 +429,7 @@ class NotificationFirstPostIntegrationTest {
                     isDm = true,
                     senderPictureUrl = AVATAR_URL,
                     notificationFirstPostTimingObserver = events::add,
+                    onChatListRow = { _, _ -> notificationChatListRow() },
                     profileImageDownload = { _, _ ->
                         writesAtFetch.compareAndSet(-1, observedWrites.get())
                         fetchStarted.countDown()

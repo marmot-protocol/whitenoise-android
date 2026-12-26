@@ -256,20 +256,29 @@ internal class AppContactDetails(
     }
 
     /** Display-only private avatar handle; public profile and export callers keep using [avatarUrl]. */
-    @Suppress("ReturnCount") // Every ineligible/private-missing state preserves the public identity fallback.
     fun contactAvatarSource(
         accountIdHex: String,
         accountRef: String?,
     ): String? {
-        contactNicknameRevision
         val publicUrl = host.profiles.avatarUrl(accountIdHex)
-        val account = contactNicknameAccountRefForAccess(accountRef, host.accounts, accountIdHex) ?: return publicUrl
-        if (host.isContactRefBeingCleared(account) || host.accounts.none { it.label == account && !it.signedOut }) {
-            return publicUrl
-        }
-        val picture = contactPictureStore.reference(account, accountIdHex) ?: return publicUrl
+        val picture = privatePicture(accountIdHex, accountRef) ?: return publicUrl
         return dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
             .source(picture, publicUrl)
+    }
+
+    /**
+     * The photo that [accountRef] keeps of [accountIdHex], or null while that account is signed out or being cleared.
+     * It only reads this device, while [contactAvatarSource] also has the person's published profile looked up.
+     */
+    fun privatePicture(
+        accountIdHex: String,
+        accountRef: String?,
+    ): ContactPictureReference? {
+        contactNicknameRevision
+        val account = contactNicknameAccountRefForAccess(accountRef, host.accounts, accountIdHex) ?: return null
+        val signedIn = host.accounts.any { it.label == account && !it.signedOut }
+        val readable = signedIn && !host.isContactRefBeingCleared(account)
+        return if (readable) contactPictureStore.reference(account, accountIdHex) else null
     }
 
     /** Resolves platform-owned opaque metadata only against currently signed-in local identities. */

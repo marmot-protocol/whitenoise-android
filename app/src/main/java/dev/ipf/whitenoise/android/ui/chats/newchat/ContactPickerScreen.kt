@@ -307,6 +307,7 @@ internal fun ContactPickerScreen(
                                 accountIdHex = resolvedAccountIdHex,
                                 displayName = appState.displayName(resolvedAccountIdHex),
                                 npub = appState.npubForDisplay(resolvedAccountIdHex),
+                                isLookedUp = true,
                             )
                         if (
                             shouldAutoSelectResolvedIdentifier(
@@ -323,14 +324,14 @@ internal fun ContactPickerScreen(
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
                         RecipientPersonRow(
                             person =
-                                NewMessagePerson(
-                                    candidate.copy(npub = appState.npubForDisplay(resolvedAccountIdHex)),
+                                listedPerson(
+                                    appState,
+                                    candidate,
                                     if (alreadyMember) {
                                         stringResource(R.string.add_member_already_in_group, candidate.displayName)
                                     } else {
                                         appState.shortNpub(resolvedAccountIdHex).takeIf { it.isNotBlank() }
                                     },
-                                    appState.contactAvatarSource(resolvedAccountIdHex),
                                 ),
                             modifier = profileModifier,
                             followedAccount = resolvedAccountIdHex,
@@ -359,11 +360,10 @@ internal fun ContactPickerScreen(
                             }
                         RecipientPersonRow(
                             person =
-                                NewMessagePerson(
+                                listedPerson(
+                                    appState,
                                     candidate.copy(npub = appState.npubForDisplay(candidate.accountIdHex)),
                                     subtitle,
-                                    appState.contactAvatarSource(candidate.accountIdHex)
-                                        ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
                                 ),
                             modifier = profileModifier,
                             index = index,

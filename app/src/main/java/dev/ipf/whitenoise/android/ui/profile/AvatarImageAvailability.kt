@@ -7,21 +7,32 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.forOwner
+import dev.ipf.whitenoise.android.core.loadWhenAllowed
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.OpenedPeerAvatar
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarPresentation
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 
 /** Keep the editor's availability probe on the same source as the group image and its viewer. */
 @Composable
 internal fun GroupAvatarPresentation.rememberImageAvailable(): Boolean =
     image != null ||
-        rememberAvatarImageAvailable(pictureUrl, pictureDomain, owner = profileOwner, publicUrl = legacyPublicUrl)
+        rememberAvatarImageAvailable(
+            pictureUrl,
+            pictureDomain,
+            owner = profileOwner,
+            publicUrl = legacyPublicUrl,
+            permission = permission,
+        )
 
 /**
  * Whether [pictureUrl] has a viewable image, loading it on a cache miss. That decode runs in [domain]'s worker:
- * the public profiles for a person's published picture, single-use for a group's URL picture.
+ * the public profiles for a person's published picture, single-use for a group's URL picture. A download that had to
+ * wait asks [permission] again when its turn comes.
  */
 @Composable
 internal fun rememberAvatarImageAvailable(
@@ -29,14 +40,21 @@ internal fun rememberAvatarImageAvailable(
     domain: MediaTrustDomain,
     owner: String? = null,
     publicUrl: Boolean = false,
+    permission: PicturePermission? = LocalPicturePermission.current,
 ): Boolean {
     val available by produceState(
         initialValue = pictureUrl?.let { AvatarImageLoader.peek(it) != null } == true,
         key1 = pictureUrl,
         key2 = domain,
-        key3 = owner to publicUrl,
+        key3 = Triple(owner, publicUrl, permission),
     ) {
-        value = pictureUrl?.let { url -> AvatarImageLoader.load(url, domain, owner, publicUrl) != null } == true
+        val loaded =
+            pictureUrl?.let { url ->
+                loadWhenAllowed(permission?.forOwner(owner)) {
+                    AvatarImageLoader.load(url, domain, owner, publicUrl, allowRemoteFetch = it)
+                }
+            }
+        value = loaded != null
     }
     return available
 }

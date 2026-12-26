@@ -511,6 +511,7 @@ private fun rememberMakeAdminReviewGroup(
         avatar.image,
         groupAnimation = avatar.groupAnimation,
         colorSeed = group.avatarColorSeed,
+        permission = avatar.permission,
     )
 }
 

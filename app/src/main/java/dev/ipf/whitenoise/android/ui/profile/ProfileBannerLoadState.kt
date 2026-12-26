@@ -28,6 +28,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
+import dev.ipf.whitenoise.android.core.PicturePermission
+import dev.ipf.whitenoise.android.core.forOwner
+import dev.ipf.whitenoise.android.core.loadWhenAllowed
+import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.Radii
 
@@ -48,7 +52,8 @@ internal data class ProfileBannerLoadState(
  * Banner load state for a surface [targetWidthPx] physical pixels wide.
  *
  * The width selects the loader's bounded banner decode, so the image is resolved for the box it
- * actually fills instead of being upscaled from the avatar cap (#2762).
+ * actually fills instead of being upscaled from the avatar cap (#2762). A download that had to wait asks [permission]
+ * again when its turn comes.
  */
 @Composable
 internal fun rememberProfileBannerLoadState(
@@ -56,14 +61,18 @@ internal fun rememberProfileBannerLoadState(
     targetWidthPx: Int,
     peek: (String, Int) -> ImageBitmap? = AvatarImageLoader::peekBanner,
     owner: String? = null,
+    permission: PicturePermission? = LocalPicturePermission.current,
     load: suspend (String, Int) -> ImageBitmap? = { url, width ->
         // A kind-0 banner is published, so it decodes in the public profiles.
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner)
+        loadWhenAllowed(permission?.forOwner(owner)) {
+            AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner, allowRemoteFetch = it)
+        }
     },
 ): ProfileBannerLoadState {
-    var image by remember(bannerUrl, targetWidthPx, owner) { mutableStateOf(peek(bannerUrl, targetWidthPx)) }
-    var settled by remember(bannerUrl, targetWidthPx, owner) { mutableStateOf(image != null) }
-    LaunchedEffect(bannerUrl, targetWidthPx, owner) {
+    var image by
+        remember(bannerUrl, targetWidthPx, owner, permission) { mutableStateOf(peek(bannerUrl, targetWidthPx)) }
+    var settled by remember(bannerUrl, targetWidthPx, owner, permission) { mutableStateOf(image != null) }
+    LaunchedEffect(bannerUrl, targetWidthPx, owner, permission) {
         if (image == null) {
             image = load(bannerUrl, targetWidthPx)
             settled = true

@@ -113,8 +113,10 @@ class NotificationAvatarLockCoverageTest {
         assertTrue("fails closed on read failure", ".getOrDefault(false)" in policy)
         assertTrue(
             "the late refresh tells the coordinator whether MDK stores the sender's picture (#6081)",
-            "preWarm(update, firstPost.engineMuted, storedSender.held)" in
-                mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity"),
+            "preWarmNotificationPictures(update, firstPost.engineMuted, storedSender.held)" in
+                mainSource("state/AppStateNotificationContent.kt").functionBody("prepareLateNotificationIdentity") &&
+                "preWarm(update, engineMuted, senderStored, notificationPicturePermission(update))" in
+                mainSource("state/NotificationPictureHold.kt"),
         )
 
         val appLock = mainSource("state/AppLockController.kt").functionBody("isNotificationActionsAllowedAt")
@@ -141,8 +143,8 @@ class NotificationAvatarLockCoverageTest {
             "if (target == null || !target.preWarmRemoteImages) return" in preWarm,
         )
         assertTrue(
-            "preWarm rechecks lock before and after permit admission",
-            "allowRemoteFetch = { !remoteAvatarFetchLocked() }" in preWarmHelper,
+            "preWarm rechecks lock and chat before and after permit admission",
+            "allowRemoteFetch = { !remoteAvatarFetchLocked() && mayRequest() }" in preWarmHelper,
         )
     }
 
@@ -151,33 +153,43 @@ class NotificationAvatarLockCoverageTest {
     fun notificationAvatarPermitBoundariesGateOnDeviceAndAppLock() {
         val skipsFetch = mainSource("core/AvatarImageLoader.kt").functionBody("skipsFetch")
         assertTrue(
-            "AvatarImageLoader rechecks allowRemoteFetch inside skipsFetch after permit acquisition",
-            "allowRemoteFetch?.invoke() == false" in skipsFetch,
+            "AvatarImageLoader asks every caller again inside skipsFetch after permit acquisition",
+            "request.callers.allRefuse(lock)" in skipsFetch,
         )
 
         val groupLoader = mainSource("core/GroupAvatarImageLoader.kt")
         assertTrue(
-            "GroupAvatarImageLoader rechecks allowRemoteFetch before and after acquiring loadPermits",
-            "!allowRemoteFetch()" in groupLoader.functionBody("load") &&
-                "!allowRemoteFetch()" in groupLoader.functionBody("fetchAndDecodeGroupAvatar"),
+            "GroupAvatarImageLoader asks its callers before and after acquiring loadPermits",
+            "allowRemoteFetch?.invoke() == false" in groupLoader.functionBody("load") &&
+                "!mayStart()" in groupLoader.functionBody("fetchAndDecodeGroupAvatar"),
         )
 
         val content = mainSource("state/AppStateNotificationContent.kt")
-        val lateLoader =
-            content
-                .substringAfter("private fun WhiteNoiseAppState.latePictureLoader(")
-                .substringBefore("\n\n")
-        assertTrue("latePictureLoader passes lock gate", "::notificationRemoteAvatarFetchAllowed" in lateLoader)
+        val lateLoader = content.functionBody("latePictureLoader")
+        val gate = "notificationPicturePermission(update"
+        val hold = mainSource("state/NotificationPictureHold.kt")
+        assertTrue(
+            "the gate holds a picture for a lock and for a chat that withholds it",
+            "notificationRemoteAvatarFetchAllowed() &&" in hold &&
+                "notificationRowAllowsPictures(update)) &&" in hold &&
+                "runtime.chatListRow(update.accountRef, update.groupIdHex)" in hold &&
+                "!original.isWithheld()" in hold &&
+                "conversationControllers.newestMatching(account, group)" in hold,
+        )
         val encrypted = content.functionBody("encryptedGroupIdentityLoader")
         assertTrue("peeks cached group URL bitmap", "::cachedGroupUrlNotificationBitmap" in encrypted)
-        assertTrue("passes lock gate into group loader", "::notificationRemoteAvatarFetchAllowed" in encrypted)
+        listOf(lateLoader, encrypted).forEach { loader ->
+            assertTrue("captures the chat gate", "val mayRequest = $gate" in loader)
+            assertTrue("passes it into the loader", "allowRemoteFetch = mayRequest" in loader)
+        }
         val downloadBlock = encrypted.substringAfter("GroupAvatarImageLoader")
         val marmotIndex = downloadBlock.indexOf("marmotTransfer")
-        val recheckIndex = downloadBlock.indexOf("notificationRemoteAvatarFetchAllowed()", marmotIndex)
+        val recheckIndex = downloadBlock.indexOf("if (mayStart())", marmotIndex)
         val downloadIndex = downloadBlock.indexOf("downloadGroupBlossomImage(")
         assertTrue(
-            "rechecks lock inside marmotTransfer immediately before downloadGroupBlossomImage",
-            recheckIndex in 0 until downloadIndex,
+            "asks again inside marmotTransfer immediately before downloadGroupBlossomImage",
+            downloadBlock.indexOf("pictureRow(update)") in marmotIndex until recheckIndex &&
+                recheckIndex in 0 until downloadIndex,
         )
     }
 

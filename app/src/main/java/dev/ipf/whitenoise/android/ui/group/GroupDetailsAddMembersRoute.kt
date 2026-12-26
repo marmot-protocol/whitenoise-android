@@ -210,6 +210,7 @@ internal fun rememberConversationReviewGroup(
         avatar.image,
         groupAnimation = avatar.groupAnimation,
         colorSeed = controller.avatarColorSeed,
+        permission = avatar.permission,
     )
 }
 

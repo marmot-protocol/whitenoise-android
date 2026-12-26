@@ -18,6 +18,8 @@ internal suspend fun fetchProfileBytes(request: ProfileImageRequest): AvatarByte
         viewer = (request.domain as? MediaTrustDomain.PublicProfiles)?.account,
         owner = request.owner,
         publicUrl = request.usePublicUrl,
+        // The loader asked everyone who waits for this picture right before.
+        allowRemoteFetch = null,
     )
 
 /** Missing attribution cannot authorize a network request. MDK checks the current block list at dial time. */

@@ -97,7 +97,7 @@ internal fun ProfileBannerControl(
     showValidationError: Boolean = true,
     owner: String? = null,
     imageLoader: suspend (String, Int) -> ImageBitmap? = { url, width ->
-        AvatarImageLoader.loadBanner(url, width, AvatarImageLoader.publicProfiles(), owner)
+        loadEditedBanner(url, width, owner)
     },
     onClick: () -> Unit,
 ) {

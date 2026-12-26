@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -15,9 +14,13 @@ import dev.ipf.whitenoise.android.core.AvatarByteFetchResult
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GROUP_AVATAR_MAX_PAYLOAD_BYTES
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.encryptedGroupAvatarCacheKey
+import dev.ipf.whitenoise.android.core.forOwner
+import dev.ipf.whitenoise.android.core.loadWhenAllowed
+import dev.ipf.whitenoise.android.core.withholdsPictures
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListAvatarSeed
 import dev.ipf.whitenoise.android.state.ChatListAvatarSource
@@ -35,7 +38,8 @@ import dev.ipf.whitenoise.android.state.retainedAvatarBytesReader
 /**
  * All group surfaces consume the selected MDK asset; legacy acquisition is only a compatibility path.
  * [durableAvatarIsPersonPicture] marks a selected asset that is a member's profile picture, which alone
- * may animate under the shared profile-avatar policy.
+ * may animate under the shared profile-avatar policy. Each download that had to wait asks this chat's own permission
+ * again, whichever surface draws it (#6279).
  */
 @Composable
 // Ordered private, durable and legacy presentation fallbacks.
@@ -49,11 +53,12 @@ internal fun rememberGroupAvatarPresentation(
     firstFrameAvatar: ChatListAvatarSeed? = null,
     durableAvatarIsPersonPicture: Boolean = false,
     compatibility: RetainedGroupCompatibilityPixels? = null,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
     profileOwner: String? = null,
     rowCopyEdgePx: Int? = null,
 ): GroupAvatarPresentation {
-    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
+    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.withholdsPictures
+    val pictures = rememberChatPictures(appState, accountRef, group.groupIdHex)
     val ownedFallback =
         allowedGroupAvatarFallback(appState, group, accountRef, fallbackPictureUrl, effectiveAllowRemoteFetch)
     val groupOwnsPicture =
@@ -63,30 +68,19 @@ internal fun rememberGroupAvatarPresentation(
         ownedFallback
             ?.takeUnless { groupOwnsPicture }
             ?.takeIf(dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader::isPrivate)
-    val lifetime = AvatarImageLoader.currentCacheLifetime()
     val (privateImage, privateStoredMissing) =
-        key(appState, accountRef, privateSource, lifetime, profileOwner) {
-            val storedMissing = remember { mutableStateOf(false) }
-            val image by rememberRecoverableAvatar(
-                initialImage = privateSource?.let { PrivateContactAvatarLoader.peek(it, accountRef) },
-                enabled = privateSource != null,
-                awaitCached = {
-                    PrivateContactAvatarLoader.awaitCached(checkNotNull(privateSource), accountRef, lifetime)
-                },
-            ) {
-                PrivateContactAvatarLoader.load(checkNotNull(privateSource), accountRef, profileOwner) {
-                    storedMissing.value = true
-                }
-            }
-            image to storedMissing.value
-        }
-    if (privateSource != null && privateImage != null) return GroupAvatarPresentation(privateImage, privateSource)
+        rememberPrivateGroupAvatar(appState, privateSource, accountRef, profileOwner, pictures)
+    if (privateSource != null && privateImage != null) {
+        return GroupAvatarPresentation(privateImage, privateSource, permission = pictures)
+    }
     // Until the stored override is read, the row shows its monogram: the public picture it replaces never flashes.
-    if (privateSource != null && !privateStoredMissing) return GroupAvatarPresentation(null, privateSource)
+    if (privateSource != null && !privateStoredMissing) {
+        return GroupAvatarPresentation(null, privateSource, permission = pictures)
+    }
     // When remote fetches are off, a missing/corrupt local override renders the monogram without remote fallback.
     if (privateSource != null && !effectiveAllowRemoteFetch) return GroupAvatarPresentation(null, null)
     // A missing/corrupt local image may still use this account's native public-avatar selection.
-    val allowLocalDurable = !group.pendingConfirmation
+    val allowLocalDurable = !group.withholdsPictures
     val ownedSeed =
         firstFrameAvatar?.takeIf { allowLocalDurable && it.matchesAvatarPresentationOwner(accountRef) }
     if (durableAvatar != null && allowLocalDurable) {
@@ -98,6 +92,7 @@ internal fun rememberGroupAvatarPresentation(
             ownedSeed,
             durableAvatarIsPersonPicture,
             durableGroupPictureDomain(group, groupOwnsPicture, accountRef),
+            permission = pictures,
             acquireMissing = effectiveAllowRemoteFetch,
             rowCopyEdgePx = rowCopyEdgePx,
         )
@@ -112,6 +107,7 @@ internal fun rememberGroupAvatarPresentation(
         compatibility,
         effectiveAllowRemoteFetch,
         profileOwner,
+        pictures,
     )
 }
 
@@ -127,6 +123,7 @@ private fun rememberCompatibilityGroupAvatar(
     compatibility: RetainedGroupCompatibilityPixels?,
     allowRemoteFetch: Boolean,
     profileOwner: String?,
+    pictures: PicturePermission,
 ): GroupAvatarPresentation {
     val legacyUrl = ProfileSanitizer.protocolImageUrl(group.avatarUrl).takeIf { allowRemoteFetch }
     val encryptedKey = encryptedGroupAvatarCacheKey(accountRef, group).takeIf { allowRemoteFetch }
@@ -144,6 +141,7 @@ private fun rememberCompatibilityGroupAvatar(
             accountRef,
             legacyUrl,
             legacyUrl?.let { compatibility?.imageFor(group.groupIdHex, ChatListAvatarSource.LEGACY_URL, it) },
+            pictures,
         )
     val seededImage = ownedSeed?.legacyImageFor(legacyUrl, encryptedKey, encryptedImage, ownedFallback)
     val image = seededImage ?: remoteImage ?: encryptedImage
@@ -156,7 +154,8 @@ private fun rememberCompatibilityGroupAvatar(
             }
         SideEffect { compatibility.record(group.groupIdHex, source, key, image) }
     }
-    val originalReader = rememberLegacyGroupAvatarBytes(appState, group, accountRef, legacyUrl, encryptedKey)
+    val originalReader =
+        rememberLegacyGroupAvatarBytes(appState, group, accountRef, legacyUrl, encryptedKey, pictures)
     val profileUrl = fallbackProfileUrl(ownedFallback, legacyUrl, encryptedImage)
     return GroupAvatarPresentation(
         image = image,
@@ -165,6 +164,7 @@ private fun rememberCompatibilityGroupAvatar(
         legacyPublicUrl = legacyUrl != null,
         profileOwner = profileOwner.takeIf { profileUrl != null },
         readOriginalBytes = originalReader,
+        permission = pictures,
         groupAnimation =
             originalReader?.takeIf { groupOwnsPicture }?.let {
                 GroupAvatarAnimation(
@@ -188,15 +188,19 @@ private fun rememberLegacyRemoteGroupAvatar(
     accountRef: String?,
     legacyUrl: String?,
     retained: ImageBitmap?,
+    pictures: PicturePermission,
 ): ImageBitmap? =
     AvatarImageLoader.currentCacheLifetime().let { lifetime ->
-        key(appState, appState.runtimeGeneration, accountRef, legacyUrl, lifetime) {
+        key(appState, appState.runtimeGeneration, accountRef, legacyUrl, lifetime, pictures) {
             val image by rememberRecoverableAvatar(
                 initialImage = AvatarImageLoader.peek(legacyUrl) ?: retained,
                 enabled = legacyUrl != null,
                 awaitCached = { AvatarImageLoader.awaitCached(checkNotNull(legacyUrl), lifetime) },
             ) {
-                AvatarImageLoader.load(checkNotNull(legacyUrl), MediaTrustDomain.Unique, publicUrl = true)
+                loadWhenAllowed(pictures.forOwner(null)) {
+                    val url = checkNotNull(legacyUrl)
+                    AvatarImageLoader.load(url, MediaTrustDomain.Unique, publicUrl = true, allowRemoteFetch = it)
+                }
             }
             image
         }
@@ -210,6 +214,7 @@ private fun rememberLegacyGroupAvatarBytes(
     accountRef: String?,
     legacyUrl: String?,
     encryptedKey: String?,
+    pictures: PicturePermission,
 ): (suspend () -> ByteArray?)? =
     remember(
         appState,
@@ -219,7 +224,9 @@ private fun rememberLegacyGroupAvatarBytes(
         group.groupIdHex,
         legacyUrl,
         encryptedKey,
+        pictures,
     ) {
+        val mayStart = pictures.forOwner(null)
         val runtime = appState.runtimeGeneration
         val lifetime = AvatarImageLoader.currentCacheLifetime()
         val ownsSource = {
@@ -245,11 +252,14 @@ private fun rememberLegacyGroupAvatarBytes(
                                         legacyUrl,
                                         GROUP_AVATAR_MAX_PAYLOAD_BYTES,
                                         publicUrl = true,
+                                        allowRemoteFetch = mayStart,
                                     )
                                         as? AvatarByteFetchResult.Success
                                 )?.bytes
                         } else {
-                            appState.marmotTransfer { downloadGroupBlossomImage(accountRef, group.groupIdHex) }
+                            appState.marmotTransfer {
+                                if (mayStart()) downloadGroupBlossomImage(accountRef, group.groupIdHex) else null
+                            }
                         }
                     },
                 )
@@ -372,25 +382,32 @@ private fun conversationGroupAvatarAsset(
         }?.selectedAvatarAsset
 }
 
-/** Resolves encrypted pixels only within the current owner, runtime, and authoritative image identity. */
+/**
+ * Resolves encrypted pixels only within the current owner, runtime, and authoritative image identity. MDK downloads the
+ * image after two waits, so the chat's permission is asked again right before it starts.
+ */
 @Composable
 internal fun rememberEncryptedGroupAvatar(
     appState: WhiteNoiseAppState,
     group: AppGroupRecordFfi,
     accountRef: String? = appState.activeAccountRef,
     retained: ImageBitmap? = null,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
 ): ImageBitmap? {
     val cacheKey =
-        encryptedGroupAvatarCacheKey(accountRef, group).takeIf { allowRemoteFetch && !group.pendingConfirmation }
-    val image by key(appState, appState.runtimeGeneration, AvatarImageLoader.currentCacheLifetime(), cacheKey) {
+        encryptedGroupAvatarCacheKey(accountRef, group).takeIf { allowRemoteFetch && !group.withholdsPictures }
+    val pictures = rememberChatPictures(appState, accountRef, group.groupIdHex)
+    val lifetime = AvatarImageLoader.currentCacheLifetime()
+    val image by key(appState, appState.runtimeGeneration, lifetime, cacheKey, pictures) {
         rememberRecoverableAvatar(
             initialImage = GroupAvatarImageLoader.peek(cacheKey) ?: retained,
             enabled = cacheKey != null && accountRef != null,
         ) {
-            GroupAvatarImageLoader.load(checkNotNull(cacheKey)) {
-                appState.marmotTransfer {
-                    downloadGroupBlossomImage(checkNotNull(accountRef), group.groupIdHex)
+            loadWhenAllowed(pictures.forOwner(null)) {
+                GroupAvatarImageLoader.load(checkNotNull(cacheKey), allowRemoteFetch = it) { mayStart ->
+                    appState.marmotTransfer {
+                        if (mayStart()) downloadGroupBlossomImage(checkNotNull(accountRef), group.groupIdHex) else null
+                    }
                 }
             }
         }
@@ -424,10 +441,10 @@ internal fun GroupAvatar(
     followedAccount: String? = null,
     // The profile that owns a fallback picture can differ from the monogram seed and the follow badge.
     profileOwner: String? = followedAccount,
-    allowRemoteFetch: Boolean = !group.pendingConfirmation,
+    allowRemoteFetch: Boolean = !group.withholdsPictures,
     openedPeerPicture: ImageBitmap? = null,
 ) {
-    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.pendingConfirmation
+    val effectiveAllowRemoteFetch = allowRemoteFetch && !group.withholdsPictures
     val compatibility =
         if (retainCompatibility && durableAvatar == null) {
             LocalPreparedGroupAvatarPixels.current
@@ -482,5 +499,6 @@ internal fun GroupAvatar(
             },
         followedAccount = followedAccount,
         allowRemoteFetch = effectiveAllowRemoteFetch,
+        permission = presentation.permission,
     )
 }
