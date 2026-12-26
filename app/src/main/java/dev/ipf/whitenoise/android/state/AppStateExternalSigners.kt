@@ -37,6 +37,7 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
         migrateLegacyAmberBindingsSafely(emptyList())
         return
     }
+    finishNativeStart()
     val remote = restoreRemoteSignerAccounts(externalAccounts)
     val amberAccounts = externalAccounts.filter { it.accountIdHex !in remote }
     migrateLegacyAmberBindingsSafely(amberAccounts.map(AccountSummaryFfi::accountIdHex))

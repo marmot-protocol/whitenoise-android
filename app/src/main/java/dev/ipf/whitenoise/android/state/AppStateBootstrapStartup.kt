@@ -1,11 +1,17 @@
+@file:Suppress("TooManyFunctions") // Cohesive startup bootstrap and post-start completion helpers.
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
 import dev.ipf.whitenoise.android.notifications.renameNotificationChannels
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -88,7 +94,8 @@ private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpBeforeSync(): Boolean
 /**
  * Runs local migrations, voice-draft eviction resume, draft editor reconciliation, and external
  * signer re-registration concurrently, then joins all four before activating the account so
- * AppPhase.Ready never exposes unreconciled drafts or an unregistered signer.
+ * AppPhase.Ready never exposes unreconciled drafts. External-signer restoration follows native startup and
+ * settles before the account opens.
  */
 internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedAccounts: List<AccountSummaryFfi>) {
     coroutineScope {
@@ -208,8 +215,7 @@ internal suspend fun WhiteNoiseAppState.activateStartupAccount(
             }
         }
     }
-    val blocked = checkNotNull(blockedSelection) { "startup account activation did not complete" }
-    if (accountSwitchHandoff.isCurrent(blocked)) {
+    if (blockedSelection?.let(accountSwitchHandoff::isCurrent) == true) {
         if (wipeCleanupBlocked) throw AccountWipeCleanupPending()
         completeStartupWithoutAccount()
     } else {
@@ -231,8 +237,47 @@ private fun WhiteNoiseAppState.startupTargetIsAvailable(
             (!requireSigning || (it.isSignedInSigningAccount() && accountSetup.eligible(it)))
     }
 
+/**
+ * Whether startup ends on a screen of the current accounts. An account setup is one in every phase. Chats already open
+ * before native start ended are none when that start signed their account out.
+ */
 private fun WhiteNoiseAppState.startupLandingPublished(): Boolean =
-    when (phase) {
-        AppPhase.Ready, AppPhase.Onboarding -> true
-        else -> accountSetup.controller != null
+    accountSetup.controller != null ||
+        when (phase) {
+            AppPhase.Ready -> accounts.none { it.label == activeAccountRef && it.signedOut }
+            else -> phase == AppPhase.Onboarding
+        }
+
+/**
+ * Logs why startup failed and closes an account setup opened meanwhile. It is drawn above every phase, so it would
+ * hide the error and Retry, and its runtime is closed. A cancelled startup may leave its runtime, and so the setup.
+ */
+internal suspend fun WhiteNoiseAppState.leaveSetupOfFailedStartup(error: Throwable) {
+    if (error is CancellationException) return
+    appStateDebug(error) { "bootstrap failed: ${error.readableMessage()}" }
+    // An account still being opened, an in-flight sign-in, or a typed sign-up form would otherwise land over the error
+    // or reappear when Retry moves the phase back to Bootstrapping.
+    accountSwitchHandoff.beginRequest()
+    withContext(NonCancellable) { accountSetup.close() }
+}
+
+/** Finishes native start and leaves an account it ended before waiting for the notification receiver. */
+internal suspend fun WhiteNoiseAppState.completeStartupAfterNativeStart() {
+    finishNativeStart()
+    val left = leaveAccountEndedByNativeStart(::refreshAccountSnapshot, ::completeStartupAfterNativeStart)
+    if (!left) completeReceiverGatedStartup()
+}
+
+/**
+ * Starts or joins bootstrap and returns once the app left [AppPhase.Bootstrapping], without waiting for native start.
+ * Stored chats are readable from then on. Returning or cancelling only ends this wait, never the bootstrap itself.
+ */
+internal suspend fun WhiteNoiseAppState.awaitLocalReady() =
+    coroutineScope {
+        val bootstrap = launch { bootstrap() }
+        // Polled: a process without a visible screen may not deliver snapshot change notifications.
+        while (phase == AppPhase.Bootstrapping && !bootstrap.isCompleted) delay(LOCAL_READY_POLL_MILLIS)
+        bootstrap.cancel()
     }
+
+private const val LOCAL_READY_POLL_MILLIS = 16L

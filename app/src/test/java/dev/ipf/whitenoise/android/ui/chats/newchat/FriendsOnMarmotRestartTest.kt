@@ -104,6 +104,26 @@ class FriendsOnMarmotRestartTest {
             assertEquals("the restarted app runs one check", 1, native.refreshes)
         }
 
+    /** A bounded bootstrap wait can end with native start still running, which the Worker must not outrun. */
+    @Test
+    fun aCheckWaitsWhileNativeStartIsUnresolved() =
+        runMainLooperTest {
+            val app = startProcess()
+            val receipt = FriendsOnMarmotRequest.new()
+            requests.write(OWNER_SCOPE, receipt)
+            val start = app.nativeStart.launched()
+
+            assertEquals(Result.retry(), worker(receipt.token).doWork())
+            assertEquals(receipt, requests.read(OWNER_SCOPE))
+            assertEquals(0, native.refreshes)
+
+            start.complete(kotlin.Result.success(Unit))
+            app.nativeStart.finish()
+            native.answers = listOf(follow(1, READY))
+            assertEquals(Result.success(), worker(receipt.token).doWork())
+            assertEquals(1, native.refreshes)
+        }
+
     /** A process ready for its signed-in account, installed as the one the Worker finds. */
     private fun startProcess(): WhiteNoiseAppState =
         WhiteNoiseAppState(

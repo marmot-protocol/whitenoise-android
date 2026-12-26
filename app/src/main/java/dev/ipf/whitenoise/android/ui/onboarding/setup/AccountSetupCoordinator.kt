@@ -237,7 +237,11 @@ internal class AccountSetupCoordinator(
     /** Leaves publications intact and returns to the previous usable account or sign-in screen. */
     suspend fun later() {
         close()
+        val runtime = app.captureHostPerformanceRuntimeOwner()?.runtime
         app.refreshAccounts()
+        // A start that failed during the read closed this runtime, and its error and Retry stay on screen.
+        val replaced = app.captureHostPerformanceRuntimeOwner()?.runtime !== runtime
+        if (replaced || app.phase is AppPhase.Failed || controller != null) return
         val returnToOnboarding = app.activeAccountRef == null || app.firstRunChats.nickname != null
         onPhaseChange(if (returnToOnboarding) AppPhase.Onboarding else AppPhase.Ready)
     }
@@ -275,7 +279,7 @@ internal class AccountSetupCoordinator(
                 val isMountCurrent = {
                     generation == token &&
                         app.runtimeGeneration == runtimeGeneration &&
-                        app.marmot() === runtime &&
+                        app.marmotOrNull() === runtime &&
                         mayMount()
                 }
                 val client = mountClient(owner, account, isMountCurrent, replaceSavedDiscovery)
@@ -306,7 +310,9 @@ internal class AccountSetupCoordinator(
                             )
                         },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
-                if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
+                if (app.phase == AppPhase.Bootstrapping || app.phase is AppPhase.Failed) {
+                    onPhaseChange(AppPhase.Onboarding)
+                }
             }
             controller?.reconnect()
         }
@@ -377,7 +383,7 @@ internal class AccountSetupCoordinator(
                     shouldActivate = {
                         generation == token &&
                             app.runtimeGeneration == owner.epoch &&
-                            app.marmot() === owner.runtime
+                            app.marmotOrNull() === owner.runtime
                     },
                     expectedSelection = selection,
                     onActivated = { onPhaseChange(AppPhase.Ready) },
@@ -533,7 +539,7 @@ private suspend fun AccountSetupCoordinator.runLiveSetupRouteCheck(
 private fun WhiteNoiseAppState.setupRuntimeOwner() = SetupRuntimeOwner(marmot(), runtimeGeneration)
 
 private fun WhiteNoiseAppState.requireSetupOwner(owner: SetupRuntimeOwner) {
-    if (runtimeGeneration != owner.epoch || marmot() !== owner.runtime) {
+    if (runtimeGeneration != owner.epoch || marmotOrNull() !== owner.runtime) {
         throw CancellationException("Setup runtime was replaced")
     }
 }

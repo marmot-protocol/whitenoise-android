@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
@@ -23,7 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Actual rendered sheet callbacks cross a held native local-row boundary, never an assigned fake active profile. */
@@ -47,6 +50,95 @@ class ProfileSwitcherNativeDeliveryTest {
     @Test fun callbackOnlyRecompositionUsesCurrentCompletion() = heldSelection(Mode.Callback)
 
     @Test fun newerRowSelectionSupersedesHeldNativeTarget() = heldSelection(Mode.Supersede)
+
+    @Test
+    fun nativeStartupHidesTheEndedAccountWithoutCancelingTheChosenProfile() {
+        startupHidesPicker(disposeAfterTimeout = false)
+    }
+
+    @Test
+    fun delayedSheetDisposalAfterStartupTimeoutPreservesTheChosenProfile() {
+        startupHidesPicker(disposeAfterTimeout = true)
+    }
+
+    private fun startupHidesPicker(disposeAfterTimeout: Boolean) {
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val fallbackReads = AtomicInteger()
+        startupWithHeldSelection(held, release, fallbackReads).use { fixture ->
+            val app = fixture.appState
+            var delayDisposal by mutableStateOf(disposeAfterTimeout)
+            var oldSheetCompletions = 0
+            try {
+                app.launchMutation { app.bootstrap() }
+                composeRule.setUiOtherContent {
+                    if ((delayDisposal || app.phase == AppPhase.Ready) && app.activeAccountRef == A.label) {
+                        AccountSelectorSheet(
+                            app,
+                            onDismiss = {},
+                            onAddAccount = {},
+                            onAccountSwitched = { oldSheetCompletions++ },
+                        )
+                    }
+                }
+                composeRule.waitUntil(5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    app.phase == AppPhase.Ready
+                }
+                val target = composeRule.onNodeWithTag("profile_switcher.profile.b")
+                target.performClick()
+                composeRule.waitUntil(5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    held.count == 0L
+                }
+                if (disposeAfterTimeout) fixture.bootstrapActionableTimeoutMillis = 1L
+                fixture.allowRuntimeStart()
+                composeRule.waitUntil(5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    if (disposeAfterTimeout) app.phase is AppPhase.Failed else app.phase == AppPhase.Bootstrapping
+                }
+                composeRule.runOnIdle { delayDisposal = false }
+                composeRule.waitForIdle()
+                target.assertDoesNotExist()
+                release.countDown()
+                composeRule.waitUntil(5_000) {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    app.bootstrapCompleted
+                }
+                assertEquals(AppPhase.Ready, app.phase)
+                assertEquals(B.label, app.activeAccountRef)
+                assertEquals(0, fallbackReads.get())
+                assertEquals(0, oldSheetCompletions)
+            } finally {
+                fixture.allowRuntimeStart()
+                release.countDown()
+            }
+        }
+    }
+
+    /** Native startup ends A while the picker holds B's rows and C remains the default successor. */
+    private fun startupWithHeldSelection(
+        held: CountDownLatch,
+        release: CountDownLatch,
+        fallbackReads: AtomicInteger,
+    ): NotificationBootstrapTestFixture {
+        val accounts = CopyOnWriteArrayList(listOf(A, C, B))
+        return NotificationBootstrapTestFixture(
+            ApplicationProvider.getApplicationContext<Application>(),
+            accounts = accounts,
+            initiallyBlockRuntimeStartSynchronously = true,
+            emitStartupNotification = false,
+            onRuntimeStart = { accounts[0] = A.copy(signedOut = true) },
+            onPresentedChatList = { label ->
+                if (label == B.label) {
+                    held.countDown()
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                if (label == C.label) fallbackReads.incrementAndGet()
+                emptyList()
+            },
+        )
+    }
 
     /** Holds the synchronous FFI read on native IO, then waits for the production request's terminal fence. */
     @Suppress("LongMethod", "CyclomaticComplexMethod")

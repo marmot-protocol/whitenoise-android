@@ -45,7 +45,7 @@ internal class AppProfileSignUp(
 
     private fun ownsCreatingRuntime(summary: AccountSummaryFfi): Boolean {
         val owner = creatingRuntimes[summary] ?: return false
-        return appState.runtimeGeneration == owner.epoch && appState.marmot() === owner.native
+        return appState.runtimeGeneration == owner.epoch && appState.marmotOrNull() === owner.native
     }
 
     /**
@@ -57,14 +57,17 @@ internal class AppProfileSignUp(
         initialProfile: UserProfileMetadataFfi? = null,
         selectedRelaysOnly: Boolean = false,
     ): AccountSummaryFfi {
-        val owner = CreatingRuntime(appState.marmot(), appState.runtimeGeneration)
+        val runtime =
+            appState.marmotOrNull()
+                ?: throw kotlinx.coroutines.CancellationException("Creating runtime was closed")
+        val owner = CreatingRuntime(runtime, appState.runtimeGeneration)
         return appState.withCurrentAccountLifetime {
-            val runtimeCurrent = appState.runtimeGeneration == owner.epoch && appState.marmot() === owner.native
-            if (!runtimeCurrent) throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
-            if (expectedOwner.runtime != owner.epoch ||
-                expectedOwner.accountRef != appState.activeAccountRef ||
-                !appState.accountSession.handoff.isCurrent(expectedOwner.selection)
-            ) {
+            val runtimeCurrent = appState.runtimeGeneration == owner.epoch && appState.marmotOrNull() === owner.native
+            val ownerCurrent =
+                expectedOwner.runtime == owner.epoch &&
+                    expectedOwner.accountRef == appState.activeAccountRef &&
+                    appState.accountSession.handoff.isCurrent(expectedOwner.selection)
+            if (!runtimeCurrent || !ownerCurrent) {
                 throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
             }
             val knownAccounts = appState.accounts.mapTo(HashSet(), AccountSummaryFfi::label)
@@ -95,9 +98,12 @@ internal class AppProfileSignUp(
     var pending by mutableStateOf<SignUpController?>(null)
         private set
 
-    /** An accepted but unfinished form remains visible even after bootstrap resumes Ready. */
+    /**
+     * An accepted but unfinished form remains visible even after bootstrap resumes Ready. A failed startup shows its
+     * error and Retry instead, because no account can be created without a runtime.
+     */
     val forPresentation: SignUpController?
-        get() = pending?.takeIf { it.canPresent() }
+        get() = pending?.takeIf { it.canPresent() && appState.phase !is AppPhase.Failed }
 
     /**
      * Opens a draft without native work, preserving busy or still-owned existing attempts. Every creation attempt the

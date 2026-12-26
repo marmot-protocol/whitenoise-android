@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.accountShowsUnreadDot
 import dev.ipf.whitenoise.android.state.confirmedUnreadCountForAccount
+import dev.ipf.whitenoise.android.state.endedStartupChatsHidden
 import dev.ipf.whitenoise.android.state.recoverSavedProfileSetup
 import dev.ipf.whitenoise.android.ui.common.AccountActionColors
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseModalBottomSheet
@@ -114,7 +115,7 @@ internal fun AccountSelectorSheet(
 ) {
     val runtime = appState.runtimeGeneration
     val sourceAccount = appState.activeAccountRef
-    val selection = remember(appState, runtime, sourceAccount) { ProfileSwitcherSelection() }
+    val selection = rememberProfileSwitcherSelection(appState, runtime, sourceAccount)
     val dismiss by rememberUpdatedState(onDismiss)
     val switched by rememberUpdatedState(onAccountSwitched)
     val add by rememberUpdatedState(onAddAccount)
@@ -145,7 +146,6 @@ internal fun AccountSelectorSheet(
             }
         }
     }
-    DisposableEffect(selection) { onDispose { selection.close() } }
     LaunchedEffect(appState.signOutInProgress, appState.wipeInProgress, appState.retainedAccountReactivationRef) {
         if (appState.profileSwitcherBlocked()) close()
     }
@@ -208,6 +208,27 @@ internal fun AccountSelectorSheet(
             onDismiss = { if (recovery == request) recovery = null },
         )
     }
+}
+
+/** Keeps a choice in flight if startup removes the sheet while leaving its account and runtime current. */
+@Composable
+private fun rememberProfileSwitcherSelection(
+    appState: WhiteNoiseAppState,
+    runtime: Int,
+    sourceAccount: String?,
+): ProfileSwitcherSelection {
+    val selection = remember(appState, runtime, sourceAccount) { ProfileSwitcherSelection() }
+    DisposableEffect(selection) {
+        onDispose {
+            selection.detach(
+                preservePending =
+                    appState.endedStartupChatsHidden &&
+                        appState.activeAccountRef == sourceAccount &&
+                        appState.runtimeGeneration == runtime,
+            )
+        }
+    }
+    return selection
 }
 
 /** Maintains the cached selector rows while refreshing account inventory for the current runtime. */

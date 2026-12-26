@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.awaitLocalReady
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -33,11 +34,16 @@ class ConversationWidgetTapActivity : ComponentActivity() {
 
 /**
  * The app state a tap validates against. While the app is still starting, whether this tap created its state or a
- * launch already under way did, the tap joins the same bootstrap the main screen runs and waits a bounded time for
- * it, so a tap made before the app had started still reaches its chat.
+ * launch already under way did, the tap joins the same bootstrap the main screen runs and waits a bounded time until
+ * stored chats are ready, so a tap made before the app had started still reaches its chat.
  */
 private suspend fun WhiteNoiseApplication.started(): WhiteNoiseAppState {
     val state = appState
-    if (state.phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) { state.bootstrap() }
+    state.awaitWidgetTapReadiness()
     return state
+}
+
+/** Waits a bounded time for the local state a tap validates against, not for native start. */
+internal suspend fun WhiteNoiseAppState.awaitWidgetTapReadiness() {
+    if (phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) { awaitLocalReady() }
 }

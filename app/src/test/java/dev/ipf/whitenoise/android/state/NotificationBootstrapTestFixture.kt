@@ -123,7 +123,7 @@ internal class NotificationBootstrapTestFixture(
     delayFirstNotificationDispatchAfterRuntimeStart: Boolean = false,
     receiverTimeoutMillis: Long = 100L,
     pushWakeNowMs: () -> Long = System::currentTimeMillis,
-    bootstrapActionableTimeoutMillis: Long = 15_000L,
+    var bootstrapActionableTimeoutMillis: Long = 15_000L,
     notificationUsersHaveDisplayNames: Boolean = true,
     notificationReceiverHasDisplayName: Boolean = notificationUsersHaveDisplayNames,
     private val localDisplayName: String? = "Alice",
@@ -150,6 +150,7 @@ internal class NotificationBootstrapTestFixture(
     private val onCreateIdentity: (() -> AccountSummaryFfi)? = null,
     private val onRuntimeStart: (() -> Unit)? = null,
     private val onListAccountsAfterStart: (() -> Unit)? = null,
+    private val onListAccounts: (() -> Unit)? = null,
     private val onUserProfile: ((accountIdHex: String) -> UserProfileMetadataFfi?)? = null,
     private val onChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
     private val onPresentedChatList: ((accountRef: String) -> List<ChatListRowFfi>)? = null,
@@ -244,6 +245,12 @@ internal class NotificationBootstrapTestFixture(
     val directChatListCalls = AtomicInteger(0)
     val memberProjectionCalls = AtomicInteger(0)
     val signerRegistrationCalls = AtomicInteger(0)
+
+    /** What MDK does with a new signer: it asks for the key first. */
+    var onSignerRegistration: (ExternalAccountSignerFfi) -> Unit = { it.publicKey() }
+
+    /** Read after native start, and only when logs from an earlier answer still need deleting. */
+    var onAuditLogFiles: () -> List<Any> = { unsupportedMarmot("auditLogFiles") }
     val registeredExternalSigners = ConcurrentHashMap<String, ExternalAccountSignerFfi>()
     val signInRequests = CopyOnWriteArrayList<String>()
     val markReadRequests = CopyOnWriteArrayList<Triple<String, String, String>>()
@@ -369,6 +376,7 @@ internal class NotificationBootstrapTestFixture(
                     onAuditLogSettings?.invoke()
                     AuditLogSettingsFfi(enabled = false)
                 }
+                "auditLogFiles" -> onAuditLogFiles()
                 "subscribeEvents" -> openRuntimeEventSubscription()
                 "chatNotificationSettings" ->
                     onChatNotificationSettings?.invoke(arguments.str(0), arguments.str(1))
@@ -440,6 +448,7 @@ internal class NotificationBootstrapTestFixture(
                 }
                 "createIdentity" -> checkNotNull(onCreateIdentity) { "Unexpected identity creation" }.invoke()
                 "listAccounts" -> {
+                    onListAccounts?.invoke()
                     if (runtimeStarted.get()) onListAccountsAfterStart?.invoke()
                     accounts.toList()
                 }
@@ -526,6 +535,7 @@ internal class NotificationBootstrapTestFixture(
                     val accountRef = arguments?.getOrNull(0) as? String
                     val signer = arguments?.getOrNull(1) as? ExternalAccountSignerFfi
                     if (accountRef != null && signer != null) registeredExternalSigners[accountRef] = signer
+                    signer?.let(onSignerRegistration)
                 }
                 "signOut" -> {
                     onSignOutAccount?.invoke(arguments.str(0))
@@ -584,7 +594,7 @@ internal class NotificationBootstrapTestFixture(
             pushWakeNowMs = pushWakeNowMs,
             pushWakeStorageDispatcher = pushWakeStorageDispatcher,
             schedulePushWakeRecovery = schedulePushWakeRecovery,
-            bootstrapActionableTimeoutMillis = { bootstrapActionableTimeoutMillis },
+            bootstrapActionableTimeoutMillis = { this.bootstrapActionableTimeoutMillis },
             nativePushFallbackPlatform = nativePushFallbackPlatform,
             appLockPersistenceDispatcher = Dispatchers.Unconfined,
             pushServerConfigProvider = pushServerConfigProvider,

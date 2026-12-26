@@ -96,9 +96,11 @@ class NotificationTapBindingCoverageTest {
         assertTrue("every tap goes through the shared check", "widgetTapIntent(" in activity)
         val started = activity.functionBody("started")
         assertFalse("an app state that exists may still be starting", "initializedAppState()" in started)
-        val startingWait = "if (state.phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {"
-        assertTrue("a tap made while the app starts waits for that start", startingWait in started)
-        assertTrue("the wait joins the app's own bootstrap", "state.bootstrap()" in started)
+        assertTrue("the tap awaits widget readiness on the app state", "state.awaitWidgetTapReadiness()" in started)
+        val readiness = activity.functionBody("awaitWidgetTapReadiness")
+        val startingWait =
+            "if (phase == AppPhase.Bootstrapping) withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) { awaitLocalReady() }"
+        assertTrue("a tap made while the app starts waits for local readiness", startingWait in readiness)
     }
 
     /** Internal MainActivity actions require valid NotificationTapTokens; bare/malformed pins are ignored (#5135). */
