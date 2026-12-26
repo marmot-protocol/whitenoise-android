@@ -9,6 +9,8 @@ import dev.ipf.whitenoise.android.media.editor.EditorPixelSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,6 +49,8 @@ class IdentityImageCropStepCoverageTest {
                     val heightPx = (rect.bottom - rect.top) * size.height
                     assertEquals("$step must keep the selection square", widthPx, heightPx, PIXEL_TOLERANCE)
                     val changed = next.shows(size) != crop.shows(size)
+                    val offered = crop.steppedOrNull(step, size)
+                    assertEquals("$step must be offered exactly when it changes", next.takeIf { changed }, offered)
                     assertEquals("$step availability must match its effect", crop.canStep(step, size), changed)
                     crop = next
                 }
@@ -73,6 +77,19 @@ class IdentityImageCropStepCoverageTest {
         }
     }
 
+    /** A move offered while zoomed in, taken after zooming out pressed the picture against that edge, is no step. */
+    @Test fun aMoveThatOnlyPullsBackAStaleFocusIsNotAStep() {
+        val size = EditorPixelSize(SOURCE_LONG, SOURCE_SHORT)
+        var crop = IdentityImageCrop(zoom = START_ZOOM)
+        repeat(MAX_TAPS_TO_CLAMP) { crop = crop.steppedOrNull(IdentityImageCropStep.MoveLeft, size) ?: crop }
+        val zoomedOut = crop.zoomedBy(1f / START_ZOOM)
+        val rect = zoomedOut.rectFor(size)
+        assertTrue("zooming out must leave the focus past the edge", zoomedOut.focusX > (rect.left + rect.right) / 2)
+        assertNotEquals(zoomedOut, zoomedOut.stepped(IdentityImageCropStep.MoveLeft, size))
+        assertNull("pulling the focus back is no move", zoomedOut.steppedOrNull(IdentityImageCropStep.MoveLeft, size))
+        assertNotNull("the other way still moves", zoomedOut.steppedOrNull(IdentityImageCropStep.MoveRight, size))
+    }
+
     /** A move takes the picture the way its arrow points on screen under every quarter turn, a tenth of the mask. */
     @Test fun movesFollowTheScreenUnderEveryTurn() {
         val size = EditorPixelSize(SOURCE_LONG, SOURCE_SHORT)
@@ -97,7 +114,8 @@ class IdentityImageCropStepCoverageTest {
     /** Each step has its own label and control tag, a zoom step announces the new zoom and a move its direction. */
     @Test fun everyStepIsNamedAndAnnouncesItsResult() {
         val steps = IdentityImageCropStep.entries
-        assertEquals(steps.size, steps.map { resources.getString(it.label) }.filter { it.isNotBlank() }.toSet().size)
+        val labels = steps.map { resources.getString(it.label) }.filter { it.isNotBlank() }.toSet()
+        assertEquals(steps.size, labels.size)
         assertEquals(steps.size, steps.map { it.testTag }.toSet().size)
         val zoomedIn = IdentityImageCrop.Centered.stepped(IdentityImageCropStep.ZoomIn, SOURCES.first())
         assertEquals(

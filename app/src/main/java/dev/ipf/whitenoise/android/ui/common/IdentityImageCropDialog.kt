@@ -140,7 +140,7 @@ internal fun IdentityImageCropDialog(
                     shape = shape,
                     crop = crop,
                     onCrop = { transform -> crop = transform(crop) },
-                    onStep = { step -> crop.stepped(step, sourceSize).takeIf { it != crop }?.also { crop = it } },
+                    onStep = { step -> crop.steppedOrNull(step, sourceSize)?.also { crop = it } },
                     onRotate = { crop = crop.rotatedClockwise() },
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                 )
@@ -209,13 +209,12 @@ private fun IdentityImageCropEditor(
                     },
             )
         },
-        controls = { placement ->
+        controls = {
             IdentityImageCropControls(
                 crop = crop,
                 sourceSize = sourceSize,
                 onStep = { step -> onStep(step)?.let { announceStep(step, it, false) } },
                 onRotate = onRotate,
-                modifier = placement,
             )
         },
     )

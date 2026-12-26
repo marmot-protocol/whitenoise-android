@@ -140,6 +140,24 @@ class IdentityImageCropDialogTest {
         assertEquals(listOf(string(R.string.identity_crop_moved_up)), announcements(accessibility))
     }
 
+    /** A move TalkBack offered before zooming out, taken once the picture already rests on that edge, does nothing. */
+    @Test fun staleMoveAfterZoomingOutChangesAndAnnouncesNothing() {
+        val accessibility = enableAccessibility()
+        val confirmed = show()
+        repeat(2) { composeRule.onNodeWithTag("identity_crop.zoom_in").performClick() }
+        repeat(STALE_MOVES) { composeRule.onNodeWithTag("identity_crop.move_left").performClick() }
+        val moveLeft = areaAction(R.string.identity_crop_move_left)
+        repeat(2) { composeRule.onNodeWithTag("identity_crop.zoom_out").performClick() }
+        composeRule.waitForIdle()
+        val heard = announcements(accessibility).size
+        composeRule.runOnIdle { moveLeft.action() }
+        composeRule.onNodeWithTag("identity_crop.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals("a step that moved nothing must not be announced", heard, announcements(accessibility).size)
+        val crop = requireNotNull(confirmed.value) { "the surface must confirm a crop" }
+        assertTrue("the focus must stay where zooming out left it, was ${crop.focusX}", crop.focusX > RIGHT_BOUND_FOCUS)
+    }
+
     /** A button announces its result every time, even when it repeats, so each tap is confirmed. */
     @Test fun buttonsAnnounceEachResultEvenWhenItRepeats() {
         val accessibility = enableAccessibility()
@@ -180,6 +198,19 @@ class IdentityImageCropDialogTest {
             assertTrue("$tag must sit beside the crop", bounds(tag).left >= crop.right)
         }
         assertTrue("the crop must fill the height under the app bar, was $crop", crop.height >= WIDE_CROP_MIN)
+    }
+
+    /** A short, narrow split-screen window keeps the controls under the crop, which leaves the crop larger. */
+    @Test
+    @Config(qualifiers = "en-w320dp-h380dp-mdpi")
+    fun shortNarrowWindowKeepsTheControlsUnderTheCrop() {
+        show()
+        val crop = bounds("identity_crop.canvas")
+        (IdentityImageCropStep.entries.map { it.testTag } + "identity_crop.rotate").forEach { tag ->
+            composeRule.onNodeWithTag(tag).assertIsDisplayed()
+            assertTrue("$tag must sit under the crop", bounds(tag).top >= crop.bottom)
+        }
+        assertTrue("the crop must stay large enough to frame a face, was $crop", crop.width >= COMPACT_CROP_MIN)
     }
 
     /** Turning the picture is carried into the published crop. */
@@ -301,8 +332,10 @@ class IdentityImageCropDialogTest {
     /** A node's bounds in the dialog's window. */
     private fun bounds(tag: String): Rect = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
+    /** The application context the dialog renders in. */
     private fun context(): Context = ApplicationProvider.getApplicationContext()
 
+    /** The English text of string resource [id]. */
     private fun string(id: Int): String = context().getString(id)
 
     /** The zoom as the crop area states it. */
@@ -339,6 +372,12 @@ class IdentityImageCropDialogTest {
 
         /** More moves than a 2:1 picture's crop needs to reach its edge, five tenths of the mask from the centre. */
         const val MOVES_PAST_EDGE = 8
+
+        /** Moves that carry a crop zoomed in twice most of the way to its edge, past where a 100% crop could sit. */
+        const val STALE_MOVES = 9
+
+        /** The crop's side in a 320 by 380 window with the controls under it, less some room for the app bar. */
+        const val COMPACT_CROP_MIN = 120f
 
         /** More zoom steps than reach the largest zoom, about ten. */
         const val ZOOM_STEPS_PAST_MAX = 12
