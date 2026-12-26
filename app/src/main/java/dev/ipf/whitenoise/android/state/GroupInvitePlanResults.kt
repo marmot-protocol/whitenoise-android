@@ -19,6 +19,7 @@ internal typealias GroupPlanInviteWriter =
 
 class GroupPlanInviteAdmission internal constructor(
     internal val stillWanted: () -> Boolean,
+    internal val maySend: () -> Boolean = stillWanted,
     internal val recheckBeforeAcknowledgement: suspend () -> Boolean,
 )
 
@@ -48,7 +49,7 @@ internal suspend fun WhiteNoiseAppState.inviteGroupMembersWithPlan(
         recheckBeforeAcknowledgement = admission.recheckBeforeAcknowledgement,
     ) {
         marmotIo(MarmotTraceSection.INVITE_MEMBERS) {
-            if (!isAdmittedGroupChange() && !admission.stillWanted()) {
+            if (!isAdmittedGroupChange() && !admission.maySend()) {
                 throw CancellationException("Group roster owner changed")
             }
             inviteMembersWithPlan(account, groupId, members, admins)

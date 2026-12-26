@@ -1230,6 +1230,7 @@
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
     <string name="toast_group_member_changes_busy">Odota, että jäsenmuutos valmistuu.</string>
     <string name="toast_group_member_change_unconfirmed">Muutosta ei ole vahvistettu. Päivitä jäsenluettelo ennen uutta yritystä.</string>
+    <string name="toast_member_change_check_group">Tarkista ennen uutta yritystä: %1$s (tili: %2$s).</string>
     <string name="toast_keep_one_admin">Säilytä yksi ylläpitäjä</string>
     <string name="toast_promote_before_removing_admin">Ylennä toinen jäsen ylläpitäjäksi ennen kuin poistat tältä ylläpitäjän oikeudet.</string>
     <string name="toast_admin_added">Ylläpitäjä lisätty</string>

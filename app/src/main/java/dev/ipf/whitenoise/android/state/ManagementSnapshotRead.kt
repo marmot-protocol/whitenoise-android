@@ -17,7 +17,6 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
     val rosterGeneration = memberRosterRefreshGeneration.capture()
     val runtimeGeneration = appState.runtimeGeneration
     val groupId = group.groupIdHex
-    val activeAccount = appState.activeAccountRef
     val startingGroup = group
     val refreshed =
         runCatchingCancellable { groupSnapshotReader(account, groupId) }.getOrElse {
@@ -35,7 +34,7 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
         val superseded = mutationPresentation.groupAuthorityEpoch != authorityEpoch || group != startingGroup
         result =
             when {
-                !ownsManagementRead(account, groupId, activeAccount, runtimeGeneration) ->
+                !ownsManagementRead(account, groupId, runtimeGeneration) ->
                     ManagementSnapshotRead.UNAVAILABLE
                 superseded || !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ->
                     ManagementSnapshotRead.SUPERSEDED
@@ -45,7 +44,7 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
             }
     }
     return if (result == ManagementSnapshotRead.SUPERSEDED &&
-        !ownsManagementRead(account, groupId, activeAccount, runtimeGeneration)
+        !ownsManagementRead(account, groupId, runtimeGeneration)
     ) {
         ManagementSnapshotRead.UNAVAILABLE
     } else {
@@ -82,11 +81,9 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
 private fun ConversationController.ownsManagementRead(
     account: String,
     groupId: String,
-    activeAccount: String?,
     runtimeGeneration: Int,
 ): Boolean =
     !controllerCleared &&
         !isAccountTeardownRequested() &&
         appState.runtimeGeneration == runtimeGeneration &&
-        appState.activeAccountRef == activeAccount &&
         matchesConversation(account, groupId)

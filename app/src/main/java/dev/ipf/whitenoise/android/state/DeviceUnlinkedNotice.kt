@@ -39,6 +39,7 @@ internal suspend fun WhiteNoiseAppState.presentDeviceUnlinked(
     copy: Long = accountSession.copyLifetimes.capture(accountRef),
     cleanup: UnlinkedAccountCleanup? = null,
 ) {
+    if (accountSession.copyLifetimes.isCurrent(accountRef, copy)) endAccountMemberChanges(accountRef)
     val name = accounts.firstOrNull { it.label == accountRef }?.accountIdHex?.let(::unlinkedAccountName)
     if (startUnlinkedAccountWipeIfChosen(accountRef, copy, name, cleanup)) return
     // With the setting off the user keeps the account, so turning it on later leaves it. With it on, the user kept
@@ -105,12 +106,17 @@ internal fun WhiteNoiseAppState.startUnlinkedAccountCleanup(
     dispatcher: CoroutineDispatcher,
     start: CoroutineStart = CoroutineStart.DEFAULT,
 ): UnlinkedAccountCleanup {
+    // Fence any held confirmed member change immediately, even before the main-thread handler runs.
+    if (accountSession.copyLifetimes.isCurrent(accountRef, copy)) {
+        accountSession.memberChangeLifetimes.copyRemoved(accountRef) {}
+    }
     val listed =
         mutationsScope.async(dispatcher, start) {
             readWithRetries { runCatchingCancellable { refreshAccounts() }.isSuccess }
         }
     val done =
         mutationsScope.launch(dispatcher, start) {
+            if (accountSession.copyLifetimes.isCurrent(accountRef, copy)) endAccountMemberChanges(accountRef)
             clearUnlinkedAccountNotifications(accountRef, copy, listed.await())
         }
     return UnlinkedAccountCleanup(listed, done)

@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
+import dev.ipf.whitenoise.android.state.reportHiddenMemberChangeFailure
 import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -82,6 +84,100 @@ class RootToastSnackbarTest {
         }
         composeRule.runOnIdle { state.presentText(AppText.Plain("Saved")) }
         composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        composeRule.runOnIdle { assertNull(state.toast) }
+    }
+
+    /** Two identical queued hidden failure notices each trigger a snackbar before a third distinct notice shows. */
+    @Test fun identicalQueuedHiddenFailureNoticesEachShowSnackbar() {
+        val state = emptyAppState()
+        val host = SnackbarHostState()
+        val account = requireNotNull(state.activeAccountRef)
+        composeRule.setContent {
+            RootToastSnackbarEffect(state, host, retryLabel = "Retry", onScreen = MutableStateFlow(true))
+        }
+        composeRule.runOnIdle {
+            state.reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_update_admin, listOf("Group A")) {
+                true
+            }
+            state.reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_update_admin, listOf("Group A")) {
+                true
+            }
+            state.reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_remove_member, listOf("Group B")) {
+                true
+            }
+        }
+        val firstMessage = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).visuals.message }
+        composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        val secondMessage = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).visuals.message }
+        assertEquals(firstMessage, secondMessage)
+        composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        val thirdMessage = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).visuals.message }
+        assertTrue(thirdMessage.contains("Group B"))
+        composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        composeRule.runOnIdle {
+            assertNull(host.currentSnackbarData)
+            assertNull(state.toast)
+        }
+    }
+
+    /** Saturating the hidden failure queue preserves every overflowed account and group in arrival order. */
+    @Test fun queueSaturationPreservesEveryAffectedAccountAndGroupInOverflowNotice() {
+        val state = emptyAppState()
+        val host = SnackbarHostState()
+        val account = requireNotNull(state.activeAccountRef)
+        val otherAccount = "backup-account"
+        val thirdAccount = "third-account"
+        composeRule.setContent {
+            RootToastSnackbarEffect(state, host, retryLabel = "Retry", onScreen = MutableStateFlow(true))
+        }
+        composeRule.runOnIdle {
+            for (index in 0..16) {
+                state.reportHiddenMemberChangeFailure(
+                    account,
+                    R.string.toast_couldnt_remove_member,
+                    listOf("Group $index"),
+                ) { true }
+            }
+            state.reportHiddenMemberChangeFailure(
+                account,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group 17"),
+            ) { true }
+            state.reportHiddenMemberChangeFailure(
+                account,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group 18"),
+            ) { true }
+            state.reportHiddenMemberChangeFailure(
+                otherAccount,
+                R.string.toast_couldnt_add_members,
+                listOf("Group 19"),
+            ) { true }
+        }
+        // Drain one active snackbar to free a slot, then enqueue a newer failure: it must not overtake older overflow.
+        val shown = mutableListOf<String>()
+        val first = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData) }
+        shown += first.visuals.message
+        composeRule.runOnIdle {
+            first.dismiss()
+            state.reportHiddenMemberChangeFailure(
+                thirdAccount,
+                R.string.toast_couldnt_update_admin,
+                listOf("Group 20"),
+            ) { true }
+        }
+        while (true) {
+            val current = composeRule.runOnIdle { host.currentSnackbarData } ?: break
+            shown += current.visuals.message
+            composeRule.runOnIdle { current.dismiss() }
+        }
+        assertEquals(20, shown.size)
+        val overflowAccountIdx =
+            shown.indexOfFirst { it.contains("Group 17") && it.contains("Group 18") && it.contains(account) }
+        val overflowOtherIdx = shown.indexOfFirst { it.contains("Group 19") && it.contains(otherAccount) }
+        val newerIdx = shown.indexOfFirst { it.contains("Group 20") && it.contains(thirdAccount) }
+        assertTrue(overflowAccountIdx >= 0 && overflowOtherIdx > overflowAccountIdx)
+        assertTrue("newer arrival must not overtake older overflow", newerIdx > overflowOtherIdx)
         composeRule.runOnIdle { assertNull(state.toast) }
     }
 }

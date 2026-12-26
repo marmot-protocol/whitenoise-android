@@ -194,7 +194,7 @@ internal class CustomEmojiStore(
     internal val cachedArtworkCount: Int
         get() = synchronized(cacheLock) { artworkCache.size() }
 
-    /** Reads and validates the directory once per process without decoding bitmaps up front. */
+    /** Reads and checks the directory once per process without decoding bitmaps up front. */
     suspend fun load() {
         mutex.withLock {
             if (loaded) {
@@ -444,24 +444,28 @@ internal class CustomEmojiStore(
     }
 
     /**
-     * Every valid emoji file, legacy formats included so they stay visible and removable, validated via header
+     * Every saved emoji file, legacy formats included so they stay visible and removable, checked via header
      * inspection without decoding bitmaps up front. A sendable file sorts ahead of a legacy one with the same code, so
-     * the legacy file never shadows it.
+     * the legacy file never shadows it. A file whose inspection got no answer stays listed and its first draw decides,
+     * because the directory is read once per process. It never shadows a confirmed image of the same code.
      */
     private fun scanEntries(): List<CustomEmoji> {
-        val seenShortcodes = HashSet<String>()
-        return filesForPresentation(directory)
-            .mapNotNull { file ->
-                val code = file.name.substringBeforeLast('.')
-                if (code.isEmpty() || sanitizeEmojiCode(code) != code || file.length() > MAX_BYTES) {
-                    return@mapNotNull null
-                }
-                val shortcode = ":$code:"
-                if (shortcode in seenShortcodes) return@mapNotNull null
-                if (!isValidEmojiFile(file, domain())) return@mapNotNull null
-                seenShortcodes.add(shortcode)
-                createLazyEntry(shortcode, file)
-            }.sortedBy { it.shortcode }
+        val confirmed = HashMap<String, File>()
+        val unanswered = HashMap<String, File>()
+        for (file in filesForPresentation(directory)) {
+            val code = file.name.substringBeforeLast('.')
+            val shortcode = ":$code:"
+            val named = code.isNotEmpty() && sanitizeEmojiCode(code) == code
+            if (!named || file.length() > MAX_BYTES || shortcode in confirmed) continue
+            when (checkEmojiFile(file, domain())) {
+                EmojiFileCheck.VALID -> confirmed[shortcode] = file
+                EmojiFileCheck.UNANSWERED -> unanswered.putIfAbsent(shortcode, file)
+                EmojiFileCheck.REJECTED -> Unit
+            }
+        }
+        return (unanswered + confirmed)
+            .map { (shortcode, file) -> createLazyEntry(shortcode, file) }
+            .sortedBy { it.shortcode }
     }
 
     companion object {
