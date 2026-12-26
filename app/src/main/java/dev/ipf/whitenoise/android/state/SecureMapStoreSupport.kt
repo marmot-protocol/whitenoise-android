@@ -95,6 +95,7 @@ internal data class SecureStoreRemovalPolicy(
     val clearWhenEmpty: Boolean = false,
     val failureMessage: String? = null,
     val legacyFailureMessage: String? = failureMessage,
+    val allowUnreadable: Boolean = false,
 )
 
 /** Durably removes matching keys from legacy plaintext preferences first, then [secureStore]. */
@@ -106,7 +107,9 @@ internal fun removeMatchingSecureAndLegacy(
     predicate: (String) -> Boolean,
 ): Pair<Boolean, Boolean> {
     val legacyResult = removeMatchingLegacyKeys(policy, predicate) ?: return false to false
-    val current = readSecureEntriesForRemoval(secureStore, policy, migrateLegacy) ?: return legacyResult to false
+    val current =
+        readSecureEntriesForRemoval(secureStore, policy, migrateLegacy)
+            ?: return legacyResult to policy.allowUnreadable
     val kept = current.filterKeys { !predicate(it) }
     if (kept.size == current.size) return legacyResult to true
     return if (commitSecureReplacement(secureStore, policy, kept)) true to true else legacyResult to false
