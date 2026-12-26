@@ -2398,20 +2398,19 @@ class ConversationController(
     var managementState by mutableStateOf<GroupManagementStateFfi?>(null)
         internal set
     internal val managementStateLifetime = StalenessGuard()
-    internal var cancelledLeaveAwaitingRoster by mutableStateOf(false)
-    internal var observedBlockedLeave by mutableStateOf(initialGroup.leaveBlocked)
+    internal var blockedLeave by mutableStateOf(BlockedLeave.NONE.reportedBy(initialGroup))
 
-    /** A cleared block still needs verification before Android restores membership. */
+    /** The leave is over or cancelled, and only a member read is missing before Android restores membership. */
     internal val blockedLeaveNeedsReadback: Boolean
-        get() = cancelledLeaveAwaitingRoster || blockedLeaveMayHaveCleared
+        get() = blockedLeaveNotice == BlockedLeaveNotice.REFRESH
 
     /** Keep the departure notice until native membership has been verified. */
     internal val showsBlockedLeave: Boolean
-        get() = group.leaveBlocked || cancelledLeaveAwaitingRoster || blockedLeaveLeftRecord
+        get() = blockedLeaveNotice != BlockedLeaveNotice.HIDDEN
 
     /** MDK owns cancellation eligibility. An unresolved readback can retry without another mutation. */
     internal val canCancelBlockedLeave: Boolean
-        get() = blockedLeaveNeedsReadback || (showsBlockedLeave && offersLeaveCancellation)
+        get() = blockedLeaveNeedsReadback || blockedLeaveNotice == BlockedLeaveNotice.CANCEL
 
     /** Reads the role displayed in the roster. Authorization still uses the confirmed role. */
     fun isAdmin(member: AppGroupMemberRecordFfi): Boolean =

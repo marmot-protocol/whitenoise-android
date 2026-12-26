@@ -282,7 +282,7 @@ internal suspend fun ConversationController.cancelNativeBlockedLeave(
             appState.marmotIo { cancelLeave(account, groupId) }
             memberRosterRefreshGeneration.advance()
             managementStateLifetime.advance()
-            cancelledLeaveAwaitingRoster = observedBlockedLeave
+            if (blockedLeave != BlockedLeave.NONE) blockedLeave = BlockedLeave.CANCELLED
         }
         true
     }

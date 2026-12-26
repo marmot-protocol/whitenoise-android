@@ -17,10 +17,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * One group of three as the pinned MarmotKit reports it while this account's leave is blocked. The group stream and
  * the conversation window carry the leave. The details snapshot carries only the membership, so it reads like a
- * finished departure although the account is still among the members.
+ * finished departure although the account is still among the members. A leave that never went out ([leavePublished] is
+ * false) is recorded all the same, and leaves the account a member.
  */
 internal class BlockedLeaveEngine(
     @Volatile private var blocked: Boolean,
+    private val leavePublished: Boolean = true,
 ) {
     private val groupUpdates = Channel<AppGroupRecordFfi>(Channel.UNLIMITED)
     private val windowUpdates = Channel<TimelinePageFfi>(Channel.UNLIMITED)
@@ -69,6 +71,26 @@ internal class BlockedLeaveEngine(
     fun block() {
         blocked = true
         announce()
+    }
+
+    /** The leave is cancelled on MarmotKit's side, without a word on the streams. */
+    fun endLeave() {
+        blocked = false
+    }
+
+    /** Opens the conversation the way the app does, and waits for its first window. */
+    fun openConversation(): ConversationController {
+        val controller =
+            ConversationController(
+                appState = conversationTimelineTestAppState(subscriptions, marmotRuntime = runtime),
+                initialGroup = group(),
+                initialMemberSnapshot = conversationTimelineMemberSnapshot(),
+                groupRosterReader = { _, _ -> roster() },
+                groupSnapshotReader = { _, _ -> details() },
+                startOnConstruction = true,
+            )
+        awaitConversationCondition { !controller.isLoading && controller.window.frame != null }
+        return controller
     }
 
     /** Lets the chat open on a window that withholds every permission, which a real one does before MDK is live. */
@@ -132,8 +154,8 @@ internal class BlockedLeaveEngine(
         windowUpdates.trySend(installed.page)
     }
 
-    /** A blocked leave already reads as LEFT, although the account is still among the members. */
-    private fun membership() = if (blocked) SelfMembershipFfi.LEFT else SelfMembershipFfi.MEMBER
+    /** A blocked leave already reads as LEFT once it was published, although the account is still among the members. */
+    private fun membership() = if (blocked && leavePublished) SelfMembershipFfi.LEFT else SelfMembershipFfi.MEMBER
 
     /** This account, the former admin and one more member. */
     private fun members(): List<GroupMemberDetailsFfi> {
