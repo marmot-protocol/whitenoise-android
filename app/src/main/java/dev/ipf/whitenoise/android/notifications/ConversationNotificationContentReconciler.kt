@@ -148,7 +148,7 @@ internal class ConversationNotificationContentReconciler(
         val keys =
             retirement
                 .conversationDismissalKeys(request.accountRef, request.groupIdHex)
-                .filter { it.listsMessages }
+                .filter { it.listsMessages && (request.onlyKeys == null || it in request.onlyKeys!!) }
         val failedTargets = linkedMapOf<NotificationDismissalKey, FailedCardFallbackTarget>()
         val observedTargets = linkedMapOf<NotificationDismissalKey, FailedCardFallbackTarget>()
         for (key in keys) {
@@ -231,6 +231,7 @@ internal class ConversationNotificationContentReconciler(
                     generation = liveCard?.notification?.extras?.getString(EXTRA_GENERATION) ?: latestGeneration,
                     revision = liveCard?.notification?.extras?.getString(EXTRA_PAYLOAD_REVISION),
                     observedAtMs = liveCard?.let(::dismissalTime) ?: System.currentTimeMillis(),
+                    latestGeneration = latestGeneration,
                 )
             if (isUnverifiedLiveCard(liveCard, latestGeneration)) {
                 // Android can omit an accepted post or expose an older sibling. Without the actual latest payload
@@ -249,6 +250,7 @@ internal class ConversationNotificationContentReconciler(
                         key.id,
                         live.extras.getString(EXTRA_PAYLOAD_REVISION),
                         publisher.entryMessageId(entry),
+                        allowStorageVerifiedPriorProcess = sweepCancellation,
                     )
                 }
             val kept = entries.filter { isEntryValid(publisher.entryMessageId(it), it.first().timestamp) }
@@ -411,7 +413,7 @@ internal class ConversationNotificationContentReconciler(
                 rewritten,
                 recordedAtMs = recordedAtMs,
                 mustBeLive = true,
-                allowPendingRewriteRetry = confirmInTray,
+                allowPendingRewriteRetry = true,
             )
         val confirmed = result == NotificationCardWriteResult.WRITTEN && (!confirmInTray || confirmRewriteInTray(key))
         return if (confirmed) CardContentOutcome.REBUILT else CardContentOutcome.FAILED

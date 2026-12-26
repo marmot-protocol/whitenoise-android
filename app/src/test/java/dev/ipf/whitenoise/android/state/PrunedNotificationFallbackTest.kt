@@ -8,12 +8,17 @@ import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
+import dev.ipf.whitenoise.android.notifications.EXTRA_PAYLOAD_REVISION
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
+import dev.ipf.whitenoise.android.notifications.NotificationPostPacer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /** Covers deletion-reconciliation tray faults, real unreadable-tray fallback, and same-generation renames. */
 @RunWith(RobolectricTestRunner::class)
@@ -154,6 +161,176 @@ internal class PrunedNotificationFallbackTest : NotificationCandidateRetryTestBa
             assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
         }
 
+    /** Deleting a surviving entry while a sweep rewrite waits for pacing leaves only the remaining entry visible. */
+    @Test
+    fun aDeletionDuringSweepPacingLeavesOnlyTheSurvivingEntry() =
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MIDDLE_ID, MIDDLE_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            timeline.set(listOf(record(MIDDLE_ID, 12uL), record(MESSAGE_ID, 13uL)))
+            val clock = AtomicLong(1_000L)
+            val deletedDuringPace = AtomicBoolean(false)
+            val pacer =
+                NotificationPostPacer(
+                    refillIntervalMillis = 10L,
+                    burstCapacity = 1,
+                    nowMillis = clock::get,
+                    sleep = { millis ->
+                        clock.addAndGet(millis)
+                        if (deletedDuringPace.compareAndSet(false, true)) {
+                            fixture.appState.retractNotificationContent(
+                                RemovedNotificationMessage(ACCOUNT_REF, GROUP_ID, MIDDLE_ID),
+                            )
+                        }
+                    },
+                )
+            pacer.awaitSlot()
+            usePresenter(fixture, LocalNotificationPresenter(context, postPacer = pacer))
+            sweep(fixture)
+            assertTrue("concurrent deletion must run during sweep pacing", deletedDuringPace.get())
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertFalse(activeCardText().orEmpty().contains(MIDDLE_TEXT))
+            assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
+        }
+
+    /** When Android sheds a late post on the final sweep pass, fallback still cancels the older expired tray card. */
+    @Test
+    fun aShedLatePostOnLastSweepPassStillCancelsExpiredTrayCard() =
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            timeline.set(emptyList())
+            val cardLocks = AtomicInteger(0)
+            val shedGenerations = AtomicInteger(0)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onLockAcquired(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        val isTargetCard =
+                            op == ConversationCardOp.DISMISS_CANCEL &&
+                                notificationTag == cardKey.tag &&
+                                notificationId == cardKey.id
+                        if (isTargetCard && cardLocks.incrementAndGet() in listOf(1, 3, 5)) {
+                            val gen = "shed-late-gen-${shedGenerations.incrementAndGet()}"
+                            ConversationCardPostedRegistry.markPosted(
+                                notificationTag = cardKey.tag,
+                                notificationId = cardKey.id,
+                                generationId = gen,
+                                payload =
+                                    ConversationCardPostedRegistry.PayloadSnapshot(
+                                        ConversationCardPostedRegistry.newPayloadRevision(),
+                                        setOf(MESSAGE_ID),
+                                    ),
+                            )
+                        }
+                    }
+                }
+            try {
+                sweep(fixture)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertEquals("three shed generations must hold the sweep to its 6-pass cap", 3, shedGenerations.get())
+            assertFalse("fallback must cancel expired tray card when late post was shed", cardActive())
+            assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
+        }
+
+    /** A clean first post accepted between a failed locked tray read and fallback is rechecked and spared. */
+    @Test
+    fun aCleanFirstPostAfterFailedLockedReadIsRecheckedAndSpared() =
+        withStoredRows { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            val lockedKey = AtomicReference<NotificationDismissalKey?>(null)
+            val failedReads = AtomicInteger(0)
+            val cleanPosted = AtomicBoolean(false)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onAwaitingLock(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        val afterCardFailed =
+                            op == ConversationCardOp.DISMISS_CANCEL && notificationId != cardKey.id
+                        if (afterCardFailed && failedReads.get() >= 3 && cleanPosted.compareAndSet(false, true)) {
+                            kotlinx.coroutines.runBlocking {
+                                show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+                            }
+                        }
+                    }
+
+                    override fun onLockAcquired(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.DISMISS_CANCEL) {
+                            lockedKey.set(NotificationDismissalKey(notificationTag, notificationId))
+                        }
+                    }
+
+                    override fun onLockReleased(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.DISMISS_CANCEL) lockedKey.set(null)
+                    }
+                }
+            try {
+                usePresenter(
+                    fixture,
+                    LocalNotificationPresenter(
+                        context,
+                        activeNotificationsProvider = { nm ->
+                            if (lockedKey.get() == cardKey && failedReads.get() < 3) {
+                                failedReads.incrementAndGet()
+                                error("locked tray read failed")
+                            }
+                            nm.activeNotifications
+                        },
+                    ),
+                )
+                sweep(fixture)
+            } finally {
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertTrue("clean first post must have landed before fallback", cleanPosted.get())
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+        }
+
+    /** Unrelated registry eviction must not drop storage-verified entries on a pre-restart card during a sweep. */
+    @Test
+    fun unrelatedRegistryEvictionStillKeepsVerifiedPreRestartEntriesOnSweep() =
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            val preRestartCard = requireNotNull(liveCard(cardKey)).clone()
+            preRestartCard.extras.putString(EXTRA_PAYLOAD_REVISION, "earlier-process:1")
+            manager().notify(cardKey.tag, cardKey.id, preRestartCard)
+            ConversationCardPostedRegistry.resetForTests()
+            repeat(300) { idx ->
+                ConversationCardPostedRegistry.markPosted(
+                    notificationTag = "unrelated|$idx",
+                    notificationId = idx + 1,
+                    generationId = "unrelated-gen-$idx",
+                    payload =
+                        ConversationCardPostedRegistry.PayloadSnapshot(
+                            ConversationCardPostedRegistry.newPayloadRevision(),
+                            setOf("unrelated-msg-$idx"),
+                        ),
+                )
+            }
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            sweep(fixture)
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
+        }
+
     /** Runs [block] against a fixture backed by [timeline]. */
     private fun withStoredRows(block: suspend (NotificationBootstrapTestFixture) -> Unit) =
         withFixture(onTimelineQuery = { _, query -> steppedPage(query, timeline.get()) }, block = block)
@@ -190,7 +367,9 @@ internal class PrunedNotificationFallbackTest : NotificationCandidateRetryTestBa
         manager().activeNotifications.firstOrNull { it.tag == key.tag && it.id == key.id }?.notification
 
     private companion object {
+        val MIDDLE_ID = "03".repeat(32)
         const val PRUNED_TEXT = "expired text"
+        const val MIDDLE_TEXT = "deleted middle text"
         const val NEWER_TEXT = "unread text"
     }
 }

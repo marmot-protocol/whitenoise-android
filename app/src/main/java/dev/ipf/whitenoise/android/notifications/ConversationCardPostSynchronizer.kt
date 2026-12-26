@@ -322,12 +322,17 @@ internal object ConversationCardPostedRegistry {
         id: Int,
         revision: String?,
         entryId: String?,
+        allowStorageVerifiedPriorProcess: Boolean = false,
     ): Boolean =
         synchronized(lock) {
             val snapshot = postedCards[NotificationCardKey(tag, id)]?.payload
             when {
                 snapshot == null ->
-                    allowsUntrackedCardRevision(untrackedPreviousProcessAllowed, processRevisionPrefix, revision)
+                    allowsUntrackedCardRevision(
+                        untrackedPreviousProcessAllowed || allowStorageVerifiedPriorProcess,
+                        processRevisionPrefix,
+                        revision,
+                    )
                 snapshot.revision == revision -> true
                 else -> entryId != null && entryId in snapshot.entryIds
             }

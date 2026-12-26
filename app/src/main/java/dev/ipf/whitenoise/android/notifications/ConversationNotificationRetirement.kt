@@ -46,24 +46,33 @@ internal data class FailedCardFallbackTarget(
     val revision: String?,
     val observedAtMs: Long,
     val unknownIdentity: Boolean = false,
+    val latestGeneration: String? = null,
 ) {
+    /** Whether reconciliation observed at least one concrete app-side generation for this card. */
+    val hasObservedGeneration: Boolean get() = generation != null || latestGeneration != null
+
+    /** Whether [id] matches either observed generation recorded when reconciliation failed. */
+    private fun matchesObservedGeneration(id: String): Boolean = id == generation || id == latestGeneration
+
     /**
-     * Whether [live] (or an unlisted [latestGeneration]) still represents the failed card rather than a newer clean
-     * replacement posted after reconciliation gave up.
+     * Whether [live] (or an unlisted [currentLatestGeneration]) still represents the failed card rather than a newer
+     * clean replacement posted after reconciliation gave up.
      */
     fun matches(
         live: StatusBarNotification?,
-        latestGeneration: String?,
+        currentLatestGeneration: String?,
     ): Boolean {
-        if (unknownIdentity) return true
-        if (latestGeneration != null && (generation == null || latestGeneration != generation)) return false
+        if (unknownIdentity) {
+            return hasObservedGeneration || currentLatestGeneration == null
+        }
+        if (currentLatestGeneration != null && !matchesObservedGeneration(currentLatestGeneration)) return false
         if (live == null) return true
         val liveGen = live.notification.extras?.getString(EXTRA_GENERATION)
         val liveRev = live.notification.extras?.getString(EXTRA_PAYLOAD_REVISION)
         return when {
             // A contact rename or silent rewrite keeps generation; a genuinely new message always stamps a new one.
-            generation != null && liveGen != null -> liveGen == generation
-            generation == null && (liveGen != null || liveRev != null) -> false
+            hasObservedGeneration && liveGen != null -> matchesObservedGeneration(liveGen)
+            !hasObservedGeneration && (liveGen != null || liveRev != null) -> false
             else -> dismissalTime(live) <= observedAtMs
         }
     }
@@ -99,7 +108,13 @@ internal data class ConversationDismissalRequest(
         val matchesCard = key in deterministicKeys || (onlyKeys == null && matchesInvite())
         val target = onlyKeyTargets?.get(key)
         val matchesTarget = target?.matchesKey(key, sbn) ?: true
-        val withinCutoff = target?.generation != null || dismissalTime(sbn) <= cutoffMs
+        val effectiveCutoffMs =
+            if (target?.unknownIdentity == true && !target.hasObservedGeneration) {
+                minOf(cutoffMs, target.observedAtMs)
+            } else {
+                cutoffMs
+            }
+        val withinCutoff = target?.hasObservedGeneration == true || dismissalTime(sbn) <= effectiveCutoffMs
         return withinCutoff && matchesCard && matchesTarget
     }
 }
@@ -259,18 +274,25 @@ internal class ConversationNotificationRetirement(
             if (target != null) {
                 val live = platform?.let { publisher.activeNotification(it, key.tag, key.id) }
                 if (!target.matchesKey(key, live)) return@withLock ConversationCardDismissalOutcome.ABSENT
-                if (target.generation != null) {
+                if (target.hasObservedGeneration) {
                     ConversationCardPostedRegistry.clearPosted(key.tag, key.id)
                     return@withLock cancelDeterministicCard(manager, key)
                 }
             }
-            val writtenByApp = ConversationCardPostedRegistry.clearPosted(key.tag, key.id, cutoffMs)
+            val effectiveCutoffMs =
+                if (target?.unknownIdentity == true && !target.hasObservedGeneration) {
+                    minOf(cutoffMs, target.observedAtMs)
+                } else {
+                    cutoffMs
+                }
+            val writtenByApp = ConversationCardPostedRegistry.clearPosted(key.tag, key.id, effectiveCutoffMs)
             // The tray snapshot predates this lock. A newer accepted app write under the same key replaced the
             // listed card after the cutoff, so the stale listing must not cancel it (#3711).
-            if (!writtenByApp && ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, cutoffMs)) {
+            if (!writtenByApp && ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, effectiveCutoffMs)) {
                 return@withLock ConversationCardDismissalOutcome.ABSENT
             }
-            val listed = active?.any { it.tag == key.tag && it.id == key.id && dismissalTime(it) <= cutoffMs } == true
+            val listed =
+                active?.any { it.tag == key.tag && it.id == key.id && dismissalTime(it) <= effectiveCutoffMs } == true
             if (active != null && !writtenByApp && !listed) return@withLock ConversationCardDismissalOutcome.ABSENT
             cancelDeterministicCard(manager, key)
         }

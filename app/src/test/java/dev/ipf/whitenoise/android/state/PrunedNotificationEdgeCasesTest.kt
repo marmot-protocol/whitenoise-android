@@ -328,9 +328,15 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
             val legacyCard = requireNotNull(liveCard(cardKey)).clone()
             val messages = legacyCard.extras.getParcelableArray(Notification.EXTRA_MESSAGES)
             messages?.filterIsInstance<android.os.Bundle>()?.forEach { bundle ->
-                bundle.getBundle("extras")?.remove("wn_message_id")
+                bundle.getBundle("extras")?.remove(LocalNotificationFormatter.EXTRA_ENTRY_MESSAGE_ID_HEX)
             }
             manager().notify(cardKey.tag, cardKey.id, legacyCard)
+            val publisher = LocalNotificationPresenter(context).publisher
+            val unstampedEntries = publisher.retainedEntryGroups(requireNotNull(liveCard(cardKey)))
+            assertTrue(
+                "seeded legacy entry must be unstamped before redaction",
+                unstampedEntries.isNotEmpty() && unstampedEntries.all { publisher.entryMessageId(it) == null },
+            )
 
             val reachedWrite = CompletableDeferred<Unit>()
             val releaseWrite = CompletableDeferred<Unit>()

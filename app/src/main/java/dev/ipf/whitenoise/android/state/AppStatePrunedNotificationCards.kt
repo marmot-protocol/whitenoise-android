@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import dev.ipf.whitenoise.android.notifications.FailedCardFallbackTarget
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
@@ -24,9 +25,11 @@ internal suspend fun WhiteNoiseAppState.removePrunedNotificationContent(
     clockMillis: () -> Long = System::currentTimeMillis,
 ) {
     dismissCardsAfterSweep(request.copy(sparesMessageCards = true))
-    val result =
+    val initialResult =
         runCatchingCancellable { removePrunedMessages(request, clockMillis) }
             .getOrDefault(PrunedCardsCheckResult(trayUnreadable = true))
+    if (initialResult.succeeded) return
+    val result = recheckLaterAcceptedPostsOnUnknownTargets(request, initialResult, clockMillis)
     if (result.succeeded) return
     val fallback =
         if (!result.trayUnreadable && result.failedTargets.isNotEmpty()) {
@@ -44,6 +47,34 @@ internal suspend fun WhiteNoiseAppState.removePrunedNotificationContent(
                 ) ?: request
         }
     dismissCardsAfterSweep(fallback)
+}
+
+/**
+ * When a locked tray read failed with no tracked card identity and this process accepted a new post before fallback,
+ * rechecks that key once before cancelling so a clean first post survives while any carried expired text is stripped.
+ */
+private suspend fun WhiteNoiseAppState.recheckLaterAcceptedPostsOnUnknownTargets(
+    request: ConversationDismissalRequest,
+    initialResult: PrunedCardsCheckResult,
+    clockMillis: () -> Long,
+): PrunedCardsCheckResult {
+    if (initialResult.trayUnreadable || initialResult.failedTargets.isEmpty()) return initialResult
+    val recheckTargets =
+        initialResult.failedTargets.filter { (key, target) ->
+            target.unknownIdentity &&
+                !target.hasObservedGeneration &&
+                ConversationCardPostedRegistry.latestGeneration(key.tag, key.id) != null
+        }
+    if (recheckTargets.isEmpty()) return initialResult
+    val recheck =
+        runCatchingCancellable { removePrunedMessages(request.copy(onlyKeyTargets = recheckTargets), clockMillis) }
+            .getOrDefault(PrunedCardsCheckResult(trayUnreadable = true))
+    if (recheck.trayUnreadable) return recheck
+    val remaining = LinkedHashMap(initialResult.failedTargets)
+    recheckTargets.keys.forEach(remaining::remove)
+    remaining.putAll(recheck.failedTargets)
+    val observed = LinkedHashMap(initialResult.observedTargets).apply { putAll(recheck.observedTargets) }
+    return PrunedCardsCheckResult(failedTargets = remaining, observedTargets = observed)
 }
 
 /** Cancels the cards [request] covers, logging a failure instead of stopping the sweep's remaining cleanup. */
@@ -122,6 +153,9 @@ private suspend fun WhiteNoiseAppState.reconcilePrunedCardsPass(
                 isOutOfPasses
             },
         ) { key, messageIdHex ->
+            if (notificationContentInvalidations.isRemoved(request.accountRef, request.groupIdHex, messageIdHex)) {
+                return@removePrunedMessages false
+            }
             shownUntilSeconds[messageIdHex]?.let { it > nowSeconds } ?: run {
                 val isReadAgain = (rowReads[messageIdHex] ?: 0) < PRUNED_CARD_PASSES
                 if (isReadAgain) waitingKeys += key
