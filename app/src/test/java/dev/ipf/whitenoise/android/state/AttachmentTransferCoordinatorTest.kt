@@ -8,11 +8,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -450,6 +453,160 @@ class AttachmentTransferCoordinatorTest {
             assertEquals(AttachmentTransferState.Failed, coordinator.state("file", false).value)
             assertNull(coordinator.retainedPolicyBlock("file").value)
         }
+
+    /** A retry made while the cancelled transfer unwinds starts its own transfer and is left alone by the old one. */
+    @Test
+    fun retryWhileCancelledTransferUnwindsStartsAFreshTransfer() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            unwinding.assertStillUnwinding()
+
+            val releaseRetry = CompletableDeferred<Unit>()
+            val retry =
+                coordinator.request("file", load = {
+                    releaseRetry.await()
+                    byteArrayOf(2)
+                }) { true }
+            assertNotSame(unwinding.transfer, retry)
+            assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+
+            unwinding.finish()
+            acknowledge(true)
+            assertTrue("the old completion must not evict the retry", coordinator.markTapped("file"))
+            releaseRetry.complete(Unit)
+            assertEquals(byteArrayOf(2).toList(), retry.await().toList())
+            assertEquals(AttachmentTransferState.Available, state.value)
+        }
+
+    /** A tap neither joins nor promotes a transfer the user has cancelled. */
+    @Test
+    fun tapWhileCancelledTransferUnwindsDoesNotPromoteIt() =
+        withCoordinator { coordinator ->
+            coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            assertTrue(coordinator.markTapped("file"))
+            coordinator.cancel("file")
+            unwinding.assertStillUnwinding()
+
+            assertFalse(coordinator.isTapped("file"))
+            assertFalse(coordinator.interactiveActive("file").value)
+            assertFalse(coordinator.markTapped("file"))
+            assertFalse(coordinator.interactiveActive("file").value)
+            unwinding.finish()
+        }
+
+    /** A retry refused at admission is shown at once and ends the Cancel it superseded. */
+    @Test
+    fun retryFailureIsPublishedWhileCancelledTransferUnwinds() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            coordinator.cancel("file")
+            unwinding.assertStillUnwinding()
+
+            coordinator.recordExplicitRetryFailure("file", AttachmentTransferState.Failed)
+            assertEquals(AttachmentTransferState.Failed, state.value)
+            assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+            unwinding.finish()
+            assertEquals(AttachmentTransferState.Failed, state.value)
+        }
+
+    /** A miss cannot end a pending Cancel, while a verified body does and outlasts the acknowledgement. */
+    @Test
+    fun verifiedRefreshWinsWhileCancelledTransferUnwinds() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            unwinding.assertStillUnwinding()
+
+            coordinator.refresh("file") { false }
+            assertEquals(AttachmentTransferState.Downloading, state.value)
+            coordinator.refresh("file") { true }
+            assertEquals(AttachmentTransferState.Available, state.value)
+            assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
+            unwinding.finish()
+            acknowledge(false)
+            assertEquals(AttachmentTransferState.Available, state.value)
+        }
+
+    /** A transfer cancelled from outside is not joinable either, and cannot undo a refresh made as it unwinds. */
+    @Test
+    fun externallyCancelledTransferUnwindingDoesNotOwnTheSlot() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            unwinding.transfer.cancel()
+            unwinding.assertStillUnwinding()
+
+            assertFalse(coordinator.markTapped("file"))
+            coordinator.refresh("file") { true }
+            assertEquals(AttachmentTransferState.Available, state.value)
+            unwinding.finish()
+            assertEquals(AttachmentTransferState.Available, state.value)
+        }
+
+    /** An externally cancelled transfer is replaced by the next request. */
+    @Test
+    fun requestReplacesAnExternallyCancelledTransferStillUnwinding() =
+        withCoordinator { coordinator ->
+            val unwinding = unwindingTransfer(coordinator)
+            unwinding.transfer.cancel()
+            unwinding.assertStillUnwinding()
+
+            val retry = coordinator.request("file", load = { byteArrayOf(2) }) { true }
+            assertNotSame(unwinding.transfer, retry)
+            assertEquals(byteArrayOf(2).toList(), retry.await().toList())
+            unwinding.finish()
+            assertEquals(AttachmentTransferState.Available, coordinator.state("file", false).value)
+        }
+
+    /** Leaving the screen keeps the state until native answers the Cancel, then retires it. */
+    @Test
+    fun releasedStateIsKeptUntilThePendingCancelIsAcknowledged() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            coordinator.releaseState("file")
+            unwinding.finish()
+            assertSame(AttachmentCancellationState.Pending, coordinator.cancellationState("file").value)
+
+            acknowledge(true)
+            assertEquals(AttachmentTransferState.Cancelled, state.value)
+            assertEquals(AttachmentTransferState.Resolving, coordinator.acquireState("file", false).value)
+        }
+
+    /** A transfer whose load keeps running after cancellation until [finish] is called. */
+    private class UnwindingTransfer(
+        val transfer: Deferred<ByteArray>,
+        private val release: CompletableDeferred<Unit>,
+    ) {
+        /** Proves the test is inside the window between cancellation and completion. */
+        fun assertStillUnwinding() {
+            assertTrue(transfer.isCancelled)
+            assertFalse(transfer.isCompleted)
+        }
+
+        /** Lets the cancelled load return. */
+        suspend fun finish() {
+            release.complete(Unit)
+            transfer.join()
+        }
+    }
+
+    /** Starts a transfer for "file" that cannot complete as soon as it is cancelled. */
+    private fun unwindingTransfer(coordinator: AttachmentTransferCoordinator): UnwindingTransfer {
+        val release = CompletableDeferred<Unit>()
+        val transfer =
+            coordinator.request("file", load = {
+                withContext(NonCancellable) { release.await() }
+                byteArrayOf(1)
+            }) { true }
+        return UnwindingTransfer(transfer, release)
+    }
 
     /** Runs [block] against a coordinator whose unconfined supervisor scope is cancelled afterwards. */
     private fun withCoordinator(block: suspend CoroutineScope.(AttachmentTransferCoordinator) -> Unit) =
