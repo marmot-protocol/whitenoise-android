@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
 import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import dev.ipf.whitenoise.android.ui.settings.SettingsValue
 
 /**
  * What the roster screen needs beyond the rows: whether linking is offered, how far this device's link is, the
@@ -147,7 +148,7 @@ internal fun LinkedDeviceRosterState.showsLinkThisDevice(newDevice: NewDeviceLin
 
 /**
  * The linking section. Link this device shows once the roster is read and lists no sibling, or while this device's
- * link is under way, and the steps for adding another device follow.
+ * link is under way, followed by a clear platform-neutral card explaining how to add another device.
  */
 internal fun LazyListScope.linkedDevicesLinking(
     state: LinkedDeviceRosterState,
@@ -166,28 +167,70 @@ internal fun LazyListScope.linkedDevicesLinking(
             LinkThisDeviceRow(R.string.link_device_this_title, detail, !linking.busy, onLinkThisDevice)
         }
     }
-    item(key = "section.add") { SettingsSection(stringResource(R.string.link_device_add_title)) }
-    item(key = "add-steps") { SettingsExplainer(stringResource(R.string.link_device_add_steps)) }
+    item(key = "add-device") {
+        SettingsGroup {
+            row("add_new_device") { context ->
+                SettingsValue(
+                    context = context,
+                    title = stringResource(R.string.link_device_add_title),
+                    value = stringResource(R.string.link_device_add_steps),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
+                )
+            }
+        }
+    }
 }
 
 /**
- * Move this device, last on the screen under Advanced because few people need it. A linked device starts a move
- * with the same request as a link, and MDK takes no new one while a move or a link is still under way. While a
- * device this one approved is still joining, a note says to let it finish, because moving can fail that link.
+ * Advanced actions grouped at the bottom of the screen: Move this device (once linked and idle) and Link this device
+ * again (when not already shown in the top stalled alert strip).
  */
-internal fun LazyListScope.linkedDevicesMoveAction(
+internal fun LazyListScope.linkedDevicesAdvanced(
     state: LinkedDeviceRosterState,
     linking: LinkedDevicesLinking,
+    health: LinkedDevicesHealth,
     onMoveThisDevice: () -> Unit,
+    onRepair: () -> Unit,
 ) {
-    val available = !linking.newDevice.inProgress()
-    val linked = state.roster?.hasOtherDevices == true
-    if (!available || !linked || linking.moves.any { it.pending() }) return
+    val showMove =
+        !linking.newDevice.inProgress() &&
+            state.roster?.hasOtherDevices == true &&
+            linking.moves.none { it.pending() }
+    val showRepair = !health.needsRepairNotice && (state.roster != null || state.readFailed)
+    if (!showMove && !showRepair) return
     item(key = "section.advanced") { SettingsSection(stringResource(R.string.device_move_advanced)) }
-    item(key = "move-this-device") {
-        LinkThisDeviceRow(R.string.device_move_title, R.string.device_move_detail, !linking.busy, onMoveThisDevice)
+    item(key = "group.advanced") {
+        SettingsGroup {
+            if (showMove) {
+                row("move_this_device") { context ->
+                    SettingsLink(
+                        context = context,
+                        title = stringResource(R.string.device_move_title),
+                        onClick = onMoveThisDevice,
+                        modifier = Modifier.testTag(LINKED_DEVICES_LINK_THIS_TAG),
+                        explanation = stringResource(R.string.device_move_detail),
+                        subtitle = stringResource(R.string.device_move_detail),
+                        enabled = !linking.busy,
+                        leading = { SettingsLeadingIcon(R.drawable.ic_link) },
+                    )
+                }
+            }
+            if (showRepair) {
+                actionRow(
+                    "repair",
+                    R.string.devices_repair,
+                    onRepair,
+                    iconRes = R.drawable.ic_refresh,
+                    explanationRes = R.string.devices_repair_confirm,
+                    subtitleRes = R.string.devices_repair_detail,
+                    modifier = Modifier.testTag(LINKED_DEVICES_REPAIR_TAG),
+                    enabled = !health.busy,
+                    destructive = true,
+                )
+            }
+        }
     }
-    if (linking.approvedLinkJoining) {
+    if (showMove && linking.approvedLinkJoining) {
         item(key = "move-finish-linking") {
             SettingsCallout(
                 stringResource(R.string.device_move_finish_linking),

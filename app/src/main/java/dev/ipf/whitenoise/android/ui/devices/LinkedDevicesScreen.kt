@@ -5,6 +5,8 @@ package dev.ipf.whitenoise.android.ui.devices
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -19,7 +21,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.LinkedDeviceRosterState
 import dev.ipf.whitenoise.android.state.LinkedDeviceRow
-import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsCallout
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -27,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsLink
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
 import dev.ipf.whitenoise.android.ui.settings.SettingsScaffold
 import dev.ipf.whitenoise.android.ui.settings.SettingsSection
+import dev.ipf.whitenoise.android.ui.settings.SettingsValue
 import java.time.format.FormatStyle
 
 internal const val LINKED_DEVICES_LIST_TAG = "linked_devices.list"
@@ -36,17 +38,15 @@ internal const val LINKED_DEVICES_EMPTY_TAG = "linked_devices.empty"
 internal const val LINKED_DEVICES_LOADING_TAG = "linked_devices.loading"
 internal const val LINKED_DEVICES_LINK_THIS_TAG = "linked_devices.link_this_device"
 internal const val LINKED_DEVICES_MOVE_FINISH_LINKING_TAG = "linked_devices.move.finish_linking"
+internal const val LINKED_DEVICES_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info_row"
+internal const val LINKED_DEVICES_STATUS_GROUP_TAG = "linked_devices.status_group"
 
 /**
- * The roster screen for [state]. The open security warning and this device's standing notices lead the screen, ahead
- * of the devices glyph and the line saying what linking does. This device heads the rows, other devices follow, and
- * devices whose removal the device group has not taken yet are listed apart. A failed read is announced above whatever
- * rows were already read, with a retry, and is never shown as an empty list. A row opens that device's page. Below the
- * rows come the chat counts and, with [onShowChatSyncInfo], the explanation of which chats sync, any moves MDK
- * reports, then the linking actions: Link this device while it has no linked sibling (or to return to a link under
- * way), Move this device once it has, and what to do on another device to add it. [showLoading] false holds the
- * loading note back while a first read is expected at once.
+ * The Linked devices hub for [state]. Urgent security and sync alerts sit as compact tappable strips at the top,
+ * followed by clean 2-line device rows under Your devices, a compact status group (chats not on linked devices
+ * and sign-ins to review), linking guidance, recent link requests, and the Advanced section.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun LinkedDevicesContent(
     state: LinkedDeviceRosterState,
@@ -56,37 +56,66 @@ internal fun LinkedDevicesContent(
     health: LinkedDevicesHealth = LinkedDevicesHealth(),
     showLoading: Boolean = true,
     onShowChatSyncInfo: (() -> Unit)? = null,
+    onOpenSignInReview: (() -> Unit)? = null,
+    dialogScopeKey: Any = Unit,
 ) {
-    SettingsScaffold(title = stringResource(R.string.linked_devices), onBack = onBack) {
+    var showCompromiseDialog by rememberSaveable(dialogScopeKey) { mutableStateOf(false) }
+    var showLeftoverDialog by rememberSaveable(dialogScopeKey) { mutableStateOf(false) }
+
+    SettingsScaffold(title = stringResource(R.string.linked_devices_title), onBack = onBack) {
         SettingsList(modifier = Modifier.testTag(LINKED_DEVICES_LIST_TAG)) {
-            compromiseWarning(health.review, actions.review.onDismissWarning)
-            health.missedLinks.forEach { attempt ->
-                item(key = "missed-link:${attempt.id}") {
-                    val time = deviceDate(attempt.requestedAtSeconds, withTime = true)
-                    if (time != null) SettingsCallout(stringResource(R.string.link_request_expired_attempt, time))
-                }
-            }
-            linkedDevicesNotices(health, actions.onRepair)
+            linkedDevicesAlertStrips(
+                health = health,
+                onOpenCompromise = { showCompromiseDialog = true },
+                onRepair = actions.onRepair,
+                onOpenLeftoverChats = { showLeftoverDialog = true },
+            )
             if (state.readFailed) linkedDevicesFailure(state.refreshing, actions.onRetry)
-            item(key = "detail") { LinkedDevicesIntro(stringResource(R.string.linked_devices_detail)) }
             linkedDevicesRoster(state, showLoading, actions.onOpenDevice)
-            val closed = health.counts.closedToLinkedDevices
-            if (onShowChatSyncInfo != null && closed != null && closed > 0) {
-                linkedDevicesChatSyncInfo(closed, onShowChatSyncInfo)
-                linkedDevicesChatCounts(health.counts.copy(closedToLinkedDevices = null))
-            } else {
-                linkedDevicesChatCounts(health.counts)
-            }
+            linkedDevicesStatusGroup(
+                health = health,
+                onShowChatSyncInfo = onShowChatSyncInfo,
+                onOpenSignInReview = onOpenSignInReview,
+            )
             linkedDevicesMoves(linking, actions.onDismissMoveSibling)
             linkedDevicesLinking(state, linking, actions.onLinkThisDevice)
             linkedDevicesActivity(health.linkActivity)
-            signInReview(health.review, actions.review)
-            linkedDevicesMoveAction(state, linking, actions.onLinkThisDevice)
-            val rosterChecked = state.roster != null || state.readFailed
-            if (!health.needsRepairNotice && rosterChecked) {
-                linkedDevicesRepair(health, actions.onRepair)
-            }
+            linkedDevicesAdvanced(state, linking, health, actions.onLinkThisDevice, actions.onRepair)
         }
+    }
+    LinkedDevicesHubOverlays(
+        health = health,
+        actions = actions.review,
+        showCompromiseDialog = showCompromiseDialog,
+        showLeftoverDialog = showLeftoverDialog,
+        onDismissCompromise = { showCompromiseDialog = false },
+        onDismissLeftover = { showLeftoverDialog = false },
+    )
+}
+
+@Composable
+private fun LinkedDevicesHubOverlays(
+    health: LinkedDevicesHealth,
+    actions: SignInReviewActions,
+    showCompromiseDialog: Boolean,
+    showLeftoverDialog: Boolean,
+    onDismissCompromise: () -> Unit,
+    onDismissLeftover: () -> Unit,
+) {
+    if (showCompromiseDialog && health.review.warning.isNotEmpty()) {
+        ProtectYourAccountDialog(
+            warning = health.review.warning,
+            busy = health.review.busy,
+            onHideWarning = {
+                onDismissCompromise()
+                actions.onDismissWarning()
+            },
+            onDismiss = onDismissCompromise,
+        )
+    }
+    val leftoverCount = health.counts.holdingRemovedDevice?.takeIf { it > 0 }
+    if (showLeftoverDialog && leftoverCount != null) {
+        RemovedDeviceChatsDialog(count = leftoverCount, onDismiss = onDismissLeftover)
     }
 }
 
@@ -116,7 +145,7 @@ private fun LazyListScope.linkedDevicesFailure(
     }
 }
 
-/** The loading note before the first read, the empty note, or the grouped device rows. */
+/** The loading note before the first read, the empty note, or clean 2-line device rows under Your devices. */
 private fun LazyListScope.linkedDevicesRoster(
     state: LinkedDeviceRosterState,
     showLoading: Boolean,
@@ -141,55 +170,104 @@ private fun LazyListScope.linkedDevicesRoster(
                 )
             }
         else -> {
-            roster.thisDevice?.let { device ->
-                linkedDeviceSection(R.string.linked_devices_this_device, "this", listOf(device), onOpenDevice)
-            }
-            linkedDeviceSection(R.string.linked_devices_other_devices, "others", roster.others, onOpenDevice)
-            linkedDeviceSection(R.string.linked_devices_removing, "removing", roster.removing, onOpenDevice)
-            if (!roster.hasOtherDevices) {
-                item(key = "no-others") {
-                    SettingsCallout(
-                        stringResource(R.string.linked_devices_no_others),
-                        Modifier.testTag(LINKED_DEVICES_EMPTY_TAG),
-                    )
+            val allDevices = listOfNotNull(roster.thisDevice) + roster.others + roster.removing
+            item(key = "section.devices") { SettingsSection(stringResource(R.string.linked_devices_your_devices)) }
+            item(key = "group.devices") {
+                SettingsGroup(modifier = Modifier.testTag("linked_devices.group.devices")) {
+                    allDevices.forEach { device ->
+                        row(device.slotIdHex) { context ->
+                            SettingsLink(
+                                context = context,
+                                title = device.label.ifBlank { stringResource(R.string.linked_devices_unnamed) },
+                                onClick = { onOpenDevice(device.slotIdHex) },
+                                subtitle = linkedDeviceRowSubtitle(device),
+                                modifier = Modifier.testTag("linked_devices.device.${device.slotIdHex}"),
+                                explanation = stringResource(R.string.explanation_linked_device_row),
+                                leading = { SettingsLeadingIcon(linkedDeviceIcon(device.platform)) },
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** One headed group of device rows; nothing is emitted for an empty group. */
-private fun LazyListScope.linkedDeviceSection(
-    title: Int,
-    key: String,
-    devices: List<LinkedDeviceRow>,
-    onOpenDevice: (String) -> Unit,
+/** Compact status group: Chats not on linked devices (when > 0) and Sign-ins to review (always accurate). */
+private fun LazyListScope.linkedDevicesStatusGroup(
+    health: LinkedDevicesHealth,
+    onShowChatSyncInfo: (() -> Unit)?,
+    onOpenSignInReview: (() -> Unit)?,
 ) {
-    if (devices.isEmpty()) return
-    item(key = "section.$key") { SettingsSection(stringResource(title)) }
-    item(key = "group.$key") {
-        SettingsGroup(modifier = Modifier.testTag("linked_devices.group.$key")) {
-            devices.forEach { device ->
-                row(device.slotIdHex) { context ->
-                    SettingsLink(
-                        context = context,
-                        title = device.label.ifBlank { stringResource(R.string.linked_devices_unnamed) },
-                        onClick = { onOpenDevice(device.slotIdHex) },
-                        subtitle = linkedDeviceSummary(device, linkHistory = false).joinToString("\n"),
-                        modifier = Modifier.testTag("linked_devices.device.${device.slotIdHex}"),
-                        explanation = stringResource(R.string.explanation_linked_device_row),
-                        leading = { SettingsLeadingIcon(linkedDeviceIcon(device.platform)) },
-                    )
+    val closed = health.counts.closedToLinkedDevices?.takeIf { it > 0 }
+    item(key = "status-group") {
+        SettingsGroup(modifier = Modifier.testTag(LINKED_DEVICES_STATUS_GROUP_TAG)) {
+            if (closed != null) {
+                row("chats-not-on-linked") { context ->
+                    val title = stringResource(R.string.devices_chats_not_on_linked)
+                    val subtitle = pluralStringResource(R.plurals.devices_count_to_check, closed, closed)
+                    if (onShowChatSyncInfo != null) {
+                        SettingsLink(
+                            context = context,
+                            title = title,
+                            subtitle = subtitle,
+                            onClick = onShowChatSyncInfo,
+                            modifier = Modifier.testTag(LINKED_DEVICES_CHAT_SYNC_INFO_TAG),
+                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+                        )
+                    } else {
+                        SettingsValue(
+                            context = context,
+                            title = title,
+                            value = subtitle,
+                            modifier = Modifier.testTag(LINKED_DEVICES_CLOSED_CHATS_TAG),
+                            leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
+                        )
+                    }
                 }
+            }
+            row("sign-ins-review") { context ->
+                SettingsLink(
+                    context = context,
+                    title = stringResource(R.string.sign_ins_section),
+                    subtitle = signInReviewStatusSummary(health.review.list, health.review.mine),
+                    onClick = onOpenSignInReview ?: {},
+                    enabled = onOpenSignInReview != null,
+                    modifier = Modifier.testTag(SIGN_INS_REVIEW_ROW_TAG),
+                    leading = { SettingsLeadingIcon(R.drawable.ic_devices) },
+                )
             }
         }
     }
 }
 
 /**
- * The lines under a device's name: its client and platform, when it was linked and by which device, the last
- * heartbeat another device saw (worded as past activity, never as being online), and any state MDK reports for it.
- * The roster leaves out [linkHistory], when and by whom the device was linked, which the device's own page shows.
+ * Compact 2-line subtitle for a hub device row:
+ * - This device: "This device · <platform>" (plus progress/state when present)
+ * - Other devices: prioritizes status (Joining/Adding chats, Removal in progress, Inactive) > Last active > platform.
+ */
+@Composable
+internal fun linkedDeviceRowSubtitle(device: LinkedDeviceRow): String =
+    when {
+        device.isThisDevice ->
+            buildList {
+                add(stringResource(R.string.linked_devices_this_device))
+                device.platform.takeIf(String::isNotBlank)?.let(::add)
+                linkedDeviceStateLabel(device)?.let { add(stringResource(it)) }
+                device.chatProgress?.let { add(linkChatProgressText(it)) }
+            }.joinToString(" · ")
+        linkedDeviceStateLabel(device) != null -> stringResource(requireNotNull(linkedDeviceStateLabel(device)))
+        device.chatProgress != null -> linkChatProgressText(device.chatProgress)
+        else ->
+            device.lastActiveAtSeconds
+                ?.let { deviceDate(it, withTime = false) }
+                ?.let { stringResource(R.string.linked_devices_active_on, it) }
+                ?: device.platform.ifBlank { device.client }
+    }
+
+/**
+ * The facts for a device's detail page: client, platform, link date, linker, last active time (when observed),
+ * any chat join progress, and any non-active state MDK reports.
  */
 @Composable
 internal fun linkedDeviceSummary(
@@ -197,11 +275,8 @@ internal fun linkedDeviceSummary(
     linkHistory: Boolean = true,
 ): List<String> =
     buildList {
-        listOf(device.client, device.platform)
-            .filter(String::isNotBlank)
-            .joinToString(" · ")
-            .takeIf(String::isNotEmpty)
-            ?.let(::add)
+        device.client.takeIf(String::isNotBlank)?.let(::add)
+        device.platform.takeIf(String::isNotBlank)?.let(::add)
         if (linkHistory) {
             deviceDate(device.linkedAtSeconds, withTime = false)?.let {
                 add(stringResource(R.string.linked_devices_linked_on, it))
@@ -212,12 +287,9 @@ internal fun linkedDeviceSummary(
             }
         }
         if (!device.isThisDevice) {
-            add(
-                device.lastActiveAtSeconds
-                    ?.let { deviceDate(it, withTime = true) }
-                    ?.let { stringResource(R.string.linked_devices_last_active, it) }
-                    ?: stringResource(R.string.linked_devices_no_activity_seen),
-            )
+            device.lastActiveAtSeconds
+                ?.let { deviceDate(it, withTime = true) }
+                ?.let { add(stringResource(R.string.linked_devices_active_on, it)) }
         }
         device.chatProgress?.let { add(linkChatProgressText(it)) }
         linkedDeviceStateLabel(device)?.let { add(stringResource(it)) }
@@ -238,7 +310,7 @@ internal fun linkedDeviceStateLabel(device: LinkedDeviceRow): Int? =
     }
 
 /** [epochSeconds] as a local medium date, with a short time when asked; null when MDK gave no usable stamp. */
-private fun deviceDate(
+internal fun deviceDate(
     epochSeconds: Long,
     withTime: Boolean,
 ): String? =
@@ -255,29 +327,6 @@ internal fun linkChatProgressText(progress: LinkChatProgressFfi): String {
     val text = if (progress.onNewDevice) R.string.link_device_joining_chats else R.string.link_device_adding_chats
     val done = progress.total - progress.remaining.coerceAtMost(progress.total)
     return stringResource(text, done.toLong(), progress.total.toLong())
-}
-
-internal const val LINKED_DEVICES_CHAT_SYNC_INFO_TAG = "linked_devices.chat_sync_info_row"
-
-/** Opens the list of chats MarmotKit says cannot sync to linked devices. */
-internal fun LazyListScope.linkedDevicesChatSyncInfo(
-    closedChats: Int,
-    onShowInfo: () -> Unit,
-) {
-    item(key = "chat-sync-info") {
-        SettingsGroup {
-            row("chat-sync-info") { context ->
-                SettingsAction(
-                    context = context,
-                    title = stringResource(R.string.linked_chat_sync_title_not_syncing),
-                    subtitle = pluralStringResource(R.plurals.linked_chat_sync_closed_count, closedChats, closedChats),
-                    onClick = onShowInfo,
-                    modifier = Modifier.testTag(LINKED_DEVICES_CHAT_SYNC_INFO_TAG),
-                    leading = { SettingsLeadingIcon(R.drawable.ic_settings_chat_bubble_outline) },
-                )
-            }
-        }
-    }
 }
 
 /** Offers the status page only when MarmotKit reported at least one closed chat. */
