@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.audio.VoicePlaybackSource
 import dev.ipf.whitenoise.android.core.MessageAttachments
+import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.media.PlaybackPlaintextName
 import dev.ipf.whitenoise.android.media.fenceEphemeralPlaybackBackgroundPublications
 import dev.ipf.whitenoise.android.media.purgeMessagePlaybackPlaintext
@@ -16,6 +17,7 @@ import dev.ipf.whitenoise.android.media.recordPendingSharedMediaRebind
 import dev.ipf.whitenoise.android.media.sweepEphemeralPlaybackPlaintext
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -143,6 +145,12 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
         }
         removeMessageDisplayThumbnails(account, groupIdHex, messageIdHex)
     }
+}
+
+/** Runs the [cleanup] a deleted message owes and refuses attachments shared back until it ends. */
+internal fun CoroutineScope.launchDeletedMessageCleanup(cleanup: suspend () -> Unit) {
+    DeletedMessageCleanups.begin()
+    launch { cleanup() }.invokeOnCompletion { DeletedMessageCleanups.end() }
 }
 
 /** Releases any user-paused voice player so its ephemeral plaintext does not linger in the background. */

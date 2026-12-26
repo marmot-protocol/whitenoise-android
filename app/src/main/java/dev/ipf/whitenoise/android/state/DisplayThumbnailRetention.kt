@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.SystemClock
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
@@ -184,12 +185,22 @@ internal suspend fun ConversationController.deleteMessageForEveryone(
 ) {
     // The fence drops the memory keys that name this message's encrypted originals, so read them first.
     val residentKeys = appState.residentMessageMediaKeys(account, group.groupIdHex, target)
-    appState.withGroupCommitLock(account, group.groupIdHex) {
-        deleteNative()
-        appState.fenceMessageDisplayThumbnails(account, group.groupIdHex, target)
+    val launchCleanup = {
+        appState.mutationsScope
+            .launch { appState.removeDeletedMessageMedia(account, group.groupIdHex, target, residentKeys) }
+            .invokeOnCompletion { DeletedMessageCleanups.end() }
     }
-    appState.mutationsScope.launch {
-        appState.removeDeletedMessageMedia(account, group.groupIdHex, target, residentKeys)
+    var deleted = false
+    try {
+        appState.withGroupCommitLock(account, group.groupIdHex) {
+            deleteNative()
+            DeletedMessageCleanups.begin()
+            deleted = true
+            appState.fenceMessageDisplayThumbnails(account, group.groupIdHex, target)
+        }
+    } finally {
+        // A committed deletion owes its cleanup even when the caller is cancelled right after it.
+        if (deleted) launchCleanup()
     }
 }
 

@@ -890,7 +890,7 @@ private fun WhiteNoiseAppState.handleNotificationContentEvent(
 ) {
     removedNotificationMessages(event).forEach { message ->
         recordNotificationContentRemoval(message)
-        scope.launch {
+        scope.launchDeletedMessageCleanup {
             removeDeletedMessageMedia(message.accountRef, message.groupIdHex, message.messageIdHex)
         }
         scope.launch {

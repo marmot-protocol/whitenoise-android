@@ -6,6 +6,7 @@ import android.net.Uri
 import android.webkit.MimeTypeMap
 import dev.ipf.whitenoise.android.media.AttachmentHandoffProvider
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.media.HandoffProviderLookup
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
@@ -27,13 +28,16 @@ private const val DISPLAY_NAME_PARAMETER = "displayName"
  * Trust rests on the URI itself: both kinds name an unguessable token or file that only a recipient of the attachment
  * knows, and that app could already read the same bytes. A URI therefore works more than once, so one file can go to
  * several chats. It stops working when the attachment does: message removal, account wipe and eviction drop the
- * handoff entry or the copy, and switching accounts drops the previous account's handoffs. Every other URI on our
- * providers stays rejected.
+ * handoff entry or the copy, and switching accounts drops the previous account's handoffs. While a deleted message
+ * still waits for that cleanup, nothing is admitted. Every other URI on our providers stays rejected.
  */
 internal fun ownAttachmentShareSource(
     context: Context,
     uri: Uri,
-): TrustedShareSource? = handoffShareSource(context, uri) ?: sharedCopySource(context, uri)
+): TrustedShareSource? {
+    if (DeletedMessageCleanups.isPending) return null
+    return handoffShareSource(context, uri) ?: sharedCopySource(context, uri)
+}
 
 /** Resolves a live MDK handoff through the same checks its provider applies before serving it. */
 private fun handoffShareSource(

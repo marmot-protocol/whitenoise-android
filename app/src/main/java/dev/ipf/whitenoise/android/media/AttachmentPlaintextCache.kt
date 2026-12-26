@@ -116,17 +116,38 @@ internal object AttachmentPlaintextCache {
             if (activePublicationPathCounts.containsKey(path)) {
                 purgeOnReleasePaths += path
                 // A release that landed between the check and the mark finds nothing owed; settle it here.
-                if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
-                    file.delete()
-                    EphemeralPlaybackStore.onFileDeleted(file)
-                }
+                if (!activePublicationPathCounts.containsKey(path)) deleteRetired(file)
             } else {
-                purgeOnReleasePaths -= path
-                file.delete()
-                EphemeralPlaybackStore.onFileDeleted(file)
+                deleteRetired(file)
             }
         }
     }
+
+    /** Deletes [file] under its directory lock. A file that could not be deleted is marked, so it stays retired. */
+    private fun deleteRetired(file: File) {
+        if (file.delete() || !file.exists()) {
+            purgeOnReleasePaths -= file.absolutePath
+        } else {
+            purgeOnReleasePaths += file.absolutePath
+        }
+        EphemeralPlaybackStore.onFileDeleted(file)
+    }
+
+    /**
+     * Unlinks [file] at once, held or not, and returns whether it is gone. A failure marks it as retired until a
+     * later deletion succeeds; a mark that a current holder still owes is left to that holder's release.
+     */
+    internal fun unlinkRetired(file: File): Boolean =
+        synchronized(trimLock(file.parentFile)) {
+            val path = file.absolutePath
+            val gone = file.delete() || !file.exists()
+            if (!gone) {
+                purgeOnReleasePaths += path
+            } else if (!activePublicationPathCounts.containsKey(path)) {
+                purgeOnReleasePaths -= path
+            }
+            gone
+        }
 
     /** Runs a queued deletion once. The mark stays until then, so [isRetired] stays true while the file exists. */
     internal fun settleOwedDeletion(file: File) {
@@ -168,19 +189,14 @@ internal object AttachmentPlaintextCache {
                     if (activePublicationPathCounts.containsKey(path)) {
                         if (retireHeld) {
                             purgeOnReleasePaths += path
-                            if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
-                                file.delete()
-                                EphemeralPlaybackStore.onFileDeleted(file)
-                            }
+                            if (!activePublicationPathCounts.containsKey(path)) deleteRetired(file)
                         }
                     } else {
                         if (!retireHeld) {
                             EphemeralPlaybackStore.retireHeldFile(file)
                             if (activePublicationPathCounts.containsKey(path)) return@forEach
                         }
-                        purgeOnReleasePaths -= path
-                        file.delete()
-                        EphemeralPlaybackStore.onFileDeleted(file)
+                        deleteRetired(file)
                     }
                 }
             // This succeeds only when no held files remain; never recursively delete through a hold.

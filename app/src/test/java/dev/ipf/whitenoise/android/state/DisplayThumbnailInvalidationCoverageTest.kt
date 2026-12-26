@@ -39,7 +39,7 @@ class DisplayThumbnailInvalidationCoverageTest {
                 .contains("deleteMessageForEveryone("),
         )
         val localDelete = retention.substringAfter("fun ConversationController.deleteMessageForEveryone(")
-        val commitLocked = localDelete.substringAfter("withGroupCommitLock(").substringBefore("\n    }\n")
+        val commitLocked = localDelete.substringAfter("withGroupCommitLock(").substringBefore("\n        }\n")
         assertTrue(
             "Local delete must run the native delete and fence derivatives inside the commit lock",
             "deleteNative()" in commitLocked && "fenceMessageDisplayThumbnails(" in commitLocked,
@@ -49,6 +49,12 @@ class DisplayThumbnailInvalidationCoverageTest {
             "Local delete must sweep derivatives after releasing the commit lock",
             "removeDeletedMessageMedia(" !in commitLocked &&
                 "removeDeletedMessageMedia(" in localDelete.substringBefore("\n}\n"),
+        )
+        val nativeDelete = commitLocked.substringAfter("deleteNative()")
+        assertTrue(
+            "A committed delete must stop share backs before anything else, until its cleanup ends",
+            nativeDelete.trimStart().startsWith("DeletedMessageCleanups.begin()") &&
+                "DeletedMessageCleanups.end()" in localDelete.substringBefore("\n}\n"),
         )
         assertTrue(
             notificationContent

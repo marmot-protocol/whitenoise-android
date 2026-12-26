@@ -171,7 +171,7 @@ internal fun isActiveContentExtension(
         platformMime(normalized)?.let { isActiveContentMime(normalizeDocumentMime(it)) } == true
 }
 
-private fun platformMimeForExtension(extension: String): String? =
+internal fun platformMimeForExtension(extension: String): String? =
     runCatching {
         android.webkit.MimeTypeMap
             .getSingleton()

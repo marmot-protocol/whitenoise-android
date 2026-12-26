@@ -1,0 +1,23 @@
+package dev.ipf.whitenoise.android.media
+
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Counts deleted messages whose files are not cleaned up yet. Links to handed-out attachments do not say which
+ * message they came from without a disk read, so a share back waits for all of them. After a restart, cleanup
+ * starts from MDK's own removal journal instead.
+ */
+internal object DeletedMessageCleanups {
+    private val pending = AtomicInteger()
+
+    val isPending: Boolean get() = pending.get() > 0
+
+    /** Call as soon as the deletion is committed, and [end] exactly once when its cleanup finishes or is cancelled. */
+    fun begin() {
+        pending.incrementAndGet()
+    }
+
+    fun end() {
+        pending.decrementAndGet()
+    }
+}
