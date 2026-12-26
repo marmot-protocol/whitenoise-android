@@ -205,10 +205,9 @@ internal suspend fun ConversationController.publishTaggedComposerText(
         }.also { appState.completeTaggedComposerDraft(token) }
 }
 
-/** The draft revision, the optional model recovery and the final say of the draft's owner for one text send. */
+/** The draft revision and the final say of the draft's owner for one text send. */
 internal data class ComposerTextDraftAdmission(
     val draft: DraftSendClearToken?,
-    val releasedModelChoices: AgentModelPromptChoices?,
     /** Asked once, with nothing left to wait for before the pending message appears; false sends nothing. */
     val claimHandover: () -> Boolean = { true },
 )
