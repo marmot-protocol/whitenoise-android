@@ -238,8 +238,10 @@ class SilentPhotoProviderCoverageTest {
         }
 
     /** Whether this read thread is blocked where an admitted read sets its timer. */
-    private fun Thread.waitsToSetItsTimer(): Boolean =
-        state == Thread.State.BLOCKED && stackTrace.any { it.methodName == "registerTimeout" }
+    private fun Thread.waitsToSetItsTimer(): Boolean {
+        val blocked = state == Thread.State.BLOCKED
+        return blocked && stackTrace.any { it.methodName == "registerTimeout" }
+    }
 
     /** Waits a bounded time for [condition], named by [what]. */
     private fun awaitTrue(
