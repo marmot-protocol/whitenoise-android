@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.RemoteSignerHealth
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
@@ -90,6 +92,16 @@ class AccountKeysPresentationTest {
     /** A signer account keeps its key in the signer app, so its wipe explanation never asks for a saved copy. */
     @Test fun holdingTheWipeRowOfASignerAccountExplainsSigningInThroughTheSigner() {
         render(localSigning = false)
+        holdWipeRow()
+        assertExplanation(R.string.explanation_account_keys_wipe_signer)
+    }
+
+    /** A remote signer, maybe on another device, gets the same signer explanation, never one placing the key here. */
+    @Test fun holdingTheWipeRowOfARemoteSignerAccountExplainsSigningInThroughTheSigner() {
+        val appState = render(localSigning = false)
+        appState.remoteSigners.markWithoutSession(Any(), ACCOUNT_HEX, RemoteSignerHealth.Paired)
+        val remoteSection = hasText(app.getString(R.string.remote_signer_owns_key), substring = true)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(remoteSection)
         holdWipeRow()
         assertExplanation(R.string.explanation_account_keys_wipe_signer)
     }

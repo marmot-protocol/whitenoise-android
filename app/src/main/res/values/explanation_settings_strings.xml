@@ -9,7 +9,7 @@
     <string name="explanation_account_keys_reveal">Shows or hides your private key on this screen. It does not copy or share it.</string>
     <string name="explanation_account_keys_sign_out">Signs out of this profile on this device. Groups, history and drafts stay, and you can sign back in from the account picker.</string>
     <string name="explanation_account_keys_wipe">Permanently removes this account from this device, including messages, group encryption data and the stored key. Signing in again needs a saved copy of the key, and past groups are gone.</string>
-    <string name="explanation_account_keys_wipe_signer">Permanently removes this account from this device, including messages and group encryption data. Its key stays in your signer app, so you can sign in again through it, but past groups are gone.</string>
+    <string name="explanation_account_keys_wipe_signer">Permanently removes this account from this device, including messages and group encryption data. Your signer holds your key, so you can sign in again through it, but past groups are gone.</string>
     <string name="explanation_account_keys_signout_invitation_keys">When on, your published invitation keys are removed from relays as you sign out, so nobody can invite you to new groups while you are signed out.</string>
     <string name="explanation_settings_profile_row">Opens Share &amp; connect for this profile. Tap the short key to copy the full public key instead.</string>
     <string name="explanation_settings_profile_picture">Opens the options for this profile picture.</string>

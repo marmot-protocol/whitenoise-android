@@ -32,8 +32,8 @@ internal const val WIPE_BACKUP_SAVE_TAG = "profile_keys.wipe_backup_save"
 internal const val WIPE_BACKUP_WIPE_TAG = "profile_keys.wipe_backup_wipe"
 
 /**
- * The Sign out & wipe row's explanation. A key stored here needs a saved copy to sign in again (#6379), while a signer
- * account keeps its key in the signer app and signs in again through it.
+ * The Sign out & wipe row's explanation. A key stored here needs a saved copy to sign in again (#6379). A signer
+ * account's key is held by its signer, Amber or a remote signer on another device, and it signs in again through it.
  */
 @StringRes
 internal fun wipeExplanation(hasLocalKey: Boolean): Int =
