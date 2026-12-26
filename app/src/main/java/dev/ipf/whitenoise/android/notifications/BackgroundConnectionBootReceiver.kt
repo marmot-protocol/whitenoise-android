@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +31,8 @@ class BackgroundConnectionBootReceiver : BroadcastReceiver() {
                 if (!BackgroundConnectionPolicy.shouldStartFromSystemWake(action, enabled)) return@launch
                 val started = NotificationStreamForegroundService.start(appContext, ForegroundStartTrigger.SystemWake)
                 if (BuildConfig.DEBUG) Log.i("DMForegroundSvc", "system wake action=$action started=$started")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
                 // SupervisorJob has no exception handler; an uncaught throwable here
                 // would reach the default handler and crash during the boot window.
