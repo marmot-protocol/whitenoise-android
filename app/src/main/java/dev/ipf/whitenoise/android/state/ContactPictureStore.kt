@@ -196,6 +196,29 @@ internal class ContactPictureStore(
 
     fun removeAccountBytes(account: String) = bytes.removeOwner(File(root, owner(account)))
 
+    /**
+     * Removes the nickname, notes and picture records, then the picture directories, of every account [match]
+     * accepts, while [isCurrent] holds. Directories go even when their records are already gone. Throws when the
+     * records or a directory could not be removed, so a later account list tries again.
+     */
+    fun removeAccounts(
+        match: AccountResidueMatch,
+        isCurrent: () -> Boolean = { true },
+    ) {
+        synchronized(lock) {
+            if (!isCurrent()) return
+            records.loadLocked()
+            val (_, committed) = detailsStore.removeMatchingDurablyLocked { isContactRecordOf(it, match) }
+            check(committed) { "contact details cleanup not saved" }
+            records.publishLocked()
+            val directories = root.listFiles()
+            check(directories != null || !root.exists()) { "contact picture directories unreadable" }
+            val departing = directories.orEmpty().filter { it.isDirectory && match.trimmedLabelToken(it.name) }
+            departing.forEach(bytes::removeOwner)
+            check(departing.none(File::exists)) { "contact picture files not removed" }
+        }
+    }
+
     fun cleanOrphans() {
         val snapshot =
             synchronized(lock) {
@@ -318,6 +341,19 @@ internal class ContactPictureStore(
 }
 
 internal const val CONTACT_PICTURE_PREFIX = "contact_picture:"
+
+/** Whether [match] accepts the account that owns this nickname, notes or picture record key. */
+private fun isContactRecordOf(
+    key: String,
+    match: AccountResidueMatch,
+): Boolean =
+    if (key.startsWith(CONTACT_PICTURE_PREFIX)) {
+        match.trimmedLabelToken(key.removePrefix(CONTACT_PICTURE_PREFIX).substringBefore(':'))
+    } else {
+        listOf(ContactNicknamePreferences.KeyPrefix, ContactNotesPreferences.KeyPrefix).any { prefix ->
+            lengthPrefixedAccount(key, prefix)?.let(match::trimmedLabel) == true
+        }
+    }
 
 private class ContactPictureBytes(
     private val detailsStore: ContactDetailsSecureStore,

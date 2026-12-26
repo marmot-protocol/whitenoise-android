@@ -218,9 +218,16 @@ internal class ExternalSignerSignOutLifecycleTest : ExternalSignerSignOutFixture
             assertNull(state.accountSetup.controller)
         }
 
+    /** Verifies clean external-signer sign-out completes while keeping listed accounts. */
     @Test
     fun successfulExternalSignerSignOutUsesTheNormalCompletionPath() =
         runMainLooperTest {
+            // Listed as signed out, so reconciliation keeps its picture and it cannot succeed the departing account.
+            additionalAccounts =
+                listOf(
+                    externalSignerAccount(signedOut = true)
+                        .copy(label = otherAccountRef, accountIdHex = "dd".repeat(32)),
+                )
             val appState = appState()
             retainContactPictures(appState)
             retainComposerExpansion(appState)
