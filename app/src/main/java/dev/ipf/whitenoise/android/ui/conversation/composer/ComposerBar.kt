@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.Animatable
@@ -183,7 +182,7 @@ internal fun ComposerBar(
     // Rail actions of the inline emoji keyboard; each button is hidden while its callback is null.
     onBrowseEmojiSets: (() -> Unit)? = null,
     onOpenEmojiSettings: (() -> Unit)? = null,
-    onPasteImageUris: ((List<Uri>) -> Unit)? = null,
+    onPasteImages: ((ComposerImageOffer) -> Unit)? = null,
     voiceRecordingController: dev.ipf.whitenoise.android.audio.VoiceRecordingController? = null,
     voiceReview: VoiceRecordingReview? = null,
     dictationController: ConversationDictationController? = null,
@@ -1475,8 +1474,8 @@ internal fun ComposerBar(
                             onPickFromGallery = onPickFromGallery,
                             onPickDocument = onPickDocument,
                             canReceiveContent = guards.canReceiveContent,
-                            onPasteImageUris =
-                                onPasteImageUris?.takeIf {
+                            onPasteImages =
+                                onPasteImages?.takeIf {
                                     editingMessageId == null && !isRecordingVoice && voiceReviewClip == null
                                 },
                             onDictation = dictationLauncher,
