@@ -412,13 +412,17 @@ internal class VoiceTranscriptionScope(
     }
 
     /**
-     * Whether in-app dictation holds back an automatic [attempt] whose recognition has not started. With no attempt,
-     * [downloading] tells whether there will be one as soon as the recording has downloaded.
+     * Whether in-app dictation holds back an automatic [attempt] whose recognition has not started. A recording that
+     * is not [ready] has no attempt yet. It gets one when it has downloaded, automatic unless [explicit].
      */
     fun holdsBack(
         attempt: AudioTranscriptUi?,
-        downloading: Boolean,
-    ): Boolean = transcripts.dictating() && (attempt?.queued ?: downloading)
+        ready: Boolean,
+        explicit: Boolean,
+    ): Boolean {
+        val unstarted = attempt?.queued ?: (!ready && !explicit)
+        return unstarted && transcripts.dictating()
+    }
 
     /** Lets a failed recording run again, for a new request or a new audio copy. */
     fun forgetFailure(attachmentKey: String) {

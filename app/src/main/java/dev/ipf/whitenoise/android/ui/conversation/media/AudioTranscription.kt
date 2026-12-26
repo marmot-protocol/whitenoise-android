@@ -252,7 +252,7 @@ internal fun ReceivedAudioTranscription(
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
     val ready = scope.active && (hasAudioSource || cached?.phase == AudioTranscriptPhase.COMPLETE)
     LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically, explicit, pending) {
-        val waiting = { scope.holdsBack(pending.state, downloading = !ready && !explicit) }
+        val waiting = { scope.holdsBack(pending.state, ready, explicit) }
         toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically, waiting)
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
