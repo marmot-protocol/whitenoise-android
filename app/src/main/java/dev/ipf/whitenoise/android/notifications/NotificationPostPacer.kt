@@ -155,16 +155,20 @@ class NotificationPostPacer(
 
     /** Hands the turn to the next live waiter, or marks the pacer idle when none remain. */
     private fun releaseTurn() {
-        synchronized(turnLock) {
-            while (turnWaiters.isNotEmpty()) {
-                val next = turnWaiters.removeFirst()
-                if (next.signal.complete(Unit)) {
-                    next.granted = true
-                    return
+        val next =
+            synchronized(turnLock) {
+                var chosen: TurnWaiter? = null
+                while (turnWaiters.isNotEmpty() && chosen == null) {
+                    val candidate = turnWaiters.removeFirst()
+                    if (!candidate.signal.isCompleted) {
+                        candidate.granted = true
+                        chosen = candidate
+                    }
                 }
+                if (chosen == null) turnHeld = false
+                chosen
             }
-            turnHeld = false
-        }
+        next?.signal?.complete(Unit)
     }
 
     /**

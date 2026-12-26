@@ -1,16 +1,21 @@
 package dev.ipf.whitenoise.android.notifications
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicLong
 
 /** The pacer lets a short burst through and then spaces writes one refill interval apart without dropping any. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -149,6 +154,45 @@ class NotificationPostPacerTest {
             ordinary.join()
             assertEquals(LONGEST_UPDATE_WAIT_MS, ordinaryDoneAt)
             assertTrue("subsequent bounded wait succeeds once the turn is released", pacer.awaitSlotWithin(500L))
+        }
+
+    /** A bounded waiter resumed inline by releaseTurn observes its granted turn and releases it for later posts. */
+    @Test
+    fun boundedWaiterResumedInlineReceivesAndReleasesTurn() =
+        runBlocking {
+            val clock = AtomicLong(0L)
+            val holderInSleep = CompletableDeferred<Unit>()
+            val releaseHolder = CompletableDeferred<Unit>()
+            val pacer =
+                NotificationPostPacer(
+                    refillIntervalMillis = 10L,
+                    burstCapacity = 1,
+                    nowMillis = clock::get,
+                    sleep = { millis ->
+                        when {
+                            millis == 10L && holderInSleep.complete(Unit) -> {
+                                releaseHolder.await()
+                                clock.addAndGet(millis)
+                            }
+                            millis >= 500L -> {
+                                delay(millis)
+                                clock.addAndGet(millis)
+                            }
+                            else -> clock.addAndGet(millis)
+                        }
+                    },
+                )
+            pacer.awaitSlot()
+            val holder = launch(Dispatchers.Default) { pacer.awaitSlot() }
+            withTimeout(5_000L) { holderInSleep.await() }
+            val bounded =
+                async(Dispatchers.Unconfined) {
+                    pacer.awaitSlotWithin(500L)
+                }
+            releaseHolder.complete(Unit)
+            holder.join()
+            assertTrue("inline-resumed bounded waiter must observe granted turn", bounded.await())
+            assertTrue("turn must be released after inline-resumed waiter finishes", pacer.awaitSlotWithin(500L))
         }
 
     /**

@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
-import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
@@ -98,30 +97,40 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
         // Before any cleanup suspends, so a waiting notification cannot post a pruned message's text meanwhile.
         if (groups.any { it.prunedMessages > 0uL }) notificationContentInvalidations.markPruned(accountRef)
         var handledOutcome: RetentionSweepGroupOutcomeFfi? = null
-        val pendingNotifications = mutableListOf<ConversationDismissalRequest>()
-        for (outcome in groups) {
-            if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
-                outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
-            ) {
-                appStateDebug {
-                    val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
-                    val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
-                    "retention sweep ${outcome.status} group=$group$kind"
-                }
-            }
-            if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
-                handledOutcome = outcome
-                onHandledMediaEviction?.invoke(outcome)
-            } else {
-                if (outcome.prunedMessages > 0uL) {
+        val pendingNotifications =
+            groups.mapNotNull { outcome ->
+                val isHandled =
+                    handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)
+                if (!isHandled && outcome.prunedMessages > 0uL) {
                     localNotificationPresenter.retirement
                         .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
-                        ?.let(pendingNotifications::add)
+                } else {
+                    null
                 }
-                evictExpiredRetentionMedia(accountRef, outcome)
+            }
+        try {
+            for (outcome in groups) {
+                if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
+                    outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
+                ) {
+                    appStateDebug {
+                        val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
+                        val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
+                        "retention sweep ${outcome.status} group=$group$kind"
+                    }
+                }
+                if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
+                    handledOutcome = outcome
+                    onHandledMediaEviction?.invoke(outcome)
+                } else {
+                    evictExpiredRetentionMedia(accountRef, outcome)
+                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                pendingNotifications.forEach { removePrunedNotificationContent(it) }
             }
         }
-        pendingNotifications.forEach { removePrunedNotificationContent(it) }
         handledOutcome
     }
 

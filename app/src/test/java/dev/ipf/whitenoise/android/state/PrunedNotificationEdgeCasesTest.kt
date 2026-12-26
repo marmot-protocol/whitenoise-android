@@ -366,13 +366,17 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
                         }
                     }
                 }
+            var showJob: kotlinx.coroutines.Deferred<Boolean>? = null
             try {
-                val showJob =
+                showJob =
                     kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async(start = CoroutineStart.DEFAULT) {
                         LocalNotificationPresenter(context)
                             .show(fixture.message(MESSAGE_ID, NEWER_TEXT), redactContent = false) { "sender" }
                     }
-                reachedWrite.await()
+                awaitMain("show reaches AFTER_WRITE barrier") {
+                    reachedWrite.isCompleted || showJob.isCompleted
+                }
+                assertTrue("show completed before reaching AFTER_WRITE barrier", reachedWrite.isCompleted)
                 val capture =
                     requireNotNull(
                         fixture.appState.localNotificationPresenter.retirement
@@ -383,6 +387,9 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
                 assertNotNull(liveCard(cardKey))
                 assertTrue(capture.cutoffMs > 0L)
             } finally {
+                releaseWrite.complete(Unit)
+                showJob?.cancel()
+                showJob?.join()
                 ConversationCardPostSynchronizer.testHook = null
                 NotificationPreviewPreferences.setMode(
                     context,
@@ -629,37 +636,26 @@ internal class PrunedNotificationEdgeCasesTest : NotificationCandidateRetryTestB
                     pacer.awaitSlot()
                 }
             try {
-                holderEntered.await()
+                awaitMain("pacer holder enters refill sleep") {
+                    holderEntered.isCompleted || holder.isCompleted
+                }
+                assertTrue("pacer holder exited before entering refill sleep", holderEntered.isCompleted)
                 show(fixture.message(OLDER_ID, PRUNED_TEXT))
                 show(fixture.message(MESSAGE_ID, NEWER_TEXT))
                 show(fixture.message(OLDER_ID, PRUNED_TEXT).copy(groupIdHex = secondGroupId))
                 usePresenter(fixture, LocalNotificationPresenter(context, postPacer = pacer))
                 timeline.set(listOf(record(MESSAGE_ID, 12uL)))
                 val outcomes =
-                    listOf(
-                        RetentionSweepGroupOutcomeFfi(
-                            GROUP_ID,
-                            RetentionSweepStatusFfi.PRUNED,
-                            1uL,
-                            0uL,
-                            emptyList(),
-                            null,
-                        ),
-                        RetentionSweepGroupOutcomeFfi(
-                            secondGroupId,
-                            RetentionSweepStatusFfi.PRUNED,
-                            1uL,
-                            0uL,
-                            emptyList(),
-                            null,
-                        ),
-                    )
+                    listOf(GROUP_ID, secondGroupId).map { gid ->
+                        RetentionSweepGroupOutcomeFfi(gid, RetentionSweepStatusFfi.PRUNED, 1uL, 0uL, emptyList(), null)
+                    }
                 fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, outcomes, null)
                 assertNull("contended rewrite falls back and cancels expired card", liveCard(cardKey))
                 assertNull("second group cancels promptly without waiting on holder", liveCard(secondKey))
             } finally {
                 releaseHolder.complete(Unit)
                 holder.cancel()
+                holder.join()
             }
         }
 

@@ -90,13 +90,17 @@ internal class PrunedNotificationFallbackTest : NotificationCandidateRetryTestBa
                     activeNotificationsProvider = { error("tray unreadable") },
                 ),
             )
+            var write: kotlinx.coroutines.Deferred<Boolean>? = null
             try {
-                val write =
+                write =
                     kotlinx.coroutines.CoroutineScope(Dispatchers.IO).async(start = CoroutineStart.DEFAULT) {
                         LocalNotificationPresenter(context)
                             .show(fixture.message(OLDER_ID, PRUNED_TEXT), redactContent = false) { "sender" }
                     }
-                enteredWrite.await()
+                awaitMain("in-flight show reaches AFTER_WRITE barrier") {
+                    enteredWrite.isCompleted || write.isCompleted
+                }
+                assertTrue("in-flight show exited before reaching AFTER_WRITE barrier", enteredWrite.isCompleted)
                 val boundary =
                     requireNotNull(
                         fixture.appState.localNotificationPresenter.retirement
@@ -108,6 +112,8 @@ internal class PrunedNotificationFallbackTest : NotificationCandidateRetryTestBa
                 assertFalse(cardActive())
             } finally {
                 releaseWrite.complete(Unit)
+                write?.cancel()
+                write?.join()
                 ConversationCardPostSynchronizer.testHook = null
             }
         }
@@ -327,6 +333,32 @@ internal class PrunedNotificationFallbackTest : NotificationCandidateRetryTestBa
             }
             timeline.set(listOf(record(MESSAGE_ID, 12uL)))
             sweep(fixture)
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
+        }
+
+    /** An eviction failure in one swept group must not skip pruned-notification cleanup for captured groups. */
+    @Test
+    fun evictionFailureStillRunsPrunedNotificationCleanup() =
+        withStoredRows { fixture ->
+            val otherGroupId = "22".repeat(32)
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            val outcomes =
+                listOf(GROUP_ID, otherGroupId).map { gid ->
+                    RetentionSweepGroupOutcomeFfi(gid, RetentionSweepStatusFfi.PRUNED, 1uL, 0uL, emptyList(), null)
+                }
+            val failed =
+                runCatching {
+                    fixture.appState.applyRetentionSweepOutcomes(
+                        ACCOUNT_REF,
+                        outcomes,
+                        handledGroupIdHex = otherGroupId,
+                        onHandledMediaEviction = { error("eviction failed") },
+                    )
+                }.isFailure
+            assertTrue("eviction error must still propagate", failed)
             assertEquals(listOf(NEWER_TEXT), cardMessages())
             assertFalse(activeCardText().orEmpty().contains(PRUNED_TEXT))
         }
