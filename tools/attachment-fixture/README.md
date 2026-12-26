@@ -495,6 +495,12 @@ retry to exercise re-selection while the remaining photo can still send.
 
 ### GIF Retry after resizing
 
+These two connected cases cover file removal and resize end to end for a single
+attachment and an album tile. Both also passed on the emulator with the tap guard
+disabled. To check that the guard prevents a second download, run the JVM
+[HeldGifRetryTest](../../docs/invariant-gates/HeldGifRetryTest.md). Its regression
+cases fail with the guard disabled.
+
 For MED-099 on the managed device, dispatch **Android Instrumented Tests** on the
 reviewed branch with `document_provider_matrix=true`. Check that the successful
 run, the `android-instrumented-apks-<full SHA>` artifact and its

@@ -10,12 +10,22 @@ When images load only after a tap, a GIF that kept its picture but lost its file
 
 `ui/conversation/media/ImageLoadState.kt` (`animationNeedsTap`, `GifReloadEpochs`), `GiphyPixelCache.kt` (`giphyNeedsTap`) and `InlineAttachmentImage.kt` (`InlineAnimationSource.keepsStill`, `lostAgain`, `requestFile`)
 
-## Connected regression
+## JVM regression test
+
+`HeldGifRetryTest` forces the file to arrive before the picture is ready. With the tap guard
+disabled, resizing can reuse the earlier tap and start a second download. The JVM test fails
+when it counts that second download.
+
+## End-to-end coverage of file removal and resize
 
 [HeldGifRetryDeviceTest](../../app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/HeldGifRetryDeviceTest.kt)
-uses a generated sender and receiver with automatic downloads off. Like the JVM test, it holds the first
-response until MDK has handled two explicit demands for the same GIF. Only after the transfer closes the
-download intent can the decoder return pixels. The test removes the received GIF while retaining its still,
-grows the tile or increases Compose density in place and rotates the activity. The loopback server must see just one download for
-the single tap, for both a file and an album tile.
+covers a single attachment and an album tile with automatic downloads off. After one Retry tap,
+the server holds the first response until MDK handles two explicit requests for the same GIF.
+The decoder waits for the download intent to close before returning pixels.
+
+After playback starts, each case removes the file, keeps its still, requests a larger decode
+size and rotates the activity. The still and Retry must remain visible, and the server must
+count one GET. Both cases also passed with the tap guard disabled on the emulator, so a device
+pass alone cannot establish that the guard prevents a second download.
+
 See [the fixture instructions](../../tools/attachment-fixture/README.md#gif-retry-after-resizing).
