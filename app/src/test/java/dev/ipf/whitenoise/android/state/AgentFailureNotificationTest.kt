@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.core.app.NotificationCompat
+import androidx.work.ListenableWorker.Result
+import androidx.work.testing.TestListenableWorkerBuilder
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
@@ -15,9 +18,20 @@ import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
+import dev.ipf.whitenoise.android.notifications.NotificationAction
+import dev.ipf.whitenoise.android.notifications.NotificationActionKind
+import dev.ipf.whitenoise.android.notifications.NotificationActions
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationMarkReadWorker
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
+import dev.ipf.whitenoise.android.notifications.NotificationTarget
+import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.notifications.NotificationWorkerTestApplication
+import dev.ipf.whitenoise.android.notifications.isValidAction
+import dev.ipf.whitenoise.android.notifications.markReadAfterNotificationSend
+import dev.ipf.whitenoise.android.notifications.notificationActionTargetDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +42,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -165,6 +180,142 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertCardShowsOnlyFixedSentence()
         }
 
+    /**
+     * The card's actions mark read everything the chat held when the card was posted, although the turn sits far above
+     * it, and nothing that arrived later. Reply still answers the turn itself. The card outlives this process's memory.
+     */
+    @Test
+    fun cardActionsMarkReadWhatTheChatHeldWhenPosted() =
+        withFixture { fixture ->
+            marker.set(readRow(REQUEST_ID, unread = 251uL).copy(lastMessage = StateRecords.chatListPreview(NEWEST_ID)))
+            deliver(fixture, failure(fixture))
+            marker.set(readRow(REQUEST_ID, unread = 252uL).copy(lastMessage = StateRecords.chatListPreview(LATER_ID)))
+            AgentFailureRegistry.clearForTest()
+
+            val markRead = cardAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            val reply = cardAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            val worker =
+                TestListenableWorkerBuilder
+                    .from<NotificationMarkReadWorker>(
+                        NotificationWorkerTestApplication(context, fixture.appState),
+                        NotificationMarkReadWorker::class.java,
+                    ).setInputData(NotificationMarkReadWorker.notificationMarkReadRequest(markRead).workSpec.input)
+                    .build()
+            assertEquals(Result.success(), fixture.runWithMainLooperPumping { worker.doWork() })
+            assertEquals(NEWEST_ID, fixture.markReadRequests.last().third)
+
+            fixture.markReadRequests.clear()
+            assertEquals(MESSAGE_ID, reply.target.messageIdHex)
+            assertTrue(
+                fixture.runWithMainLooperPumping { markReadAfterNotificationSend(context, fixture.appState, reply) },
+            )
+            assertEquals(NEWEST_ID, fixture.markReadRequests.last().third)
+        }
+
+    /** An older chat-list message or the failed run itself leaves read-through unset so actions mark the run. */
+    @Test
+    fun olderChatListMessageAndSameRunFallbackToFailedRun() =
+        runBlocking {
+            val update = bootstrapNotificationUpdate(GROUP_ID, MESSAGE_ID, PROVIDER_TEXT).copy(accountIdHex = ME)
+            val failedTurn = turn.get().copy(timelineAt = 100uL)
+            val rows = listOf(request.get(), failedTurn)
+
+            val olderPreview = StateRecords.chatListPreview(REQUEST_ID).copy(timelineAt = failedTurn.timelineAt - 1uL)
+            val olderState =
+                agentTurnState(update, MESSAGE_ID, rows, readRow(REQUEST_ID).copy(lastMessage = olderPreview)) {
+                    error("not on the page")
+                }
+            assertEquals(NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = null), olderState)
+
+            val sameRunPreview = StateRecords.chatListPreview(MESSAGE_ID).copy(timelineAt = failedTurn.timelineAt)
+            val sameRunState =
+                agentTurnState(update, MESSAGE_ID, rows, readRow(REQUEST_ID).copy(lastMessage = sameRunPreview)) {
+                    error("not on the page")
+                }
+            assertEquals(NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = null), sameRunState)
+
+            val laterEpochRow =
+                chatMessage(NEWEST_ID, OTHER_MEMBER).copy(timelineAt = failedTurn.timelineAt - 5uL)
+            val laterEpochPreview =
+                StateRecords.chatListPreview(NEWEST_ID).copy(timelineAt = laterEpochRow.timelineAt)
+            val laterEpochState =
+                agentTurnState(
+                    update,
+                    MESSAGE_ID,
+                    rows + laterEpochRow,
+                    readRow(REQUEST_ID).copy(lastMessage = laterEpochPreview),
+                ) { error("not on the page") }
+            assertEquals(
+                NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = NEWEST_ID),
+                laterEpochState,
+            )
+
+            val target =
+                NotificationTarget(
+                    accountRef = "alice",
+                    groupIdHex = GROUP_ID,
+                    messageIdHex = MESSAGE_ID,
+                    kind = NotificationTargetKind.MESSAGE,
+                )
+            val firstAction =
+                NotificationAction(
+                    kind = NotificationActionKind.MARK_READ,
+                    target = target,
+                    notificationTag = "tag",
+                    notificationId = 1,
+                    readThroughMessageIdHex = NEWEST_ID,
+                )
+            val sameAction = firstAction.copy()
+            val secondAction = firstAction.copy(readThroughMessageIdHex = LATER_ID)
+            assertEquals(notificationActionTargetDigest(firstAction), notificationActionTargetDigest(sameAction))
+            assertFalse(notificationActionTargetDigest(firstAction) == notificationActionTargetDigest(secondAction))
+
+            val firstReaction = firstAction.copy(kind = NotificationActionKind.REACT)
+            val secondReaction = secondAction.copy(kind = NotificationActionKind.REACT)
+            assertEquals(notificationActionTargetDigest(firstReaction), notificationActionTargetDigest(secondReaction))
+        }
+
+    /**
+     * When the initial 30-row timeline page holds the failed turn but misses a newer later-epoch chat head whose
+     * wall-clock timestamp is earlier, the candidate gate refreshes before deciding the read-through cursor.
+     */
+    @Test
+    fun staleInitialPageMissingLaterEpochHeadRefreshesBeforeResolvingCursor() =
+        runBlocking {
+            val failedTurn = turnRow().copy(timelineAt = 100uL)
+            val laterEpochHead = chatMessage(NEWEST_ID, OTHER_MEMBER).copy(timelineAt = 95uL)
+            val row =
+                readRow(REQUEST_ID, unread = 2uL).copy(
+                    lastMessage = StateRecords.chatListPreview(NEWEST_ID).copy(timelineAt = 95uL),
+                )
+            NotificationBootstrapTestFixture(
+                context = context,
+                groupIdHex = GROUP_ID,
+                messageIdHex = MESSAGE_ID,
+                emitStartupNotification = false,
+                accounts = listOf(stateBAccount(ACCOUNT_REF, ME)),
+                onChatListRow = { _, _ -> row },
+                onTimelineQuery = { _, query ->
+                    val rows =
+                        if (query.limit == 30u) {
+                            listOf(request.get(), failedTurn)
+                        } else {
+                            listOf(request.get(), failedTurn, laterEpochHead)
+                        }
+                    TimelinePageFfi(rows, hasMoreBefore = false, hasMoreAfter = false)
+                },
+                onChatNotificationSettings = { account, group ->
+                    ChatNotificationSettingsFfi(account, ME, group, false, null, 0L, ChatNotificationModeFfi.ALL)
+                },
+            ).use { fixture ->
+                fixture.bootstrap()
+                fixture.awaitRuntimeEventSubscription()
+                deliver(fixture, failure(fixture))
+                val markRead = cardAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+                assertEquals(NEWEST_ID, markRead.markReadMessageIdHex)
+            }
+        }
+
     /** Two local accounts in one chat are decided by their own requests and remembered separately. */
     @Test
     fun eachLocalAccountHasItsOwnAlert() =
@@ -180,9 +331,10 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertEquals(NotificationCandidateState.AgentFailure(null), stateFor(ME))
             assertEquals(NotificationCandidateState.Removed, stateFor(OTHER_MEMBER))
 
-            assertTrue(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID, null))
-            assertFalse(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID.uppercase(), null))
-            assertTrue(AgentFailureRegistry.claim("account-b", GROUP_ID, MESSAGE_ID, null))
+            val emptyReceipt = AgentFailureRegistry.Receipt(null)
+            assertTrue(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID, emptyReceipt))
+            assertFalse(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID.uppercase(), emptyReceipt))
+            assertTrue(AgentFailureRegistry.claim("account-b", GROUP_ID, MESSAGE_ID, emptyReceipt))
         }
 
     /** A turn that a retry finished, or that was cancelled or removed after delivery, posts nothing. */
@@ -388,6 +540,17 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
         Unit
     }
 
+    /** The verified action behind the card's button for [semantic]. */
+    private fun cardAction(semantic: Int): NotificationAction {
+        val card = manager().activeNotifications.single { it.tag == cardKey.tag && it.id == cardKey.id }.notification
+        val button =
+            (0 until NotificationCompat.getActionCount(card))
+                .mapNotNull { NotificationCompat.getAction(card, it) }
+                .single { it.semanticAction == semantic }
+        val intent = shadowOf(button.actionIntent).savedIntent
+        return requireNotNull(NotificationActions.parse(intent, NotificationTapTokens.create(context)::isValidAction))
+    }
+
     /** Whether the chat's mention card is in the tray. */
     private fun mentionCardActive(): Boolean {
         val key = LocalNotificationFormatter.mentionDismissalKey(ACCOUNT_REF, GROUP_ID)
@@ -410,5 +573,6 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
         val REQUEST_ID = "44".repeat(32)
         val OTHER_TURN_ID = "55".repeat(32)
         val NEWEST_ID = "dd".repeat(32)
+        val LATER_ID = "66".repeat(32)
     }
 }

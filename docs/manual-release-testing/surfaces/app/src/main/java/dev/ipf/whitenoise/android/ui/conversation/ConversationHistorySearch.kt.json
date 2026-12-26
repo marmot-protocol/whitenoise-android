@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHistorySearch.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Find in chat times its text pages to decide the next wait.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHistorySearch.kt",
+        "anchor": ".pacedBy(typingPause, search, showsTextMatchesFirst = false, fixedScope = true)",
+        "test_ids": [
+          "FIND-028"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

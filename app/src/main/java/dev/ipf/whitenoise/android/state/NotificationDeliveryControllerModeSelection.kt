@@ -15,10 +15,11 @@ import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Applies the transport and enables rendering only for an explicit selection. */
+/** Applies the transport, chosen with [pushAvailable], and enables rendering only for an explicit selection. */
 internal suspend fun NotificationDeliveryController.applyMode(
     mode: NotificationDeliveryMode,
     enableRendering: Boolean,
+    pushAvailable: Boolean = true,
 ): Boolean {
     val intentGeneration = beginDeliveryModeTransaction()
     if (mode == NotificationDeliveryMode.Local) nativePushFallback.invalidateAll()
@@ -35,7 +36,16 @@ internal suspend fun NotificationDeliveryController.applyMode(
             if (enableRendering && !ensureNotificationRenderingEnabled(owner)) return@withLock false
             when (mode) {
                 NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner, explicit = true)
-                NotificationDeliveryMode.Local -> selectPersistentDelivery(owner)
+                NotificationDeliveryMode.Local -> {
+                    if (enableRendering) {
+                        forgetReplacedPush()
+                    } else {
+                        rememberPushBeforeFallback(owner.runtime, owner.accountRefs, pushAvailable) {
+                            ownsNotificationDeliveryMode(owner)
+                        }
+                    }
+                    selectPersistentDelivery(owner)
+                }
             }
         }
     } finally {
@@ -147,6 +157,7 @@ private suspend fun NotificationDeliveryController.selectFcmTransport(
             settleFailedFcmDelivery(owner, previousPersistent, previous, persistentStopAttempted.get())
             false
         } else {
+            forgetReplacedPush()
             true
         }
     } catch (cancelled: CancellationException) {

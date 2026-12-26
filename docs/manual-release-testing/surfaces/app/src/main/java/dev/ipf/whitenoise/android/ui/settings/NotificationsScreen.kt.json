@@ -633,6 +633,14 @@
         "test_ids": [
           "SET-054"
         ]
+      },
+      {
+        "surface": "string:notification_delivery_local_stalled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_delivery_local_stalled",
+        "test_ids": [
+          "NTF-077"
+        ]
       }
     ]
   }

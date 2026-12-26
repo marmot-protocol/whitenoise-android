@@ -61,7 +61,7 @@ class AccountKeysAccessibilityAndroidTest {
                 ProfileKeysDialogs(
                     ui = ui,
                     canExport = true,
-                    onExport = { _, _ -> ui.exportScreenLockRequired = true },
+                    onExport = { _, _ -> ui.exportUnlockFailure = R.string.toast_app_lock_screen_lock_required },
                     onCopyBackup = {},
                     onExportBackup = {},
                     cancelRawAuthentication = {},

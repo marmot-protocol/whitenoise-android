@@ -99,8 +99,8 @@ class LocalPreviewSourceProviderAdmissionTest {
 
     /**
      * Cancelling a blocking provider read inside withContext signals the provider immediately while the
-     * call is still in flight, retains provider admission until the read unwinds, suppresses late
-     * publication, and frees admission for subsequent reads.
+     * call is still in flight, retains provider admission until the read unwinds or its deadline passes,
+     * suppresses late publication, and frees admission for subsequent reads.
      */
     @Test
     fun activePreviewCancellationSignalsProviderSuppressesLatePublicationAndFreesAdmission() =

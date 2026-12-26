@@ -75,7 +75,7 @@ internal fun rememberGlobalSearchResults(
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val started = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     if (started) GlobalSearchResultsRecheckEffects(appState, active, controller)
-    LaunchedEffect(controller, query) { controller.search(query, debounceMillis = CHAT_LIST_SEARCH_DEBOUNCE_MS) }
+    LaunchedEffect(controller, query) { controller.search(query, CHAT_LIST_SEARCH_LONGEST_PAUSE_MS) }
     // A return to a held session rechecks its rows at once, without the lifecycle wakeup's coalescing delay.
     LaunchedEffect(controller) { if (controller.stale) controller.refresh() }
     return controller
@@ -220,10 +220,9 @@ private fun GlobalSearchResultsRecheckEffects(
                             removals.trySend(Unit)
                         }
                     },
-                    // Asked after the subscription opened. A fresh query skips the probe: in practice its first
-                    // read starts only after the 275 ms keystroke debounce, so the subscription is usually open by
-                    // then, though nothing orders the two. A session with rows loaded — a return to a held
-                    // session — wakes, so rows changed while the reader was away are rechecked.
+                    // Asked after the subscription opened. A query with no page loaded yet skips the probe, though
+                    // nothing orders its first read after the subscription. A session with rows loaded wakes, so
+                    // rows changed before the subscription opened or while the reader was away are rechecked.
                     wakeOnOpen = { controller.state.batches > 0 },
                 )
             failures = if (opened) 0 else failures + 1

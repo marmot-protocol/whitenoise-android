@@ -162,7 +162,7 @@ internal fun RelaysScreen(
             runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
         },
         onRestore = { restoreDialog = true },
-        health = relayHealth?.view(healthScope, repair),
+        health = relayHealth?.view(healthScope, appState.mutationsScope, repair),
     )
     repair?.let { flow ->
         RelayRepairFlow(flow, busy, ownerKey = account to feedbackRuntime) { proposal, finish ->

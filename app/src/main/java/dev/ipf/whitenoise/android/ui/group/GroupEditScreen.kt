@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.group
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +64,8 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseFilledTonalButton
 import dev.ipf.whitenoise.android.ui.common.conversationGroupAvatarAsset
 import dev.ipf.whitenoise.android.ui.common.insertTextEntryEmoji
+import dev.ipf.whitenoise.android.ui.common.openDocumentOrNotify
+import dev.ipf.whitenoise.android.ui.common.pickImageOrNotify
 import dev.ipf.whitenoise.android.ui.common.rememberAvatarPreparationRecovery
 import dev.ipf.whitenoise.android.ui.common.rememberConversationGroupAvatar
 import dev.ipf.whitenoise.android.ui.common.rememberEmojiSheetFieldAnchor
@@ -563,13 +564,11 @@ internal fun GroupEditScreen(
                             },
                             onChoosePhoto = {
                                 imageFailureScope.clear()
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
+                                photoPicker.pickImageOrNotify(appState)
                             },
                             onChooseFile = {
                                 imageFailureScope.clear()
-                                filePicker.launch(IMAGE_DOCUMENT_MIME_TYPES)
+                                filePicker.openDocumentOrNotify(IMAGE_DOCUMENT_MIME_TYPES, appState)
                             },
                             onFindWebImage = {
                                 imageFailureScope.clear()

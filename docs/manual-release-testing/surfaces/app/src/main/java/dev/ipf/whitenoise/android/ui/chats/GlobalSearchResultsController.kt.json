@@ -25,6 +25,14 @@
         "test_ids": [
           "FIND-018"
         ]
+      },
+      {
+        "surface": "Chat list search waits less after a letter while reads are quick.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/GlobalSearchResultsController.kt",
+        "anchor": "private val typingPause",
+        "test_ids": [
+          "FIND-028"
+        ]
       }
     ]
   },
