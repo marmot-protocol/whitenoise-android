@@ -25,6 +25,7 @@ import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 
@@ -125,6 +126,7 @@ private fun SetupRelayAddressFields(
                 ),
             )
         },
+        keyboardOptions = ExactTextKeyboard,
         modifier = Modifier.fillMaxWidth().testTag("setup.editor.reads"),
     )
     if (editor.action == OnboardingActionFfi.EDIT_RELAYS && editor.step == OnboardingStepFfi.RELAYS) {
@@ -133,6 +135,7 @@ private fun SetupRelayAddressFields(
             enabled = !busy && editor.canEditRelayDeclaration,
             lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 1, maxHeightInLines = 6),
             label = { Text(stringResource(R.string.setup_write_list)) },
+            keyboardOptions = ExactTextKeyboard,
             modifier = Modifier.fillMaxWidth().testTag("setup.editor.writes"),
         )
     }

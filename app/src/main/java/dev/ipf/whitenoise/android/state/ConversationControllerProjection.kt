@@ -46,14 +46,13 @@ private fun ConversationController.prepareForProjection(
     if (localSend) appState.retentionWakes.invalidate()
 }
 
-/** Installs a native row; peer receipts reconcile only exact send ownership, never same-content legacy guesses. */
+/** Installs a native row. Exact send ids settle its bubble on any page, a content guess needs [reconcileOptimistic]. */
 internal fun ConversationController.upsertProjectedRecord(
     record: TimelineMessageRecordFfi,
     reconcileOptimistic: Boolean = false,
     allowDelayedProjection: Boolean = false,
     preparedAction: AppMessageRecordFfi? = null,
 ): AppMessageRecordFfi {
-    val reconcilesSend = reconcileOptimistic || record.recipientConfirmed
     prepareForProjection(record.messageIdHex, reconcileOptimistic)
     // A publish and its echo can emit the same record. Without this guard,
     // the remove-then-reinsert pair below briefly empties the bubble
@@ -93,8 +92,8 @@ internal fun ConversationController.upsertProjectedRecord(
     // — same content, same position.
     val draftAction = preparedAction ?: TimelineProjector.toAppMessageRecord(record)
     val hasOptimistic = optimisticMessages.isNotEmpty()
-    val hasAcceptedPendingTextBridge =
-        reconcilesSend && record.messageIdHex in acceptedPendingTextOptimisticIds
+    // Exact matches compare the send's own ids, so an older page settles them before any receipt (#6388).
+    val hasAcceptedPendingTextBridge = record.messageIdHex in acceptedPendingTextOptimisticIds
     val acceptedPendingTextOptimisticId =
         if (hasAcceptedPendingTextBridge) {
             acceptedPendingTextOptimisticIdForProjection(record.messageIdHex)
@@ -102,13 +101,13 @@ internal fun ConversationController.upsertProjectedRecord(
             null
         }
     val acceptedPendingMediaOptimisticId =
-        if (reconcilesSend) {
+        if (hasOptimistic) {
             acceptedPendingMediaOptimisticIdForProjection(record.messageIdHex)
         } else {
             null
         }
     val acceptedPendingOptimisticId =
-        record.clientToken?.takeIf { reconcilesSend && hasOptimistic && "msg:$it" in optimisticMessages }
+        record.clientToken?.takeIf { hasOptimistic && "msg:$it" in optimisticMessages }
             ?: acceptedPendingTextOptimisticId ?: acceptedPendingMediaOptimisticId
     if (
         shouldDeferLegacyMediaProjection(

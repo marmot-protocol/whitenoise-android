@@ -19,9 +19,22 @@ internal sealed interface OptimisticGroupRosterMutation {
         val memberLabels: Map<String, SubmittedMemberLabel> = emptyMap(),
     ) : OptimisticGroupRosterMutation
 
+    /** Takes [memberIds] off the roster. */
+    sealed interface Removal : OptimisticGroupRosterMutation {
+        val memberIds: List<String>
+    }
+
+    /** One person removed from their profile. Waiting ones may share a native call. */
     data class Remove(
         val memberIdHex: String,
-    ) : OptimisticGroupRosterMutation
+    ) : Removal {
+        override val memberIds: List<String> get() = listOf(memberIdHex)
+    }
+
+    /** The people one confirmation covers on the Members page. They share one native call, with nobody else in it. */
+    data class RemoveSelected(
+        override val memberIds: List<String>,
+    ) : Removal
 
     data class SetAdmin(
         val memberIdHex: String,
@@ -57,9 +70,9 @@ internal fun projectedGroupMembers(
     mutations: List<OptimisticGroupRosterMutation>,
 ): List<AppGroupMemberRecordFfi> {
     val removedIds =
-        mutations.filterIsInstance<OptimisticGroupRosterMutation.Remove>().mapTo(HashSet()) {
-            it.memberIdHex.lowercase()
-        }
+        mutations
+            .filterIsInstance<OptimisticGroupRosterMutation.Removal>()
+            .flatMapTo(HashSet()) { removal -> removal.memberIds.map(String::lowercase) }
     return if (removedIds.isEmpty()) {
         authoritativeMembers
     } else {
@@ -82,11 +95,12 @@ internal fun pendingGroupInviteRefs(
                     val id = ref.lowercase()
                     if (id !in memberIds) pending.putIfAbsent(id, ref)
                 }
-            is OptimisticGroupRosterMutation.Remove -> {
-                val id = mutation.memberIdHex.lowercase()
-                memberIds.remove(id)
-                pending.remove(id)
-            }
+            is OptimisticGroupRosterMutation.Removal ->
+                mutation.memberIds.forEach { ref ->
+                    val id = ref.lowercase()
+                    memberIds.remove(id)
+                    pending.remove(id)
+                }
             is OptimisticGroupRosterMutation.SetAdmin -> Unit
         }
     }

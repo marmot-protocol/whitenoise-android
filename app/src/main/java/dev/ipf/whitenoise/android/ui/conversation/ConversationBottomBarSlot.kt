@@ -160,8 +160,7 @@ internal fun ConversationBottomBarSlot(
                     search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
             composerGate = controller.shownComposerGate(input.presentation.gate),
-            blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,
-            onUnblockBlockedDm = input.presentation.unblock,
+            presentation = input.presentation,
             controller = controller,
             appState = appState,
             agentActivity = input.agentActivity,

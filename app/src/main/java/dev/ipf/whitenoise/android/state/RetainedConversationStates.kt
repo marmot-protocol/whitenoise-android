@@ -30,7 +30,7 @@ internal class RetainedConversationStates(
     private val retention =
         ConversationStateRetention(maxRetained) { key ->
             isProtected(key) ||
-                states[key]?.pollVotes?.existing?.isRunning() == true ||
+                states[key]?.holdsPolls() == true ||
                 states[key]
                     ?.batchDeletePresentation
                     ?.existing
@@ -90,7 +90,7 @@ internal class RetainedConversationStates(
         groupIdHex: String,
     ): BatchDeletePresentation = retained(accountRef, groupIdHex) { batchDeletePresentation }
 
-    /** Retains in-flight poll votes for the same account and chat across controller replacement. */
+    /** Retains in-flight poll votes and unsent polls for the same account and chat across controller replacement. */
     fun pollVotes(
         accountRef: String?,
         groupIdHex: String,
@@ -262,7 +262,7 @@ internal class RetainedConversationStates(
                     key,
                     state?.hasMediaSend() == true ||
                         key in pendingAcceptedReplyCleanups ||
-                        state?.pollVotes?.existing?.isRunning() == true ||
+                        state?.holdsPolls() == true ||
                         batch?.inFlight?.value == true ||
                         batch?.retryState?.value != null,
                 )
@@ -376,6 +376,14 @@ internal class RetainedConversationStates(
             }
         val activeUploadKeys = unguarded { mutableSetOf<String>() }
         val pendingProjectionsAwaitingBridge = unguarded { linkedMapOf<String, TimelineMessageRecordFfi>() }
+
+        /**
+         * Whether votes or polls need this state. A pending poll row stays until MDK's row replaces it, also when its
+         * delivery is unknown, because a chat that lost it would invite the user to post the poll again.
+         */
+        fun holdsPolls(): Boolean =
+            pollVotes.existing?.mustBeRetained() == true ||
+                optimisticMessages.existing?.values?.any { it.isPendingSend && it.localPoll != null } == true
 
         /** Keeps queued, uploading and failed emoji sends through an account switch. */
         fun hasMediaSend(): Boolean =

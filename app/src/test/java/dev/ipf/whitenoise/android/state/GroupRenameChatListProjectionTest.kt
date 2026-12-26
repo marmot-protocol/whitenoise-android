@@ -284,6 +284,31 @@ class GroupRenameChatListProjectionTest {
             chats.onCleared()
         }
 
+    /** When the save's own update arrives before the save returns, another admin's change back is still shown. */
+    @Test
+    fun remoteChangeBackAfterTheSaveWasAlreadyDeliveredIsShown() =
+        runBlocking {
+            val appState = testAppState()
+            val chats = seededChats(appState)
+            val old = group(OLD_NAME).copy(description = "Old details")
+            val saved = group(NEW_NAME).copy(description = "New details")
+            lateinit var conversation: ConversationController
+            conversation =
+                conversationController(appState, description = old.description) { _, _, _, _ ->
+                    conversation.applyGroupStateForTest(saved)
+                }
+            conversation.applyGroupStateForTest(old)
+            assertTrue(conversation.updateGroupProfile(NEW_NAME, "New details"))
+            assertProfile(conversation, chats, NEW_NAME, "New details")
+
+            chats.applyChatListRow(row(groupName = NEW_NAME))
+            chats.applyChatListRow(row(groupName = OLD_NAME))
+            chats.foldGroupRecordForTest(old)
+            conversation.applyGroupStateForTest(old)
+            assertProfile(conversation, chats, OLD_NAME, "Old details")
+            chats.onCleared()
+        }
+
     /** A genuinely newer authoritative name still replaces the local one. */
     @Test
     fun newerAuthoritativeRenameStillWins() =

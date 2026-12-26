@@ -28,11 +28,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescriptionExactly
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -209,7 +213,7 @@ class GroupAvatarLocalAssetScreenshotTest : ShotsRobolectricTest() {
         }
     }
 
-    /** Opens the real editor's picture action and records its immediately supplied image, without refetching. */
+    /** Opens the real editor's named picture button and records its immediately supplied image, without refetching. */
     private fun captureStoredPictureViewer(kind: String) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val label = context.getString(R.string.profile_view_picture)
@@ -218,7 +222,9 @@ class GroupAvatarLocalAssetScreenshotTest : ShotsRobolectricTest() {
                 SemanticsMatcher("View picture action") { node ->
                     node.config.getOrNull(SemanticsActions.OnClick)?.label == label
                 },
-            ).performClick()
+            ).assert(hasContentDescriptionExactly(label))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .performClick()
         composeRule.waitForIdle()
         val dialog = composeRule.onNode(isDialog())
         assertBlueAvatarPixels(dialog)
