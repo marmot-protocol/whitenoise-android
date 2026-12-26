@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">Warum sind nicht alle Chats hier?</string>
     <string name="linked_chat_sync_title_not_syncing">Chats werden nicht synchronisiert</string>
-    <string name="linked_chat_sync_how">So funktionieren Chats auf mehreren Geräten</string>
+    <string name="linked_chat_sync_how">So erhalten verknüpfte Geräte deine Chats</string>
     <string name="linked_chat_sync_update_title">Alle müssen aktualisieren</string>
     <string name="linked_chat_sync_update_detail">Ältere Chats können verknüpfte Geräte enthalten, sobald alle darin White Noise aktualisiert haben.</string>
     <string name="linked_chat_sync_admin_title">Dann aktiviert es sich von selbst</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">Neue Chats lassen verknüpfte Geräte zu</string>
     <string name="linked_chat_sync_new_detail">Neue Chats mit Kontakten, die aktualisiert haben, enthalten deine verknüpften Geräte, wenn „Zu allen meinen Chats hinzufügen“ aktiviert ist.</string>
     <string name="linked_chats_adding_keep_open">Lass White Noise geöffnet, während deine Chats synchronisiert werden.</string>
-    <string name="linked_chats_missing_title">Fehlen ältere Chats?</string>
-    <string name="linked_chats_missing_detail">Jemand in deinen älteren Chats muss White Noise möglicherweise noch aktualisieren. Auch ein Admin kann verknüpfte Geräte zulassen.</string>
-    <string name="linked_chats_why">Warum?</string>
+    <string name="linked_chats_missing_title">Einige ältere Chats fehlen möglicherweise</string>
+    <string name="linked_chats_missing_detail">Möglicherweise muss jemand in diesen Chats zuerst White Noise aktualisieren.</string>
+    <string name="linked_chats_why">Mehr erfahren</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d Chat auf diesem Gerät kann noch keine verknüpften Geräte aufnehmen.</item>
         <item quantity="other">%1$d Chats auf diesem Gerät können noch keine verknüpften Geräte aufnehmen.</item>

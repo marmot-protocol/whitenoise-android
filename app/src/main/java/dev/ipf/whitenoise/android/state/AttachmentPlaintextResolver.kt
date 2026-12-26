@@ -103,7 +103,8 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
     requireVerification: Boolean = false,
 ): AttachmentPlaintext {
     val diagnostics = AttachmentFetchDiagnostics.begin(priority)
-    val openNative = nativeAttachmentOpener(nativeReadBudget)
+    val nativeBodyUnreadable = AtomicBoolean(false)
+    val openNative = nativeAttachmentOpener(nativeReadBudget) { nativeBodyUnreadable.set(true) }
     val cacheKey = request.run { mediaCacheKey(accountRef, groupIdHex, messageIdHex, attachmentIndex) }
     val bodyToken = AttachmentBodyFence.capture(request.accountRef)
     val ticket = attachmentUserActions.ticket()
@@ -145,6 +146,7 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
                     ticket = ticket,
                     automaticNetworkHold = automaticNetworkHold,
                     onCacheMiss = onCacheMiss,
+                    redownloadUnreadableNative = nativeBodyUnreadable.get(),
                 )
             },
         ).also {
@@ -159,7 +161,9 @@ internal suspend fun WhiteNoiseAppState.downloadAttachmentPlaintextSource(
 @Suppress("MissingUseCall") // Caller owns and closes the returned plaintext lease.
 private fun WhiteNoiseAppState.nativeAttachmentOpener(
     budget: Long?,
-): suspend (AttachmentTransferRequest) -> AttachmentPlaintext? = { openNativeAttachment(it, budget) }
+    onBodyReadFailure: () -> Unit = {},
+): suspend (AttachmentTransferRequest) -> AttachmentPlaintext? =
+    { openNativeAttachment(it, budget, onBodyReadFailure = onBodyReadFailure) }
 
 private fun WhiteNoiseAppState.verificationLoader(
     request: AttachmentTransferRequest,
@@ -187,6 +191,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
     ticket: Long,
     automaticNetworkHold: () -> AutomaticAttachmentHold?,
     onCacheMiss: suspend () -> Unit,
+    redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     val tappedDuringProbe = currentCoroutineContext()[AttachmentTapSignal]?.joined?.invoke() == true
     val hold =
@@ -217,6 +222,7 @@ private suspend fun WhiteNoiseAppState.loadAttachmentPlaintextMiss(
             diagnostics = diagnostics,
             openNative = openNative,
             ticket = ticket,
+            redownloadUnreadableNative = redownloadUnreadableNative,
         )
     }
 }
@@ -302,6 +308,7 @@ private fun WhiteNoiseAppState.clearInteractiveAttachmentIntentAfterSuccess(
  * [openNative], so one consumer's read budget never decides what another consumer receives. Every native admission
  * it makes carries the request's Cancel [ticket].
  */
+@Suppress("LongParameterList")
 private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     cacheKey: String,
     request: AttachmentTransferRequest,
@@ -311,6 +318,7 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
     diagnostics: AttachmentFetchDiagnostics?,
     openNative: suspend (AttachmentTransferRequest) -> AttachmentPlaintext?,
     ticket: Long,
+    redownloadUnreadableNative: Boolean = false,
 ): AttachmentPlaintext {
     // An automatic transfer a tap joined while it probed the caches acquires as the tap's own (#4901).
     val tapSignal = currentCoroutineContext()[AttachmentTapSignal]
@@ -325,9 +333,16 @@ private suspend fun WhiteNoiseAppState.acquireAttachmentPlaintextSource(
             downloads.memoizedAttachmentAcquisition(cacheKey, request, asked, foreground, admissible) {
                 val target = resolveNativeAttachmentTarget(request) ?: throw AttachmentReferenceNotReadyException()
                 val qualifiedRequest = request.copy(sourceMessageIdHex = target.sourceMessageIdHex)
-                if (!hasNativeAttachment(qualifiedRequest)) {
+                if (redownloadUnreadableNative || !hasNativeAttachment(qualifiedRequest)) {
                     // A tap that lands as this owner registers counts too, though it found no owner to promote.
-                    acquireNativeAttachment(qualifiedRequest, asked, demandIntent, diagnostics, ticket) {
+                    acquireNativeAttachment(
+                        qualifiedRequest,
+                        asked,
+                        demandIntent,
+                        diagnostics,
+                        ticket,
+                        redownloadUnreadableNative = redownloadUnreadableNative,
+                    ) {
                         downloads.acquisitionEscalated(cacheKey) || tapSignal?.joined?.invoke() == true
                     }
                     acquiredNative.set(true)

@@ -31,6 +31,15 @@
         ]
       },
       {
+        "surface": "DeviceLinkNoticeBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
+        "anchor": "fun DeviceLinkNoticeBody(",
+        "test_ids": [
+          "SET-061",
+          "SET-075"
+        ]
+      },
+      {
         "surface": "DeviceLinkDevicesWindow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
         "anchor": "fun DeviceLinkDevicesWindow(",

@@ -418,7 +418,7 @@ private fun ProfileKeysList(
                         R.string.sign_out_and_wipe,
                         onWipe,
                         R.drawable.ic_delete,
-                        R.string.explanation_account_keys_wipe,
+                        wipeExplanation(hasLocalKey),
                         modifier = Modifier.testTag(WIPE_ACTION_TAG),
                         destructive = true,
                     )

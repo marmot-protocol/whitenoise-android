@@ -22,7 +22,7 @@ internal fun composerRecipientPreview(
     translation: ComposerTranslationState?,
 ): ComposerAgentRecipientPreview? {
     if (preview == null) return null
-    val outgoing = translation.outgoingForSubmission(textState.valueState.value.text, heldOutgoing = null)
+    val outgoing = translation.outgoingForSubmission(textState.valueState.value.text)
     return if (outgoing != null) {
         preview(outgoing)
     } else {

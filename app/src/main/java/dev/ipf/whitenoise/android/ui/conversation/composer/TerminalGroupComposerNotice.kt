@@ -2,6 +2,7 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,18 +66,27 @@ internal fun UpgradeComposerNotice(
         when (status) {
             ReInitSuccessorStatusFfi.AWAITING -> R.string.group_upgrade_pending
             ReInitSuccessorStatusFfi.NOT_RECEIVED -> R.string.group_upgrade_missing
-            ReInitSuccessorStatusFfi.DISMISSED, null -> R.string.group_upgrade_history
+            ReInitSuccessorStatusFfi.DISMISSED -> R.string.group_upgrade_dismissed_notice
+            null -> R.string.group_upgrade_history
+        }
+    val action: (@Composable ColumnScope.() -> Unit)? =
+        if (status == ReInitSuccessorStatusFfi.NOT_RECEIVED) {
+            {
+                TextButton(onClick = { confirming = true }, enabled = !busy) {
+                    Text(stringResource(R.string.group_upgrade_stop_waiting))
+                }
+            }
+        } else {
+            null
         }
     ComposerNotice(
         text = stringResource(message),
+        title =
+            stringResource(R.string.group_upgrade_missing_title)
+                .takeIf { status == ReInitSuccessorStatusFfi.NOT_RECEIVED },
         modifier = Modifier.testTag("conversation.upgrade_notice"),
-    ) {
-        if (status == ReInitSuccessorStatusFfi.NOT_RECEIVED) {
-            TextButton(onClick = { confirming = true }, enabled = !busy) {
-                Text(stringResource(R.string.group_upgrade_stop_waiting))
-            }
-        }
-    }
+        action = action,
+    )
     if (confirming) {
         ConfirmDialog(
             title = stringResource(R.string.group_upgrade_dismiss_title),

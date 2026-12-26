@@ -86,6 +86,24 @@ internal class DeviceLinkOffers(
         otherInstallationFound: Boolean,
     ) = write(accountIdHex, DeviceLinkOfferStage.Offer.takeIf { otherInstallationFound })
 
+    /**
+     * Durably persists what sign-in found with a synchronous commit. Call off the main thread before acknowledging
+     * onboarding so process death cannot lose the link offer; returns false if the commit failed.
+     */
+    fun recordSignInSync(
+        accountIdHex: String,
+        otherInstallationFound: Boolean,
+    ): Boolean {
+        val stage = DeviceLinkOfferStage.Offer.takeIf { otherInstallationFound }
+        return synchronized(mutationLock) {
+            val editor = preferences.edit()
+            if (stage == null) editor.remove(key(accountIdHex)) else editor.putString(key(accountIdHex), stage.name)
+            val saved = editor.commit()
+            if (saved) revision.update { it + 1 }
+            saved
+        }
+    }
+
     /** Not now: the offer becomes the chat list's reminder. */
     fun postpone(accountIdHex: String) = write(accountIdHex, DeviceLinkOfferStage.Reminder)
 

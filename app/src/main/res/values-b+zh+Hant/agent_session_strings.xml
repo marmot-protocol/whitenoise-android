@@ -119,6 +119,5 @@
     <string name="agent_model_follow_up_selected">送出後會在目前這一輪向 %1$s 追問。%2$s 將用於下一輪。</string>
     <string name="agent_model_follow_up">在這一輪追問</string>
     <string name="agent_model_use_current">使用 %1$s</string>
-    <string name="agent_model_send_with_current">使用 %1$s 傳送</string>
     <string name="agent_model_send_wait">傳送之前請檢查代理的模型</string>
 </resources>
