@@ -37,17 +37,16 @@ internal suspend fun ConversationController.admitComposerMediaAgentPrompt(
     if (!retained.checksAgentModelBeforePublish) return publish()
     val progress = retainedAgentRequestProgress()
     val groupId = group.groupIdHex
-    val choices =
-        appState.nativeAgentModelChoicesForPrompt(
+    val changes =
+        appState.nativeAgentModelChangesForPrompt(
             progress,
             account,
             groupId,
             retained.caption.orEmpty(),
             retained.replyTarget,
         ) ?: throw AgentModelPromptHeld()
-    appState.requireMatchingAgentModelChoices(retained.releasedModelChoices, choices)
     val admitted =
-        appState.admitAgentModelPrompt(progress, account, groupId, choices.models, allowFollowUp = false)
+        appState.admitAgentModelPrompt(progress, account, groupId, changes, allowFollowUp = false)
             ?: throw AgentModelPromptHeld()
     return publish().also { admitted.forEach(progress::finishModelPrompt) }
 }
@@ -56,12 +55,10 @@ internal suspend fun ConversationController.admitComposerMediaAgentPrompt(
 internal fun ConversationController.QueuedAttachmentSend.trackComposerAttachmentPrompt(
     controller: ConversationController,
     composerSelection: Boolean = false,
-    releasedModelChoices: AgentModelPromptChoices? = null,
 ): ConversationController.QueuedAttachmentSend =
     also {
         controller.retainedMediaUploads.get(key)?.let { retained ->
             retained.checksAgentModelBeforePublish = true
-            retained.releasedModelChoices = releasedModelChoices
             if (composerSelection) retained.draftHandling = RetainedDraftHandling.COMPOSER_SELECTION
         }
     }
