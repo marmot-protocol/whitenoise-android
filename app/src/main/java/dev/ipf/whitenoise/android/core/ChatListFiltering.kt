@@ -125,12 +125,17 @@ internal fun <T> projectChatListSearchCandidates(
     )
 }
 
-/** Projects the chat list into the search sections, applying the folder scope and the message-only rule. */
+/**
+ * Projects the chat list into the search sections, applying the folder scope and the message-only rule. The last
+ * message matches in the row's own language: [messageCopy] names placeholders such as a photo, a poll or a deleted
+ * message, and a chat without messages has no preview text to match.
+ */
 internal fun projectChatListSearchSections(
     source: List<ChatListItem>,
     rawQuery: String,
     appState: WhiteNoiseAppState,
     titleCopy: GroupTitleCopy,
+    messageCopy: MessageTextCopy,
     folderChatIds: Set<String>? = null,
     // The prototype hides plain chat rows while a sender / date / content
     // filter is active: the matching messages are listed as message results.
@@ -155,7 +160,7 @@ internal fun projectChatListSearchSections(
                     groupIdHex = item.group.groupIdHex,
                     nostrGroupIdHex = item.group.nostrGroupIdHex,
                     displayTitle = chatListItemDisplayTitle(item, appState, titleCopy),
-                    previewText = item.projectedPreviewText(),
+                    previewText = item.projectedPreviewText(copy = messageCopy, empty = ""),
                     description = item.group.description,
                 )
             },
@@ -171,6 +176,7 @@ internal fun applyChatListSearchAndFilter(
     rawQuery: String,
     appState: WhiteNoiseAppState,
     titleCopy: GroupTitleCopy,
+    messageCopy: MessageTextCopy,
     // Non-null when a folder chip is selected: the effective chat ids
     // (lowercased, manual plus rule matches) that folder contains. Every
     // folder — seeded defaults included — filters through this one path.
@@ -181,5 +187,6 @@ internal fun applyChatListSearchAndFilter(
         rawQuery = rawQuery,
         appState = appState,
         titleCopy = titleCopy,
+        messageCopy = messageCopy,
         folderChatIds = folderChatIds,
     ).orderedItems()

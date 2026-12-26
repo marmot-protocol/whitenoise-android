@@ -1084,6 +1084,7 @@ class WhiteNoiseAppState private constructor(
                     override val amberPublicKeyRequest get() = this@WhiteNoiseAppState.amberPublicKeyRequest
                     override val accountSession get() = this@WhiteNoiseAppState.accountSession
                     override val accountSetup get() = this@WhiteNoiseAppState.accountSetup
+                    override val privateKeyReminders get() = this@WhiteNoiseAppState.privateKeyReminders
 
                     override fun marmot(): MarmotInterface = this@WhiteNoiseAppState.marmot()
 
@@ -3225,13 +3226,12 @@ class WhiteNoiseAppState private constructor(
         }
     }
 
-    // Durable (commit-backed) but off the main thread: the writes must land
-    // before sign-out/wipe completes, and the blocking flush must not stall
-    // the UI. The revision bump stays on the caller's (main) context.
+    // Durable (commit-backed) but off the main thread: the writes must land before the wipe completes,
+    // and the blocking flush must not stall the UI. The revision bump stays on the caller's (main) context.
 
     /**
-     * Commits private-field and picture removal off main before account teardown completes, then invalidates
-     * display revisions.
+     * Commits private-field, picture and folder removal off main before a wipe completes, then invalidates display
+     * revisions. Plain sign-out keeps them (#6382) and runs [resetContactDisplayAfterSignOut] instead.
      */
     private suspend fun clearContactPrivateDetailsForAccount(accountRef: String) {
         val normalized = accountRef.trim()
@@ -3566,7 +3566,7 @@ class WhiteNoiseAppState private constructor(
             includeUnscopedLegacy = accounts.none { it.label != account && it.isSignedInSigningAccount() },
             knownGroupIds = knownGroupIds,
         )
-        clearContactPrivateDetailsForAccount(account)
+        resetContactDisplayAfterSignOut()
         val refreshed = accountsAfterSignOut(account, knownSignedOut)
         val next = signOutOutcome(refreshed, account, accountSetup::eligible).nextActiveRef
         // Do not advance handoff here: an explicit selection queued after admission must remain newer.
@@ -3823,50 +3823,6 @@ class WhiteNoiseAppState private constructor(
             }
         }
     }
-
-    /** Gives the diagnostics screen a fresh controller bound to the runtime it opened with. */
-    internal fun auditDiagnosticsSettings(): AuditDiagnosticsSettings {
-        val generation = runtimeGeneration
-        return AuditDiagnosticsSettings(
-            loadRetention = { auditDiagnosticsIo(generation) { auditLogRetention() } },
-            saveRetention = { days, confirmedShortening ->
-                auditDiagnosticsIo(generation) {
-                    val current = auditLogRetention()
-                    check(days >= current.maxAgeDays || confirmedShortening) {
-                        "Audit retention shortening requires confirmation"
-                    }
-                    if (days == current.maxAgeDays) current else setAuditLogRetention(current.copy(maxAgeDays = days))
-                }
-            },
-            loadDelivery = {
-                auditDiagnosticsIo(generation) {
-                    if (auditUploadConsent.granted && auditLogSettings().enabled) {
-                        summarizeAuditDelivery(auditDeliveryStatusV5())
-                    } else {
-                        AuditDeliverySummary(AuditDeliveryState.OFF)
-                    }
-                }
-            },
-            retryDelivery = {
-                auditDiagnosticsIo(generation) {
-                    val sharingEnabled = auditUploadConsent.granted && auditLogSettings().enabled
-                    if (sharingEnabled && auditDeliveryStatusV5().any { it.destinationConfigured && it.paused }) {
-                        postAuditLogTrackerUpdateV5()
-                    }
-                }
-            },
-        )
-    }
-
-    /** Runs against the captured runtime generation so a replaced screen cannot act on its successor. */
-    private suspend fun <T> auditDiagnosticsIo(
-        generation: Int,
-        block: suspend MarmotInterface.() -> T,
-    ): T =
-        marmotIo {
-            if (generation != runtimeGeneration) throw CancellationException("Audit settings runtime changed")
-            block()
-        }
 
     internal fun recordProductEvent(
         event: dev.ipf.marmotkit.ProductEventFfi,
@@ -4283,8 +4239,6 @@ class WhiteNoiseAppState private constructor(
     suspend fun setBackgroundConnectionEnabled(enabled: Boolean): Boolean = notificationDelivery.setBackgroundConnectionEnabled(enabled)
 
     fun onBackgroundConnectionStartRejected() = notificationDelivery.onBackgroundConnectionStartRejected()
-
-    fun onBackgroundConnectionRuntimeExhausted() = notificationDelivery.onBackgroundConnectionRuntimeExhausted()
 
     internal fun nativePushCapability(config: PushServerConfig? = pushServerConfigProvider()): NativePushCapability =
         notificationDelivery.nativePushCapability(config)

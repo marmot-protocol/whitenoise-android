@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LifecycleEventEffect
 import dev.ipf.whitenoise.android.KeystoreAuthCryptoGate
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.encryptedBackupPassphraseInputsValid
@@ -24,6 +25,9 @@ import dev.ipf.whitenoise.android.state.APP_LOCK_ALLOWED_AUTHENTICATORS
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isAppLockCredentialAvailable
 import dev.ipf.whitenoise.android.ui.common.COPIED_FEEDBACK_MILLIS
+import dev.ipf.whitenoise.android.ui.devices.CredentialOutcome
+import dev.ipf.whitenoise.android.ui.devices.credentialPromptErrorOutcome
+import dev.ipf.whitenoise.android.ui.devices.logUnlockNotVerified
 import dev.ipf.whitenoise.android.ui.findActivity
 import dev.ipf.whitenoise.android.verifyExpectedAuthCipher
 import kotlinx.coroutines.delay
@@ -36,9 +40,15 @@ internal fun interface RawKeyExportAuthentication {
 
     /** Invalidates the result before dismissing a pending challenge. */
     fun cancel() = Unit
+
+    /** Ends a pending challenge because its screen stopped, so the user is told why when they return. */
+    fun interrupt() = cancel()
 }
 
-/** Cancels any outstanding challenge when the account owner or screen leaves composition. */
+/**
+ * Cancels any outstanding challenge when the account owner or screen leaves composition. An unlock that does not go
+ * through is told in the open export dialog, or as the app's notice.
+ */
 @Composable
 internal fun rememberRawKeyExportAuthentication(
     owner: ProfileKeysUiState,
@@ -47,12 +57,8 @@ internal fun rememberRawKeyExportAuthentication(
     val context = LocalContext.current
     val authentication =
         remember(context, owner, appState) {
-            RawKeyExportPrompt(context.findActivity()) {
-                if (owner.rawExportDialog || owner.passwordDialog) {
-                    owner.exportScreenLockRequired = true
-                } else {
-                    appState.present(R.string.toast_app_lock_screen_lock_required)
-                }
+            RawKeyExportPrompt(context.findActivity()) { message ->
+                owner.reportUnlockFailure(message) { appState.present(it) }
             }
         }
     DisposableEffect(authentication) {
@@ -62,23 +68,25 @@ internal fun rememberRawKeyExportAuthentication(
 }
 
 /**
- * The same one-shot device-credential challenge for another protected action, titled [title]. It is cancelled when
- * the caller leaves composition, and [onUnavailable] runs when no screen lock can be asked for.
+ * The same one-shot device-credential challenge for another protected action, titled [title]. It is interrupted when
+ * the screen stops while it is still open, and cancelled when the caller leaves composition. [onFailed] gets the
+ * reason for every unlock that does not go through, including one interrupted by a stop and a missing screen lock.
  */
 @Composable
 internal fun rememberDeviceCredentialChallenge(
     @StringRes title: Int,
-    onUnavailable: () -> Unit,
+    onFailed: (Int) -> Unit,
 ): RawKeyExportAuthentication {
     val context = LocalContext.current
-    val latestOnUnavailable by rememberUpdatedState(onUnavailable)
+    val latestOnFailed by rememberUpdatedState(onFailed)
     val challenge =
         remember(context, title) {
-            RawKeyExportPrompt(context.findActivity(), title) { latestOnUnavailable() }
+            RawKeyExportPrompt(context.findActivity(), title) { latestOnFailed(it) }
         }
     DisposableEffect(challenge) {
         onDispose { challenge.cancel() }
     }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { challenge.interrupt() }
     return challenge
 }
 
@@ -98,7 +106,11 @@ internal fun verifyRawKeyExportCipher(
     expectedCipher: Cipher?,
 ): Boolean = verifyExpectedAuthCipher(actualCipher, expectedCipher, RAW_KEY_EXPORT_CHALLENGE)
 
-/** Uses the framework prompt bound to an auth-per-use Keystore [BiometricPrompt.CryptoObject]. */
+/**
+ * Uses the framework prompt bound to an auth-per-use Keystore [BiometricPrompt.CryptoObject]. Every unlock that does
+ * not go through reports its reason to [onFailed]: a missing screen lock, a Keystore or key check failure, the
+ * framework's error, or an interruption when the screen stops with the prompt still open (#6219).
+ */
 internal class RawKeyExportPrompt(
     private val activity: Activity?,
     @StringRes private val title: Int = R.string.raw_key_export_auth_title,
@@ -111,7 +123,7 @@ internal class RawKeyExportPrompt(
         CancellationSignal,
         BiometricPrompt.AuthenticationCallback,
     ) -> Unit = ::authenticateRawKeyExportPrompt,
-    private val onUnavailable: () -> Unit,
+    private val onFailed: (Int) -> Unit,
 ) : RawKeyExportAuthentication {
     private var activeRequest: CancellationSignal? = null
 
@@ -119,10 +131,18 @@ internal class RawKeyExportPrompt(
     override fun request(onAuthenticated: () -> Unit) {
         if (activeRequest != null) return
         val host = activity?.takeUnless { it.isFinishing || it.isDestroyed }
-        if (host == null || !isCredentialAvailable(host)) {
-            onUnavailable()
-            return
+        when {
+            host == null -> fail(CredentialOutcome.Interrupted)
+            !isCredentialAvailable(host) -> fail(CredentialOutcome.NoCredentialConfigured)
+            else -> launch(host, onAuthenticated)
         }
+    }
+
+    /** Binds a fresh cipher and shows the framework prompt on [host]. */
+    private fun launch(
+        host: Activity,
+        onAuthenticated: () -> Unit,
+    ) {
         val request = CancellationSignal()
         activeRequest = request
         runCatching {
@@ -133,23 +153,30 @@ internal class RawKeyExportPrompt(
                 BiometricPrompt.CryptoObject(expectedCipher),
                 request,
                 object : BiometricPrompt.AuthenticationCallback() {
+                    /** Runs the action only for the exact bound cipher, and reports a failed key check otherwise. */
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                        if (finish(request) && verifyRawKeyExportCipher(result.cryptoObject?.cipher, expectedCipher)) {
+                        if (!finish(request)) return
+                        if (verifyRawKeyExportCipher(result.cryptoObject?.cipher, expectedCipher)) {
                             onAuthenticated()
+                        } else {
+                            fail(CredentialOutcome.Failed)
                         }
                     }
 
+                    /** Reports why the framework ended the prompt. */
                     override fun onAuthenticationError(
                         errorCode: Int,
                         errString: CharSequence,
                     ) {
-                        finish(request)
+                        if (finish(request)) fail(credentialPromptErrorOutcome(errorCode), errorCode)
                     }
                 },
             )
         }.onFailure {
-            if (finish(request)) request.cancel()
-            onUnavailable()
+            if (finish(request)) {
+                request.cancel()
+                fail(CredentialOutcome.Unavailable)
+            }
         }
     }
 
@@ -160,6 +187,27 @@ internal class RawKeyExportPrompt(
         }
     }
 
+    /** Retires a pending challenge because its screen stopped, and reports the interruption. */
+    override fun interrupt() {
+        val request = activeRequest ?: return
+        if (finish(request)) {
+            request.cancel()
+            fail(CredentialOutcome.Interrupted)
+        }
+    }
+
+    /**
+     * Reports [outcome]'s reason, logging it with the framework's [errorCode] and nothing about the account. A missing
+     * screen lock is logged too, with no code, so a diagnostics upload shows that refusal as well.
+     */
+    private fun fail(
+        outcome: CredentialOutcome,
+        errorCode: Int? = null,
+    ) {
+        logUnlockNotVerified(outcome, errorCode)
+        onFailed(outcome.keyActionFailureMessage)
+    }
+
     /** Accepts only the first terminal event for this exact challenge. */
     private fun finish(request: CancellationSignal): Boolean {
         if (activeRequest !== request) return false
@@ -167,6 +215,18 @@ internal class RawKeyExportPrompt(
         return true
     }
 }
+
+/**
+ * The message for a key or settings unlock that ended this way. Device linking lets an action through when no screen
+ * lock is set, but these actions refuse it and ask for one.
+ */
+private val CredentialOutcome.keyActionFailureMessage: Int
+    get() =
+        if (this == CredentialOutcome.NoCredentialConfigured) {
+            R.string.toast_app_lock_screen_lock_required
+        } else {
+            failureMessage ?: R.string.device_unlock_failed
+        }
 
 /** Launches the framework [BiometricPrompt] bound to [cryptoObject] for a raw-key or destructive-action challenge. */
 private fun authenticateRawKeyExportPrompt(
@@ -198,7 +258,8 @@ internal fun ProfileKeysUiState.openEncryptedExport() {
 
 /**
  * Every export, raw or encrypted, waits for a fresh challenge and starts preparation only while its own dialog and the
- * same screen can still deliver account secrets.
+ * same screen can still deliver account secrets. Asking again clears the dialog's last unlock failure, so a repeated
+ * reason is set anew and announced again.
  */
 internal fun RawKeyExportAuthentication.gateExport(
     ui: ProfileKeysUiState,
@@ -206,6 +267,7 @@ internal fun RawKeyExportAuthentication.gateExport(
     beginExport: (Boolean, KeyExportDestination) -> Unit,
 ): (Boolean, KeyExportDestination) -> Unit =
     { encrypted, destination ->
+        ui.exportUnlockFailure = null
         val dialogReady = {
             if (encrypted) {
                 ui.passwordDialog &&
@@ -233,12 +295,17 @@ internal fun RawKeyExportAuthentication.authorize(
     }
 }
 
-/** Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. */
+/**
+ * Reveal loading and expiry, copied-glyph reset, teardown cleanup, and hiding everything sensitive on stop. A
+ * pending unlock is interrupted on stop, after the dialogs close, so its reason shows as the app's notice. A reason an
+ * open export dialog already shows, such as the cancel Android reports when Home ends the prompt before the stop,
+ * moves to the app's notice as the dialog closes.
+ */
 @Composable
 internal fun ProfileKeysEffects(
     ui: ProfileKeysUiState,
     lifecycle: Lifecycle,
-    cancelAuthentication: () -> Unit,
+    interruptAuthentication: () -> Unit,
     hasLocalKey: Boolean,
     appState: WhiteNoiseAppState,
 ) {
@@ -268,8 +335,10 @@ internal fun ProfileKeysEffects(
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_STOP) {
+                    val reason = ui.exportUnlockFailure
                     ui.stopSensitiveOperations()
-                    cancelAuthentication()
+                    reason?.let { appState.present(it) }
+                    interruptAuthentication()
                 }
             }
         lifecycle.addObserver(observer)
@@ -300,7 +369,7 @@ internal class ProfileKeysUiState(
     var rawExportDialog by mutableStateOf(false)
     var rawKeyConsent = Any()
     var exportBusy by mutableStateOf(false)
-    var exportScreenLockRequired by mutableStateOf(false)
+    var exportUnlockFailure by mutableStateOf<Int?>(null)
     var wipeSheet by mutableStateOf(false)
     var wipeConfirm by mutableStateOf(false)
     var wipeConfirmInput by mutableStateOf(TextFieldState())
@@ -322,7 +391,7 @@ internal class ProfileKeysUiState(
         rawKeyConsent = Any()
         exportOperation.cancel()
         exportBusy = false
-        exportScreenLockRequired = false
+        exportUnlockFailure = null
         clearPasswords()
     }
 
@@ -347,6 +416,14 @@ internal class ProfileKeysUiState(
         copyOperation.cancel()
         hidePrivateKey()
         copiedKey = null
+    }
+
+    /** Tells why an unlock failed in the open export dialog, or through [present] when no dialog is open. */
+    fun reportUnlockFailure(
+        @StringRes message: Int,
+        present: (Int) -> Unit,
+    ) {
+        if (rawExportDialog || passwordDialog) exportUnlockFailure = message else present(message)
     }
 
     /** Clears both export password fields. */

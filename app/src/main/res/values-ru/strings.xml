@@ -545,14 +545,24 @@
     <string name="forward_payload_too_large">Эти вложения слишком велики для совместной пересылки</string>
     <string name="forward_failed_expired">Срок действия вложения истёк до пересылки</string>
     <string name="forward_failed_session_changed">Аккаунт изменился. Закройте окно и повторите попытку.</string>
-    <string name="forward_failed_after_partial">%1$s · Отправлено %2$d из %3$d сообщений</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · Отправлено %2$d из %3$d сообщения</item>
+        <item quantity="few">%1$s · Отправлено %2$d из %3$d сообщений</item>
+        <item quantity="many">%1$s · Отправлено %2$d из %3$d сообщений</item>
+        <item quantity="other">%1$s · Отправлено %2$d из %3$d сообщения</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">Переслано в %1$d чат</item>
         <item quantity="few">Переслано в %1$d чата</item>
         <item quantity="many">Переслано в %1$d чатов</item>
         <item quantity="other">Переслано в %1$d чата</item>
     </plurals>
-    <string name="forward_partial_summary">Переслано в %1$d из %2$d чатов</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">Переслано в %1$d из %2$d чата</item>
+        <item quantity="few">Переслано в %1$d из %2$d чатов</item>
+        <item quantity="many">Переслано в %1$d из %2$d чатов</item>
+        <item quantity="other">Переслано в %1$d из %2$d чата</item>
+    </plurals>
     <string name="forward_failed_summary">Не удалось переслать в выбранные чаты</string>
     <string name="forward_start_failed">Не удалось начать пересылку. Закройте окно и повторите попытку.</string>
     <string name="forward_restore_discarded">Не удалось безопасно восстановить незавершённую пересылку, поэтому она была отменена</string>
@@ -821,7 +831,12 @@
     <string name="event">Событие</string>
     <string name="ref">Ссылка</string>
     <string name="size">Размер</string>
-    <string name="bytes_count">%1$d байт</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d байт</item>
+        <item quantity="few">%1$d байта</item>
+        <item quantity="many">%1$d байт</item>
+        <item quantity="other">%1$d байта</item>
+    </plurals>
     <string name="local">Местный</string>
     <string name="relay">Реле</string>
     <string name="unknown">Неизвестная группа</string>
@@ -900,6 +915,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Вы больше не администратор группы</string>
     <string name="background_connection_notification_title">White Noise подключен</string>
     <string name="background_connection_notification_text">Ожидание сообщений</string>
+    <string name="background_connection_stalled_title">White Noise не подключен</string>
+    <string name="background_connection_stalled_text">Новые сообщения могут не приходить. Повторная попытка.</string>
     <string name="background_connection_notification_hint">Нажмите и удерживайте, чтобы скрыть это уведомление</string>
     <string name="notification_channel_background_connection">Фоновое подключение</string>
     <string name="notification_channel_background_connection_description">Поддерживает White Noise на связи для локальных уведомлений.</string>
@@ -1041,7 +1058,12 @@
     <string name="toast_notification_permission_denied">Разрешение на уведомление отклонено</string>
     <string name="toast_signed_out">Выйти</string>
     <string name="group_title_invite_from">Приглашение от %1$s</string>
-    <string name="group_title_people_count">Группа из %1$d участников</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">Группа из %1$d участника</item>
+        <item quantity="few">Группа из %1$d участников</item>
+        <item quantity="many">Группа из %1$d участников</item>
+        <item quantity="other">Группа из %1$d участника</item>
+    </plurals>
     <string name="just_you">Только вы</string>
     <string name="one_member">1 участник</string>
     <plurals name="members_count">
@@ -1108,6 +1130,7 @@
     <string name="notification_delivery_push">Push-уведомления</string>
     <string name="notification_delivery_push_detail">Использует серверы Google (Firebase Cloud Messaging), чтобы ненадолго разбудить White Noise, после чего он безопасно проверяет сообщения.</string>
     <string name="notification_delivery_local_detail">Поддерживает постоянное соединение, пока уведомления включены.</string>
+    <string name="notification_delivery_local_stalled">Сейчас нет подключения. White Noise продолжает попытки.</string>
     <string name="notification_device_policy">Состояние устройства</string>
     <string name="notification_device_policy_detail">Разрешение определяет, появятся ли оповещения. Настройки батареи могут задерживать доставку в обоих режимах. Обновляется при возврате.</string>
     <string name="notification_permission_status">Разрешение уведомлений</string>
@@ -1164,7 +1187,12 @@
         <item quantity="other">%1$d сообщений будет скрыто из ленты чата для этого профиля на этом устройстве. Другие по-прежнему смогут их видеть.</item>
     </plurals>
     <string name="batch_delete_complete">Выбранные сообщения убраны</string>
-    <string name="batch_delete_failure_progress">Удалено %1$d из %2$d выбранных сообщений</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">Удалено %1$d из %2$d выбранного сообщения</item>
+        <item quantity="few">Удалено %1$d из %2$d выбранных сообщений</item>
+        <item quantity="many">Удалено %1$d из %2$d выбранных сообщений</item>
+        <item quantity="other">Удалено %1$d из %2$d выбранного сообщения</item>
+    </plurals>
     <string name="batch_delete_failures_local">Ошибки локального удаления: %1$d</string>
     <string name="batch_delete_failures_everyone">Ошибки удаления для всех: %1$d</string>
     <string name="batch_delete_failures_mixed">Ошибки локального удаления: %1$d · Ошибки удаления для всех: %2$d</string>
@@ -2243,7 +2271,12 @@
     <string name="setup_title">Настройка аккаунта</string>
     <string name="setup_working">Проверка аккаунта…</string>
     <string name="setup_stage_label">Этап %1$d из %2$d · %3$s</string>
-    <string name="setup_stage_completed">%1$d из %2$d этапов завершено</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%1$d из %2$d этапа завершено</item>
+        <item quantity="few">%1$d из %2$d этапов завершено</item>
+        <item quantity="many">%1$d из %2$d этапов завершено</item>
+        <item quantity="other">%1$d из %2$d этапа завершено</item>
+    </plurals>
     <string name="setup_stage_time_help">Некоторые проверки занимают больше времени.</string>
     <string name="setup_stage_unavailable">Ход этапа настройки недоступен</string>
     <string name="setup_acknowledge_single_device">Понятно — продолжить</string>

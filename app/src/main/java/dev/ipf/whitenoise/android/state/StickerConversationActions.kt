@@ -22,7 +22,6 @@ import kotlinx.coroutines.withContext
 // About 100 decoded stickers, so scrolling a large pack doesn't evict and re-download what was just shown. One budget
 // covers every signed-in account (StickerImages); memory pressure still trims it.
 private const val STICKER_IMAGE_CACHE_BYTES = 64L * 1024L * 1024L
-private const val STICKER_PACK_LIST_LIMIT = 100u
 
 /**
  * One account's sticker packs and decoded sticker images, shared by all of its conversations so a chat opens with

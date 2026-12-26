@@ -212,6 +212,7 @@ class BackgroundFirstUseCoverageTest {
                 "state/AttachmentCollectionRegistry.kt",
                 "state/AttachmentHandoffState.kt",
                 "ui/chats/newchat/LeftCreation.kt",
+                "ui/settings/RelayHealthState.kt",
             )
         val lookedUpByScreensOnly =
             setOf(

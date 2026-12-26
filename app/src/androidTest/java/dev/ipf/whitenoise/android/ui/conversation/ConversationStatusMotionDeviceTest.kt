@@ -130,7 +130,7 @@ class ConversationStatusMotionDeviceTest {
             mark("close")
             scene.tap(scene.text(R.string.close))
             scene.absent(By.textContains("Family"))
-            scene.hold(By.textContains(context.getString(R.string.forward_partial_summary, 1, 2)))
+            scene.hold(By.textContains(context.resources.getQuantityString(R.plurals.forward_partial_summary, 2, 1, 2)))
             mark("retry")
             scene.tap(scene.text(R.string.retry))
             scene.hold(By.textContains(scene.string(R.string.forward_progress_title)))

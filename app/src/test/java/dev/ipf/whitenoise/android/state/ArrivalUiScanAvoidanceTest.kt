@@ -30,7 +30,7 @@ import java.io.File
 /**
  * Guards Compose and controller UI-integration arrival scan-avoidance invariants for #4944:
  * - [observeBatchSelectionCache] exits immediately on null timeline and reconciles pending removals.
- * - `ConversationScreen.kt` captures `pendingTimelineRemovedMessageIds` once in the same selection effect.
+ * - `ConversationSelectionEffect.kt` captures `pendingTimelineRemovedMessageIds` once in the same selection effect.
  * - [rememberSubagentBar] avoids reading or subscribing to `controller.timeline` when waiting is empty.
  * - [emojiSourceRows] skips scans when guarded false, honors optimistic edits, and wakes `snapshotFlow` on arrival.
  */
@@ -100,20 +100,22 @@ class ArrivalUiScanAvoidanceTest {
     /** Proves `ConversationScreen.kt` gates selection observation and shares one immutable removal set. */
     @Test
     fun conversationScreenWiresActiveSelectionTimelineAndSharedPendingRemovals() {
-        val screenFile =
+        val directory =
             listOf(
-                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
-                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationScreen.kt"),
+                File("app/src/main/java/dev/ipf/whitenoise/android/ui/conversation"),
+                File("src/main/java/dev/ipf/whitenoise/android/ui/conversation"),
             ).first(File::exists)
-        val source = screenFile.readText()
+        val source = directory.resolve("ConversationScreen.kt").readText()
         assertTrue(
             "ConversationScreen must derive nullable activeSelectionTimeline from selectionMode",
             "val activeSelectionTimeline = selectionTimeline.takeIf { selectionMode }" in source,
         )
-        val effectBlock =
-            source
-                .substringAfter("val activeSelectionTimeline = selectionTimeline.takeIf { selectionMode }")
-                .substringBefore("LaunchedEffect(selectionMode)")
+        assertTrue(
+            "ConversationScreen must hand the nullable timeline to the selection effect",
+            "        activeSelectionTimeline,\n" in
+                source.substringAfter("ConversationSelectionEffect(").substringBefore("\n    )"),
+        )
+        val effectBlock = directory.resolve("ConversationSelectionEffect.kt").readText().substringAfter("{\n")
         assertEquals(
             "Removal retirement and selection observation must share one LaunchedEffect",
             1,

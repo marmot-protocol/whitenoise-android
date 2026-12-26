@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -10,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ForwardLocalAttachmentSlot
 import dev.ipf.whitenoise.android.state.ForwardLocalSlotProbeOutcome
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardNativeSlotVerdict
+import dev.ipf.whitenoise.android.state.awaitNextForwardFreshnessCheck
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.forwardNativeOnlyCandidateIndices
 import dev.ipf.whitenoise.android.state.localForwardSlots
@@ -36,6 +38,7 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
     provisionalNative: Map<String, Set<Int>>,
     probeState: ConversationBatchActionStates,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle?,
 ) {
     val sameContext = {
         val liveRevision = controller.appState.mediaCacheRevision.value
@@ -84,6 +87,7 @@ internal suspend fun reconcileBatchNativeSlotsOffMain(
         initialKeepRefreshing = freshnessIntervalMs > 0L,
         probeState,
         freshnessIntervalMs,
+        lifecycle,
         sameContext,
     )
 }
@@ -103,11 +107,12 @@ private suspend fun refreshMountedBatchNativeSlots(
     initialKeepRefreshing: Boolean,
     probeState: ConversationBatchActionStates,
     freshnessIntervalMs: Long,
+    lifecycle: Lifecycle?,
     sameContext: () -> Boolean,
 ) {
     var keepRefreshing = initialKeepRefreshing && freshnessIntervalMs > 0L
     while (keepRefreshing) {
-        delay(freshnessIntervalMs)
+        awaitNextForwardFreshnessCheck(freshnessIntervalMs, lifecycle)
         val nativeOnlySlots =
             if (sameContext()) {
                 collectBatchNativeOnlySlots(selectedMessages.keys, selectedMessages, timeline, controller, probeState)
