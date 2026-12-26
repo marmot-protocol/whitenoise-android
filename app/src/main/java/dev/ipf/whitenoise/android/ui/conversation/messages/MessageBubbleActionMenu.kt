@@ -80,8 +80,6 @@ internal fun MessageBubbleActionMenuHost(
     val translationPreferences = inputs.translationPreferences
     val translationNoticeOpen = inputs.translationNoticeOpen
     val translateMessage = inputs.translateMessage
-    val audioTranscription = inputs.audioTranscription
-    val voiceTranscription = inputs.voiceTranscription
     val localActionsRestricted = actionInputs.localActionsRestricted
     val ttsBodyExpanded = inputs.ttsPresentation.ttsBodyExpanded
     val keptMessages = inputs.keptMessages
@@ -149,7 +147,7 @@ internal fun MessageBubbleActionMenuHost(
                 translationNoticeOpen.value = true
             }
         },
-        onTranscribe = audioTranscription?.takeUnless { deleted }?.menuAction(voiceTranscription),
+        onTranscribe = transcribeFromMenu(inputs, deleted, onActionMenuOpenChange),
         canSpeak = !deleted && inputs.canSpeakAloud,
         canSpeakCodeLiterally = rememberCanSpeakCodeLiterally(menuExpanded, deleted, inputs, focused, record),
         canSelectText = !isPollRecord && !deleted && !bodyTextToRender.isNullOrBlank(),
@@ -259,6 +257,22 @@ internal fun MessageBubbleActionMenuHost(
         },
     )
 }
+
+/**
+ * Closes the menu and then transcribes, as Translate does. While the menu counts as open, the bubble draws a still
+ * picture instead of the transcript. Null when the message has no recording to transcribe.
+ */
+private fun transcribeFromMenu(
+    inputs: MessageBubbleOverlayInputs,
+    deleted: Boolean,
+    onActionMenuOpenChange: (Boolean) -> Unit,
+): (() -> Unit)? =
+    inputs.audioTranscription?.takeUnless { deleted }?.menuAction(inputs.voiceTranscription)?.let { transcribe ->
+        {
+            onActionMenuOpenChange(false)
+            transcribe()
+        }
+    }
 
 /** Accessibility status suffix for outgoing message previews. */
 @Composable

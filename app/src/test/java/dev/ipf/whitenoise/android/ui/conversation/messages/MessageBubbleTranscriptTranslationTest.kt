@@ -10,7 +10,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -169,15 +168,10 @@ class MessageBubbleTranscriptTranslationTest : MessageBubbleV2ControllerScreensh
         }
     }
 
-    /** Opens the message menu. It stays hidden until its copy of the voice row is drawn, which a capture does here. */
+    /** Opens the message menu and waits until it shows. */
     private fun openMenu(item: TimelineMessage) {
         composeRule.runOnIdle { menuOpen = true }
-        val row = composeRule.onNodeWithTag(messageBubbleRowTestTag(item.record.messageIdHex))
-        val more = context.getString(R.string.more_message_actions)
-        composeRule.waitUntil(MENU_WAIT_MS) {
-            row.captureToImage()
-            composeRule.onAllNodesWithText(more).fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.awaitMessageMenu(item.record.messageIdHex)
     }
 
     /** Chooses Translate in the message menu, as a reader does. */
@@ -198,9 +192,5 @@ class MessageBubbleTranscriptTranslationTest : MessageBubbleV2ControllerScreensh
     /** The bubble does not show [text] anywhere. */
     private fun assertNotShown(text: String) {
         composeRule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(0)
-    }
-
-    private companion object {
-        const val MENU_WAIT_MS = 5_000L
     }
 }
