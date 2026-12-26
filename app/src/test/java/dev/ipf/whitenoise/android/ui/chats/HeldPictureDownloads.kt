@@ -42,13 +42,20 @@ internal class HeldPictureDownloads(
     }
 
     /**
-     * Starts the downloads from elsewhere, for people's pictures and for groups' own images. They hold the slots only
-     * once [holdEverySlot] says so.
+     * Starts the downloads from elsewhere, for people's pictures and for groups' own images, and with [notifications]
+     * also for the slots that only notifications use. They hold the slots only once [holdEverySlot] says so.
      */
-    fun hold() {
+    fun hold(notifications: Boolean = false) {
+        val pictures = PLACE_URLS.size + if (notifications) NOTIFICATION_URLS.size else 0
         answered = CountDownLatch(1)
-        started = CountDownLatch(urls.size + 1)
-        urls.forEach { url -> scope.launch { AvatarImageLoader.load(url, MediaTrustDomain.Unique, publicUrl = true) } }
+        started = CountDownLatch(pictures + 1)
+        val any = MediaTrustDomain.Unique
+        PLACE_URLS.forEach { url -> scope.launch { AvatarImageLoader.load(url, any, publicUrl = true) } }
+        if (notifications) {
+            NOTIFICATION_URLS.forEach { url ->
+                scope.launch { AvatarImageLoader.loadBitmap(url, any, publicUrl = true) }
+            }
+        }
         // A key of its own each time, because the loader keeps the image of an earlier hold.
         val group = "elsewhere ${System.nanoTime()}"
         scope.launch(Dispatchers.IO) {
@@ -75,8 +82,12 @@ internal class HeldPictureDownloads(
     }
 
     companion object {
-        /** As many addresses as the loader downloads people's pictures at once. */
-        val urls = setOf("https://elsewhere.example/one.png", "https://elsewhere.example/two.png")
+        /** As many addresses as the loader downloads people's pictures at once, for places and for notifications. */
+        private val PLACE_URLS = setOf("https://elsewhere.example/one.png", "https://elsewhere.example/two.png")
+        private val NOTIFICATION_URLS = setOf("https://elsewhere.example/n1.png", "https://elsewhere.example/n2.png")
+
+        /** Every address of these downloads. */
+        val urls = PLACE_URLS + NOTIFICATION_URLS
         private const val MAX_WAIT_SECONDS = 30L
     }
 }

@@ -175,6 +175,8 @@ object AvatarImageLoader {
      * Queue an avatar fetch in [domain] without delaying the caller. Rechecks [allowPreWarm] before queuing
      * and both [allowPreWarm] and [allowRemoteFetch] off-main before and after network permit admission. Someone
      * who asks for a picture that is already on its way joins it, so it loads while one of its callers may have it.
+     * The savers belong to what this caller may have, wherever it waits: a picture that somebody else asked for and
+     * may not have any more is not loaded ahead against them.
      */
     @Suppress("LongParameterList") // Domain, ownership, and synchronous/off-main pre-warm admission predicates.
     fun preWarm(
@@ -187,7 +189,7 @@ object AvatarImageLoader {
     ) {
         val key = url?.trim()?.takeIf { it.isNotEmpty() && allowPreWarm?.invoke() != false } ?: return
         val queued = avatarRequest(key, domain, owner).copy(publicUrl = publicUrl)
-        val allowed: () -> Boolean = { allowPreWarm?.invoke() != false && allowRemoteFetch?.invoke() != false }
+        val allowed = { AvatarPreWarmPolicy.allows(allowPreWarm, allowRemoteFetch) }
         val preWarm =
             synchronized(lock) {
                 if (cache.get(key) != null || isFailureFresh(key, System.currentTimeMillis())) return
@@ -199,7 +201,7 @@ object AvatarImageLoader {
         val ioAllowed = { !preWarm.callers.allRefuse(lock) { preWarmQueuedGeneration.remove(queued.flight, preWarm) } }
         scope.launch {
             try {
-                if (!AvatarPreWarmPolicy.allowed() || !ioAllowed()) return@launch
+                if (!ioAllowed()) return@launch
                 fetchGate.withPreWarmAdmission {
                     if (!ioAllowed()) return@withPreWarmAdmission
                     load(
