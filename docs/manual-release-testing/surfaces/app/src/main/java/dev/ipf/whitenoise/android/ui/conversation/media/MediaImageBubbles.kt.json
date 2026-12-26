@@ -125,6 +125,14 @@
         "test_ids": [
           "MED-099"
         ]
+      },
+      {
+        "surface": "A larger picture does not download a lost GIF without a new tap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaImageBubbles.kt",
+        "anchor": "reloadEpochs.recordReaderTap(",
+        "test_ids": [
+          "MED-099"
+        ]
       }
     ]
   },

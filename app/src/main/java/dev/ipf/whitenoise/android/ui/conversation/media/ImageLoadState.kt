@@ -83,9 +83,13 @@ internal class GifReloadEpochs {
     private var readerTaps = 0
     private var handledReaderTaps = 0
 
-    /** Records one fresh explicit Retry tap from the user. */
-    fun recordReaderTap() {
-        readerTaps++
+    /**
+     * Records the reader's tap when it starts a load, and that load uses it up. With [alreadyServed] an earlier tap
+     * still loads the file or has loaded it, and the request only repeats that tap, for example because the transfer
+     * reported its file. Counting it again would let a later resize download a lost file without a tap.
+     */
+    fun recordReaderTap(alreadyServed: Boolean) {
+        if (!alreadyServed) readerTaps++
     }
 
     /** Consumes pending epochs for one load-effect pass and returns whether auto-reload/resize must be skipped. */

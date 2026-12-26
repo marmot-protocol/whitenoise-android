@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertCountEquals
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -81,6 +84,9 @@ class HeldGifRetryTest {
     private var playingShown by mutableStateOf(true)
     private var restoreGiphyFetch = {}
 
+    /** Runs on the decoding thread before a picture is ready. */
+    @Volatile private var onDecode = {}
+
     /** Holds automatic images in an open chat, with a decoder and a GIPHY download that need no network. */
     @Before
     fun setUp() {
@@ -99,7 +105,10 @@ class HeldGifRetryTest {
                     edge: Int,
                     oriented: Boolean,
                     operation: Int,
-                ): Bitmap = animations.pixels(Color.RED)
+                ): Bitmap {
+                    onDecode()
+                    return animations.pixels(Color.RED)
+                }
             },
         )
     }
@@ -173,6 +182,23 @@ class HeldGifRetryTest {
         fixture.automaticPolicyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.SIZE_LIMIT
         rememberAttachment(moves = true)
         mount { Attachment() }
+        awaitRetry()
+        composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
+    }
+
+    /** A changed network permission makes the row ask again. MDK refuses the large file again, and Retry appears. */
+    @Test
+    fun aSizeRefusalStillOffersRetryAfterAPermissionRefresh() {
+        fixture.enableAutomaticImages()
+        fixture.automaticPolicyBlocks.set(1)
+        fixture.automaticPolicyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.SIZE_LIMIT
+        fixture.onAutomaticPolicyBlock = {
+            fixture.onAutomaticPolicyBlock = {}
+            fixture.state.refreshNativeAttachmentPermissions()
+        }
+        rememberAttachment(moves = true)
+        mount { Attachment() }
+        awaitCondition { fixture.automaticDemands.get() >= 2 }
         awaitRetry()
         composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
     }
@@ -258,21 +284,9 @@ class HeldGifRetryTest {
     /** Enlarging a twice-evicted attachment tile must not reuse the earlier Retry consent without a fresh tap. */
     @Test
     fun resizingATwiceEvictedAttachmentGifDoesNotBypassRetryConsent() {
-        var tileSize by mutableStateOf(160.dp)
+        var tileSize by mutableStateOf(SMALL_TILE)
         rememberAttachment(moves = true)
-        mount {
-            MediaImageGridTile(
-                messageIdHex = MESSAGE,
-                attachmentIndex = 0,
-                reference = GIF,
-                controller = controller,
-                appState = fixture.state,
-                mine = false,
-                onTap = {},
-                overflowCount = 0,
-                modifier = Modifier.size(tileSize),
-            )
-        }
+        mount { AlbumTile(tileSize) }
         awaitRetry()
         retryButtons().onFirst().performClick()
         awaitCondition { fixture.calls.size == 1 }
@@ -289,36 +303,90 @@ class HeldGifRetryTest {
 
         // Enlarge the tile to raise requestedMaxEdgePx; must NOT auto-fetch without a new Retry tap.
         composeRule.runOnIdle { tileSize = 320.dp }
-        idleFrames()
+        letRequestsArrive()
         composeRule.runOnIdle { assertEquals("Resize must not reuse earlier Retry", 1, fixture.calls.size) }
         retryButtons().assertCountEquals(1)
     }
+
+    /** An album tile whose file arrives before its picture is ready, as on any device that needs time to decode. */
+    @Test
+    fun anAlbumTapAllowsOneDownloadWhenTheFileArrivesBeforeThePicture() {
+        verifyOneTapAllowsOneDownload { size -> AlbumTile(size) }
+    }
+
+    /** A single attachment whose file arrives before its picture is ready. The bubble grows with the display scale. */
+    @Test
+    fun anAttachmentTapAllowsOneDownloadWhenTheFileArrivesBeforeThePicture() {
+        verifyOneTapAllowsOneDownload { size ->
+            CompositionLocalProvider(LocalDensity provides Density(size / SMALL_TILE)) { Attachment() }
+        }
+    }
+
+    /** A tap on another attachment asks every loading tile again, and that is no second tap on this one. */
+    @Test
+    fun aTapOnAnotherAttachmentIsNoSecondTapOnThisOne() {
+        val tapAnother = {
+            composeRule.runOnIdle { assertTrue(fixture.state.attachmentOpens.requestDownload(request(1))) }
+            idleFrames()
+        }
+        verifyOneTapAllowsOneDownload(whileDownloading = tapAnother) { size -> AlbumTile(size) }
+    }
+
+    /**
+     * Taps Retry once and holds the picture back until the finished transfer has reported its file to the tile. Then
+     * the GIF plays, its file is lost and [surface] grows, which must wait for a new tap.
+     */
+    private fun verifyOneTapAllowsOneDownload(
+        whileDownloading: () -> Unit = {},
+        surface: @Composable (Dp) -> Unit,
+    ) {
+        val pictureAllowed = CountDownLatch(1)
+        onDecode = { check(pictureAllowed.await(WAIT_MS, TimeUnit.MILLISECONDS)) }
+        var size by mutableStateOf(SMALL_TILE)
+        rememberAttachment(moves = true)
+        mount { surface(size) }
+        awaitRetry()
+        val savedRequests = fixture.state.attachmentOpens.revision
+        retryButtons().onFirst().performClick()
+        // The tile's load must have used the tap up, and its own look for the file must have ended in a second request.
+        awaitCondition { fixture.calls.size == 1 && fixture.state.attachmentOpens.revision > savedRequests }
+        awaitCondition { fixture.explicitDemands.get() >= 2 }
+        idleFrames()
+        whileDownloading()
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        // Without a picture, only the finished transfer can tell the tile that its file is here.
+        awaitCondition { !controller.hasAttachmentDownloadIntent(MESSAGE, 0) }
+        pictureAllowed.countDown()
+        awaitPlaying(started = 1)
+
+        loseAttachmentFile()
+        awaitRetry()
+        composeRule.runOnIdle { size = SMALL_TILE * 2 }
+        letRequestsArrive()
+        composeRule.runOnIdle { assertEquals("Only a new tap may download the file again", 1, fixture.calls.size) }
+        retryButtons().assertCountEquals(1)
+    }
+
+    /** Gives a download that nobody asked for time to reach the native side, which happens off the main thread. */
+    private fun letRequestsArrive() =
+        repeat(SETTLE_ROUNDS) {
+            idleFrames()
+            Thread.sleep(SETTLE_STEP_MS)
+        }
 
     /** Resizing a failed attachment GIF tile must not restart loading without a tap on Retry. */
     @Test
     fun resizingAFailedAttachmentGifDoesNotRestartLoadWithoutATap() {
         fixture.enableAutomaticImages()
-        var tileSize by mutableStateOf(160.dp)
+        var tileSize by mutableStateOf(SMALL_TILE)
         rememberAttachment(moves = true)
-        mount {
-            MediaImageGridTile(
-                messageIdHex = MESSAGE,
-                attachmentIndex = 0,
-                reference = GIF,
-                controller = controller,
-                appState = fixture.state,
-                mine = false,
-                onTap = {},
-                overflowCount = 0,
-                modifier = Modifier.size(tileSize),
-            )
-        }
+        mount { AlbumTile(tileSize) }
         awaitCondition { fixture.calls.size == 1 }
         composeRule.runOnIdle { fixture.calls.single().fail(java.io.IOException("offline")) }
         awaitRetry()
 
         composeRule.runOnIdle { tileSize = 320.dp }
-        idleFrames()
+        letRequestsArrive()
         composeRule.runOnIdle { assertEquals("Resize must not retry a failed GIF", 1, fixture.calls.size) }
         retryButtons().assertCountEquals(1)
     }
@@ -687,7 +755,7 @@ class HeldGifRetryTest {
 
     /** The production album tile. */
     @Composable
-    private fun AlbumTile() =
+    private fun AlbumTile(size: Dp = SMALL_TILE) =
         MediaImageGridTile(
             messageIdHex = MESSAGE,
             attachmentIndex = 0,
@@ -697,7 +765,7 @@ class HeldGifRetryTest {
             mine = false,
             onTap = {},
             overflowCount = 0,
-            modifier = Modifier.size(160.dp),
+            modifier = Modifier.size(size),
         )
 
     /** The production GIPHY row. */
@@ -735,6 +803,7 @@ class HeldGifRetryTest {
         val GIF = reference(0).copy(mediaType = "image/gif")
         val GIPHY = RemoteGiphyMedia("https://media.giphy.com/media/held/giphy.gif", null)
         val PLAYING = RemoteGiphyMedia("https://media.giphy.com/media/playing/giphy.gif", null)
+        val SMALL_TILE = 160.dp
         const val WAIT_MS = 10_000L
 
         /** The attachment, the album tile and the GIPHY message. */
@@ -742,5 +811,9 @@ class HeldGifRetryTest {
 
         /** Long enough for a row that loads by itself to show it. */
         const val IDLE_FRAMES = 60
+
+        /** Half a second in steps, long enough for a request that a resize starts to be counted. */
+        const val SETTLE_ROUNDS = 10
+        const val SETTLE_STEP_MS = 50L
     }
 }
