@@ -74,18 +74,16 @@ class ConversationDictationLockScreenCardCoverageTest {
         assertNull(manager.getNotificationChannel(LEGACY_DICTATION_CHANNEL_ID))
     }
 
-    /** Someone who chose Silent in Android's settings, or hid its cards while locked, keeps that choice. */
+    /** Someone who chose Silent in Android's settings keeps that choice. */
     @Test
     fun anUpgradeKeepsWhatWasChosenInSettings() {
         installOldChannel(NotificationManager.IMPORTANCE_LOW)
         val old = manager.getNotificationChannel(LEGACY_DICTATION_CHANNEL_ID)
         ReflectionHelpers.callInstanceMethod<Void>(old, "lockFields", from(Int::class.java, USER_LOCKED_IMPORTANCE))
-        old.lockscreenVisibility = Notification.VISIBILITY_SECRET
 
         val channel = channelOf(showCard())
 
         assertEquals(NotificationManager.IMPORTANCE_LOW, channel.importance)
-        assertEquals(Notification.VISIBILITY_SECRET, channel.lockscreenVisibility)
     }
 
     /** A dictation channel that was turned off before the update stays off, and the composer still says so. */

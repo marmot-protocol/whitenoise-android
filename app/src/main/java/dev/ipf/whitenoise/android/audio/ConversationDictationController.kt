@@ -103,7 +103,7 @@ internal class ConversationDictationController internal constructor(
     private val pauseOtherAudio: () -> Boolean = { true },
     internal val onReadinessEvent: (ConversationDictationReadinessEvent) -> Unit = {},
     internal val onRecoveryExpired: () -> Unit = {},
-    /** Says that a recording waits in another chat than the one on screen; false when nobody could see it yet. */
+    /** Says that a recording waits in another chat than the one on screen, false when nobody could see it yet. */
     internal val onRecoveryElsewhere: (ConversationDictationTarget) -> Boolean = { true },
     internal val onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
     internal val completionWrite: (

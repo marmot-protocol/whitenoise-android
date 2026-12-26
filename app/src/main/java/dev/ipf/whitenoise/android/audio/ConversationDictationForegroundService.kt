@@ -83,7 +83,6 @@ internal class ConversationDictationForegroundService(
         val controller = host?.conversationDictation
         val requiresForegroundStart = isStartCommand(intent)
         if (requiresForegroundStart) service.foreground.noteForegroundStartPending(startId)
-        if (requiresForegroundStart) cancelDictationNotSent(this)
         val callbackSession = intent?.getStringExtra(EXTRA_SESSION_TOKEN)?.substringAfterLast(':')?.toLongOrNull() ?: 0L
         conversationDictationDiagnostic(
             "event=foreground_service_on_start has_controller=${controller != null} " +
@@ -171,6 +170,7 @@ internal class ConversationDictationForegroundService(
                 controller.foregroundServiceType,
             )
             foregroundPromoted = true
+            cancelDictationNotSent(this)
             val callbackSession = sessionToken.substringAfterLast(':').toLongOrNull() ?: 0L
             conversationDictationDiagnostic("event=foreground_service_promoted callback_session=$callbackSession")
             true

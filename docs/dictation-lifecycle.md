@@ -57,8 +57,9 @@ changed or switched-off translation sends nothing. App Lock, a restarted engine 
 a signed-out account end the permission to translate in every case. A send that is
 refused while the app is not in front, or that App Lock turns into Paste, also posts
 a silent notification, because the card is gone by then. It says that nothing was
-sent and where the words are, without showing them, the chat or the account. The
-next dictation removes it.
+sent and which chat to look in, without naming the words, the chat or the account.
+Transcription may still run or fail at that point, so it promises the dictation and
+not its text. The next dictation removes it.
 
 A pre-transport rejection becomes `SendBlocked`, retaining the transcript and
 original draft separately. Retry explicitly submits the retained transcript
@@ -194,7 +195,9 @@ end up in the recording. The card carries generic text only. Cancel works while
 locked; Paste, Send, Retry and Discard need an unlocked device. An app cannot raise
 an existing channel, so this one replaces the earlier `composer_dictation` channel
 the first time it is needed. A channel that was turned off, minimized or set to
-Silent in Android's settings keeps that choice. The connection card stays on its own
+Silent in Android's settings keeps that choice. Android ignores a lock screen
+visibility that an app sets on a new channel, so someone who hid the old category on
+the lock screen has to choose that again. The connection card stays on its own
 low-importance channel.
 
 Recovery is volatile and never writes raw audio to disk. Force-stop, reboot,

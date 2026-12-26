@@ -25,7 +25,7 @@
     <string name="dictation_result_send_description">Отправляет, только если чат и черновик не изменились</string>
     <string name="dictation_send_safety_note">Если отправка заблокирована, распознанный текст возвращается в черновик. Проверьте его перед повторной отправкой.</string>
     <string name="dictation_send_blocked">Не отправлено</string>
-    <string name="dictation_not_sent_text">Ваши слова сохранены в чате, где вы их продиктовали. Откройте White Noise, чтобы отправить их.</string>
+    <string name="dictation_not_sent_text">Ваша диктовка находится в чате, где вы её сделали. Откройте White Noise, чтобы проверить и отправить её.</string>
     <string name="dictation_retry_send">Повторить отправку</string>
     <string name="dictation_recovery_title">Диктовка требует внимания</string>
     <string name="dictation_recovery_text">Откройте White Noise для восстановления диктовки. Сохранённое аудио временное и может быть потеряно, если Android остановит приложение.</string>

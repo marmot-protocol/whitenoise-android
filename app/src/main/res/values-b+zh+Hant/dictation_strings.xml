@@ -22,7 +22,7 @@
     <string name="dictation_result_send_description">僅當聊天和草稿未變時才傳送</string>
     <string name="dictation_send_safety_note">若傳送被阻擋，辨識的文字會回到草稿。重新傳送前請檢查。</string>
     <string name="dictation_send_blocked">未傳送</string>
-    <string name="dictation_not_sent_text">你說的話保留在聽寫時所在的聊天中。開啟 White Noise 即可傳送。</string>
+    <string name="dictation_not_sent_text">你的聽寫內容在聽寫時所在的聊天中。開啟 White Noise 即可檢查並傳送。</string>
     <string name="dictation_retry_send">重試傳送</string>
     <string name="dictation_recovery_title">語音輸入需要處理</string>
     <string name="dictation_recovery_text">開啟 White Noise 復原聽寫。保留的音訊是暫時的，Android 停止應用程式後可能遺失。</string>

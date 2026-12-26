@@ -8,8 +8,9 @@ import dev.ipf.whitenoise.android.R
 internal const val DICTATION_NOT_SENT_NOTIFICATION_TAG = "dictation-not-sent"
 
 /**
- * Says that Send on the dictation card sent nothing, and that the words are still in their chat. The card is gone by
- * then and the app is not in front, so its own notices would stay unread. Names no words, chat or account.
+ * Says that Send on the dictation card sent nothing, and where the dictation is. The card is gone by then and the app
+ * is not in front, so its own notices would stay unread. Transcription may still run or fail afterwards, so it promises
+ * the dictation and not the words. Names no words, chat or account.
  */
 internal fun notifyDictationNotSent(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return

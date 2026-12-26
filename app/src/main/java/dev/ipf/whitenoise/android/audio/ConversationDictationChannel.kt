@@ -14,7 +14,9 @@ internal const val LEGACY_DICTATION_CHANNEL_ID = "composer_dictation"
  *
  * Android's default setting hides cards of silent channels on the lock screen, where the microphone may still be on
  * and Cancel has to stay in reach. The channel is therefore an ordinary one that makes no sound and no vibration
- * itself, because either would end up in the recording. It takes the place of the earlier silent channel.
+ * itself, because either would end up in the recording. It takes the place of the earlier silent channel and keeps
+ * the importance chosen for that one. A choice to hide it on the lock screen cannot move, Android ignores that value
+ * when an app creates a channel.
  */
 internal fun ensureConversationDictationChannel(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -33,7 +35,6 @@ internal fun ensureConversationDictationChannel(context: Context) {
             enableVibration(false)
             enableLights(false)
             setShowBadge(false)
-            earlier?.let { lockscreenVisibility = it.lockscreenVisibility }
         },
     )
     if (earlier != null) manager.deleteNotificationChannel(LEGACY_DICTATION_CHANNEL_ID)
