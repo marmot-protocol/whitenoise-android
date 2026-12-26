@@ -40,6 +40,7 @@ import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.AmberSignerController
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationSendRequest
+import dev.ipf.whitenoise.android.audio.ConversationDictationTarget
 import dev.ipf.whitenoise.android.audio.DictationDiagnosticLifecycle
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
@@ -209,16 +210,6 @@ class WhiteNoiseAppState private constructor(
     private val appLockPersistenceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val dictationDiagnosticLifecycle = DictationDiagnosticLifecycle()
-
-    /** Interactive imports stay separate from the active account until MDK certifies readiness. */
-    internal val accountSetup by lazy {
-        AccountSetupCoordinator(
-            this,
-            mutationsScope,
-            onPhaseChange = { phase = it },
-            awaitActivationReadiness = ::completeReceiverGatedStartup,
-        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
-    }
 
     /** Process-owned, bounded composer geometry keyed by account and conversation. */
     internal val composerExpansionStateRetention = ComposerExpansionStateRetention()
@@ -408,18 +399,15 @@ class WhiteNoiseAppState private constructor(
 
                     override suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T = this@WhiteNoiseAppState.marmotIo(block)
 
+                    /** Names only what this chat already keeps in memory. */
+                    override fun preferredSpeechWords(target: ConversationDictationTarget): Sequence<String> =
+                        preferredSpeechWordCandidates(target.accountRef, target.groupIdHex)
+
+                    /** Sends through the mounted chat, whose pending message is the handover. */
                     override suspend fun sendConversationText(
                         controller: ConversationController,
-                        text: String,
-                        onSendSettled: (durablyAccepted: Boolean) -> Unit,
-                        onAccepted: () -> Unit,
-                    ): Boolean =
-                        this@WhiteNoiseAppState.sendConversationText(
-                            controller,
-                            text,
-                            onSendSettled = onSendSettled,
-                            onAccepted = onAccepted,
-                        )
+                        request: ConversationDictationSendRequest,
+                    ): Boolean = this@WhiteNoiseAppState.sendMountedDictationText(controller, request)
 
                     override suspend fun sendDetachedDictationText(request: ConversationDictationSendRequest): Boolean =
                         this@WhiteNoiseAppState.sendDetachedDictationText(request)
@@ -1168,7 +1156,7 @@ class WhiteNoiseAppState private constructor(
                 object : AppContactDetailsHost {
                     override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
                     override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockCoversApp: Boolean get() = appLock.coversApp
                     override val signOutInProgress: Boolean get() = this@WhiteNoiseAppState.signOutInProgress
                     override val wipeInProgress: Boolean get() = this@WhiteNoiseAppState.wipeInProgress
                     override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
@@ -1307,6 +1295,15 @@ class WhiteNoiseAppState private constructor(
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
     internal val mutationsScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + scopeExceptionHandler)
+
+    /** Keeps imports apart until MDK certifies them. Not lazy: background work can use it before a screen does. */
+    internal val accountSetup =
+        AccountSetupCoordinator(
+            this,
+            mutationsScope,
+            onPhaseChange = { phase = it },
+            awaitActivationReadiness = ::completeReceiverGatedStartup,
+        ) { runtime, account, current, selection -> reconnectSetupSigner(runtime, account, current, selection) }
     internal val friendsOnMarmot by lazy { FriendsOnMarmotOwner(this) }
     private val hostPerformance =
         HostPerformanceRecorder(generation = { runtimeGeneration }).also { recorder ->

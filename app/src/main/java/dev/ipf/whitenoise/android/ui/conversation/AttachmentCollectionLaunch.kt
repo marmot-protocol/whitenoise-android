@@ -53,10 +53,13 @@ internal data class CollectionSendRequest(
     val draftClear: DraftSendClearToken? = null,
     val keepPdfMetadata: Set<Uri> = emptySet(),
     val releasedModelChoices: AgentModelPromptChoices? = null,
-    /** Photos Send took before the composer prepared them, by slot id. */
-    val unpreparedPhotoIds: Set<String> = emptySet(),
-    val canQueue: () -> Boolean = { true },
-)
+    /** The declared types of the photos Send took before the composer prepared them, by slot id. */
+    val unpreparedPhotos: Map<String, String> = emptyMap(),
+    val sendAdmission: StagedSendAdmission = StagedSendAdmission(),
+) {
+    /** The slot ids of [unpreparedPhotos]. */
+    val unpreparedPhotoIds: Set<String> get() = unpreparedPhotos.keys
+}
 
 /** The PDF sources this request still needs, so a resume asks only about those. */
 private fun CollectionSendRequest.keptPdfUris(operation: AttachmentCollectionOperation): Set<Uri> =
@@ -147,19 +150,18 @@ internal fun ConversationMediaSender.startCollectionSend(
                     // Without the lease, stale cleanup could delete private sources before their chunk is read.
                     return@launchMutation appState.present(R.string.share_import_storage)
                 }
-            val unpreparedSizes = resolveCollectionItemSizes(context, request, providerReadTimeoutMs)
-            val unpreparedTypes = resolveUnpreparedPhotoTypes(context, request, providerReadTimeoutMs)
+            val shared = SharedReadDeadline(providerReadTimeoutMs)
+            val sizes = resolveCollectionItemSizes(context, request, shared.forSizes(request).leftMs)
             val operation =
                 withContext(Dispatchers.IO) {
-                    val sizing = CollectionSizing(appState.mediaQuality, unpreparedSizes, unpreparedTypes)
+                    val sizing = CollectionSizing(appState.mediaQuality, sizes)
                     val plan = planCollectionOperation(context, account, groupIdHex, request, registry.now(), sizing)
                     stagedOperation = plan
                     val copied = appState.copyStoredCollectionSources(context, plan, request, permit)
-                    holdEarlyPhotos(context, copied, request, permit, providerReadTimeoutMs)
+                    holdEarlyPhotos(context, copied, request, permit, shared)
                 }
             // Keep Main-confined route/caption checks on Main before and after the IO journal handoff.
-            val outcome =
-                appState.admitCollectionOperation(account, sessionEpoch, operation, admission, request.canQueue)
+            val outcome = appState.admitCollectionOperation(request, operation, sessionEpoch, admission)
             if (outcome == CollectionAdmissionResult.STORAGE_FAILED) appState.present(R.string.share_import_storage)
             started = outcome == CollectionAdmissionResult.ADMITTED
             if (!started) return@launchMutation
@@ -215,12 +217,8 @@ internal fun planCollectionOperation(
     val media =
         request.imageSlots.map { slot ->
             val size = sized(request.preparedImages[slot.id], slot.uri)
-            val planned =
-                if (slot.id in request.unpreparedPhotoIds) {
-                    estimatedPreparedPhotoBytes(size, sizing.typeOf(resolver, slot.uri), sizing.quality)
-                } else {
-                    size
-                }
+            val type = request.unpreparedPhotos[slot.id]
+            val planned = if (type == null) size else estimatedPreparedPhotoBytes(size, type, sizing.quality)
             CollectionItem(slot.id, slot.uri.toString(), CollectionItemKind.MEDIA) to planned
         }
     val documents =

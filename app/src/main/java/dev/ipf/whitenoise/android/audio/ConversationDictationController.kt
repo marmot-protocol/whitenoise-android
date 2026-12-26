@@ -140,8 +140,9 @@ internal class ConversationDictationController internal constructor(
         onSendBlocked: ((ConversationDictationFailure?) -> Unit)? = null,
         completionWrite: ((String, String, Long, TextFieldValue) -> ConversationDictationDraftWrite)? = null,
         mountedEdits: (accountRef: String, groupIdHex: String) -> ConversationUnsavedEdits? = { _, _ -> null },
+        preferredWords: (ConversationDictationTarget) -> Sequence<String> = { emptySequence() },
     ) : this(
-        platform = AndroidConversationDictationPlatform(context.applicationContext),
+        platform = AndroidConversationDictationPlatform(context.applicationContext, preferredWords),
         microphoneRecoveryAllowed = microphoneRecoveryAllowed,
         readDraft = readDraft,
         writeDraft = writeDraft,
@@ -172,20 +173,8 @@ internal class ConversationDictationController internal constructor(
         markProviderDisclosureAccepted = { identity ->
             ConversationDictationDisclosureStore.markAccepted(context, identity)
         },
-        offlineDisclosureAccepted = {
-            context
-                .applicationContext
-                .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .getBoolean(OFFLINE_DISCLOSURE_ACCEPTED_KEY, false)
-        },
-        markOfflineDisclosureAccepted = {
-            context
-                .applicationContext
-                .getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-                .edit()
-                .putBoolean(OFFLINE_DISCLOSURE_ACCEPTED_KEY, true)
-                .apply()
-        },
+        offlineDisclosureAccepted = { ConversationDictationDisclosureStore.isOfflineAccepted(context) },
+        markOfflineDisclosureAccepted = { ConversationDictationDisclosureStore.markOfflineAccepted(context) },
     )
 
     private var observedState: ConversationDictationState by mutableStateOf(ConversationDictationState.Idle)
@@ -218,8 +207,8 @@ internal class ConversationDictationController internal constructor(
     internal var silenceTimeoutHandle: ConversationDictationTimeoutHandle? = null
     internal var readinessHandle: ConversationDictationTimeoutHandle? = null
     internal var readinessStartedAtMillis: Long? = null
-    internal var nextCallerAudioProbeId = 0L
-    internal var pendingCallerAudioProbeId: Long? = null
+    internal var nextProviderQuestionId = 0L
+    internal var pendingProviderQuestionId: Long? = null
     internal val microphone =
         ConversationDictationMicrophoneLease(
             tryAcquire = tryAcquireMicrophone,
@@ -731,7 +720,7 @@ internal class ConversationDictationController internal constructor(
     /** Discards process-memory transcript state and releases every resource held by the session. */
     fun cancel() {
         if (cancelFollowUp()) return
-        // Once MDK dispatch starts, cancellation cannot recall the message. Retain ownership until its outcome.
+        // Once the message is handed over, cancellation cannot recall it. Retain ownership until its outcome.
         if (deliveryInProgress) {
             conversationDictationDiagnostic(
                 "event=completion_action action=Cancel accepted=false " +
@@ -742,7 +731,7 @@ internal class ConversationDictationController internal constructor(
         conversationDictationDiagnostic(
             "event=completion_action action=Cancel accepted=true has_text=${accumulatedTranscript.isNotBlank()}",
         )
-        cancelSession()
+        cancelOrRecallSend()
     }
 
     /**
@@ -752,7 +741,7 @@ internal class ConversationDictationController internal constructor(
      */
     fun interruptForAudioFocusLoss() {
         sealFollowUp()
-        if (!inActiveRecognitionState || deliveryInProgress || completion.intent.committed) return
+        if (!inActiveRecognitionState || deliveryLaunched) return
         if (finishRequested && completion.intent.explicit) {
             // Another app's audio cannot change the sealed speech, so finish the user's chosen action.
             conversationDictationDiagnostic("event=audio_focus_lost_after_finish action=continued")

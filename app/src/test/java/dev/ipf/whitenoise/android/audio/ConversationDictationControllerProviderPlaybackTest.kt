@@ -454,6 +454,7 @@ class ConversationDictationControllerProviderPlaybackTest : ConversationDictatio
             assertTrue(fixture.controller.state is ConversationDictationState.Idle)
         }
 
+    /** A send refused before its handover puts the transcript in the draft once, and a late Paste adds nothing. */
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun preTransportSendRejectionRestoresDraftAndPreservesTranscript() =
@@ -464,7 +465,7 @@ class ConversationDictationControllerProviderPlaybackTest : ConversationDictatio
                     targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
                     targetValidationScope = this,
                     sendTranscriptIfOriginUnchanged = { request ->
-                        assertTrue(request.beginDispatch())
+                        assertTrue(request.reserveDispatch())
                         request.onDispatchRejectedBeforeTransport()
                         false
                     },

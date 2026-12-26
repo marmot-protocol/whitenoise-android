@@ -81,7 +81,6 @@ internal fun ConversationTranscriptContent(
     val timelineUnderlayEnabled = transcript.timelineUnderlayEnabled
     val conversationAccountRef = transcript.accountRef
     val messageNavigator = transcript.list.rows.messageNavigator
-    val reactionArtwork = rememberConversationReactionArtwork(appState, controller)
     ProvideUnsupportedEventDetailsHost(controller, appState, conversationAccountRef) {
         CompositionLocalProvider(
             LocalConversationTranslation provides transcript.chrome.translator,
@@ -89,9 +88,10 @@ internal fun ConversationTranscriptContent(
             LocalVoiceTranscription provides rememberVoiceTranscription(appState, controller),
             LocalPollVotesHost provides transcript.pollVotesHost,
             LocalKeptMessages provides transcript.keptMessagesController,
-            LocalReactionArtworkSource provides reactionArtwork,
+            LocalReactionArtworkSource provides rememberConversationReactionArtwork(appState, controller),
             LocalReactionDetailsBottomEdge provides remember { ReactionDetailsBottomEdge() },
             *agentActivity.transcriptLocals(),
+            *profileOpeningLocals(controller),
             provideAgentDraftInsert(transcript.input.textState, transcript.input.draftWriter),
             // Bubbles mark their own matches while search is open, so a hit is obvious on any
             // bubble colour rather than only on the one the jump happened to land on.

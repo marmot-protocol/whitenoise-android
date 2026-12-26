@@ -23,4 +23,7 @@
     <string name="dictation_original_conversation">Finish dictation in the original conversation.</string>
     <string name="dictation_provider_missing">Install Offline Speech to Text to dictate on this device.</string>
     <string name="dictation_provider_setup_needed">Open Offline Speech to Text once to finish setup, then try again.</string>
+    <string name="speech_model_needed">Set up a speech model in Offline Speech to Text, then try again.</string>
+    <string name="speech_model_downloading">Speech model still downloading. Try again when it finishes.</string>
+    <string name="speech_language_unsupported">Language not supported by the selected speech model.</string>
 </resources>

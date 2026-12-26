@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.whitenoise.android.state.AgentModelPromptChoices
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftSendClearToken
+import dev.ipf.whitenoise.android.state.PendingAttachment
 import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.clearDraftAfterSuccessfulSend
 import dev.ipf.whitenoise.android.state.consumeAcceptedReplyDraft
@@ -40,21 +41,17 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
                     outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
                     replyTarget = replyTarget,
                     replyVersion = replyVersion,
+                    beforeQueue = admission.handover::claim,
                     draftCaption = admission.draftCaption ?: caption,
-                )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices),
+                )?.trackComposerAttachmentPrompt(controller, releasedModelChoices = releasedModelChoices)
+                // A reply settles only after its upload, but its message is already visible and final.
+                ?.also { admission.handover.published() },
         )
     }
     val seeded = mutableListOf<ConversationController.QueuedAttachmentSend>()
     if (prepared.images.isNotEmpty()) {
-        controller
-            .queueAttachments(
-                attachments = prepared.images,
-                caption = caption,
-                canQueue = admission.canQueue,
-                replyTarget = null,
-                outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                presentationId = presentationId,
-            )?.let(seeded::add)
+        queueStagedRow(prepared.images, caption, outboundVisibleStartedAtElapsedMs, presentationId, admission)
+            ?.let(seeded::add)
     }
     val captionConsumedByImages = prepared.images.isNotEmpty()
     prepared.documents.attachments.forEachIndexed { index, attachment ->
@@ -65,15 +62,13 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
         val contact = withContext(Dispatchers.Default) { attachedVCardContact(attachment) }
         val itemAttachment = if (contact == null) attachment else attachment.copy(mediaType = VCARD_MIME_TYPE)
         val itemCaption = userCaption ?: contact?.let(::formatContactShareText)
-        controller
-            .queueAttachments(
-                attachments = listOf(itemAttachment),
-                caption = itemCaption,
-                canQueue = admission.canQueue,
-                replyTarget = null,
-                outboundVisibleStartedAtElapsedMs = outboundVisibleStartedAtElapsedMs,
-                presentationId = presentationId,
-            )?.let(seeded::add)
+        queueStagedRow(
+            listOf(itemAttachment),
+            itemCaption,
+            outboundVisibleStartedAtElapsedMs,
+            presentationId,
+            admission,
+        )?.let(seeded::add)
     }
     seeded.forEachIndexed { index, send ->
         send.trackComposerAttachmentPrompt(
@@ -84,6 +79,24 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
     }
     return seeded
 }
+
+/** Adds one pending message of a non-reply send, unless the send was taken back before its first message. */
+private suspend fun ConversationMediaSender.queueStagedRow(
+    attachments: List<PendingAttachment>,
+    caption: String?,
+    startedAtElapsedMs: Long,
+    presentationId: String?,
+    admission: StagedSendAdmission,
+): ConversationController.QueuedAttachmentSend? =
+    controller.queueAttachments(
+        attachments = attachments,
+        caption = caption,
+        canQueue = admission.canQueue,
+        replyTarget = null,
+        beforeQueue = admission.handover::claim,
+        outboundVisibleStartedAtElapsedMs = startedAtElapsedMs,
+        presentationId = presentationId,
+    )
 
 /**
  * Drives upload settlement for [seeded]. A rejected reply restores any transformed draft before unlocking the

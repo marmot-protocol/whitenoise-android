@@ -84,7 +84,7 @@ class NotificationIdentityImageCoverageTest {
         val loader = appState.functionBody("encryptedGroupIdentityLoader")
         assertTrue("through the group avatar cache", "GroupAvatarImageLoader" in loader)
         assertTrue("and MDK's encrypted download", "downloadGroupBlossomImage(" in loader)
-        assertTrue("nothing decrypts behind the lock screen", "appLock.screenVisible" in loader)
+        assertTrue("nothing decrypts behind the lock screen", "appLock.coversApp" in loader)
         assertTrue(
             "remote downloads obey device and app lock",
             loader.split("notificationRemoteAvatarFetchAllowed()").size - 1 >= 2,

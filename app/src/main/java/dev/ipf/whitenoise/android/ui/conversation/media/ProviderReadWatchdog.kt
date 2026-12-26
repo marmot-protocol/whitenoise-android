@@ -47,6 +47,13 @@ private const val LOCAL_CLEANUP_THREADS = 4
 private const val WORKER_KEEP_ALIVE_SECONDS = 30L
 private const val MAX_TOTAL_TIMEOUT_MULTIPLIER = 60L
 
+/**
+ * How many idle limits a read that was given the longer first-byte wait may take in all. At the default idle limit
+ * this is two hours, in which the largest attachment, 512 MiB, arrives at 0.6 Mbit/s. There is still an end, because a
+ * provider that sends one byte just inside every idle limit would otherwise keep a worker slot for good.
+ */
+private const val PATIENT_TOTAL_TIMEOUT_MULTIPLIER = 480L
+
 @Suppress("MissingUseCall") // Process-wide daemon pool; idle worker threads auto-retire after keep-alive.
 private val providerIoExecutor =
     ThreadPoolExecutor(
@@ -382,10 +389,12 @@ internal fun ContentResolver.queryBoundedContentSize(
 @Suppress("LongParameterList") // Timeout bounds, optional authority quota, late cleanup hook, and worker block.
 internal suspend fun <T> runBoundedProviderRead(
     timeoutMs: Long = DEFAULT_PROVIDER_READ_TIMEOUT_MS,
-    maxTotalMs: Long = (timeoutMs * MAX_TOTAL_TIMEOUT_MULTIPLIER).coerceAtLeast(timeoutMs),
+    firstByteTimeoutMs: Long = timeoutMs,
+    maxTotalMs: Long =
+        timeoutMs *
+            if (firstByteTimeoutMs > timeoutMs) PATIENT_TOTAL_TIMEOUT_MULTIPLIER else MAX_TOTAL_TIMEOUT_MULTIPLIER,
     authority: String? = null,
     onAbandoned: (T) -> Unit = {},
-    firstByteTimeoutMs: Long = timeoutMs,
     block: (ProviderReadHandle) -> T,
 ): ProviderReadResult<T> {
     require(timeoutMs > 0L) { "timeoutMs must be positive" }
@@ -396,7 +405,8 @@ internal suspend fun <T> runBoundedProviderRead(
     val waitedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos)
     val remainingTotalMs = (maxTotalMs.coerceAtLeast(timeoutMs) - waitedMs).coerceAtLeast(1L)
     val idleTimeoutMs = minOf(timeoutMs, remainingTotalMs)
-    val limits = WatchdogLimits(idleTimeoutMs, minOf(firstByteTimeoutMs.coerceAtLeast(timeoutMs), remainingTotalMs))
+    val firstByteLeftMs = (firstByteTimeoutMs - waitedMs).coerceAtLeast(timeoutMs)
+    val limits = WatchdogLimits(idleTimeoutMs, minOf(firstByteLeftMs, remainingTotalMs))
     val handoff = AtomicReference<Any?>(null)
     return try {
         val result = awaitBoundedProviderRead(limits, remainingTotalMs, permit, handoff, onAbandoned, block)

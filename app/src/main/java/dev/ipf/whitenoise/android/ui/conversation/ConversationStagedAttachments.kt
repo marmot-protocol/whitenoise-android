@@ -25,6 +25,7 @@ import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
+import dev.ipf.whitenoise.android.state.StagedSendHandover
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
@@ -44,11 +45,12 @@ import java.util.concurrent.atomic.AtomicReference
 // A reply is still one message, so ConversationMediaSender keeps it to ATTACHMENT_CHUNK_MAX_ITEMS.
 internal const val MEDIA_PICKER_MAX_ITEMS = dev.ipf.whitenoise.android.state.ATTACHMENT_COLLECTION_MAX_ITEMS
 
-/** Carries the pre-transform composer caption, captured route guard, and late-draft cleanup ownership. */
+/** Carries the pre-transform composer caption, captured route guard, late-draft cleanup ownership and handover. */
 internal data class StagedSendAdmission(
     val draftCaption: String? = null,
     val canQueue: () -> Boolean = { true },
     val canClearLateDraft: () -> Boolean = { true },
+    val handover: StagedSendHandover = StagedSendHandover(),
 )
 
 /** What a conversation's staged attachments need from the screen that hosts them. */
@@ -173,7 +175,7 @@ internal class ConversationStagedAttachments(
             stagedDocument = null
             val sendingMedia = pendingMediaSlots
             val sendingDocuments = pendingDocumentUris
-            val unprepared = mediaDraftState.unpreparedPhotoIds(sendingMedia)
+            val unprepared = mediaDraftState.unpreparedPhotos(sendingMedia)
             val canSettle = mediaDraftState.captureSendSettlement()
             val sameDraftAndReply = captureDraftAndReplySettlement(owner.appState, owner.controller)
             var ownsLateDraft = false
@@ -185,7 +187,7 @@ internal class ConversationStagedAttachments(
                 preparedDocumentAttachments = mediaDraftState.preparedDocumentAttachments(),
                 keepPdfMetadata = keepPdfMetadata,
                 releasedModelChoices = releasedModelChoices,
-                unpreparedPhotoIds = unprepared,
+                unpreparedPhotos = unprepared,
                 admission = admission.copy(canClearLateDraft = { ownsLateDraft }),
                 onSettled = { lateSettlement ->
                     val sameShelf =
@@ -194,12 +196,12 @@ internal class ConversationStagedAttachments(
                         val canSettleLate = sameDraftAndReply() && canSettle(true) && sameShelf
                         ownsLateDraft = canSettleLate && onCaptionSettled()
                         if (ownsLateDraft) {
-                            forgetSent(sendingMedia, sendingDocuments, unprepared)
+                            forgetSent(sendingMedia, sendingDocuments, unprepared.keys)
                         }
                     } else {
                         onCaptionSettled()
                         if (canSettle(false) && sameShelf) {
-                            forgetSent(sendingMedia, sendingDocuments, unprepared)
+                            forgetSent(sendingMedia, sendingDocuments, unprepared.keys)
                         }
                     }
                 },
@@ -254,12 +256,14 @@ internal class ConversationStagedAttachments(
      * staged attachments, so it asks the controller for this same send; the updated reference keeps the registered
      * sender on the newest media owner. After any PDF consent, the caption is addressed to the chat's targeted agent,
      * like a typed text send. Consent and the staged picks are rechecked after the agent model gate, just before
-     * the send claim.
+     * the send claim. [handover] lets a dictation take its caption back until the first message is published.
+     * [announceRefusal] is off for a sender that explains a refused send itself.
      */
     fun confirmAndSend(
         prompt: ComposerAgentPrompt,
         onResult: (Boolean) -> Unit,
         onCaptionSettled: () -> Boolean = { true },
+        handover: StagedSendHandover = StagedSendHandover(),
         announceRefusal: Boolean = true,
     ) {
         val attempt = AttachmentSendAttempt(owner.appState, states.sendClaim, prompt, announceRefusal, onResult)
@@ -287,6 +291,7 @@ internal class ConversationStagedAttachments(
                         StagedSendAdmission(
                             draftCaption = caption.draftText,
                             canQueue = { sameRoute() && caption.isCurrent() },
+                            handover = handover,
                         )
                     val shown = attempt::markShown
                     sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, models, admission, shown)
@@ -529,11 +534,39 @@ private fun ConversationStagedDocumentReader(staged: ConversationStagedAttachmen
     }
 }
 
-/** Dispatches a staged send for a non-composer sender (such as dictation) that owns its own blocked-send notice. */
+/**
+ * Dispatches a staged send for a non-composer sender (such as dictation) that owns its own blocked-send notice.
+ * [handover] has no default, so such a sender always keeps the right to take its caption back.
+ */
 internal fun ConversationStagedAttachments.dispatchRegisteredSend(
     caption: String,
+    handover: StagedSendHandover,
     onResult: (Boolean) -> Unit,
-) = confirmAndSend(ComposerAgentPrompt(caption), onResult, announceRefusal = false)
+) = confirmAndSend(ComposerAgentPrompt(caption), onResult, handover = handover, announceRefusal = false)
+
+/**
+ * The send this composer offers to senders that bypass it. [newest] names the staged attachments at dispatch time,
+ * which keeps a sender that outlives a media owner on the current one.
+ */
+internal fun ConversationStagedAttachments.registeredSender(
+    imageDropImport: ComposerImageDropImport,
+    newest: () -> ConversationStagedAttachments = { this },
+): StagedAttachmentSender {
+    val controller = owner.controller
+    return StagedAttachmentSender(
+        hasStaged = {
+            val hasMedia = pendingMediaSlots.isNotEmpty() || pendingDocumentUris.isNotEmpty()
+            controller.editingMessageId == null && (hasMedia || imageDropImport.isImporting)
+        },
+        isBusy = {
+            val isReply = controller.replyingTo != null
+            sendClaim.isHeld ||
+                imageDropImport.isImporting ||
+                mediaDraftState.blocksSend(pendingMediaSlots, pendingDocumentUris, isReply = isReply)
+        },
+        dispatch = { caption, handover, onResult -> newest().dispatchRegisteredSend(caption, handover, onResult) },
+    )
+}
 
 /** Offers the staged send to senders that bypass the composer, such as dictation, while the screen is composed. */
 @Suppress("FunctionNaming")
@@ -543,27 +576,9 @@ private fun StagedAttachmentSenderRegistration(
     imageDropImport: ComposerImageDropImport,
 ) {
     val controller = staged.owner.controller
-    val stagedAttachmentDispatch by rememberUpdatedState<(String, (Boolean) -> Unit) -> Unit> { caption, onResult ->
-        staged.dispatchRegisteredSend(caption, onResult)
-    }
+    val currentStaged by rememberUpdatedState(staged)
     DisposableEffect(controller) {
-        val sender =
-            StagedAttachmentSender(
-                hasStaged = {
-                    val hasMedia = staged.pendingMediaSlots.isNotEmpty() || staged.pendingDocumentUris.isNotEmpty()
-                    controller.editingMessageId == null && (hasMedia || imageDropImport.isImporting)
-                },
-                isBusy = {
-                    staged.sendClaim.isHeld ||
-                        imageDropImport.isImporting ||
-                        staged.mediaDraftState.blocksSend(
-                            staged.pendingMediaSlots,
-                            staged.pendingDocumentUris,
-                            isReply = controller.replyingTo != null,
-                        )
-                },
-                dispatch = { caption, onResult -> stagedAttachmentDispatch(caption, onResult) },
-            )
+        val sender = staged.registeredSender(imageDropImport) { currentStaged }
         controller.stagedAttachmentSender = sender
         onDispose { if (controller.stagedAttachmentSender === sender) controller.stagedAttachmentSender = null }
     }

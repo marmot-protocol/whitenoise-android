@@ -184,7 +184,7 @@ internal fun WhiteNoiseAppState.resumePendingInviteNotificationIdentityRefreshes
 internal fun WhiteNoiseAppState.newInviteNameRefresh(): InviteNameRefresh =
     InviteNameRefresh(
         object : InviteNameRefreshHost {
-            override val screenLocked get() = appLock.screenVisible
+            override val screenLocked get() = appLock.coversApp
 
             override fun launch(block: suspend () -> Unit) {
                 profileScope.launch { block() }
@@ -240,7 +240,7 @@ private suspend fun WhiteNoiseAppState.refreshActiveInviteNotificationIdentity(
     engineMuted: Boolean,
     isCandidateCurrent: () -> Boolean,
 ): Boolean {
-    val skipEnrichmentForLock = appLock.screenVisible
+    val skipEnrichmentForLock = appLock.coversApp
     val resolvedName =
         if (skipEnrichmentForLock) {
             null
@@ -251,7 +251,7 @@ private suspend fun WhiteNoiseAppState.refreshActiveInviteNotificationIdentity(
         }
     // A lock can arrive during the suspending lookup above. Re-check after
     // enrichment so the silent update cannot reveal identity behind the lock.
-    val redactContent = skipEnrichmentForLock || appLock.screenVisible
+    val redactContent = skipEnrichmentForLock || appLock.coversApp
     val displayedName = resolvedName.takeUnless { redactContent }
     return localNotificationPresenter.show(
         update = update,

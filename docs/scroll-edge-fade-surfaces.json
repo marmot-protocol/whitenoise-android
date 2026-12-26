@@ -1249,7 +1249,7 @@
       ]
     },
     {
-      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MonthSectionedColumn.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1
       },
@@ -2519,6 +2519,21 @@
       "calls": {
         "verticalScroll": 1
       }
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004",
+        "SET-133"
+      ]
     },
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/CompromiseAlert.kt",

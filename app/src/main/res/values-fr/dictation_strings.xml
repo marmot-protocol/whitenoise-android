@@ -35,4 +35,7 @@
     <string name="dictation_original_conversation">Terminez la dictée dans la conversation d’origine.</string>
     <string name="dictation_provider_missing">Installez Offline Speech to Text pour dicter sur cet appareil.</string>
     <string name="dictation_provider_setup_needed">Ouvrez Offline Speech to Text une fois pour terminer la configuration, puis réessayez.</string>
+    <string name="speech_model_needed">Configurez un modèle de reconnaissance vocale dans Offline Speech to Text, puis réessayez.</string>
+    <string name="speech_model_downloading">Le modèle de reconnaissance vocale est encore en cours de téléchargement. Réessayez une fois le téléchargement terminé.</string>
+    <string name="speech_language_unsupported">Langue non prise en charge par le modèle de reconnaissance vocale sélectionné.</string>
 </resources>

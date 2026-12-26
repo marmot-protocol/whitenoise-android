@@ -10,8 +10,10 @@ import androidx.compose.ui.unit.LayoutDirection.Rtl
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ProfileInviteContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
+import dev.ipf.whitenoise.android.state.profileInvite
 import dev.ipf.whitenoise.android.ui.chats.SearchNavigationOwner
 import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 import dev.ipf.whitenoise.android.ui.conversation.NotificationLandingTarget
@@ -185,19 +187,35 @@ internal class ProfileGroupForegroundState {
     var launchOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         private set
 
+    /** The unanswered invitation the page was started from, which keeps holding that member's picture (#6279). */
+    var invite by mutableStateOf<ProfileInviteContext?>(null)
+        private set
+
+    /** Starts a group with [member], from their profile or from chat info. */
     fun open(
         member: RecipientSearch.Candidate,
         origin: androidx.compose.ui.geometry.Rect? = null,
         contour: SettingsContour? = null,
+        invite: ProfileInviteContext? = null,
     ) {
         launchContour = contour
         launchOrigin = origin
+        this.invite = invite
         initialMember = member
     }
 
+    /** Starts a group with [member] from the chat info of [conversation]. */
+    fun openFrom(
+        conversation: ConversationController,
+        member: RecipientSearch.Candidate,
+        origin: androidx.compose.ui.geometry.Rect?,
+    ) = open(member, origin, invite = conversation.profileInvite)
+
+    /** Forgets the page's member with everything that belongs to it. */
     fun close() {
         launchContour = null
         launchOrigin = null
+        invite = null
         initialMember = null
     }
 }

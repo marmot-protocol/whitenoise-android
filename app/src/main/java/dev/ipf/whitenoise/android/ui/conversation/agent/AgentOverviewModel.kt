@@ -58,9 +58,15 @@ internal data class AgentOverview(
 ) {
     val agentPubkeyHex: String get() = session.agentPubkeyHex
 
-    /** True when requests can target the session: it is open and names its session, as the agent requires. */
-    val sessionCanSend: Boolean get() = session.state.isOpen && !session.session.isNullOrBlank()
+    /** True when the session's settings and own actions can be used. New session does not need it. */
+    val sessionCanSend: Boolean get() = session.sessionCanSend
 }
+
+/**
+ * True when a session item's settings and own actions can be used: it is open and names its session. New session acts
+ * on the agent's current session item whatever its state, so a closed or unnamed one still offers it.
+ */
+internal val AgentItem.sessionCanSend: Boolean get() = state.isOpen && !session.isNullOrBlank()
 
 /**
  * What the overview sheet displays: either a loaded session [Overview] or an explicitly requested [Unavailable] agent.
