@@ -8,4 +8,4 @@ A change of members or roles that MDK refused is never reported as taken by MDK,
 
 ## Owning primitive or boundary
 
-`state/GroupChangeRefusal.kt` `groupChangeRefusal`, `state/ConversationControllerRoster.kt` `ownsRosterChange`, `state/ManagementSnapshotRead.kt` `refreshRosterAuthority`, `state/ChatsControllerGroupReadback.kt` `ListedGroupRead`
+`state/GroupChangeRefusal.kt` `groupChangeRefusal`, `state/ConversationControllerRoster.kt` `ownsRosterChange`, `state/ManagementSnapshotRead.kt` `refreshRosterAuthority`, `state/ListedGroupRead.kt` `ListedGroupRead`

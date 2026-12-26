@@ -144,18 +144,6 @@ private fun ConversationController.refusedAdminChange(
     return GroupRosterChangeResult(listOf(false), authorityUncertain = true)
 }
 
-/** Explains a refused role change. One that already matches the roster needs no notice. */
-private fun ConversationController.presentAdminRefusal(
-    owner: GroupRosterQueueOwner,
-    refusal: GroupAdministrationCommitOutcome,
-    adminAdded: Boolean,
-) {
-    if (refusal == GroupAdministrationCommitOutcome.NO_CHANGE) return
-    reportRosterFailure(owner, R.string.toast_couldnt_update_admin) {
-        presentAdminCommitOutcome(owner, refusal, adminAdded)
-    }
-}
-
 /** Steps this account down as admin while another admin remains, asking first if MDK holds it back. */
 suspend fun ConversationController.stepDownAsAdmin(): Boolean =
     withMutationLockResult(false) {
@@ -269,7 +257,7 @@ suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi
         }.getOrElse { failure -> settleFailedTransfer(owner, target, grantedBeforeDemote, failure) }
     }
 
-/** Settles a transfer that ended in [failure], after the grant when [granted]. Returns whether both changes are done. */
+/** Checks both roles after a lost reply, including the step-down when the grant already landed. */
 private suspend fun ConversationController.settleFailedTransfer(
     owner: GroupRosterQueueOwner,
     target: String,
@@ -283,7 +271,11 @@ private suspend fun ConversationController.settleFailedTransfer(
     if (ownsRosterChange(owner)) {
         if (granted || landed) {
             // The target is an admin now but this account still is too, so the user can try to step down again.
-            recordMutationFailure(R.string.toast_granted_but_couldnt_step_down, "GROUP_ADMIN_TRANSFER_STEP_DOWN", failure)
+            recordMutationFailure(
+                R.string.toast_granted_but_couldnt_step_down,
+                "GROUP_ADMIN_TRANSFER_STEP_DOWN",
+                failure,
+            )
         } else {
             recordMutationFailure(R.string.toast_couldnt_update_admin, "GROUP_ADMIN_TRANSFER", failure)
         }

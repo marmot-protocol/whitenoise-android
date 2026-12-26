@@ -70,3 +70,15 @@ internal fun ConversationController.authoritativeAdminRoleMatches(change: SetAdm
     val member = members.singleOrNull { it.memberIdHex.equals(change.memberIdHex, ignoreCase = true) } ?: return false
     return membersVerified && GroupProjector.isAdmin(group, member) == change.admin
 }
+
+/** Explains a refused role change. One that already matches the roster needs no notice. */
+internal fun ConversationController.presentAdminRefusal(
+    owner: GroupRosterQueueOwner,
+    refusal: GroupAdministrationCommitOutcome,
+    adminAdded: Boolean,
+) {
+    if (refusal == GroupAdministrationCommitOutcome.NO_CHANGE) return
+    reportRosterFailure(owner, R.string.toast_couldnt_update_admin) {
+        presentAdminCommitOutcome(owner, refusal, adminAdded)
+    }
+}

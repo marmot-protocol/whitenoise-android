@@ -372,7 +372,7 @@ class GroupMemberChangeReadbackTest {
         admins = (admins + person).distinct()
     }
 
-    /** Runs [action] during each of the next [times] reads, before their answers arrive, with a new person each time. */
+    /** Runs [action] with a new person before each of the next [times] reads returns. */
     private fun ScriptedRosterNative.whileRead(
         times: Int,
         action: (person: String) -> Unit,

@@ -64,17 +64,7 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
         val promoted =
             runCatchingCancellable {
                 val reply = runLockedProfilePromotion(account, groupId, target, mayStart, maySend, reportHidden)
-                if (visible()) {
-                    notice =
-                        when (reply) {
-                            null -> null
-                            SendAcceptDispositionFfi.PUBLISHED ->
-                                presentConversationTransient(account, groupId, R.string.toast_admin_added)
-                            else -> presentGroupChangeStillSending(account, groupId)
-                        }
-                } else if (reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN && !mayAskAboutMemberChange(account)) {
-                    reportHidden()
-                }
+                notice = presentProfilePromotionReply(owner, reply, visible(), reportHidden)
                 reply == SendAcceptDispositionFfi.PUBLISHED
             }.getOrElse { error ->
                 if (error !is GroupChangeDeclinedException) {
@@ -149,5 +139,25 @@ private suspend fun WhiteNoiseAppState.commitProfilePromotion(
             chatsController?.applyProfileGroupDetails(account, result.details)
         }
         result.summary.acceptDisposition
+    }
+}
+
+/** Only the original activation can show this reply. A hidden, uncertain outcome uses the account-wide warning. */
+private fun WhiteNoiseAppState.presentProfilePromotionReply(
+    owner: GroupRosterQueueOwner,
+    reply: SendAcceptDispositionFfi?,
+    visible: Boolean,
+    reportHidden: () -> Unit,
+): TransientNotice? {
+    val account = owner.accountRef
+    val groupId = owner.groupIdHex
+    if (!visible) {
+        if (reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN && !mayAskAboutMemberChange(account)) reportHidden()
+        return null
+    }
+    return when (reply) {
+        null -> null
+        SendAcceptDispositionFfi.PUBLISHED -> presentConversationTransient(account, groupId, R.string.toast_admin_added)
+        else -> presentGroupChangeStillSending(account, groupId)
     }
 }

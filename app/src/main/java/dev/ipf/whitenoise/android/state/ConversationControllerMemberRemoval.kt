@@ -90,13 +90,7 @@ private suspend fun ConversationController.removeQueuedMembers(
         try {
             runCatchingCancellable {
                 withStartingRosterAuthority(owner, refreshAuthorityBeforeCommit || refreshAuthority) {
-                    val selected =
-                        targets
-                            .distinctBy(String::lowercase)
-                            .filter {
-                                !it.equals(conversationAccountIdHex, ignoreCase = true) &&
-                                    authoritativeAdministrationTarget(it) != null
-                            }
+                    val selected = eligibleRemovalTargets(targets)
                     if (selected.isEmpty()) return@withStartingRosterAuthority rejectedRemovals(targets)
                     val result =
                         invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
@@ -307,9 +301,3 @@ private fun ConversationController.removalOutcomes(
                 members.none { it.memberIdHex.equals(ref, ignoreCase = true) }
         },
     )
-
-/** Maps the submitted subset back to each original ticket, including members who left before dispatch. */
-private fun submittedRemovals(
-    targets: List<String>,
-    attempted: List<String>,
-): List<Boolean> = targets.map { ref -> attempted.any { it.equals(ref, ignoreCase = true) } }
