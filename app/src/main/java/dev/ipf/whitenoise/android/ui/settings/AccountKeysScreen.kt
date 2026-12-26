@@ -139,7 +139,7 @@ internal fun AccountKeysScreen(
             return
         }
         val passphrase = if (encrypted) ui.password.text.toString() else ""
-        ui.exportScreenLockRequired = false
+        ui.exportUnlockFailure = null
         ui.clearPasswords()
         ui.exportBusy = true
         ui.exportOperation.start(
@@ -180,7 +180,7 @@ internal fun AccountKeysScreen(
         )
     }
 
-    ProfileKeysEffects(ui, lifecycle, rawAuthentication::cancel, hasLocalKey, appState)
+    ProfileKeysEffects(ui, lifecycle, rawAuthentication::interrupt, hasLocalKey, appState)
     val copier = rememberClipboardCopier()
 
     ProtectDialogInput {

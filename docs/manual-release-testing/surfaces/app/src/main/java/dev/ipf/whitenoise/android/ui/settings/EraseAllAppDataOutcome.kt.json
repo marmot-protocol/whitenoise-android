@@ -20,6 +20,14 @@
         ]
       },
       {
+        "surface": "EraseRetryUnlockFailure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "fun EraseRetryUnlockFailure(",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
         "surface": "EraseAllCleanupSheet",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "fun EraseAllCleanupSheet(",
@@ -49,6 +57,14 @@
         "surface": "button:erase_all_app_data.retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
         "anchor": "ERASE_ALL_APP_DATA_RETRY_TAG = \"erase_all_app_data.retry\"",
+        "test_ids": [
+          "SET-096"
+        ]
+      },
+      {
+        "surface": "Kept-accounts report says why a Retry's unlock did not go through",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/EraseAllAppDataOutcome.kt",
+        "anchor": "ERASE_ALL_APP_DATA_RETRY_FAILED_TAG = \"erase_all_app_data.retry_failed\"",
         "test_ids": [
           "SET-096"
         ]
