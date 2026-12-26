@@ -77,7 +77,7 @@ class MessageTranslationStateTest {
             session.replyLanguage.select(old.messageId)
             session.rowExited(old)
             assertEquals("de", session.suggestedTarget(old.messageId, now))
-            session.replyLanguage.sourceChanged(old.messageId, old.copy(revision = "edit"))
+            session.replyLanguage.revisionObserved(old.messageId, "edit")
             session.remove(unsupported)
             assertEquals("fr", session.suggestedTarget(old.messageId, now))
             current = false

@@ -22,7 +22,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -67,7 +66,7 @@ internal fun rememberMessageTranslationSource(
     val defaultSource =
         remember(messageId, text, choice?.target, sourceRevision, account, group, choice != null, incomingRecordedAt) {
             choice
-                ?.takeIf { text.isNotBlank() && text.length <= MAX_TRANSLATION_TEXT }
+                ?.takeIf { text.isTranslatable() }
                 ?.let {
                     val target = it.target.orEmpty()
                     TranslationSource(messageId, text, target, sourceRevision, incomingRecordedAt, recording)
@@ -83,9 +82,6 @@ internal fun rememberMessageTranslationSource(
         fallbackSource?.takeIf {
             session?.pendingSources?.contains(it) == true || session?.renditions?.containsKey(it) == true
         } ?: defaultSource
-    if (session != null) {
-        SideEffect { session.replyLanguage.sourceChanged(messageId, source) }
-    }
     if (defaultSource != null && session != null) {
         DisposableEffect(defaultSource, fallbackSource, session) {
             session.rowEntered(defaultSource)
@@ -275,18 +271,17 @@ internal const val MESSAGE_TRANSLATION_PENDING_TEST_TAG = "message-translation-p
 
 /**
  * The message menu's Translate action, which asks nothing: the engine detects the source language and translates
- * into the chat's target, or into the device language when no usable target is saved. A translation already made
- * for this part of the message is shown again rather than requested twice. Returns the source the result is keyed
- * under; failures surface as the conversation notice.
+ * into the chat's target, or into the device language when no usable target is saved. Translations already made for
+ * the message are shown again and count as its newest, so this part is only requested when it has none. Returns the
+ * source the result is keyed under; failures surface as the conversation notice.
  */
 internal fun ConversationTranslationSession.translateMessage(source: TranslationSource): TranslationSource {
     val request = source.manualRequestSource()
-    val rendition = renditions[request]
-    if (rendition == null) {
+    translatedParts(request).forEach(cache::renew)
+    showTranslations(request, true)
+    if (request !in renditions) {
         retry()
         request(request)
-    } else if (!rendition.showTranslation) {
-        toggle(request)
     }
     return request
 }

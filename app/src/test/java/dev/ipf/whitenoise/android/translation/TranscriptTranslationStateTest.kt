@@ -99,7 +99,7 @@ class TranscriptTranslationStateTest {
 
     /** The full cache may drop the only part that still records the reader's choice, so it is read before that. */
     @Test
-    fun aLatePartKeepsTheOriginalWhenItsCaptionMakesRoomForIt() =
+    fun aLatePartKeepsTheOriginalWhenAHiddenPartOfItsMessageMakesRoomForIt() =
         runTest {
             val late = source.copy(text = "late", recording = "message#0#1")
             val session = translationTestSession(backgroundScope) { "EN:$it" }
@@ -110,10 +110,11 @@ class TranscriptTranslationStateTest {
                 session.request(source.copy(messageId = "other-$it"))
                 runCurrent()
             }
+            session.rowExited(source)
             session.request(late)
             runCurrent()
             assertEquals(64, session.renditions.size)
-            assertFalse("the caption's translation made room", source in session.renditions)
+            assertFalse("the part off screen made room", source in session.renditions)
             assertFalse("the reader chose the original", session.renditions.getValue(late).showTranslation)
         }
 

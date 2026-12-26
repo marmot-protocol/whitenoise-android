@@ -9,9 +9,18 @@ internal fun ConversationTranslationSession.rowEntered(source: TranslationSource
 
 /** Switch every translated part of this row's message between its retained translation and the original text. */
 internal fun ConversationTranslationSession.toggle(source: TranslationSource) {
-    val show = renditions[source]?.showTranslation?.not() ?: return
+    renditions[source]?.let { showTranslations(source, !it.showTranslation) }
+}
+
+/** Lets every finished part of the message of [source] show its translation, or its original when [shown] is false. */
+internal fun ConversationTranslationSession.showTranslations(
+    source: TranslationSource,
+    shown: Boolean,
+) {
     translatedParts(source).forEach { part ->
-        renditions[part]?.let { renditions[part] = it.copy(showTranslation = show) }
+        renditions[part]?.takeIf { it.showTranslation != shown }?.let {
+            renditions[part] = it.copy(showTranslation = shown)
+        }
     }
 }
 

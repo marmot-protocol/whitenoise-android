@@ -3,10 +3,13 @@ package dev.ipf.whitenoise.android.translation
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DisappearingMessageSweep.FOREGROUND_SWEEP_MAX_DELAY_MS
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.conversationSearchPageDirection
 import dev.ipf.whitenoise.android.state.retainedRowExpiryDeadlineMillis
 import dev.ipf.whitenoise.android.ui.conversation.messages.isDisappearingTimelineMessage
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 
 /**
  * Where a loaded message stood in the conversation, and when it disappears if it does. A row that is missing later is
@@ -25,6 +28,22 @@ internal fun ConversationController.seenMessage(row: TimelineMessage): SeenMessa
     val timelineAt = row.projected?.timelineAt ?: return null
     if (!isDisappearingTimelineMessage(row)) return SeenMessage(timelineAt, disappearsAtMillis = null)
     return retainedRowExpiryDeadlineMillis(row.record.messageIdHex)?.let { SeenMessage(timelineAt, it) }
+}
+
+/** Waits until the conversation's clock reaches [deadline]. */
+internal suspend fun ConversationController.awaitClock(deadline: Long) {
+    while (clockMillis() < deadline) {
+        // The wait does not follow a changed wall clock, so it looks again at the pace of the timeline's sweep.
+        delay((deadline - clockMillis()).coerceAtMost(FOREGROUND_SWEEP_MAX_DELAY_MS))
+    }
+}
+
+/**
+ * Waits for the end of a message that left the loaded rows: the deadline it had when last [seen], no time at all when
+ * that is not known, and without end when the message does not disappear.
+ */
+internal suspend fun ConversationController.awaitEndOutside(seen: SeenMessage?) {
+    if (seen != null) awaitClock(seen.disappearsAtMillis ?: awaitCancellation())
 }
 
 /** The stretch of history the loaded rows cover, and whether more of it lies beyond either end. */

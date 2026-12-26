@@ -4,9 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
-/** How many translated parts a conversation keeps, so also the most that one message can show. */
-internal const val MAX_RENDITIONS = 64
-
 /**
  * Hands out the places of the bounded translation cache to automatic work on screen. A message gets a place for each
  * of its parts before the first one is requested, or waits. Without that, a finished part would push out another

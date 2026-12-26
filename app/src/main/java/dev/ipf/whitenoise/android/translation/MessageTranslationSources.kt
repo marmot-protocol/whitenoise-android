@@ -10,7 +10,8 @@ import androidx.compose.runtime.snapshotFlow
  * Every part of a message that can be translated now: its typed [text], then the finished [transcripts] its bubble
  * shows, keyed by attachment. Each part is requested and cached on its own under the message's revision and rules,
  * while Translate and the side toggle act on all of them. A transcript missing here is hidden or not finished, so
- * its translation is not shown either. Parts beyond what the conversation keeps stay in their own language.
+ * its translation is not shown either. Parts beyond what the conversation keeps stay in their own language, and a
+ * transcript that cannot be translated takes no place from the others.
  */
 @Composable
 internal fun rememberMessageTranslationSources(
@@ -23,22 +24,18 @@ internal fun rememberMessageTranslationSources(
     incomingRecordedAt: ULong? = null,
     transcripts: Map<String, String> = emptyMap(),
 ): List<TranslationSource> {
-    // Without a caption the transcripts alone speak for the message, so its missing text retires no reply language.
     val body =
-        if (text.isNotBlank() || transcripts.isEmpty()) {
-            rememberMessageTranslationSource(
-                messageId = messageId,
-                text = text,
-                account = account,
-                group = group,
-                sourceRevision = sourceRevision,
-                incomingRecordedAt = incomingRecordedAt,
-            )
-        } else {
-            null
-        }
+        rememberMessageTranslationSource(
+            messageId = messageId,
+            text = text,
+            account = account,
+            group = group,
+            sourceRevision = sourceRevision,
+            incomingRecordedAt = incomingRecordedAt,
+        )
+    val places = MAX_RENDITIONS - listOfNotNull(body).size
     val spoken =
-        transcripts.entries.take(MAX_RENDITIONS - listOfNotNull(body).size).map { (recording, transcript) ->
+        transcripts.filterValues(String::isTranslatable).entries.take(places).map { (recording, transcript) ->
             key(recording) {
                 rememberMessageTranslationSource(
                     messageId = messageId,

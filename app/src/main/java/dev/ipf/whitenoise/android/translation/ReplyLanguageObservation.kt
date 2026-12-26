@@ -7,10 +7,8 @@ import dev.ipf.marmotkit.AppMessageRecordFfi
 import dev.ipf.whitenoise.android.core.EditState
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.DisappearingMessageSweep.FOREGROUND_SWEEP_MAX_DELAY_MS
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.publishedTimelineMatchesIndexRevision
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -25,6 +23,7 @@ internal fun translationSourceRevision(
 internal sealed interface ObservedMessage {
     data class Present(
         val revision: String,
+        val seen: SeenMessage?,
     ) : ObservedMessage
 
     data object Removed : ObservedMessage
@@ -42,7 +41,11 @@ internal fun ConversationController.observedMessage(messageId: String): Observed
     return when {
         removed -> ObservedMessage.Removed
         item == null -> null
-        else -> ObservedMessage.Present(translationSourceRevision(item.record, editsByTarget[messageId]))
+        else ->
+            ObservedMessage.Present(
+                translationSourceRevision(item.record, editsByTarget[messageId]),
+                seenMessage(item),
+            )
     }
 }
 
@@ -61,19 +64,36 @@ internal fun ReplyLanguageEvidence.observe(
     }
 }
 
+/** The selected reply as the conversation sees it, and which transcripts behind its kept languages were deleted. */
+private data class ReplyObservation(
+    val messageId: String,
+    val message: ObservedMessage?,
+    val deletedTranscripts: Set<String>,
+)
+
 /**
  * Follows the selected reply's observed revision for as long as the conversation route runs it. It selects the same
- * reply as the composer does, so an observation that lands before the composer's selection is not dropped.
+ * reply as the composer does, so an observation that lands before the composer's selection is not dropped. A reply
+ * that pages out is still followed to the deadline its loaded row had.
  */
 internal suspend fun ConversationTranslationSession.observeReplyLanguage(controller: ConversationController) {
-    snapshotFlow { controller.replyingTo?.messageIdHex?.let { it to controller.observedMessage(it) } }
-        .distinctUntilChanged()
-        .collect { observation ->
-            observation?.let { (id, seen) ->
-                replyLanguage.select(id)
-                replyLanguage.observe(id, seen)
-            }
+    var loaded: Pair<String, SeenMessage?>? = null
+    snapshotFlow {
+        controller.replyingTo?.messageIdHex?.let { id ->
+            val deleted = replyLanguage.recordings.filterTo(HashSet()) { controller.finishedTranscript(it) == null }
+            ReplyObservation(id, controller.observedMessage(id), deleted)
         }
+    }.distinctUntilChanged().collectLatest { observation ->
+        val (id, message, deleted) = observation ?: return@collectLatest
+        replyLanguage.select(id)
+        replyLanguage.forget(deleted)
+        replyLanguage.observe(id, message)
+        if (message is ObservedMessage.Present) loaded = id to message.seen
+        if (message == null && loaded?.first == id) {
+            controller.awaitEndOutside(loaded?.second)
+            replyLanguage.revisionObserved(id, null)
+        }
+    }
 }
 
 /** Follows the loaded transcript, including rows outside the lazy list's composition window. */
@@ -182,10 +202,7 @@ private suspend fun ConversationTranslationSession.removeAtDeadlines(
 ) {
     deadlines.entries.sortedBy { it.value ?: Long.MAX_VALUE }.forEach { (source, deadline) ->
         if (deadline == null) return
-        while (controller.clockMillis() < deadline) {
-            // The wait does not follow a changed wall clock, so it looks again at the pace of the timeline's sweep.
-            delay((deadline - controller.clockMillis()).coerceAtMost(FOREGROUND_SWEEP_MAX_DELAY_MS))
-        }
+        controller.awaitClock(deadline)
         remove(source)
     }
 }

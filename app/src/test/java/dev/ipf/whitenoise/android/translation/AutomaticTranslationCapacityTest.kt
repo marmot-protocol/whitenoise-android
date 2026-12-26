@@ -31,6 +31,9 @@ class AutomaticTranslationCapacityTest {
 
     private val requested = mutableListOf<String>()
     private val recordings = mutableStateMapOf<String, Int>()
+
+    /** Transcripts that differ from the generated ones, by attachment key. */
+    private val transcripts = mutableStateMapOf<String, String>()
     private val onScreen = mutableStateListOf<String>()
     private val sources = mutableMapOf<String, List<TranslationSource>>()
     private lateinit var session: ConversationTranslationSession
@@ -45,6 +48,46 @@ class AutomaticTranslationCapacityTest {
 
         composeRule.runOnIdle { session.translateMessage(sources.getValue("message")) }
         assertSettled("a tap finds every part it can keep" to CACHE)
+    }
+
+    /** A blank or oversized transcript takes no place, so every other part of a full message is still translated. */
+    @Test
+    fun transcriptsThatCannotBeTranslatedLeaveTheirPlaceToLaterOnes() {
+        transcripts["message#0#1"] = "x".repeat(MAX_TRANSLATION_TEXT + 1)
+        transcripts["message#30#1"] = " "
+        show("message" to 64)
+        assertSettled("the caption and the 62 usable transcripts" to CACHE - 1)
+        assertEquals(1, requested.count { it == "message recording 63" })
+        assertShown("message", CACHE - 1)
+        composeRule.runOnIdle { session.translateMessage(sources.getValue("message")) }
+        assertSettled("a tap finds nothing else to translate" to CACHE - 1)
+
+        composeRule.runOnIdle { transcripts["message#0#1"] = "message recording 0" }
+        assertSettled("the first transcript is usable now and fills the last place" to CACHE)
+        assertShown("message", CACHE)
+
+        composeRule.runOnIdle { transcripts["message#30#1"] = "message recording 30" }
+        assertSettled("one more usable transcript is asked for once" to CACHE + 1)
+        assertShown("message", CACHE)
+        composeRule.runOnIdle { assertEquals("the limit stays", CACHE, sources.getValue("message").size) }
+    }
+
+    /** A transcript that becomes usable before the others neither cancels their requests nor asks for them again. */
+    @Test
+    fun aTranscriptThatBecomesUsableLaterLeavesTheOthersAlone() {
+        val gate = CompletableDeferred<Unit>()
+        transcripts["message#0#1"] = ""
+        show("message" to 3) { gate.await() }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            assertEquals(listOf("message caption", "message recording 1"), requested)
+            transcripts["message#0#1"] = "message recording 0"
+        }
+        composeRule.waitForIdle()
+        gate.complete(Unit)
+        assertSettled("each part is asked for once" to 4)
+        assertEquals("no part is asked for twice", requested.distinct(), requested)
+        assertShown("message", 4)
     }
 
     /** Messages are admitted whole while their parts fit, and the next one starts when a message leaves the screen. */
@@ -171,14 +214,19 @@ class AutomaticTranslationCapacityTest {
                                 account = "acct",
                                 group = "group",
                                 automaticEligible = true,
-                                transcripts =
-                                    List(recordings.getValue(id)) { "$id#$it#1" to "$id recording $it" }.toMap(),
+                                transcripts = transcriptsOf(id),
                             )
                     }
                 }
             }
         }
     }
+
+    /** The finished transcripts of message [id] by attachment key, in the order of its recordings. */
+    private fun transcriptsOf(id: String): Map<String, String> =
+        List(recordings.getValue(id)) { "$id#$it#1" }
+            .withIndex()
+            .associate { (index, key) -> key to (transcripts[key] ?: "$id recording $index") }
 
     /** Drains all work twice and expects the same request count each time, with nothing left to do. */
     private fun assertSettled(expected: Pair<String, Int>) {
