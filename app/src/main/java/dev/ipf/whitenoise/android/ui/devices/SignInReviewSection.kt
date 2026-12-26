@@ -87,10 +87,10 @@ internal fun signInReviewStatusSummary(
 ): String {
     val pending = pendingSignInCount(list, mine)
     return when {
-        !list.loaded && !list.checkFailed -> stringResource(R.string.sign_ins_status_checking)
-        list.checkFailed && pending > 0 ->
+        !list.loaded && !list.failed -> stringResource(R.string.sign_ins_status_checking)
+        list.failed && pending > 0 ->
             pluralStringResource(R.plurals.sign_ins_status_count_refresh_failed, pending, pending)
-        list.checkFailed -> stringResource(R.string.sign_ins_status_check_failed)
+        list.failed -> stringResource(R.string.sign_ins_status_check_failed)
         pending > 0 -> pluralStringResource(R.plurals.sign_ins_status_count, pending, pending)
         else -> stringResource(R.string.sign_ins_status_none)
     }
@@ -107,8 +107,8 @@ internal fun SignInReviewPage(
     onBack: () -> Unit,
 ) {
     val listState = rememberLazyListState()
-    LaunchedEffect(state.list.checkFailed, state.list.checking) {
-        if (state.list.checkFailed && !state.list.checking) {
+    LaunchedEffect(state.list.failed, state.list.checking) {
+        if (state.list.failed && !state.list.checking) {
             listState.scrollToItem(0)
         }
     }
@@ -130,7 +130,7 @@ internal fun LazyListScope.signInReview(
     state: SignInReviewState,
     actions: SignInReviewActions,
 ) {
-    if (state.list.checkFailed) {
+    if (state.list.failed) {
         item(key = "sign-ins.check-failed") {
             SettingsCallout(
                 text = stringResource(R.string.sign_ins_check_failed),
@@ -142,7 +142,7 @@ internal fun LazyListScope.signInReview(
     if (state.startedFresh) {
         item(key = "sign-ins.started-fresh") { SettingsExplainer(stringResource(R.string.started_fresh_note)) }
     }
-    val checking = (!state.list.loaded && !state.list.checkFailed) || state.list.checking
+    val checking = (!state.list.loaded && !state.list.failed) || state.list.checking
     item(key = "sign-ins.rows") {
         SettingsGroup {
             actionRow(
@@ -153,7 +153,7 @@ internal fun LazyListScope.signInReview(
                 explanationRes = R.string.sign_ins_check_detail,
                 subtitleRes = R.string.sign_ins_status_checking.takeIf { checking },
                 modifier = Modifier.testTag(SIGN_INS_CHECK_TAG),
-                enabled = (state.list.loaded || state.list.checkFailed) && !state.busy && !state.list.checking,
+                enabled = (state.list.loaded || state.list.failed) && !state.busy && !state.list.checking,
             )
             state.list.signIns.forEach { signIn ->
                 row(signIn.slotIdHex) { context -> SignInRow(context, signIn, state, actions) }

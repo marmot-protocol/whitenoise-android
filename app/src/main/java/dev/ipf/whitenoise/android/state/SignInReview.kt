@@ -49,7 +49,11 @@ internal data class SignInListState(
     val loaded: Boolean = false,
     val checking: Boolean = false,
     val checkFailed: Boolean = false,
-)
+    val initialLoadFailed: Boolean = false,
+) {
+    /** True when either the first local read or a relay check failed and retry should be shown. */
+    val failed: Boolean get() = checkFailed || initialLoadFailed
+}
 
 /** A review action the user started. */
 internal enum class SignInReviewAction {
@@ -113,13 +117,8 @@ internal class SignInReviewController(
             if (checks == checksBefore) {
                 list =
                     when {
-                        signIns != null ->
-                            list.copy(
-                                signIns = signIns,
-                                loaded = true,
-                                checkFailed = if (list.loaded) list.checkFailed else false,
-                            )
-                        !list.loaded -> list.copy(checkFailed = true)
+                        signIns != null -> list.copy(signIns = signIns, loaded = true, initialLoadFailed = false)
+                        !list.loaded -> list.copy(initialLoadFailed = true)
                         else -> list
                     }
             }

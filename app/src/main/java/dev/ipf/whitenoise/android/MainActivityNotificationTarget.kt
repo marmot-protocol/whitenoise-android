@@ -87,6 +87,7 @@ internal fun consumeInternalNavigationIntent(
     appState.conversationDictation.clearMicrophoneRecovery()
     if (classified.action != AuthenticatedInternalAction.SIGN_IN_ALERT) {
         appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
+        appState.signInAlerts.clearSignInReview()
     }
     if (classified.action != AuthenticatedInternalAction.PROFILE_TILE) notificationProfileTileRoute.dismiss()
     if (classified.action != AuthenticatedInternalAction.APP_UPDATE) onClearUpdateTap()
@@ -205,11 +206,27 @@ internal fun activityInboundRouteOwnsForeground(
 
 /** Clears special internal routes superseded when a new chat, share, or link route is admitted. */
 internal fun MainActivity.clearCompetingInternalRoutesForInbound() {
+    clearCompetingInternalRoutesForInbound(
+        appState = appState,
+        appUpdateTaps = appUpdateTaps,
+        notificationProfileTileRoute = notificationProfileTileRoute,
+        notificationInboundState = notificationInboundState,
+    )
+}
+
+/** Clears special internal routes (including queued Devices and Sign-ins review handoffs) on a superseding route. */
+internal fun clearCompetingInternalRoutesForInbound(
+    appState: WhiteNoiseAppState,
+    appUpdateTaps: AppUpdateTapState,
+    notificationProfileTileRoute: NotificationProfileTileRoute,
+    notificationInboundState: NotificationInboundState,
+) {
     appState.conversationDictation.clearMicrophoneRecovery()
     appUpdateTaps.clearUpdateTap()
     appUpdateTaps.clearSummaryTap()
     notificationProfileTileRoute.dismiss()
     appState.signInAlerts.devicesRequest?.let { appState.signInAlerts.updateDevicesRequest(it) }
+    appState.signInAlerts.clearSignInReview()
     notificationInboundState.clearPendingSignInAlertAccount()
 }
 

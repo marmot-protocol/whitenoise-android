@@ -6,16 +6,13 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingOptionsFfi
-import dev.ipf.marmotkit.OnboardingSingleDeviceNoticeFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
-import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.discoveryRelaysFor
-import dev.ipf.whitenoise.android.state.foundOtherInstallation
 import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.whiteNoiseInboxRelays
@@ -391,41 +388,6 @@ internal class AccountSetupCoordinator(
             }
             return activated
         }
-    }
-}
-
-/** Coordinates durable Stage 5 link-offer persistence with post-activation finish. */
-internal class SingleDeviceOfferTracker {
-    private var persistedOfferToken: Long? = null
-
-    fun reset() {
-        persistedOfferToken = null
-    }
-
-    suspend fun beforeAutoAck(
-        token: Long,
-        offers: DeviceLinkOffers,
-        account: String,
-        notice: OnboardingSingleDeviceNoticeFfi,
-    ): Boolean {
-        if (!linkedDevicesAvailable()) return true
-        val otherInstallation = foundOtherInstallation(notice)
-        val saved = withContext(Dispatchers.IO) { offers.recordSignInSync(account, otherInstallation) }
-        if (saved && otherInstallation) persistedOfferToken = token
-        return saved
-    }
-
-    suspend fun onFinish(
-        token: Long,
-        offers: DeviceLinkOffers,
-        client: AccountSetupClient,
-        account: String,
-    ) {
-        if (persistedOfferToken == token || !linkedDevicesAvailable()) return
-        if (offers.stage(account) != null) return
-        val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice ?: return
-        if (!foundOtherInstallation(notice)) return
-        withContext(Dispatchers.IO) { offers.recordSignInSync(account, true) }
     }
 }
 

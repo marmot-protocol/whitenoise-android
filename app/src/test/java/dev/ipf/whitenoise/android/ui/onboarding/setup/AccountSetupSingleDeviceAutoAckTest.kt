@@ -24,7 +24,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -181,12 +183,102 @@ class AccountSetupSingleDeviceAutoAckTest {
             assertNull(offers.stage(accountId))
         }
 
+    /** Pre-import cleanup cannot erase a committed link offer during setup, and onFinish restores if pruned. */
+    @Test fun preImportCleanupDoesNotEraseOfferBeforeOnboardingFinishes() =
+        runTest {
+            val existingAccount = "bb".repeat(32)
+            val newAccount = SETUP_TEST_ACCOUNT
+            val offers = DeviceLinkOffers.shared(context).apply { clear(newAccount) }
+            val otherFound =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = true,
+                )
+            val readySnapshot = setupSnapshot(revision = 4uL, ready = true).also { it.singleDeviceNotice = otherFound }
+            val client = FakeSetupClient(readySnapshot)
+            val tracker = SingleDeviceOfferTracker()
+
+            assertTrue(tracker.beforeAutoAck(1L, offers, newAccount, otherFound))
+            assertEquals(DeviceLinkOfferStage.Offer, offers.stage(newAccount))
+
+            // While onboarding is still running (phase != Ready), DeviceLinkOfferHost must not prune the new account.
+            val existing = AccountSummaryFfi("personal", existingAccount, true, false, false, true, false)
+            val app =
+                WhiteNoiseAppState(
+                    context = context,
+                    draftStore = DraftStore.forContext(context),
+                    accountIdHexResolver = { existingAccount },
+                    accounts = listOf(existing),
+                    activeAccountRef = existing.label,
+                )
+            compose.setContent { WhiteNoiseTheme { DeviceLinkOfferHost(app, blocked = false) } }
+            compose.waitForIdle()
+            assertEquals(DeviceLinkOfferStage.Offer, offers.stage(newAccount))
+
+            // Even if retainAccounts ran with pre-import accounts before finish(), onFinish restores Offer.
+            offers.retainAccounts(listOf(existingAccount))
+            assertNull(offers.stage(newAccount))
+            tracker.onFinish(1L, offers, client, newAccount)
+            assertEquals(DeviceLinkOfferStage.Offer, offers.stage(newAccount))
+            offers.clear(newAccount)
+        }
+
+    /** A commit() failure blocks OTHER_INSTALLATION_POSSIBLE auto-ack, but never blocks NONE_FOUND setup. */
+    @Test fun commitFailureDoesNotBlockNoneFoundAutoAck() =
+        runTest {
+            val accountId = SETUP_TEST_ACCOUNT
+            val failingOffers = DeviceLinkOffers(commitOnlyPreferences(mutableMapOf(), commitSucceeds = false))
+            val tracker = SingleDeviceOfferTracker()
+
+            val otherFound =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = true,
+                )
+            assertFalse(tracker.beforeAutoAck(1L, failingOffers, accountId, otherFound))
+
+            val noneFoundSnapshot =
+                setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
+                    it.singleDeviceNotice =
+                        setupDeviceNotice(OnboardingDeviceDiscoveryFfi.NONE_FOUND, discoveryComplete = true)
+                }
+            var acked = false
+            val client =
+                FakeSetupClient(noneFoundSnapshot).apply {
+                    executeResult = {
+                        acked = true
+                        setupSnapshot(revision = 4uL, ready = true).also { next -> current = next }
+                    }
+                }
+            val controller =
+                AccountSetupController(
+                    accountId,
+                    client,
+                    backgroundScope,
+                    { true },
+                    { true },
+                    {},
+                    onBeforeAutoAcknowledgeSingleDevice = { notice ->
+                        tracker.beforeAutoAck(2L, failingOffers, accountId, notice)
+                    },
+                )
+            controller.reconnect()
+            runCurrent()
+            assertTrue(acked)
+            val finalSnapshot = controller.state.value.snapshot
+            assertTrue(finalSnapshot?.ready == true)
+            controller.close()
+        }
+
     /**
      * A SharedPreferences view backed strictly by synchronously committed entries: [SharedPreferences.Editor.commit]
      * flushes to [committedDisk], while [SharedPreferences.Editor.apply] leaves [committedDisk] untouched so process
      * death before async flush is faithfully reproduced.
      */
-    private fun commitOnlyPreferences(committedDisk: MutableMap<String, String>): SharedPreferences =
+    private fun commitOnlyPreferences(
+        committedDisk: MutableMap<String, String>,
+        commitSucceeds: Boolean = true,
+    ): SharedPreferences =
         Proxy.newProxyInstance(
             SharedPreferences::class.java.classLoader,
             arrayOf(SharedPreferences::class.java),
@@ -194,12 +286,15 @@ class AccountSetupSingleDeviceAutoAckTest {
             when (method.name) {
                 "getString" -> committedDisk[args[0] as String] ?: args[1] as? String
                 "getAll" -> HashMap(committedDisk)
-                "edit" -> commitOnlyEditor(committedDisk)
+                "edit" -> commitOnlyEditor(committedDisk, commitSucceeds)
                 else -> error("Unexpected SharedPreferences call: ${method.name}")
             }
         } as SharedPreferences
 
-    private fun commitOnlyEditor(committedDisk: MutableMap<String, String>): SharedPreferences.Editor {
+    private fun commitOnlyEditor(
+        committedDisk: MutableMap<String, String>,
+        commitSucceeds: Boolean,
+    ): SharedPreferences.Editor {
         val stagedPut = mutableMapOf<String, String>()
         val stagedRemove = mutableSetOf<String>()
         var cleared = false
@@ -227,6 +322,7 @@ class AccountSetupSingleDeviceAutoAckTest {
                     proxy
                 }
                 "commit" -> {
+                    if (!commitSucceeds) return@newProxyInstance false
                     if (cleared) committedDisk.clear()
                     stagedRemove.forEach { committedDisk.remove(it) }
                     committedDisk.putAll(stagedPut)

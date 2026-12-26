@@ -23,6 +23,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 import dev.ipf.marmotkit.NewDeviceLinkStateFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
+import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkController
 import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
@@ -66,9 +67,11 @@ internal fun DeviceLinkOfferHost(
 ) {
     val offers = remember { DeviceLinkOffers.shared(appState.appContext) }
     val accountIds = appState.accounts.map { it.accountIdHex }
-    // A failed account read publishes an empty list that is not authoritative, so only a real read prunes offers.
-    val accountsRead = appState.accountListLoaded
-    LaunchedEffect(accountIds, accountsRead) { if (accountsRead) offers.retainAccounts(accountIds) }
+    val setupAccount = appState.accountSetup.controller?.account
+    val retainedIds = if (setupAccount != null) accountIds + setupAccount else accountIds
+    // Only prune once the account list is authoritative and Ready, keeping any account still finishing setup.
+    val canPrune = appState.accountListLoaded && appState.phase == AppPhase.Ready
+    LaunchedEffect(retainedIds, canPrune) { if (canPrune) offers.retainAccounts(retainedIds) }
     val account = appState.linkOfferAccount()
     val linkingFor by offers.linkingAccount.collectAsState()
     val unlockFailure = rememberSaveable(account, linkingFor) { mutableStateOf<CredentialOutcome?>(null) }

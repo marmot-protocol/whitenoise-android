@@ -253,11 +253,11 @@ internal fun linkedDeviceRowSubtitle(device: LinkedDeviceRow): String =
             buildList {
                 add(stringResource(R.string.linked_devices_this_device))
                 device.platform.takeIf(String::isNotBlank)?.let(::add)
-                device.chatProgress?.let { add(linkChatProgressText(it)) }
                 linkedDeviceStateLabel(device)?.let { add(stringResource(it)) }
+                device.chatProgress?.let { add(linkChatProgressText(it)) }
             }.joinToString(" · ")
-        device.chatProgress != null -> linkChatProgressText(device.chatProgress)
         linkedDeviceStateLabel(device) != null -> stringResource(requireNotNull(linkedDeviceStateLabel(device)))
+        device.chatProgress != null -> linkChatProgressText(device.chatProgress)
         else ->
             device.lastActiveAtSeconds
                 ?.let { deviceDate(it, withTime = false) }

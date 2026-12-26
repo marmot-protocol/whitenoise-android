@@ -436,6 +436,30 @@ class LinkedDevicesContentTest {
         compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertIsDisplayed()
     }
 
+    /** Pending removal takes precedence over stale chat-link progress on a hub device row. */
+    @Test fun hubRowPrioritizesRemovalInProgressOverChatProgress() {
+        val removingWithProgress =
+            fixtureDevice(
+                slot = "slot-removing",
+                label = "Old laptop",
+                platform = "Linux",
+                removalPending = true,
+            ).copy(chatProgress = LinkChatProgressFfi("slot-removing", false, 3u, 2u))
+        content(
+            LinkedDeviceRosterState(
+                roster =
+                    LinkedDeviceRoster(
+                        thisDevice = fixtureDevice("self", isThisDevice = true),
+                        others = emptyList(),
+                        removing = listOf(removingWithProgress),
+                    ),
+            ),
+        )
+        compose.onNodeWithText("Old laptop").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.linked_devices_removal_pending)).assertIsDisplayed()
+        compose.onNodeWithText("1 of 3", substring = true).assertDoesNotExist()
+    }
+
     @Suppress("UNCHECKED_CAST")
     private fun <T> inertProxy(type: Class<T>): T =
         Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
