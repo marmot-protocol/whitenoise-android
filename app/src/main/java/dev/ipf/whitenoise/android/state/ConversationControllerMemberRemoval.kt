@@ -25,8 +25,7 @@ suspend fun ConversationController.removeMember(
                 removeQueuedMembers(
                     owner,
                     changes,
-                    refreshAuthorityBeforeCommit,
-                    refreshAuthority,
+                    refreshAuthorityBeforeCommit || refreshAuthority,
                 )
             }
         }
@@ -55,14 +54,13 @@ internal suspend fun ConversationController.removeProfileMember(
     if (isMemberMutationPending(memberIdHex)) return false
     val target = OptimisticGroupRosterMutation.Remove(memberIdHex)
     val onStillSending = profileFeedback?.onStillSending ?: {}
-    return submitRosterChange(owner, target, onStillSending = onStillSending) { turn, refreshAuthority ->
+    return submitRosterChange(owner, target, onStillSending = onStillSending) { turn, _ ->
         val changes = turn.mutations.filterIsInstance<OptimisticGroupRosterMutation.Remove>()
         optimisticGroupRosterMutation.track(changes.first()) {
             removeQueuedMembers(
                 owner = owner,
                 changes = changes,
-                refreshAuthorityBeforeCommit = true,
-                refreshAuthority = refreshAuthority,
+                refreshAuthority = true,
                 unavailableDetail = unavailableDetail,
                 rosterChangedDetail = rosterChangedDetail,
                 profileFeedback = profileFeedback,
@@ -76,7 +74,6 @@ internal suspend fun ConversationController.removeProfileMember(
 private suspend fun ConversationController.removeQueuedMembers(
     owner: GroupRosterQueueOwner,
     changes: List<OptimisticGroupRosterMutation.Remove>,
-    refreshAuthorityBeforeCommit: Boolean,
     refreshAuthority: Boolean,
     @StringRes unavailableDetail: Int? = null,
     @StringRes rosterChangedDetail: Int? = null,
@@ -89,7 +86,7 @@ private suspend fun ConversationController.removeQueuedMembers(
         var accepted = false
         try {
             runCatchingCancellable {
-                withStartingRosterAuthority(owner, refreshAuthorityBeforeCommit || refreshAuthority) {
+                withStartingRosterAuthority(owner, refreshAuthority) {
                     val selected = eligibleRemovalTargets(targets)
                     if (selected.isEmpty()) return@withStartingRosterAuthority rejectedRemovals(targets)
                     val result =
