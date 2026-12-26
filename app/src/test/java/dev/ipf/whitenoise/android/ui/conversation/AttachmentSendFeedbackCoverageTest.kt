@@ -92,6 +92,30 @@ class AttachmentSendFeedbackCoverageTest {
             shelf.assertRefusedWithNotice()
         }
 
+    /** Advancing a previously queued hidden failure notice during a pending send must not silence its refusal. */
+    @Test
+    fun advancingAQueuedHiddenNoticeDuringPendingSendDoesNotSilenceRefusal() =
+        eachDocument { shelf ->
+            shelf.state.queueHiddenMemberChangeFailure(
+                ACCOUNT_REF,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group A"),
+            )
+            shelf.state.queueHiddenMemberChangeFailure(
+                ACCOUNT_REF,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group B"),
+            )
+            val firstToast = requireNotNull(shelf.state.toast)
+            shelf.engine.onReadChunk = {
+                shelf.state.clearToast(firstToast)
+                shelf.awaitMediaSessionEnd()
+            }
+            shelf.tapSend()
+            assertEquals(listOf(false), shelf.results)
+            assertEquals(AppText.Resource(R.string.toast_send_failed), shelf.state.toast?.title)
+        }
+
     /** An earlier send, such as a reply that is still uploading, holds the shelf. */
     @Test
     fun aSendBehindAnUnfinishedOneIsReported() =

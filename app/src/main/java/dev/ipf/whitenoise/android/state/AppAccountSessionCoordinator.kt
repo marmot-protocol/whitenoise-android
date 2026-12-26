@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -109,38 +112,49 @@ internal data class AccountSessionTeardown(
  * always clear on completion or error without suppressing unrelated accounts.
  */
 internal class AccountTeardownSuppression {
-    private val lock = Any()
-    private val accounts = mutableMapOf<String, Int>()
-    private var allAccounts = 0
+    private data class Teardowns(
+        val byAccount: Map<String, Int> = emptyMap(),
+        val everyAccount: Int = 0,
+    ) {
+        fun covers(accountRef: String): Boolean = everyAccount > 0 || accountRef in byAccount
+    }
+
+    private val running = MutableStateFlow(Teardowns())
 
     /** Marks [accountRef] as tearing down for the duration of [block], always clearing on exit. */
     suspend fun <T> suppressing(
         accountRef: String,
         block: suspend () -> T,
     ): T {
-        synchronized(lock) { accounts[accountRef] = (accounts[accountRef] ?: 0) + 1 }
+        running.update { it.copy(byAccount = it.byAccount + (accountRef to (it.byAccount[accountRef] ?: 0) + 1)) }
         return try {
             block()
         } finally {
-            synchronized(lock) {
-                val remaining = (accounts[accountRef] ?: 1) - 1
-                if (remaining > 0) accounts[accountRef] = remaining else accounts.remove(accountRef)
+            running.update {
+                val remaining = (it.byAccount[accountRef] ?: 1) - 1
+                val others = it.byAccount - accountRef
+                it.copy(byAccount = if (remaining > 0) others + (accountRef to remaining) else others)
             }
         }
     }
 
     /** Marks every account as tearing down during a full device erase, always clearing on exit. */
     suspend fun <T> suppressingAll(block: suspend () -> T): T {
-        synchronized(lock) { allAccounts += 1 }
+        running.update { it.copy(everyAccount = it.everyAccount + 1) }
         return try {
             block()
         } finally {
-            synchronized(lock) { allAccounts = (allAccounts - 1).coerceAtLeast(0) }
+            running.update { it.copy(everyAccount = (it.everyAccount - 1).coerceAtLeast(0)) }
         }
     }
 
     /** True while [accountRef] or every account on this runtime has an active teardown bracket. */
-    fun isSuppressed(accountRef: String): Boolean = synchronized(lock) { allAccounts > 0 || accountRef in accounts }
+    fun isSuppressed(accountRef: String): Boolean = running.value.covers(accountRef)
+
+    /** Returns once no teardown bracket covers [accountRef], whether that teardown finished or failed. */
+    suspend fun awaitEnded(accountRef: String) {
+        running.first { !it.covers(accountRef) }
+    }
 }
 
 /**
@@ -167,6 +181,9 @@ internal class AppAccountSessionCoordinator(
 
     /** Outdates work begun for an account's copy once that copy is removed from this device. */
     val copyLifetimes = AccountCopyLifetimes()
+
+    /** Outdates member changes confirmed for an account once it signs out or its copy is removed. */
+    val memberChangeLifetimes = AccountCopyLifetimes()
 
     /** Scopes teardown retry suppression to the departing account(s) without affecting other accounts. */
     val teardownSuppression = AccountTeardownSuppression()

@@ -127,10 +127,11 @@ accounts in the isolated test-only package. Its two modes submit through Create
 and Add member controls, hold the recipient's real kind-30443 discovery response,
 and switch through the production account-selection API. Authentication-required
 discovery must leave both accounts and the original roster unchanged and publish
-no Welcome. Switching back and explicitly resubmitting must deliver an invitation
-that the independently running recipient accepts. Account switching alone does
-not revoke an already submitted native mutation; the rejection is imposed by the
-relay, not inferred from a switch.
+no Welcome. In Add mode the other account must then show one notice naming the
+group and the account it belongs to. Switching back and explicitly resubmitting
+must deliver an invitation that the independently running recipient accepts.
+Account switching alone does not revoke an already submitted native mutation; the
+rejection is imposed by the relay, not inferred from a switch.
 
 ```sh
 adb -s <fixture-device> shell am instrument -w -r -e invitationSwitchE2e true \

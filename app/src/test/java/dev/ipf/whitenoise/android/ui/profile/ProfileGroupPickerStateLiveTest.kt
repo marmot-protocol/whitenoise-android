@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ProfileGroupInviteResult
 import dev.ipf.whitenoise.android.state.ProfileGroupInviteTarget
 import dev.ipf.whitenoise.android.state.ProfileGroupPickerState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.captureMemberChanges
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.groupsInvitingProfile
 import dev.ipf.whitenoise.android.state.profileAddableGroupsState
@@ -201,14 +202,11 @@ class ProfileGroupPickerStateLiveTest {
         return { state }
     }
 
-    /** The queue owner the Members page of [GROUP] uses for the current account activation. */
-    private fun rosterOwner(appState: WhiteNoiseAppState) =
-        GroupRosterQueueOwner(
-            ACCOUNT_REF,
-            GROUP,
-            appState.runtimeGeneration,
-            requireNotNull(appState.accountSwitchHandoff.captureForAccount(ACCOUNT_REF)),
-        )
+    /** The queue owner the Members page of [GROUP] uses for the current account. */
+    private fun rosterOwner(appState: WhiteNoiseAppState): GroupRosterQueueOwner {
+        val captured = appState.captureMemberChanges(ACCOUNT_REF)
+        return GroupRosterQueueOwner(ACCOUNT_REF, GROUP, captured)
+    }
 
     /** Ids of the groups the picker currently offers. */
     private fun offered(state: () -> ProfileGroupPickerState): List<String> = state().groups.map { it.group.groupIdHex }

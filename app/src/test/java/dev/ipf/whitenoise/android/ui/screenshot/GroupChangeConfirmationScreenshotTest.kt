@@ -8,14 +8,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.GroupChangeCaution
-import dev.ipf.whitenoise.android.state.GroupChangeConfirmation
 import dev.ipf.whitenoise.android.state.GroupChangeTarget
 import dev.ipf.whitenoise.android.ui.chats.newchat.withGroupReviewActorNpub
 import dev.ipf.whitenoise.android.ui.group.GroupChangeConfirmationDialog
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import dev.ipf.whitenoise.android.ui.share.testAccount
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -28,6 +34,15 @@ import org.robolectric.annotation.Config
 @Config(qualifiers = "en-rUS-w360dp-h780dp-mdpi")
 @OptIn(ExperimentalCoroutinesApi::class)
 class GroupChangeConfirmationScreenshotTest : ShotsComposeTest() {
+    private var askScope: CoroutineScope? = null
+
+    /** Cancels any pending screenshot question scope after the test finishes. */
+    @After
+    fun tearDownAskScope() {
+        askScope?.cancel()
+        askScope = null
+    }
+
     /** A change while the group may have moved on, in the light theme; Wait answers "do not proceed". */
     @Test fun catchingUpLight() {
         val decision = render(GroupChangeCaution.CatchingUp)
@@ -85,8 +100,7 @@ class GroupChangeConfirmationScreenshotTest : ShotsComposeTest() {
         refused: Boolean = false,
         removed: Int = 0,
         resolveNpubs: Boolean = true,
-    ): CompletableDeferred<Boolean> {
-        val decision = CompletableDeferred<Boolean>()
+    ): Deferred<Boolean> {
         val state =
             emptyAppState(accounts = listOf(testAccount("alice", "a".repeat(64))), activeAccountRef = "alice")
                 .withGroupReviewActorNpub()
@@ -105,7 +119,13 @@ class GroupChangeConfirmationScreenshotTest : ShotsComposeTest() {
                 initialAdminIds = if (invite) setOf("b".repeat(64)) else emptySet(),
                 commitRefused = refused,
             )
-        val question = GroupChangeConfirmation(caution, invite, target, decision)
+        askScope?.cancel()
+        val scope = CoroutineScope(Job() + Dispatchers.Main.immediate).also { askScope = it }
+        val decision =
+            scope.async(start = CoroutineStart.UNDISPATCHED) {
+                state.groupChangeConfirmations.ask(caution, invite, target)
+            }
+        val question = checkNotNull(state.groupChangeConfirmations.pending)
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             ShotsTheme(darkTheme = dark, fontScale = fontScale, rtl = direction == LayoutDirection.Rtl) {

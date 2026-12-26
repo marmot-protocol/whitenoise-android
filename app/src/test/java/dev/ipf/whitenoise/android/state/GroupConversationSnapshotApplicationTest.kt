@@ -413,6 +413,7 @@ class GroupConversationSnapshotApplicationTest {
             }
         }
 
+    /** A replaced runtime ends the removal. A new generation of the same runtime does not, and only restarts it. */
     @Test
     fun retiredProfileRemovalCannotPresentAStaleRosterFailureToTheNewRuntime() =
         runTest {
@@ -425,10 +426,9 @@ class GroupConversationSnapshotApplicationTest {
             controller =
                 controller {
                     if (calls++ > 0) {
-                        val field = WhiteNoiseAppState::class.java.getDeclaredField("runtimeGeneration\$delegate")
-                        field.isAccessible = true
-                        val generation = field.get(controller.appState) as androidx.compose.runtime.MutableIntState
-                        generation.intValue++
+                        val marmot = invitationFailureRuntime(IllegalStateException("retired"), mutableListOf()).marmot
+                        controller.appState.wipeRuntimeState(restored = ACCOUNT)
+                        controller.appState.replaceRuntime(AppMarmotRuntime("replacement", marmot))
                     }
                     initial
                 }

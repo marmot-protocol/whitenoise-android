@@ -10,14 +10,6 @@
         "test_ids": [
           "GRP-034"
         ]
-      },
-      {
-        "surface": "Reviewed group action context: R.string.make_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.make_admin",
-        "test_ids": [
-          "GRP-034"
-        ]
       }
     ],
     "source_coverage": [
@@ -27,22 +19,6 @@
         "anchor": "R.string.toast_couldnt_add_member_duplicate_detail",
         "test_ids": [
           "PRO-005"
-        ]
-      },
-      {
-        "surface": "Profile promotion result: toast_admin_added",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.toast_admin_added",
-        "test_ids": [
-          "GRP-034"
-        ]
-      },
-      {
-        "surface": "Profile promotion failure: toast_couldnt_update_admin",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
-        "anchor": "R.string.toast_couldnt_update_admin",
-        "test_ids": [
-          "GRP-034"
         ]
       },
       {
@@ -68,6 +44,14 @@
         "anchor": "fun WhiteNoiseAppState.groupsInvitingProfile(",
         "test_ids": [
           "GRP-055"
+        ]
+      },
+      {
+        "surface": "Profile invite failure after an account switch: toast_couldnt_add_members",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfileGroups.kt",
+        "anchor": "R.string.toast_couldnt_add_members",
+        "test_ids": [
+          "GRP-070"
         ]
       }
     ]

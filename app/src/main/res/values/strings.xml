@@ -1307,6 +1307,8 @@
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
     <string name="toast_group_member_changes_busy">Wait for a member change to finish.</string>
     <string name="toast_group_member_change_unconfirmed">Change unconfirmed. Refresh Members before trying again.</string>
+    <!-- %1$s is the title of one or more groups; %2$s is the name of the account they belong to. -->
+    <string name="toast_member_change_check_group">Check %1$s in the %2$s account before you try again.</string>
     <string name="toast_keep_one_admin">Keep one admin</string>
     <string name="toast_promote_before_removing_admin">Promote another member before removing this admin.</string>
     <string name="toast_admin_added">Admin added</string>
