@@ -1,6 +1,10 @@
 package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -13,7 +17,7 @@ import org.robolectric.annotation.Config
  * Registered gate for a dictation whose recording could not be transcribed.
  *
  * Whatever ended it, the recording stays offered with Retry and Discard under foreground protection, and only
- * Discard, a finished retry or the end of its chat may destroy it. A new dictation never does.
+ * Discard, a finished retry or the end of its chat may destroy it. A new dictation and App Lock never do.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -97,6 +101,123 @@ class ConversationDictationKeptRecordingCoverageTest : ConversationDictationCont
         )
     }
 
+    /** App Lock hides the app but destroys nothing, so Retry is there again after the unlock. */
+    @Test
+    fun appLockKeepsTheRecordingForAfterTheUnlock() {
+        var locked = false
+        val f = failedShortDictation(appLocked = { locked })
+
+        locked = true
+        f.controller.onAppForegrounded()
+        f.controller.onAppLocked()
+        assertKeptRecordingIsOffered(f)
+
+        locked = false
+        f.controller.onAppForegrounded()
+        assertKeptRecordingIsOffered(f)
+    }
+
+    /** The lock ends a dictation that still records as an answered call does: nothing is sent and nothing is lost. */
+    @Test
+    fun appLockEndsALiveDictationWithoutLosingItsWords() {
+        var locked = false
+        val f = parkingFixture(appLocked = { locked })
+        assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+        f.platform.listener.onResult("first words")
+        f.scheduler.runDelay(500L)
+        f.platform.listener.onReady()
+
+        locked = true
+        f.controller.onAppLocked()
+
+        assertFalse("the microphone is closed behind the lock", f.controller.foregroundMicrophoneRequired)
+        assertEquals(ConversationDictationFailure.Interrupted, failedState(f).reason)
+        assertEquals("nothing reaches the chat before the unlock", "", f.drafts.getValue(key()).text)
+
+        locked = false
+        f.controller.onAppForegrounded()
+
+        assertEquals("first words", f.drafts.getValue(key()).text)
+        assertKeptRecordingIsOffered(f)
+    }
+
+    /** Retry on the card may run behind the lock, but its words wait for the unlock like those of Paste. */
+    @Test
+    fun aRetryBehindAppLockWritesAfterTheUnlock() {
+        var locked = false
+        val f = failedShortDictation(appLocked = { locked })
+        locked = true
+        f.controller.onAppLocked()
+
+        f.controller.retry()
+        f.scheduler.advanceBy(500L)
+        f.platform.pendingCallerAudio = false
+        f.platform.listener.onResult("fifty two")
+        assertEquals("", f.drafts.getValue(key()).text)
+
+        locked = false
+        f.controller.onAppForegrounded()
+
+        assertEquals("fifty two", f.drafts.getValue(key()).text)
+        assertEquals(1, f.writes)
+        assertTrue(f.controller.state is ConversationDictationState.Idle)
+    }
+
+    /** A Paste or Send tapped before the lock is still transcribed, and its words wait for the unlock unsent. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun appLockKeepsTheWordsOfAChosenPasteOrSendForTheDraft() =
+        runTest {
+            for (send in listOf(false, true)) {
+                var locked = false
+                var sent = 0
+                val f =
+                    sendingFixture(appLocked = { locked }) { request ->
+                        request.leaves().also { if (it) sent += 1 }
+                    }
+                if (send) f.controller.send() else f.controller.paste()
+
+                locked = true
+                f.controller.onAppLocked()
+                f.platform.listener.onResult("fifty two")
+                advanceUntilIdle()
+                assertEquals("nothing reaches the chat before the unlock", "", f.drafts.getValue(key()).text)
+
+                locked = false
+                f.controller.onAppForegrounded()
+                assertEquals("fifty two", f.drafts.getValue(key()).text)
+                assertEquals("nothing is sent behind the lock", 0, sent)
+            }
+        }
+
+    /** A Send that already took the draft is on its way, so the lock neither stops nor repeats it. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun appLockLeavesASendOnItsWayAlone() =
+        runTest {
+            var locked = false
+            val sent = mutableListOf<String>()
+            lateinit var f: Fixture
+            f =
+                sendingFixture(appLocked = { locked }) { request ->
+                    val reserved = request.reserveDispatch()
+                    locked = true
+                    f.controller.onAppLocked()
+                    (reserved && request.beginDispatch()).also { if (it) sent += request.payload }
+                }
+            f.controller.send()
+            f.platform.listener.onResult("fifty two")
+            advanceUntilIdle()
+
+            locked = false
+            f.controller.onAppForegrounded()
+            advanceUntilIdle()
+
+            assertEquals(listOf("fifty two"), sent)
+            assertEquals("", f.drafts.getValue(key()).text)
+            assertTrue(f.controller.state is ConversationDictationState.Idle)
+        }
+
     /** Every offered recording keeps its audio, its actions and the service that protects them. */
     private fun assertKeptRecordingIsOffered(f: Fixture) {
         val access = f.controller.composerAccess(ACCOUNT, GROUP)
@@ -113,17 +234,35 @@ class ConversationDictationKeptRecordingCoverageTest : ConversationDictationCont
     private fun failedState(f: Fixture) = f.controller.state as ConversationDictationState.Failed
 
     /** A short dictation whose only chunk came back without a match until the retry budget ended. */
-    private fun failedShortDictation(): Fixture =
-        parkingFixture().also { f ->
+    private fun failedShortDictation(appLocked: () -> Boolean = { false }): Fixture =
+        parkingFixture(appLocked).also { f ->
             assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
             f.platform.listener.onReady()
             f.controller.paste()
             exhaustFinalNoMatch(f)
         }
 
+    /** An open dictation whose Send runs through [transport], as the app's own does. */
+    private fun TestScope.sendingFixture(
+        appLocked: () -> Boolean,
+        transport: suspend (ConversationDictationSendRequest) -> Boolean,
+    ): Fixture =
+        fixture(
+            draft = TextFieldValue(""),
+            targetValidationScope = this,
+            appLocked = appLocked,
+            sendTranscriptIfOriginUnchanged = transport,
+        ).also { f ->
+            assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue("")))
+            f.platform.listener.onReady()
+        }
+
+    /** Takes the draft and then hands the message over, in the order of every real route. */
+    private fun ConversationDictationSendRequest.leaves(): Boolean = reserveDispatch() && beginDispatch()
+
     /** Caller-owned audio that can be set aside, as the production platform does. */
-    private fun parkingFixture(): Fixture =
-        fixture(draft = TextFieldValue("")).also { f ->
+    private fun parkingFixture(appLocked: () -> Boolean = { false }): Fixture =
+        fixture(draft = TextFieldValue(""), appLocked = appLocked).also { f ->
             f.platform.allowAudioParking = true
             f.platform.pendingCallerAudio = true
         }

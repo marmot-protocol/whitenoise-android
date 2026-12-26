@@ -15,6 +15,27 @@ internal fun ConversationDictationController.cancelSession() {
     promoteFollowUp(previousDelivered = false)
 }
 
+/**
+ * Ends a running dictation for [reason], which nobody chose here, and keeps its words and its recording. That includes
+ * one which silence completed. After an explicit Send or Paste, capture is already sealed, so the chosen action
+ * continues under its own drain deadline. This deliberately narrows #3401 to choices the user did not make.
+ */
+internal fun ConversationDictationController.interruptDictation(reason: String) {
+    sealFollowUp()
+    if (!inActiveRecognitionState || deliveryLaunched) return
+    if (finishRequested && completion.intent.explicit) {
+        // Nothing outside can change the sealed speech, so finish the user's chosen action.
+        conversationDictationDiagnostic("event=${reason}_after_finish action=continued")
+        return
+    }
+    completion.validation.reset()
+    completion.dispatch.cancelBeforeTransport()
+    completion.intent.reset()
+    completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
+    unresolvedRecognitionFailure = ConversationDictationFailure.Interrupted
+    abortSessionPreservingTranscript(reason)
+}
+
 /** Handles involuntary teardown without routing already recognized text through cancellation. */
 internal fun ConversationDictationController.abortSessionPreservingTranscript(reason: String) {
     conversationDictationDiagnostic(

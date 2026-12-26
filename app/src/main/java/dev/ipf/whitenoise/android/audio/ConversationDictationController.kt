@@ -651,26 +651,8 @@ internal class ConversationDictationController internal constructor(
         cancelOrRecallSend()
     }
 
-    /**
-     * Involuntary focus loss preserves input as a draft, including after automatic silence completion.
-     * After an explicit Send or Paste, capture is already sealed, so the chosen action continues under
-     * its own drain deadline. This deliberately narrows #3401 to choices the user did not make.
-     */
-    fun interruptForAudioFocusLoss() {
-        sealFollowUp()
-        if (!inActiveRecognitionState || deliveryLaunched) return
-        if (finishRequested && completion.intent.explicit) {
-            // Another app's audio cannot change the sealed speech, so finish the user's chosen action.
-            conversationDictationDiagnostic("event=audio_focus_lost_after_finish action=continued")
-            return
-        }
-        completion.validation.reset()
-        completion.dispatch.cancelBeforeTransport()
-        completion.intent.reset()
-        completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
-        unresolvedRecognitionFailure = ConversationDictationFailure.Interrupted
-        abortSessionPreservingTranscript("audio_focus_lost")
-    }
+    /** An answered call or another app's audio ends a running dictation without losing it. */
+    fun interruptForAudioFocusLoss() = interruptDictation("audio_focus_lost")
 
     /** Claims the queued provider-Activity request exactly once before Android launches it. */
     fun beginProviderActivityLaunch(requestId: Long): Boolean {

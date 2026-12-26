@@ -7,6 +7,7 @@ internal object DictationDiagnosticSchema {
     private val events =
         setOf(
             "account_unavailable",
+            "app_locked_after_finish",
             "app_record_audio_access",
             "app_record_audio_permission",
             "app_visibility",
@@ -213,6 +214,7 @@ internal object DictationDiagnosticSchema {
             "SendBlocked",
             "Interrupted",
             "audio_focus_lost",
+            "app_locked",
             "PasteIntoDraft",
             "SendOnFinish",
             "Done",

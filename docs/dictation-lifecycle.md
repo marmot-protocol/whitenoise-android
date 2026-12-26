@@ -152,6 +152,17 @@ is refused and the waiting one is shown. Only a finished Retry, Discard, or the 
 of its account or chat removes a recording from a running app. Recordings that were set aside hold no
 foreground lease, so Android may still end the process and lose them.
 
+App Lock never destroys a recording. When the lock screen appears during a
+dictation that still records or that silence completed, the dictation ends as an
+answered call ends it: the microphone closes, nothing is sent, and the recording
+waits with Retry. A Paste or Send that was tapped before the lock is still
+transcribed. A Send leaves only if it had already set the captured draft aside,
+otherwise it is not sent and its words wait like those of Paste. A dictation that
+waits its turn is sealed and kept, and a failed one is left alone. While the app is
+locked, no draft is written: recognized words wait in the process and reach the
+draft after the unlock, also those of a Retry tapped on the card. A Retry never
+sends. The card and the notices show the same generic text as always.
+
 Silence does not end a manual dictation. A provider that hears only room noise
 answers with no words, again and again. Retrying or keeping that audio would use up
 the retry budget or fill the 90-second buffer, and either would end the recording.
