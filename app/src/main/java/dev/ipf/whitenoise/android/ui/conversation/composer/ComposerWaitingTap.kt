@@ -43,20 +43,31 @@ internal fun ComposerModelSendHolder.admitsTap(
         return true
     }
     if (waitingTap?.let { it.outgoing == outgoing && it.isCurrent() } != true) {
-        val sameDraft = current?.captureTap?.invoke() ?: { true }
-        val sameTap = preview?.captureTap?.invoke() ?: { true }
-        val targetLost = preview?.captureTargetLost?.invoke() ?: { false }
-        val revision = textState.contentGeneration
-        waitingTap =
-            ComposerWaitingTap(
-                outgoing = outgoing,
-                isCurrent = { textState.contentGeneration == revision && sameDraft() && sameTap() },
-                targetLost = { textState.contentGeneration == revision && targetLost() },
-                onUnresolved = preview?.onUnresolved ?: {},
-            )
+        waitingTap = waitingTapFor(outgoing, textState, preview)
         if (!previewReady) preview.refresh()
     }
     return false
+}
+
+/**
+ * A Send on [outgoing] that waits, pinned to the text revision and to the reply, edit, files and saved agent that the
+ * model check and [preview] capture now.
+ */
+private fun ComposerModelSendHolder.waitingTapFor(
+    outgoing: String,
+    textState: ComposerTextState,
+    preview: ComposerAgentRecipientPreview?,
+): ComposerWaitingTap {
+    val sameDraft = current?.captureTap?.invoke() ?: { true }
+    val sameTap = preview?.captureTap?.invoke() ?: { true }
+    val targetLost = preview?.captureTargetLost?.invoke() ?: { false }
+    val revision = textState.contentGeneration
+    return ComposerWaitingTap(
+        outgoing = outgoing,
+        isCurrent = { textState.contentGeneration == revision && sameDraft() && sameTap() },
+        targetLost = { textState.contentGeneration == revision && targetLost() },
+        onUnresolved = preview?.onUnresolved ?: {},
+    )
 }
 
 /** False only while this check is still reading which agents [outgoing] addresses. */
