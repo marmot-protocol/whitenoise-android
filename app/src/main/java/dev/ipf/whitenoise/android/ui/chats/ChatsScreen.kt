@@ -51,11 +51,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import dev.ipf.marmotkit.ChatListViewFfi
-import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.localeInvariantFold
-import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderSort
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -603,36 +601,17 @@ internal fun ChatsScreen(
             searchActive = searchActive,
         )
     val windowSearchSections =
-        // Keyed on the normalized query: whitespace and case-only edits change
-        // nothing the filter can see, so they must not re-run the O(n) pass.
-        remember(
-            scopedSourceList,
-            normalizedSearchQuery,
-            effectiveFolderChatIds,
-            groupTitleCopy,
-            profileRev,
-            messageSearchConstraints,
-        ) {
-            val attempt =
-                if (searchActive && completeScope == null) {
-                    appState.beginHostPerformance(HostPerformanceOperationFfi.CONVERSATION_SEARCH)
-                } else {
-                    null
-                }
-            try {
-                projectChatListSearchSections(
-                    source = scopedSourceList,
-                    rawQuery = trimmedQuery,
-                    appState = appState,
-                    titleCopy = groupTitleCopy,
-                    folderChatIds = effectiveFolderChatIds,
-                    messageOnly = messageSearchConstraints != null,
-                ).also { attempt?.success() }
-            } catch (throwable: Throwable) {
-                attempt?.failure()
-                throw throwable
-            }
-        }
+        rememberWindowChatSearchSections(
+            appState = appState,
+            scopedSourceList = scopedSourceList,
+            trimmedQuery = trimmedQuery,
+            normalizedSearchQuery = normalizedSearchQuery,
+            effectiveFolderChatIds = effectiveFolderChatIds,
+            groupTitleCopy = groupTitleCopy,
+            profileRev = profileRev,
+            messageSearchConstraints = messageSearchConstraints,
+            measured = searchActive && completeScope == null,
+        )
     val searchSections = completeSearchSections ?: windowSearchSections
     val visibleItems =
         remember(
