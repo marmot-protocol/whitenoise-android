@@ -187,13 +187,20 @@ internal object ConversationCardPostSynchronizer {
                 !token.notificationGeneration.dismissed.get()
         }
 
-    /** Invalidates every registered post that predates a conversation-card dismissal. */
+    /**
+     * Invalidates every registered post that predates a conversation-card dismissal. When [swept] is true, marks active
+     * registrations as swept and advances [sweepGeneration] so a newer unread message that registered before the sweep
+     * cancelled the expired card retries with fresh content instead of being dropped.
+     */
     fun markDismissed(
         notificationTag: String,
         notificationId: Int,
+        swept: Boolean = false,
     ) {
         synchronized(inFlightShowsLock) {
-            inFlightShows[NotificationCardKey(notificationTag, notificationId)]?.dismissals?.advance()
+            if (swept) sweepGeneration += 1L
+            val state = inFlightShows[NotificationCardKey(notificationTag, notificationId)] ?: return
+            (if (swept) state.sweeps else state.dismissals).advance()
         }
     }
 
@@ -336,6 +343,26 @@ internal object ConversationCardPostedRegistry {
                 postedCards.values.any { !it.cancellationPending }
         }
 
+    /** Runs [block] for [tag]/[id] and restores the prior payload snapshot when it returns false. */
+    fun runRewritingPayload(
+        tag: String,
+        id: Int,
+        block: () -> Boolean,
+    ): Boolean {
+        val key = NotificationCardKey(tag, id)
+        val previous = synchronized(lock) { postedCards[key]?.payload }
+        if (block()) return true
+        synchronized(lock) {
+            val current = postedCards[key] ?: return false
+            if (previous == null) {
+                postedCards.remove(key)
+            } else {
+                postedCards[key] = current.copy(payload = previous)
+            }
+        }
+        return false
+    }
+
     /** Records an app-side write at its dismissal age so an immediate cleanup can still find it. */
     fun markPosted(
         notificationTag: String,
@@ -350,7 +377,7 @@ internal object ConversationCardPostedRegistry {
             postedCards.remove(key)
             postedCards[key] =
                 PostedCard(recordedAtMs, generationId, payload?.copy(entryIds = payload.entryIds.toSet()))
-            trimRecords()
+            if (trimPostedCardRecords(postedCards, CAPACITY)) untrackedPreviousProcessAllowed = false
         }
     }
 
@@ -410,20 +437,9 @@ internal object ConversationCardPostedRegistry {
                     cancellationPending = true,
                     payload = PayloadSnapshot(newPayloadRevision(), emptySet()),
                 )
-            trimRecords()
+            if (trimPostedCardRecords(postedCards, CAPACITY)) untrackedPreviousProcessAllowed = false
             true
         }
-
-    /** Evicting a retirement record cannot make its unknown old-process payload eligible again. */
-    private fun trimRecords() {
-        while (postedCards.size > CAPACITY) {
-            val oldest =
-                postedCards.entries.firstOrNull { !it.value.posted && !it.value.cancellationPending }?.key
-                    ?: postedCards.entries.first { !it.value.cancellationPending }.key
-            postedCards.remove(oldest)
-            untrackedPreviousProcessAllowed = false
-        }
-    }
 
     /** Detects an accepted app write newer than the asynchronously visible tray snapshot. */
     fun latestGeneration(
@@ -434,19 +450,35 @@ internal object ConversationCardPostedRegistry {
             postedCards[NotificationCardKey(tag, id)]?.takeIf { it.posted }?.generationId
         }
 
-    private data class PostedCard(
-        val writtenAtMs: Long,
-        val generationId: String?,
-        val payload: PayloadSnapshot?,
-        val posted: Boolean = true,
-        val cancellationPending: Boolean = false,
-    )
-
     /** Metadata describing the accepted Android payload; not a second source of message state. */
     data class PayloadSnapshot(
         val revision: String,
         val entryIds: Set<String>,
     )
+}
+
+private data class PostedCard(
+    val writtenAtMs: Long,
+    val generationId: String?,
+    val payload: ConversationCardPostedRegistry.PayloadSnapshot?,
+    val posted: Boolean = true,
+    val cancellationPending: Boolean = false,
+)
+
+/** Evicting a retirement record cannot make its unknown old-process payload eligible again. */
+private fun trimPostedCardRecords(
+    postedCards: LinkedHashMap<NotificationCardKey, PostedCard>,
+    capacity: Int,
+): Boolean {
+    var evicted = false
+    while (postedCards.size > capacity) {
+        val oldest =
+            postedCards.entries.firstOrNull { !it.value.posted && !it.value.cancellationPending }?.key
+                ?: postedCards.entries.first { !it.value.cancellationPending }.key
+        postedCards.remove(oldest)
+        evicted = true
+    }
+    return evicted
 }
 
 /** Whether an untracked card may be revised: only when allowed, and never for a revision this process wrote. */

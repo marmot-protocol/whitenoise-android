@@ -122,7 +122,8 @@ class LocalNotificationPresenter(
             dismissalRetryDelay,
             activeNotificationsProvider,
         )
-    internal val reconciler = ConversationNotificationContentReconciler(context, publisher, retirement, interactions)
+    internal val reconciler =
+        ConversationNotificationContentReconciler(context, publisher, retirement, interactions, postPacer)
     private val replyCompletion = NotificationReplyCompletion(context, publisher)
     private val senderNameRefresh =
         NotificationSenderNameRefresh(
@@ -945,21 +946,20 @@ class LocalNotificationPresenter(
                 finalPostAllowed = plan.finalPostAllowed,
             )
 
+        val cancel = { publisher.cancelNotification(notificationManager, plan.tag, plan.id) }
+        var postedNotification = primaryNotification
         var result = postAttempt(primaryNotification, mustBeLive = plan.mustBeLive)
         if (result == NotificationCardWriteResult.FAILED) {
-            publisher.cancelNotification(notificationManager, plan.tag, plan.id)
+            cancel()
             if (buildRetry != null && plan.showStillAllowed()) {
-                // This attempt owns the cancellation above, so a rewrite need not find its card live;
-                // generation and dismissal gates still apply (#3712).
-                result = postAttempt(buildRetry(), mustBeLive = false)
-                if (result == NotificationCardWriteResult.FAILED) {
-                    publisher.cancelNotification(notificationManager, plan.tag, plan.id)
-                }
+                postedNotification = buildRetry()
+                result = postAttempt(postedNotification, mustBeLive = false)
+                if (result == NotificationCardWriteResult.FAILED) cancel()
             }
         }
         if (result != NotificationCardWriteResult.WRITTEN) return false
         awaitShowBarrier(ConversationCardBarrier.AFTER_WRITE, plan.tag, plan.id)
-        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, primaryNotification)
+        return publisher.retainPostedCardUnlessDismissed(plan.showToken, notificationManager, postedNotification)
     }
 
     /**

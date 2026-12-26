@@ -66,6 +66,7 @@ internal class ConversationNotificationContentReconciler(
     private val publisher: NotificationCardPublisher,
     private val retirement: ConversationNotificationRetirement,
     private val interactions: NotificationInteractionFactory,
+    private val postPacer: NotificationPostPacer = NotificationPostPacer.shared,
 ) {
     /**
      * Silently reconciles every deterministic card of one conversation with the messages that may still be shown
@@ -110,31 +111,36 @@ internal class ConversationNotificationContentReconciler(
      * Drops the messages a sweep pruned from the conversation's cards that [listsMessages], keeping each one that
      * [mayShowMessage] confirms. A message without an id cannot be checked, so it stays only if it was shown, and its
      * card written, after [request]'s boundary. An accepted card the tray does not list is cancelled once
-     * [cancelsUnlistedCard] agrees for its generation. False means a card could not be read or written and may still
+     * [cancelsUnlistedCard] agrees for its generation. Silent rewrites wait on [postPacer] and verify their payload
+     * revision in the tray before reporting success. False means a card could not be read or written and may still
      * show pruned text.
      */
-    fun removePrunedMessages(
+    suspend fun removePrunedMessages(
         request: ConversationDismissalRequest,
         cancelsUnlistedCard: (generation: String) -> Boolean,
         mayShowMessage: (messageIdHex: String) -> Boolean,
     ): Boolean {
         val manager = context.getSystemService(NotificationManager::class.java)
-        if (manager?.let(publisher::readActiveNotifications) == null) return false
+        val snapshot = manager?.let(publisher::readActiveNotifications) ?: return false
         val compat = NotificationManagerCompat.from(context)
-        val outcomes =
+        val keys =
             retirement
                 .conversationDismissalKeys(request.accountRef, request.groupIdHex)
                 .filter { it.listsMessages }
-                .map { key ->
-                    reconcileCard(compat, key, cancelsUnlistedCard) { id, shownAtMs ->
-                        if (id != null) {
-                            mayShowMessage(id)
-                        } else {
-                            shownAtMs > request.cutoffMs &&
-                                ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, request.cutoffMs)
-                        }
+        val outcomes =
+            keys.map { key ->
+                if (snapshot.any { it.tag == key.tag && it.id == key.id }) {
+                    postPacer.awaitSlot()
+                }
+                reconcileCard(compat, key, cancelsUnlistedCard, sweepCancellation = true) { id, shownAtMs ->
+                    if (id != null) {
+                        mayShowMessage(id)
+                    } else {
+                        shownAtMs > request.cutoffMs &&
+                            ConversationCardPostedRegistry.hasPostedAfter(key.tag, key.id, request.cutoffMs)
                     }
                 }
+            }
         return CardContentOutcome.FAILED !in outcomes
     }
 
@@ -146,6 +152,7 @@ internal class ConversationNotificationContentReconciler(
         compat: NotificationManagerCompat,
         key: NotificationDismissalKey,
         cancelsUnlistedCard: (generation: String) -> Boolean = { true },
+        sweepCancellation: Boolean = false,
         isEntryValid: (entryMessageIdHex: String?, shownAtMs: Long) -> Boolean,
     ): CardContentOutcome =
         // This label groups dismiss/reconcile test barriers only. Ordering uses the same tag/id lock;
@@ -163,7 +170,7 @@ internal class ConversationNotificationContentReconciler(
                 // there is no safe way to reconstruct its content: cancel rather than overwrite or report ABSENT.
                 val waits = latestGeneration != null && !cancelsUnlistedCard(latestGeneration)
                 if (waits) return@withLock CardContentOutcome.FAILED
-                return@withLock cancelUnverifiedContentCard(compat, key, liveCard != null)
+                return@withLock cancelUnverifiedContentCard(compat, key, liveCard != null, sweepCancellation)
             }
             val live = requireNotNull(liveCard).notification
             val entries =
@@ -180,7 +187,7 @@ internal class ConversationNotificationContentReconciler(
                 when {
                     kept.size == entries.size && entries.isNotEmpty() -> CardContentOutcome.UNCHANGED
                     kept.isEmpty() || live.extras?.getBoolean(EXTRA_CONTENT_REDACTED) == true -> {
-                        cancelUnverifiedContentCard(compat, key, platformHasCard = true)
+                        cancelUnverifiedContentCard(compat, key, platformHasCard = true, sweepCancellation)
                     }
                     else -> rewriteWithEntries(compat, key, live, kept, recordedAtMs = dismissalTime(liveCard))
                 }
@@ -204,12 +211,17 @@ internal class ConversationNotificationContentReconciler(
         compat: NotificationManagerCompat,
         key: NotificationDismissalKey,
         platformHasCard: Boolean,
+        sweepCancellation: Boolean = false,
     ): CardContentOutcome =
         try {
             synchronized(UserEventNotificationGroup.mutationLock) {
                 val pending = ConversationCardPostedRegistry.prepareCancellation(key.tag, key.id, platformHasCard)
                 if (pending) {
-                    ConversationCardPostSynchronizer.markDismissed(key.tag, key.id)
+                    if (sweepCancellation) {
+                        ConversationCardPostSynchronizer.markDismissed(key.tag, key.id, swept = true)
+                    } else {
+                        ConversationCardPostSynchronizer.markDismissed(key.tag, key.id)
+                    }
                     publisher.cancelNotification(compat, key.tag, key.id)
                     ConversationCardPostedRegistry.clearPosted(key.tag, key.id)
                     retirement.revokeActionToken(key.tag)
@@ -280,17 +292,30 @@ internal class ConversationNotificationContentReconciler(
                         )
                     },
                 ).build()
-        val result =
-            publisher.postNotificationSafely(
-                compat,
-                key.tag,
-                key.id,
-                rewritten,
-                recordedAtMs = recordedAtMs,
-                mustBeLive = true,
-            )
-        val written = result == NotificationCardWriteResult.WRITTEN
-        return if (written) CardContentOutcome.REBUILT else CardContentOutcome.FAILED
+        // Android can silently shed an update during a rate-limit burst; restore the prior payload so retries or
+        // fallback cleanup never leave the older card's expired text on screen.
+        val confirmed =
+            ConversationCardPostedRegistry.runRewritingPayload(key.tag, key.id) {
+                val result =
+                    publisher.postNotificationSafely(
+                        compat,
+                        key.tag,
+                        key.id,
+                        rewritten,
+                        recordedAtMs = recordedAtMs,
+                        mustBeLive = true,
+                    )
+                result == NotificationCardWriteResult.WRITTEN && confirmRewriteInTray(key)
+            }
+        return if (confirmed) CardContentOutcome.REBUILT else CardContentOutcome.FAILED
+    }
+
+    /** Confirms that the tray now exposes the replacement payload revision written by [rewriteWithEntries]. */
+    private fun confirmRewriteInTray(key: NotificationDismissalKey): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+        val after = publisher.readActiveNotifications(manager)?.firstOrNull { it.tag == key.tag && it.id == key.id }
+        val revision = after?.notification?.extras?.getString(EXTRA_PAYLOAD_REVISION)
+        return after != null && ConversationCardPostedRegistry.isCurrentPayload(key.tag, key.id, revision)
     }
 
     /** Lists the conversation cards this app currently shows, for bounded restart reconciliation. */

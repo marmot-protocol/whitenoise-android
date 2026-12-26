@@ -5,6 +5,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private const val PRUNED_CARD_PASSES = 3
+private const val MAX_PRUNED_CARD_TOTAL_PASSES = 6
 private const val PRUNED_CARD_RETRY_MILLIS = 250L
 private const val MILLIS_PER_SECOND = 1_000L
 
@@ -52,35 +53,58 @@ private suspend fun WhiteNoiseAppState.dismissCardsAfterSweep(request: Conversat
 private suspend fun WhiteNoiseAppState.removePrunedMessages(
     request: ConversationDismissalRequest,
     clockMillis: () -> Long,
-): Boolean {
-    val shownUntilSeconds = HashMap<String, ULong>()
-    val rowReads = HashMap<String, Int>()
-    val unlistedPasses = HashMap<String, Int>()
-    var pass = 0
-    while (true) {
-        if (pass++ > 0) delay(PRUNED_CARD_RETRY_MILLIS)
-        readPendingCardMessages(request, shownUntilSeconds, rowReads)
+): Boolean =
+    withContext(notificationCardCancellationDispatcher) {
+        val shownUntilSeconds = HashMap<String, ULong>()
+        val rowReads = HashMap<String, Int>()
+        val unlistedPasses = HashMap<String, Int>()
+        var failedReconcilePasses = 0
+        var pass = 0
+        var checked = false
         var waits = false
-        val checked =
-            withContext(notificationCardCancellationDispatcher) {
-                val nowSeconds = (clockMillis() / MILLIS_PER_SECOND).toULong()
-                localNotificationPresenter.reconciler.removePrunedMessages(
-                    request,
-                    cancelsUnlistedCard = { generation ->
-                        val isOutOfPasses = unlistedPasses.merge(generation, 1, Int::plus)!! >= PRUNED_CARD_PASSES
-                        if (!isOutOfPasses) waits = true
-                        isOutOfPasses
-                    },
-                ) { messageIdHex ->
-                    shownUntilSeconds[messageIdHex]?.let { it > nowSeconds } ?: run {
-                        val isReadAgain = (rowReads[messageIdHex] ?: 0) < PRUNED_CARD_PASSES
-                        if (isReadAgain) waits = true
-                        isReadAgain
-                    }
-                }
-            }
-        if (!waits && (checked || pass >= PRUNED_CARD_PASSES)) return checked
+        while (pass < MAX_PRUNED_CARD_TOTAL_PASSES) {
+            if (pass++ > 0) delay(PRUNED_CARD_RETRY_MILLIS)
+            readPendingCardMessages(request, shownUntilSeconds, rowReads)
+            val nowSeconds = (clockMillis() / MILLIS_PER_SECOND).toULong()
+            val outcome = reconcilePrunedCardsPass(request, nowSeconds, shownUntilSeconds, rowReads, unlistedPasses)
+            checked = outcome.checked
+            waits = outcome.waits
+            if (!waits && !checked) failedReconcilePasses += 1
+            if (!waits && (checked || failedReconcilePasses >= PRUNED_CARD_PASSES)) break
+        }
+        !waits && checked
     }
+
+private data class PrunedCardPassOutcome(
+    val checked: Boolean,
+    val waits: Boolean,
+)
+
+/** Runs one reconciliation pass over the conversation's cards and reports whether any retry wait remains. */
+private suspend fun WhiteNoiseAppState.reconcilePrunedCardsPass(
+    request: ConversationDismissalRequest,
+    nowSeconds: ULong,
+    shownUntilSeconds: Map<String, ULong>,
+    rowReads: Map<String, Int>,
+    unlistedPasses: MutableMap<String, Int>,
+): PrunedCardPassOutcome {
+    var waits = false
+    val checked =
+        localNotificationPresenter.reconciler.removePrunedMessages(
+            request,
+            cancelsUnlistedCard = { generation ->
+                val isOutOfPasses = unlistedPasses.merge(generation, 1, Int::plus)!! >= PRUNED_CARD_PASSES
+                if (!isOutOfPasses) waits = true
+                isOutOfPasses
+            },
+        ) { messageIdHex ->
+            shownUntilSeconds[messageIdHex]?.let { it > nowSeconds } ?: run {
+                val isReadAgain = (rowReads[messageIdHex] ?: 0) < PRUNED_CARD_PASSES
+                if (isReadAgain) waits = true
+                isReadAgain
+            }
+        }
+    return PrunedCardPassOutcome(checked, waits)
 }
 
 /** Reads every unresolved message id on the conversation's message cards that still has read attempts left. */
@@ -120,12 +144,17 @@ private suspend fun WhiteNoiseAppState.messageShownUntil(
 ): ULong? {
     val read =
         runCatchingCancellable {
-            marmotIo { timelineRowById(request.accountRef, request.groupIdHex, messageIdHex) }
+            marmotIo { lookupTimelineRowById(request.accountRef, request.groupIdHex, messageIdHex) }
         }
     if (read.isFailure) return null
-    val row = read.getOrNull()
-    return when {
-        row == null || row.deleted -> 0uL
-        else -> row.retentionExpiresAt?.takeIf { it > 0uL } ?: ULong.MAX_VALUE
+    return when (val lookup = read.getOrNull()) {
+        is TimelineRowLookup.Found ->
+            if (lookup.row.deleted) {
+                0uL
+            } else {
+                lookup.row.retentionExpiresAt?.takeIf { it > 0uL } ?: ULong.MAX_VALUE
+            }
+        TimelineRowLookup.Absent -> 0uL
+        TimelineRowLookup.Ambiguous, null -> null
     }
 }

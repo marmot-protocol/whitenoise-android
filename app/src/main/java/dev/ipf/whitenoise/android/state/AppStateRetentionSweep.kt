@@ -128,30 +128,36 @@ private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     accountRef: String,
     outcome: RetentionSweepGroupOutcomeFfi,
 ) {
+    // Capture the sweep boundary immediately before media eviction, then evict decrypted media caches first so
+    // notification reconciliation can never delay removing expired media from memory or disk.
+    val dismissalBoundary =
+        if (outcome.prunedMessages > 0uL) {
+            localNotificationPresenter.retirement
+                .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
+        } else {
+            null
+        }
+    val expiredCiphertextSha256 = outcome.mediaCiphertextSha256.toSet()
+    if (expiredCiphertextSha256.isNotEmpty()) {
+        // The engine ran gate and prune atomically, so no pre-prune media rows
+        // exist to map ciphertext tags to exact cache keys. Fail closed for
+        // the in-memory tier: drop the group's whole L1 slice — decrypted
+        // bytes must not outlive the retention window, and a closed
+        // conversation re-hydrates lazily from disk. The disk tier evicts
+        // precisely by its persisted ciphertext tag, independent of load
+        // state.
+        withContext(Dispatchers.Main.immediate) {
+            mediaMemoryCacheKeysSnapshot()
+                .filter { mediaCacheKeyInGroup(it, accountRef, outcome.groupIdHex) }
+                .forEach(::removeMediaMemoryCacheEntry)
+        }
+        withContext(Dispatchers.IO) {
+            removeMediaDiskCacheTags(expiredCiphertextSha256)
+        }
+        // Playback copies carry their ciphertext hash, so exactly the expired attachments' copies go, in any group.
+        purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), expiredCiphertextSha256)
+    }
     // When the engine actually pruned rows, take them off the conversation's
     // tray cards so none keeps pointing at a now-vanished message.
-    if (outcome.prunedMessages > 0uL) {
-        localNotificationPresenter.retirement
-            .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
-            ?.let { removePrunedNotificationContent(it) }
-    }
-    val expiredCiphertextSha256 = outcome.mediaCiphertextSha256.toSet()
-    if (expiredCiphertextSha256.isEmpty()) return
-    // The engine ran gate and prune atomically, so no pre-prune media rows
-    // exist to map ciphertext tags to exact cache keys. Fail closed for
-    // the in-memory tier: drop the group's whole L1 slice — decrypted
-    // bytes must not outlive the retention window, and a closed
-    // conversation re-hydrates lazily from disk. The disk tier evicts
-    // precisely by its persisted ciphertext tag, independent of load
-    // state.
-    withContext(Dispatchers.Main.immediate) {
-        mediaMemoryCacheKeysSnapshot()
-            .filter { mediaCacheKeyInGroup(it, accountRef, outcome.groupIdHex) }
-            .forEach(::removeMediaMemoryCacheEntry)
-    }
-    withContext(Dispatchers.IO) {
-        removeMediaDiskCacheTags(expiredCiphertextSha256)
-    }
-    // Playback copies carry their ciphertext hash, so exactly the expired attachments' copies go, in any group.
-    purgeRemovedMessagePlayback(accountRef, outcome.groupIdHex, emptySet(), expiredCiphertextSha256)
+    dismissalBoundary?.let { removePrunedNotificationContent(it) }
 }

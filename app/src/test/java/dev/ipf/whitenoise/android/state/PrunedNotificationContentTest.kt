@@ -29,6 +29,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -452,6 +454,148 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
             assertTrue("a waiting candidate must survive fallback", waitStillAlive.get())
             assertFalse(cardActive())
         }
+
+    /** A newer unread message paused after registration retries and posts once after sweep cancellation. */
+    @Test
+    fun aNewerFirstPostSurvivesWhenTheSweepCancelsTheExpiredCard() =
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            val boundary =
+                requireNotNull(
+                    fixture.appState.localNotificationPresenter.retirement
+                        .captureConversationDismissal(ACCOUNT_REF, GROUP_ID, endsWaits = false),
+                )
+            val paused = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val pausedOnce = AtomicBoolean(false)
+            ConversationCardPostSynchronizer.testHook =
+                object : ConversationCardTestHook {
+                    override fun onAwaitingLock(
+                        op: ConversationCardOp,
+                        notificationTag: String,
+                        notificationId: Int,
+                    ) {
+                        if (op == ConversationCardOp.SHOW_NOTIFY && pausedOnce.compareAndSet(false, true)) {
+                            paused.countDown()
+                            check(release.await(10, TimeUnit.SECONDS))
+                        }
+                    }
+                }
+            try {
+                fixture.emitUpdate(fixture.message(MESSAGE_ID, NEWER_TEXT))
+                awaitMain("the newer candidate reaches its first-post write barrier") { paused.count == 0L }
+                fixture.appState.removePrunedNotificationContent(boundary)
+                release.countDown()
+                awaitMain("newer message retried and posted once") {
+                    cardMessages() == listOf(NEWER_TEXT) && !fixture.retryPending()
+                }
+            } finally {
+                release.countDown()
+                ConversationCardPostSynchronizer.testHook = null
+            }
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertPrunedTextGone()
+        }
+
+    /** A rewrite Android silently sheds without updating the tray is retried, or cancelled if shedding persists. */
+    @Test
+    fun aSilentlyShedRewriteDoesNotLeaveExpiredTextOnScreen() {
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL), record(NEWER_ID, 13uL)))
+            val transientSheds = AtomicInteger(1)
+            usePresenter(
+                fixture,
+                LocalNotificationPresenter(
+                    context,
+                    notificationPoster = { compat, tag, id, notification ->
+                        if (transientSheds.getAndDecrement() <= 0) compat.notify(tag, id, notification)
+                    },
+                ),
+            )
+            sweep(fixture)
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertPrunedTextGone()
+        }
+        manager().cancelAll()
+        ConversationCardPostedRegistry.resetForTests()
+        withStoredRows { fixture ->
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            timeline.set(listOf(record(MESSAGE_ID, 12uL), record(NEWER_ID, 13uL)))
+            usePresenter(
+                fixture,
+                LocalNotificationPresenter(
+                    context,
+                    notificationPoster = { _, _, _, _ -> Unit },
+                ),
+            )
+            sweep(fixture)
+            assertFalse("persistent silent shedding must fall back to cancelling expired text", cardActive())
+            assertPrunedTextGone()
+        }
+    }
+
+    /** An untyped MDK runtime failure is retried within the read budget so a transient fault keeps an unexpired row. */
+    @Test
+    fun aTransientUntypedStorageFailureKeepsAnUnexpiredMessage() {
+        val failures = AtomicInteger(1)
+        val failOnce = {
+            if (failures.getAndDecrement() > 0) throw MarmotKitException.Runtime("transient storage fault")
+        }
+        withStoredRows(beforeRead = failOnce) { fixture ->
+            timeline.set(listOf(record(MESSAGE_ID, 12uL)))
+            show(fixture.message(MESSAGE_ID, NEWER_TEXT))
+            failures.set(1)
+            sweep(fixture)
+            assertEquals(listOf(NEWER_TEXT), cardMessages())
+            assertTrue("the untyped runtime failure must have been met", failures.get() <= 0)
+        }
+    }
+
+    /** Continuous fresh messages during a sweep stay within a finite budget and do not delay expired-media eviction. */
+    @Test
+    fun continuousNewPostsDoNotDelayExpiredMediaEviction() {
+        val freshPosts = AtomicInteger()
+        val target = AtomicReference<NotificationBootstrapTestFixture?>()
+        val expiredCacheKey = mediaCacheKey(ACCOUNT_REF, GROUP_ID, OLDER_ID, 0)
+        withFixture(
+            onTimelineQuery = { _, query ->
+                if (query.beforeMessageId != OLDER_ID) {
+                    steppedPage(query, timeline.get())
+                } else {
+                    val seq = freshPosts.incrementAndGet()
+                    val freshId = "%064x".format(seq + 0x100)
+                    runBlocking {
+                        show(requireNotNull(target.get()).message(freshId, "fresh $seq"))
+                    }
+                    throw MarmotKitException.StorageBusy("busy")
+                }
+            },
+        ) { fixture ->
+            fixture.appState.cacheMediaPlaintext(expiredCacheKey, byteArrayOf(1, 2, 3))
+            show(fixture.message(OLDER_ID, PRUNED_TEXT))
+            timeline.set(listOf(record(OLDER_ID, 11uL)))
+            target.set(fixture)
+            val outcome =
+                RetentionSweepGroupOutcomeFfi(
+                    groupIdHex = GROUP_ID,
+                    status = RetentionSweepStatusFfi.PRUNED,
+                    prunedMessages = 1uL,
+                    secretsDeleted = 0uL,
+                    mediaCiphertextSha256 = listOf("ab".repeat(32)),
+                    failureKind = null,
+                )
+            fixture.appState.applyRetentionSweepOutcomes(ACCOUNT_REF, listOf(outcome), null)
+            assertNull(
+                "expired decrypted media must be evicted promptly",
+                fixture.appState.cachedMediaPlaintext(expiredCacheKey),
+            )
+            assertTrue("continuous posts must stop within a finite reconciliation budget", freshPosts.get() <= 10)
+        }
+    }
 
     /** Runs [block] on a fixture that reads single rows of [timeline], calling [beforeRead] before each read. */
     private fun withStoredRows(
