@@ -40,18 +40,18 @@ internal object PushWakeRecoveryScheduler {
             // Resolved only once recovery is owed, so an idle check never initializes WorkManager.
             val workManager by lazy { WorkManager.getInstance(context) }
             var queued = emptyList<WorkInfo>()
+            var behindCapped = false
             schedule(
                 store = PushTokenStore.create(context),
                 states = {
-                    queued =
-                        workManager
-                            .getWorkInfosForUniqueWork(WORK_NAME)
-                            .get()
-                            .filter { it.id != caller && ownsPushWake(it) }
+                    val others = workManager.getWorkInfosForUniqueWork(WORK_NAME).get().filter { it.id != caller }
+                    queued = others.filter(::ownsPushWake)
+                    behindCapped = queued.size < others.size
                     queued.map { it.state }
                 },
                 nowMs = nowMs,
                 advance = { queued.forEach { advanceDelayedPushWake(workManager, it) } },
+                behindCapped = { behindCapped },
                 enqueue = { delayMs ->
                     workManager
                         .enqueueUniqueWork(
@@ -70,20 +70,22 @@ internal object PushWakeRecoveryScheduler {
     /**
      * Injectable transaction boundary used by both real database integration and deterministic race tests.
      * When recovery is due now but a queued successor still waits out a backoff or cooldown that no longer applies,
-     * [advance] pulls it forward instead of leaving every later wake behind it.
+     * [advance] pulls it forward instead of leaving every later wake behind it. [behindCapped] reports a request that
+     * [states] left out because it sits at the worker's run cap, which a new successor still waits behind.
      */
     internal fun schedule(
         store: PushTokenStore,
         states: () -> List<WorkInfo.State>,
         nowMs: () -> Long = System::currentTimeMillis,
         advance: () -> Unit = {},
+        behindCapped: () -> Boolean = { false },
         enqueue: (Long) -> Unit,
     ): Boolean =
         synchronized(lock) {
             runCatching {
                 if (!store.pushWakeRecoveryOwed()) return@synchronized true
                 val current = states()
-                val delayMs = pushWakeSuccessorDelayMs(store, current, nowMs())
+                val delayMs = pushWakeSuccessorDelayMs(store, current, nowMs(), behindCapped())
                 when {
                     !hasQueuedPushWake(current) -> enqueue(delayMs)
                     delayMs == 0L -> advance()
@@ -94,16 +96,20 @@ internal object PushWakeRecoveryScheduler {
 }
 
 /**
- * A successor appended behind another running attempt while the budget is spent starts as soon as that attempt ends.
- * Only its outcome decides whether a cooldown follows, and a success must not leave a newer wake waiting out the
- * cooldown the final attempt pre-set. Any other successor waits out the stored backoff or cooldown.
+ * A successor appended while the budget is spent starts as soon as the work ahead of it ends. A running attempt's
+ * outcome alone decides whether a cooldown follows, and a success must not leave a newer wake waiting out the cooldown
+ * the final attempt pre-set. A request [behindCapped] at the run cap exits whenever WorkManager next runs it, and
+ * WorkManager counts an appended delay from that exit, so a stored delay would push the catch-up past the cooldown.
+ * A successor that starts during the cooldown queues its own for the time left. Any other successor waits out the
+ * stored backoff or cooldown.
  */
 internal fun pushWakeSuccessorDelayMs(
     store: PushTokenStore,
     states: List<WorkInfo.State>,
     nowMs: Long,
+    behindCapped: Boolean = false,
 ): Long =
-    if (WorkInfo.State.RUNNING in states && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS) {
+    if ((WorkInfo.State.RUNNING in states || behindCapped) && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS) {
         0L
     } else {
         store.pushWakeRetryDelay(nowMs)

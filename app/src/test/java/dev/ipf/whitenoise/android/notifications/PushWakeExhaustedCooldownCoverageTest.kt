@@ -73,7 +73,10 @@ class PushWakeExhaustedCooldownCoverageTest {
     private lateinit var controller: PushWakeRecoveryController
     private lateinit var manager: WorkManager
 
-    /** Wires one recovery controller and a test WorkManager whose worker runs the production worker contract. */
+    /**
+     * Wires one recovery controller and a test WorkManager whose worker runs the production worker contract. Both
+     * read the scenario's clock, so a request's next schedule time is comparable with the stored cooldown.
+     */
     @Before
     fun setUp() {
         store = PushTokenStore.create(context)
@@ -93,6 +96,7 @@ class PushWakeExhaustedCooldownCoverageTest {
                 .Builder()
                 .setExecutor(SynchronousExecutor())
                 .setWorkerFactory(workerFactory())
+                .setClock { clock.get() }
                 .build(),
         )
         manager = WorkManager.getInstance(context)
@@ -281,7 +285,9 @@ class PushWakeExhaustedCooldownCoverageTest {
     /**
      * Interleaving: one queued request fails three runs, then the system stops its fourth run after it reserved the
      * final attempt, so WorkManager requeues it at the run cap. A wake during the cooldown appends its own successor
-     * behind that capped request, which exits without reading the store, and the successor catches up once.
+     * behind that capped request with no delay, since WorkManager would count one from the capped request's exit.
+     * The capped request exits partway through the cooldown without reading the store, the successor hands off to
+     * one due exactly when the cooldown ends, and that one catches up once.
      */
     @Test
     fun aWakeNeverJoinsARequestRequeuedAtTheRunCap() =
@@ -308,14 +314,21 @@ class PushWakeExhaustedCooldownCoverageTest {
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS, store.pushWakeAttempts())
             val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())
 
-            clock.set(cooldownEndsAt - 100_000L)
+            clock.set(cooldownEndsAt - 150_000L)
             assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
-            assertEquals(100_000L, unfinished().single { it.id != request }.initialDelayMillis)
+            val successor = unfinished().single { it.id != request }
+            assertEquals(WorkInfo.State.BLOCKED, successor.state)
+            assertEquals(0L, successor.initialDelayMillis)
+
+            clock.set(cooldownEndsAt - 100_000L)
+            runDueWorkAndSettle()
+            awaitCondition { unfinished().singleOrNull()?.id == successor.id }
+            runDueWorkAndSettle()
+            assertEquals(cooldownEndsAt, unfinished().single().nextScheduleTimeMillis)
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, nativeCatchUps.get())
 
             onNativeCatchUp = {}
             clock.set(cooldownEndsAt)
-            runDueWorkAndSettle()
-            awaitCondition { unfinished().singleOrNull()?.state == WorkInfo.State.ENQUEUED }
             runDueWorkAndSettle()
 
             assertEquals(PUSH_WAKE_MAX_ATTEMPTS + 1, nativeCatchUps.get())
