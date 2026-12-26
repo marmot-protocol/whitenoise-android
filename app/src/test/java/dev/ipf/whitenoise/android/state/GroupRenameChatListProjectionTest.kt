@@ -535,8 +535,10 @@ class GroupRenameChatListProjectionTest {
         items: List<ChatListItem>,
         query: String,
         appState: WhiteNoiseAppState,
-    ): List<ChatListItem> =
-        applyChatListSearchAndFilter(items, query, appState, GroupTitleCopy.Default, MessageTextCopy.Default)
+    ): List<ChatListItem> {
+        val messageCopy = MessageTextCopy.Default
+        return applyChatListSearchAndFilter(items, query, appState, GroupTitleCopy.Default, messageCopy)
+    }
 
     /** Runs the chat list's one-frame recompute debounce so its projection is current. */
     private fun flushChatListRecompute() {

@@ -14,9 +14,10 @@ import dev.ipf.whitenoise.android.ui.common.rememberMessageTextCopy
 /**
  * Projects the loaded chat-list window into search sections once per result dataset. Last messages match in the
  * current language, and a language change projects again. [measured] records the search as a host performance attempt
- * when no complete account scope answers it.
+ * when no complete account scope answers it, and any failure is recorded on that attempt and rethrown.
  */
 @Composable
+@Suppress("TooGenericExceptionCaught")
 internal fun rememberWindowChatSearchSections(
     appState: WhiteNoiseAppState,
     scopedSourceList: List<ChatListItem>,

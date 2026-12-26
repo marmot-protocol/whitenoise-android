@@ -19,8 +19,10 @@ internal fun formatFileSize(
 
 /** An exact byte count in the UI locale's plural form, such as "1 byte" or "1024 bytes". */
 @Composable
-internal fun byteCountText(bytes: Long): String =
-    pluralStringResource(R.plurals.bytes_count, pluralQuantity(bytes), bytes)
+internal fun byteCountText(bytes: Long): String {
+    val quantity = pluralQuantity(bytes)
+    return pluralStringResource(R.plurals.bytes_count, quantity, bytes)
+}
 
 /** [count] as a plural-rule quantity, capped at the largest [Int] since plural resources take an [Int]. */
 internal fun pluralQuantity(count: Long): Int = count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
