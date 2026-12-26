@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupBlockedLeaveNotice.kt",
         "anchor": "fun BlockedLeaveCancelNotice(",
         "test_ids": [
-          "GRP-037"
+          "GRP-037",
+          "GRP-075"
         ]
       },
       {
@@ -16,7 +17,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupBlockedLeaveNotice.kt",
         "anchor": "fun BlockedLeaveComposerNotice(",
         "test_ids": [
-          "GRP-037"
+          "GRP-037",
+          "GRP-075"
         ]
       },
       {
@@ -24,7 +26,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupBlockedLeaveNotice.kt",
         "anchor": "R.string.group_cancel_leave",
         "test_ids": [
-          "GRP-037"
+          "GRP-037",
+          "GRP-075"
         ]
       },
       {
@@ -32,7 +35,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupBlockedLeaveNotice.kt",
         "anchor": "R.string.group_leave_blocked_hint",
         "test_ids": [
-          "GRP-037"
+          "GRP-037",
+          "GRP-075"
         ]
       },
       {

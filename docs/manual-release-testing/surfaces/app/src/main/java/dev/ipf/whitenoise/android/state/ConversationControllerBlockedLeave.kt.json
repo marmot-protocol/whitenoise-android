@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerBlockedLeave.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "MDK's conversation window decides whether a blocked leave can be cancelled",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerBlockedLeave.kt",
+        "anchor": "internal val ConversationController.offersLeaveCancellation: Boolean",
+        "test_ids": [
+          "GRP-037",
+          "GRP-075"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

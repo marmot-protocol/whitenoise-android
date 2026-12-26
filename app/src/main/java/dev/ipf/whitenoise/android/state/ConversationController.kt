@@ -2403,15 +2403,15 @@ class ConversationController(
 
     /** A cleared block still needs verification before Android restores membership. */
     internal val blockedLeaveNeedsReadback: Boolean
-        get() = cancelledLeaveAwaitingRoster || (observedBlockedLeave && !group.leaveRequestPending)
+        get() = cancelledLeaveAwaitingRoster || blockedLeaveMayHaveCleared
 
     /** Keep the departure notice until native membership has been verified. */
     internal val showsBlockedLeave: Boolean
-        get() = group.leaveBlocked || blockedLeaveNeedsReadback
+        get() = group.leaveBlocked || cancelledLeaveAwaitingRoster || blockedLeaveLeftRecord
 
     /** MDK owns cancellation eligibility. An unresolved readback can retry without another mutation. */
     internal val canCancelBlockedLeave: Boolean
-        get() = blockedLeaveNeedsReadback || (group.leaveBlocked && managementState?.canCancelLeave == true)
+        get() = blockedLeaveNeedsReadback || (showsBlockedLeave && offersLeaveCancellation)
 
     /** Reads the role displayed in the roster. Authorization still uses the confirmed role. */
     fun isAdmin(member: AppGroupMemberRecordFfi): Boolean =
