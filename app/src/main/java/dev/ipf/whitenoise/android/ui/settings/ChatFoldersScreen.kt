@@ -63,6 +63,8 @@ internal data class ChatFolderManageItem(
     val canMoveUp: Boolean,
     val canMoveDown: Boolean,
     val description: String = "",
+    /** [chatCount] counts only the loaded chats, which may be missing some of the folder's (#6387). */
+    val countPartial: Boolean = false,
 )
 
 internal data class ChatFoldersState(
@@ -298,6 +300,13 @@ private fun ChatFolderRestoreDefaults(
     SettingsExplainer(stringResource(R.string.folder_restore_hint))
 }
 
+/** "N chats", or "At least N chats" while only the loaded chats could be counted. */
+@Composable
+private fun ChatFolderManageItem.chatCountText(): String {
+    val plural = if (countPartial) R.plurals.chat_folder_chat_count_at_least else R.plurals.chat_folder_chat_count
+    return pluralStringResource(plural, chatCount, chatCount)
+}
+
 /** One folder: icon, name over "N chats · description", and the actions menu; long-press opens the same menu. */
 @Composable
 @Suppress("FunctionNaming", "LongMethod")
@@ -325,7 +334,7 @@ private fun FolderManageRow(
             }
             add(WhiteNoiseMenuItem(stringResource(R.string.delete), onClick = onDelete, destructive = true))
         }
-    val count = pluralStringResource(R.plurals.chat_folder_chat_count, folder.chatCount, folder.chatCount)
+    val count = folder.chatCountText()
     val supporting =
         count +
             folder.description
