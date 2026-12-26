@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetChoiceRow
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTerminalBottomSheet
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsLeadingIcon
@@ -103,7 +104,7 @@ internal fun ColumnScope.NotificationProfileQuickSheetContent(
     active: ActiveNotificationProfile?,
     selectedId: String?,
     actions: NotificationProfileQuickActions,
-    zone: ZoneId = ZoneId.systemDefault(),
+    zone: ZoneId = rememberDisplayZone(),
     tapClock: NotificationProfileTapClock = NotificationProfileTapClock(),
 ) {
     WhiteNoiseSheetHeader(stringResource(R.string.notification_profiles_title))

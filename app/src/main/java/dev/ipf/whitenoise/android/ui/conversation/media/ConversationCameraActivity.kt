@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.view.OrientationEventListener
 import android.view.Surface
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +43,7 @@ import dev.ipf.whitenoise.android.RuntimePolicyHooks
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.applyRecentsScreenshotPolicy
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
+import dev.ipf.whitenoise.android.state.AppLanguageActivity
 import dev.ipf.whitenoise.android.state.AppLockController
 import dev.ipf.whitenoise.android.state.ChatScreenshotPreferences
 import dev.ipf.whitenoise.android.ui.common.releaseSecureFlag
@@ -57,7 +57,7 @@ import androidx.compose.ui.graphics.Color as ComposeColor
  * switching to Video, records one, into the private outputs the launch reserved. It returns the kind it captured
  * through [CaptureConversationMedia]; closing it returns nothing, and a recording in progress is discarded.
  */
-class ConversationCameraActivity : ComponentActivity() {
+class ConversationCameraActivity : AppLanguageActivity() {
     private var secureFlagRetained = false
 
     /** Keeps the camera preview hidden until foreground App Lock admission is confirmed. */

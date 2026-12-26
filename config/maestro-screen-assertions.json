@@ -2993,6 +2993,25 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "symbol": "GroupMemberRemovalReview",
+      "bindings": [
+        {
+          "case": "groups-members-select-cancel",
+          "selector": {
+            "text": "Remove 1 member\\?"
+          },
+          "scope": "The confirmation for selected members, opened from the selection bar of a six-account native group and dismissed with Cancel. No membership change is confirmed or sent.",
+          "entry_assertion": {
+            "text": "Remove 1 member\\?"
+          },
+          "opened_by": {
+            "id": "chat_info.member_selection.remove"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
       "symbol": "GroupPendingInviteRow",
       "bindings": [
