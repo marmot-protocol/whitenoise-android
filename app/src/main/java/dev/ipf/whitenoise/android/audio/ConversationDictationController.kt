@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
@@ -234,10 +235,10 @@ internal class ConversationDictationController internal constructor(
     internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
 
     /** The sessions whose failed recording [onRecoveryElsewhere] still has to mention. */
-    internal val unseenRecoverySessions = linkedSetOf<Long>()
+    internal val unseenRecoverySessions = mutableStateSetOf<Long>()
 
     /** Where the person is, or null while the shell cannot say, as behind App Lock or while a notification opens. */
-    internal var landing: DictationLanding? = null
+    internal var landing by mutableStateOf<DictationLanding?>(null)
 
     /** This person lost the chat of the current dictation, so nothing may be written, sent or recorded for it. */
     internal var draftTargetRemoved by mutableStateOf(false)

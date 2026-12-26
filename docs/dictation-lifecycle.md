@@ -147,8 +147,17 @@ original chat. When the app is not in front, that is said on the next return, on
 for every recording that still waits. The shell reports the screen the person lands
 on, and until it has settled there nothing is said: not behind App Lock, not while a
 notification, a link or an account switch still changes the screen. Landing in the
-chat that shows the recording needs no notice. The notice comes before the recording
-is set aside for a dictation that is already queued, so a queue does not swallow it.
+chat that shows the recording needs no notice. The composer of that chat reports the
+recording as seen once its Retry and Discard have been in front of the person for a
+second. A shorter look does not count, and leaving starts the second again, so
+whoever only passes through still gets the notice in the next place. With a screen
+reader it takes ten seconds, because the card is read after the name of the chat, and
+a longer reading time from the system settings counts for everyone. A search, chat
+info, a new group or another page that takes its place keeps the notice for the next
+screen. While another window has the focus, such as a profile, a chat picker, a sheet
+or a dialog, nothing is said either, because a notice underneath would be over before
+that window closes. The notice comes before the recording is set aside for a dictation
+that is already queued, so a queue does not swallow it.
 
 A new dictation never destroys a waiting recording. It sets the recording aside
 under its own chat, records at once and offers the older recording again

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -34,7 +35,9 @@ internal fun ConversationDictationComposerRoute.landing(): DictationLanding? {
  * the chat that shows it.
  *
  * A return counts from the composition after it, because a notification that opened the app has changed the route by
- * then. App Lock takes the shell out of the composition, which ends the landing like leaving the app does.
+ * then. App Lock takes the shell out of the composition, which ends the landing like leaving the app does. So does a
+ * window over the shell, such as a profile, a chat picker or a sheet: a notice lasts two seconds and would be over
+ * before that window closes.
  */
 @Composable
 @Suppress("FunctionNaming")
@@ -44,11 +47,13 @@ internal fun DictationLandingEffect(
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val landing = route.landing()
+    val focused = LocalWindowInfo.current.isWindowFocused
     var returns by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { returns += 1 }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { controller.onShellLanded(null) }
-    DisposableEffect(controller, landing, returns) {
-        controller.onShellLanded(landing.takeIf { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) })
+    DisposableEffect(controller, landing, returns, focused) {
+        val readable = focused && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        controller.onShellLanded(landing.takeIf { readable })
         onDispose { controller.onShellLanded(null) }
     }
 }

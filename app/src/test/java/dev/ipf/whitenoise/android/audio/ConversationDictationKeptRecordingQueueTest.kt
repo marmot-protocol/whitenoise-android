@@ -61,11 +61,45 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
         f.controller.onAppForegrounded()
         assertEquals("the app is still on its way", emptyList<String>(), mentioned)
 
-        f.controller.onShellLanded(DictationLanding(ConversationDictationKey.from(ACCOUNT, GROUP)))
+        f.controller.onShellLanded(ORIGIN_CHAT)
+        f.controller.onRecoveriesSeen(ORIGIN, f.controller.unseenRecoveriesOf(ORIGIN))
         f.controller.onShellLanded(null)
         f.controller.onShellLanded(CHAT_LIST)
 
         assertEquals("its own chat shows the recording", listOf(OTHER_GROUP), mentioned)
+    }
+
+    /** While a search, chat info or another page takes the composer's place, nobody sees that its recording waits. */
+    @Test
+    fun itsOwnChatWithoutTheComposerKeepsTheNoticeForTheNextScreen() {
+        val mentioned = mutableListOf<String>()
+        val f = queueFixture(onRecoveryElsewhere = { mentioned.add(it.groupIdHex) })
+        failWith(f, GROUP) {}
+
+        f.controller.onShellLanded(ORIGIN_CHAT)
+        assertEquals("not over the chat itself", emptyList<String>(), mentioned)
+        f.controller.onShellLanded(CHAT_LIST)
+        f.controller.onShellLanded(CHAT_LIST)
+
+        assertEquals(listOf(GROUP), mentioned)
+    }
+
+    /** A late report from a chat that is no longer in front proves nothing, and neither does one of another chat. */
+    @Test
+    fun onlyTheChatInFrontCanReportItsRecordingAsSeen() {
+        val mentioned = mutableListOf<String>()
+        val f = queueFixture(onRecoveryElsewhere = { mentioned.add(it.groupIdHex) })
+        failWith(f, GROUP) {}
+        val waiting = f.controller.unseenRecoveriesOf(ORIGIN)
+        assertEquals(1, waiting.size)
+        val other = ConversationDictationKey.from(ACCOUNT, OTHER_GROUP)
+        assertEquals(emptyList<Long>(), f.controller.unseenRecoveriesOf(other))
+
+        f.controller.onRecoveriesSeen(ORIGIN, waiting)
+        assertEquals("the app is still on its way", waiting, f.controller.unseenRecoveriesOf(ORIGIN))
+        f.controller.onShellLanded(CHAT_LIST)
+
+        assertEquals(listOf(GROUP), mentioned)
     }
 
     /** A recording that was discarded in the meantime is no longer worth a notice. */
@@ -256,6 +290,12 @@ class ConversationDictationKeptRecordingQueueTest : ConversationDictationControl
 
         /** The app shows no chat at all. */
         val CHAT_LIST = DictationLanding(chat = null)
+
+        /** The chat of the first recording. */
+        val ORIGIN = ConversationDictationKey.from(ACCOUNT, GROUP)
+
+        /** The app shows [ORIGIN]. */
+        val ORIGIN_CHAT = DictationLanding(ORIGIN)
 
         /** One chat more than recordings can be set aside. */
         val CHATS = (1..MAX_PARKED_RECOVERIES + 1).map { "chat-$it" }

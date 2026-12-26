@@ -2,13 +2,21 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.hardware.biometrics.BiometricManager
 import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
@@ -24,15 +32,21 @@ import dev.ipf.whitenoise.android.notifications.NotificationNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import dev.ipf.whitenoise.android.notifications.NotificationTargetKind
+import dev.ipf.whitenoise.android.share.SharePayload
+import dev.ipf.whitenoise.android.share.ShareRequest
 import dev.ipf.whitenoise.android.state.AppLockDelay
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.HeaderShortcut
 import dev.ipf.whitenoise.android.state.ScriptedConversationTimelineSubscription
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.state.updateHeaderShortcutsForDevice
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.conversation.CONVERSATION_HEADER_SEARCH_TAG
+import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_RESIZE_GESTURE_TAG
 import dev.ipf.whitenoise.android.ui.conversation.composer.DICTATION_KEPT_RECORDING_TAG
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
@@ -48,6 +62,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowBiometricManager
+import org.robolectric.shadows.ShadowDialog
 
 /**
  * Registered gate for the notice about a dictation recording that waits in a chat.
@@ -120,6 +135,81 @@ class DictationReturnNoticeCoverageTest {
         }
     }
 
+    /**
+     * What covers the chat hides its Retry and Discard. Closing it shows them, so nothing has to be said over them, and
+     * nothing about them anywhere else later.
+     */
+    @Test
+    fun closingWhatCoversItsChatShowsTheRecordingWithoutANotice() {
+        for (cover in Cover.entries) {
+            visit("$cover closes", Landing.OriginChat, cover = cover) { visit ->
+                visit.comeBack()
+                visit.uncover(cover)
+                visit.assertMentioned(Landing.OriginChat)
+                visit.follow(visit.tapOn(Landing.OtherChat))
+                visit.assertMentioned(times = 0)
+            }
+        }
+    }
+
+    /** Someone who goes on to another chat from there never saw the recording, so it is said there once. */
+    @Test
+    fun leavingWhatCoversItsChatForAnotherOneMentionsTheRecordingOnce() {
+        for (cover in Cover.entries) {
+            visit("$cover, then another chat", Landing.OriginChat, cover = cover) { visit ->
+                visit.comeBack()
+                visit.follow(visit.tapOn(Landing.OtherChat))
+                visit.assertMentioned(Landing.OtherChat)
+            }
+        }
+    }
+
+    /** A notice lasts two seconds, so one that starts underneath a window would be over before that window closes. */
+    @Test
+    fun aNoticeWaitsForTheWindowThatCoversTheScreen() {
+        for (landing in listOf(Landing.OtherChat, Landing.ChatList)) {
+            visit("$landing underneath a profile", landing, cover = Cover.Profile) { visit ->
+                visit.comeBack()
+                visit.assertNothingSaidYet()
+                visit.uncover(Cover.Profile)
+                visit.assertMentioned(landing)
+            }
+        }
+    }
+
+    /** Its chat was open long before the dictation failed, but someone who only glances at it may miss the card. */
+    @Test
+    fun aGlanceAtItsChatKeepsTheNoticeForTheNextScreen() {
+        visit("a glance", Landing.OriginChat) { visit ->
+            repeat(2) {
+                visit.comeBack(look = GLANCE_MILLIS)
+                visit.leave()
+            }
+            visit.comeBack(look = GLANCE_MILLIS)
+            visit.follow(visit.tapOn(Landing.OtherChat))
+            visit.assertMentioned(Landing.OtherChat)
+        }
+    }
+
+    /** Turning the phone keeps the Activity and a new font size replaces it, and neither is another way back. */
+    @Test
+    fun turningThePhoneNeitherRepeatsNorLosesTheNotice() {
+        for (change in Change.entries) {
+            visit("$change where the notice was shown", Landing.OtherChat) { visit ->
+                visit.comeBack(look = GLANCE_MILLIS)
+                visit.apply(change)
+                visit.assertMentioned(Landing.OtherChat)
+            }
+            visit("$change over the recording", Landing.OriginChat) { visit ->
+                visit.comeBack(look = GLANCE_MILLIS)
+                visit.apply(change)
+                visit.assertMentioned(Landing.OriginChat)
+                visit.follow(visit.tapOn(Landing.OtherChat))
+                visit.assertMentioned(times = 0)
+            }
+        }
+    }
+
     /** Leaves the app from every screen, lets a dictation fail meanwhile and checks where [wayBack] ends. */
     private fun everyLanding(
         lockDelay: AppLockDelay? = null,
@@ -136,11 +226,24 @@ class DictationReturnNoticeCoverageTest {
     /** The screen someone sees after they came back. */
     private enum class Landing { OriginChat, OtherChat, ChatList }
 
-    /** Opens the app on [before], leaves it and lets a dictation of [Landing.OriginChat] fail before [exercise]. */
+    /**
+     * What can cover a chat, one of every kind: a window over the shell that a link or another app opens, a page in
+     * place of the whole shell, a page in place of the transcript and a bar in place of the composer.
+     */
+    private enum class Cover { Profile, SharePicker, NewGroup, Details, Search }
+
+    /** What changes the window in front of someone. */
+    private enum class Change { Rotation, NewActivity }
+
+    /**
+     * Opens the app on [before], with [cover] over it, leaves it and lets a dictation of [Landing.OriginChat] fail
+     * before [exercise].
+     */
     private fun visit(
         label: String,
         before: Landing,
         lockDelay: AppLockDelay? = null,
+        cover: Cover? = null,
         exercise: (Visit) -> Unit,
     ) {
         val context = ApplicationProvider.getApplicationContext<WhiteNoiseApplication>()
@@ -158,6 +261,7 @@ class DictationReturnNoticeCoverageTest {
                 val visit = Visit(label, fixture, context)
                 try {
                     visit.open(before, lockDelay)
+                    cover?.let(visit::cover)
                     visit.leave()
                     visit.loseADictation()
                     exercise(visit)
@@ -187,6 +291,7 @@ class DictationReturnNoticeCoverageTest {
                     ?.let { mentions += it.id }
             }
         private lateinit var activity: ActivityController<MainActivity>
+        private var inFront = true
 
         /** Launches the app on [screen] and turns App Lock on when the case needs it. */
         fun open(
@@ -212,17 +317,113 @@ class DictationReturnNoticeCoverageTest {
         /** Another app comes to the front. */
         fun leave() {
             activity.pause().stop()
+            inFront = false
             app.setAppInForeground(false)
             settle()
         }
 
-        /** The app comes to the front again, by way of [tap] when a notification opened it. */
-        fun comeBack(tap: Intent? = null) {
+        /** The app comes to the front for [look], by way of [tap] when a notification opened it. */
+        fun comeBack(
+            tap: Intent? = null,
+            look: Long = SETTLE_MILLIS,
+        ) {
             activity.restart().start()
+            inFront = true
             app.setAppInForeground(true)
             tap?.let(activity::newIntent)
             activity.resume()
+            focusTopWindow()
+            settle(look)
+        }
+
+        /** Turns the phone, or makes the Activity anew, while the app is in front. */
+        fun apply(change: Change) {
+            val before = activity.get()
+            val turned = Configuration(before.resources.configuration)
+            turned.orientation = Configuration.ORIENTATION_LANDSCAPE
+            turned.screenWidthDp = before.resources.configuration.screenHeightDp
+            turned.screenHeightDp = before.resources.configuration.screenWidthDp
+            if (change == Change.Rotation) activity.configurationChange(turned) else activity.recreate()
+            assertEquals("$label: the same Activity", change == Change.Rotation, before === activity.get())
+            settle(GLANCE_MILLIS)
+        }
+
+        /** Opens what [tap] points at while the app is already in front. */
+        fun follow(tap: Intent) {
+            activity.newIntent(tap)
             settle()
+        }
+
+        /** Opens [cover] over the current screen the way the app does. */
+        fun cover(cover: Cover) {
+            when (cover) {
+                Cover.Profile -> composeRule.runOnIdle { app.presentProfile(OTHER_ACCOUNT.label) }
+                Cover.SharePicker -> composeRule.runOnIdle { offerShare() }
+                Cover.NewGroup -> {
+                    cover(Cover.Profile)
+                    tap(hasTestTag("person_profile.groups_hub"))
+                    tap(hasTestTag("person_profile.start_group"))
+                }
+                Cover.Details -> tap(opensChatInfo())
+                Cover.Search -> {
+                    composeRule.runOnIdle { app.updateHeaderShortcutsForDevice(listOf(HeaderShortcut.Search)) }
+                    tap(hasTestTag(CONVERSATION_HEADER_SEARCH_TAG))
+                }
+            }
+            settle()
+            assertTrue("$label: $cover covers nothing", windowOnTop() || composerCount() == 0)
+        }
+
+        /** Closes [cover] again. */
+        fun uncover(cover: Cover) {
+            when (cover) {
+                Cover.Profile -> composeRule.runOnIdle { app.clearPresentedProfile() }
+                Cover.SharePicker ->
+                    composeRule.runOnIdle { activity.get().mainShellStateHolder.clearPendingShareRequest(SHARE) }
+                else -> Espresso.pressBack()
+            }
+            settle()
+        }
+
+        /** The title of a chat, which a tap opens the chat info from. */
+        private fun opensChatInfo(): SemanticsMatcher {
+            val label = context.getString(R.string.details)
+            return SemanticsMatcher("a click for $label") { node ->
+                node.config.getOrNull(SemanticsActions.OnClick)?.label == label
+            }
+        }
+
+        /** Clicks the one node that matches, once it is there. */
+        private fun tap(matcher: SemanticsMatcher) {
+            awaitCondition("nothing to tap for ${matcher.description}") {
+                composeRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onAllNodes(matcher).onFirst().performClick()
+            settle()
+        }
+
+        /** Another app's shared text waits for the person to pick a chat. */
+        private fun offerShare() {
+            val payload = SharePayload("shared text", emptyList(), "text/plain", importReady = true)
+            val shell = activity.get().mainShellStateHolder
+            val request = ShareRequest(payload, shortcutId = null, requestId = SHARE)
+            shell.acceptInboundShareRequest(request)
+            assertTrue(shell.promoteInboundShareRequest(request, persisted = false))
+        }
+
+        /** How many composers are in the shell, whether a window lies over them or not. */
+        private fun composerCount(): Int {
+            val composers = composeRule.onAllNodesWithTag(COMPOSER_RESIZE_GESTURE_TAG)
+            return composers.fetchSemanticsNodes().size
+        }
+
+        /** Whether a window of the app lies over the shell. */
+        private fun windowOnTop(): Boolean = ShadowDialog.getShownDialogs().any { it.isShowing }
+
+        /** Checks that no notice was used up so far. */
+        fun assertNothingSaidYet() {
+            repeat(SETTLE_ROUNDS) { settle() }
+            assertEquals("$label: notices too early", 0, mentions.size)
         }
 
         /** Sets a recording of the origin chat aside, as a dictation that failed behind another app does. */
@@ -322,11 +523,20 @@ class DictationReturnNoticeCoverageTest {
             return rows.fetchSemanticsNodes().isNotEmpty()
         }
 
-        /** Lets route transitions and recompositions finish. */
-        private fun settle() {
-            composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        /** Lets route transitions and recompositions finish, and hands the focus to the window on top. */
+        private fun settle(millis: Long = SETTLE_MILLIS) {
+            composeRule.mainClock.advanceTimeBy(millis)
             shadowOf(Looper.getMainLooper()).idle()
             composeRule.waitForIdle()
+            focusTopWindow()
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
+        }
+
+        /** Gives the shell the window focus unless another window has it, which Robolectric leaves to the test. */
+        private fun focusTopWindow() {
+            val focused = inFront && !windowOnTop()
+            composeRule.runOnUiThread { activity.windowFocusChanged(focused) }
         }
     }
 
@@ -375,7 +585,9 @@ class DictationReturnNoticeCoverageTest {
         const val OPENS = 8
         const val SETTLE_ROUNDS = 3
         const val SETTLE_MILLIS = 1_000L
+        const val GLANCE_MILLIS = 300L
         const val WAIT_MILLIS = 10_000L
+        const val SHARE = "dictation-return-share"
         const val NOTIFICATION_KEY = "dictation-return-notification"
         val OTHER_ACCOUNT = UiOtherFixtures.account("return-notice-other", "a1".repeat(32))
         val MESSAGE =

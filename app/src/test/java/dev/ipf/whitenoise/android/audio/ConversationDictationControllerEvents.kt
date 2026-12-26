@@ -19,6 +19,10 @@ internal val dictationControllerEvents: Map<String, (Fixture) -> Unit> =
         "onAppBackgrounded" to { it.controller.onAppBackgrounded() },
         "onAppForegrounded" to { it.controller.onAppForegrounded() },
         "onShellLanded" to { it.controller.onShellLanded(DictationLanding(chat = null)) },
+        "onRecoveriesSeen" to { f ->
+            val chat = ConversationDictationKey.from(ACCOUNT, GROUP)
+            f.controller.onRecoveriesSeen(chat, f.controller.unseenRecoveriesOf(chat))
+        },
         "onTaskRemoved" to { it.controller.onTaskRemoved() },
         "interruptForAudioFocusLoss" to { it.controller.interruptForAudioFocusLoss() },
         "onDurableServiceDestroyed" to { f ->
