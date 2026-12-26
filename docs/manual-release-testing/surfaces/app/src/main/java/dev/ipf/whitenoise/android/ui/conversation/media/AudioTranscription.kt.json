@@ -18,7 +18,8 @@
         "anchor": "fun AudioTranscriptionToggle(",
         "test_ids": [
           "MED-038",
-          "MED-058"
+          "MED-058",
+          "MED-125"
         ]
       },
       {
@@ -60,7 +61,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
         "anchor": "fun AudioTranscriptWithFooter(",
         "test_ids": [
-          "MED-038"
+          "MED-038",
+          "MED-126"
         ]
       },
       {
@@ -95,6 +97,14 @@
         "anchor": "R.string.audio_transcription_generated",
         "test_ids": [
           "MED-038"
+        ]
+      },
+      {
+        "surface": "Translated transcript announcement",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "R.string.audio_transcription_translated",
+        "test_ids": [
+          "MED-126"
         ]
       },
       {
@@ -142,9 +152,10 @@
       {
         "surface": "Failure retained when a row scrolls away",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
-        "anchor": "val failed = cached?.phase == AudioTranscriptPhase.FAILED",
+        "anchor": "fun failed(cached: AudioTranscriptUi?)",
         "test_ids": [
-          "MED-038"
+          "MED-038",
+          "MED-125"
         ]
       },
       {
@@ -153,6 +164,14 @@
         "anchor": "scope.transcripts.prioritizeRecognition(explicit)",
         "test_ids": [
           "MED-038"
+        ]
+      },
+      {
+        "surface": "Translation shown in place of its own recording's transcript",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/AudioTranscription.kt",
+        "anchor": "fun displayed(",
+        "test_ids": [
+          "MED-126"
         ]
       }
     ]

@@ -1407,6 +1407,7 @@
     <string name="transcribe_audio">Trascrivi</string>
     <string name="audio_transcription_working">Trascrizione della registrazione su questo dispositivo…</string>
     <string name="audio_transcription_generated">Trascrizione generata · non è il testo del mittente</string>
+    <string name="audio_transcription_translated">Trascrizione tradotta · non è il testo del mittente</string>
     <string name="audio_transcription_android_version">La trascrizione delle registrazioni richiede Android 13 o versioni successive.</string>
     <string name="audio_transcription_provider_missing">Installa Offline Speech to Text e configura un modello di riconoscimento vocale per trascrivere le registrazioni su questo dispositivo.</string>
     <string name="audio_transcription_provider_outdated">Aggiorna Offline Speech to Text alla versione 0.21.0 o successiva. Le versioni precedenti non sono state convalidate per la trascrizione limitata alle registrazioni esistenti.</string>

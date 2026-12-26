@@ -151,12 +151,13 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
                 )
             }
             MessageTranslationToggle(
-                INCOMING_SOURCE,
+                listOf(INCOMING_SOURCE),
                 Modifier.width(MessageTranslationToggleSlotWidth).alignBy { it.measuredHeight },
             )
         }
     }
 
+    /** Keep the outgoing bubble at the end of its row, with the translation toggle on its start side. */
     @Composable
     private fun ColumnScope.OutgoingReactionExample() {
         Text(
@@ -166,7 +167,7 @@ class MessageReactionAlignmentScreenshotTest : ShotsComposeV2Test() {
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             MessageTranslationToggle(
-                OUTGOING_SOURCE,
+                listOf(OUTGOING_SOURCE),
                 Modifier.width(MessageTranslationToggleSlotWidth).alignBy { it.measuredHeight },
             )
             Column(
