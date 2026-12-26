@@ -1,0 +1,445 @@
+package dev.ipf.whitenoise.android.share
+
+import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AttachmentDeclaredMatchFfi
+import dev.ipf.marmotkit.AttachmentHandoffFfi
+import dev.ipf.marmotkit.AttachmentKindFfi
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
+import dev.ipf.marmotkit.AttachmentOpenClassFfi
+import dev.ipf.marmotkit.AttachmentVerificationFfi
+import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
+import dev.ipf.whitenoise.android.media.AttachmentCachePublication
+import dev.ipf.whitenoise.android.media.AttachmentHandoffProvider
+import dev.ipf.whitenoise.android.media.AttachmentHandoffRegistry
+import dev.ipf.whitenoise.android.media.AttachmentPlaintext
+import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
+import dev.ipf.whitenoise.android.media.HandoffRegistrationRequest
+import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.RegisteredAttachmentHandoff
+import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
+import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
+import dev.ipf.whitenoise.android.media.discardSharedPlaintextWipe
+import dev.ipf.whitenoise.android.media.recordSharedPlaintextWipe
+import dev.ipf.whitenoise.android.media.wipeSharedPlaintext
+import dev.ipf.whitenoise.android.state.AttachmentHandoffCoordinator
+import dev.ipf.whitenoise.android.state.AttachmentHandoffGateway
+import dev.ipf.whitenoise.android.state.HandoffTransferControl
+import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.MessageHandoffRequest
+import dev.ipf.whitenoise.android.state.NativeAttachmentTarget
+import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.ui.conversation.media.attachmentOpenIntent
+import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentAttachmentSource
+import dev.ipf.whitenoise.android.ui.conversation.media.messageShareAttachmentSources
+import dev.ipf.whitenoise.android.ui.conversation.media.openAttachmentContentUri
+import dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.io.File
+import java.nio.file.Files
+
+/**
+ * Invariant gate: a chat attachment White Noise handed to another app can be shared back into White Noise, and every
+ * other URI on its own providers is still rejected before any read.
+ *
+ * Accepted shares take the URI from a production producer and import it through [ShareFileImporter]'s production
+ * constructor, the one incoming shares use. [strictImporter] fails if a provider is called, so an admitted copy is
+ * shown to come from the attachment file itself and a rejected URI is shown never to be read.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class OwnAttachmentSelfShareCoverageTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val fileAuthority get() = "${context.packageName}.fileprovider"
+    private val sharedDir get() = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
+    private lateinit var accountsRoot: File
+    private lateinit var privateRoot: File
+    private lateinit var files: PrivateShareFiles
+    private val productionFiles by lazy { PrivateShareFiles(context) }
+
+    @get:Rule
+    val fileProviderStrategyCacheRule = FileProviderStrategyCacheRule()
+
+    /** Starts with no handed-out attachment and an empty private intake directory. */
+    @Before
+    fun setUp() {
+        AttachmentHandoffRegistry.shared.clearForTesting()
+        AttachmentHandoffProvider.registryOverride = AttachmentHandoffRegistry.shared
+        AttachmentHandoffProvider.allowedRootOverride = null
+        accountsRoot = attachmentHandoffAccountsRoot(context).apply { mkdirs() }
+        shadowOf(android.webkit.MimeTypeMap.getSingleton()).run {
+            addExtensionMimeTypeMapping("pdf", PDF)
+            addExtensionMimeTypeMapping("png", "image/png")
+        }
+        privateRoot = Files.createTempDirectory("own-attachment-intake").toFile()
+        files = PrivateShareFiles(privateRoot, "test.private-share")
+    }
+
+    /** Removes every file and registration this case created. */
+    @After
+    fun tearDown() {
+        AttachmentHandoffRegistry.shared.clearForTesting()
+        accountsRoot.deleteRecursively()
+        sharedDir.deleteRecursively()
+        privateRoot.deleteRecursively()
+        runBlocking { discardSharedPlaintextWipe(context, ACCOUNT) }
+    }
+
+    /** A PDF opened from a chat in another viewer comes back with its bytes, name and type, as often as needed. */
+    @Test
+    fun handedOffPdfSharedBackIsImportedEachTime() =
+        runBlocking<Unit> {
+            val request = viewerShares(handOff().uri)
+
+            repeat(2) {
+                val imported = ShareFileImporter(context).import(request.copy(requestId = "share-$it"))
+                assertImported(imported, "report.pdf", productionFiles)
+            }
+        }
+
+    /** A PDF without an MDK handoff, such as one still sending, is opened through FileProvider and also comes back. */
+    @Test
+    fun fileProviderPdfSharedBackIsImportedUnderANeutralName() =
+        runBlocking<Unit> {
+            val document = materialize()
+            val imported = strictImporter().import(viewerShares(openAttachmentContentUri(context, document)!!))
+            assertImported(imported, "document.pdf")
+
+            val verified = File(sharedDir, "${document.nameWithoutExtension}_verified.pdf")
+            verified.writeBytes(PAYLOAD)
+            val verifiedUri = openAttachmentContentUri(context, verified)!!
+            assertImported(strictImporter().import(viewerShares(verifiedUri)), "document.pdf")
+
+            val production = ShareFileImporter(context).import(viewerShares(verifiedUri))
+            assertImported(production, "document.pdf", productionFiles)
+        }
+
+    /** A PDF whose name ends like an image keeps that name and its real type, and is staged as a document. */
+    @Test
+    fun shareSheetCopySharedBackKeepsItsNameAndType() =
+        runBlocking<Unit> {
+            listOf("Lease 2026.pdf", "scan.png").forEach { name ->
+                val imported = ShareFileImporter(context).import(viewerShares(shareSheetCopy(name)))
+                assertImported(imported, name, productionFiles)
+                val shelves =
+                    classifyImportedShareStreams(
+                        imported.payload.streamUris,
+                        { productionFiles.metadata(it)!!.getString("mime") },
+                    )
+                assertEquals(name, imported.payload.streamUris, shelves.documentUris)
+            }
+        }
+
+    /** The opener keeps an extension in any script, so the way back accepts it with the type the viewer was given. */
+    @Test
+    fun nonAsciiExtensionSharedBackIsImported() =
+        runBlocking<Unit> {
+            val name = "report.\u043f\u0434\u0444"
+            val opened = openAttachmentContentUri(context, materialize(name))!!
+            assertImported(strictImporter().import(viewerShares(opened)), "document.\u043f\u0434\u0444")
+            assertImported(strictImporter().import(viewerShares(shareSheetCopy(name))), name)
+        }
+
+    /** A link without a usable name gets the neutral one, never the generated name that holds an account tag. */
+    @Test
+    fun blankDisplayNameFallsBackToTheNeutralName() =
+        runBlocking<Unit> {
+            val unnamed =
+                shareSheetCopy("Lease 2026.pdf")
+                    .buildUpon()
+                    .clearQuery()
+                    .appendQueryParameter("displayName", " ")
+                    .build()
+            assertImported(strictImporter().import(viewerShares(unnamed)), "attachment.pdf")
+        }
+
+    /** Until a recorded account wipe has deleted a copy, a new process must not take it back in. */
+    @Test
+    fun copyAwaitingAccountWipeCleanupIsRejected() =
+        runBlocking<Unit> {
+            val survivor = materialize()
+            val uri = openAttachmentContentUri(context, survivor)!!
+            listOf(true, false).forEach { includeUnscoped ->
+                assertTrue(recordSharedPlaintextWipe(context, ACCOUNT, includeUnscoped))
+                assertTrue("cleanup has not run yet", survivor.isFile)
+                assertRejected(uri)
+                assertTrue(discardSharedPlaintextWipe(context, ACCOUNT, includeUnscoped))
+            }
+
+            assertTrue(recordSharedPlaintextWipe(context, "bob", includeUnscoped = false))
+            assertImported(strictImporter().import(viewerShares(uri)), "document.pdf")
+            assertTrue(discardSharedPlaintextWipe(context, "bob", includeUnscoped = false))
+        }
+
+    /** Sending the first share from another account switches to it, which ends the first account's handoff links. */
+    @Test
+    fun accountSwitchEndsHandoffAdmission() =
+        runBlocking<Unit> {
+            val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            try {
+                val coordinator =
+                    AttachmentHandoffCoordinator(
+                        authority = attachmentHandoffAuthority(context),
+                        gateway = SingleHandoffGateway(writeHandoffFile()),
+                        revokeGrant = {},
+                        allowedRoot = { accountsRoot },
+                        newControl = { InertControl },
+                        coordinatorScope = coordinatorScope,
+                    )
+                val handoff =
+                    coordinator.acquireMessageHandoff(
+                        MessageHandoffRequest(
+                            accountRef = ACCOUNT,
+                            groupIdHex = "ab".repeat(16),
+                            target = NativeAttachmentTarget(MESSAGE, MESSAGE, 0),
+                            ciphertextSha256 = null,
+                            messageFenceGeneration = AttachmentCachePublication.captureMessageFence(),
+                        ),
+                    )!!
+                handoff.markDispatched()
+
+                coordinator.retireAccountsExcept(ACCOUNT)
+                assertImported(strictImporter().import(viewerShares(handoff.uri)), "report.pdf")
+
+                coordinator.retireAccountsExcept("bob")
+                assertRejected(handoff.uri)
+            } finally {
+                coordinatorScope.cancel()
+            }
+        }
+
+    /** Releasing the handoff, as message removal and account wipe do, ends its admission. */
+    @Test
+    fun releasedResizedOrLinkedHandoffIsRejected() =
+        runBlocking<Unit> {
+            val released = handOff()
+            AttachmentHandoffRegistry.shared.unregister(released.token)
+            assertRejected(released.uri)
+
+            val resized = handOff()
+            resized.canonicalFile.appendBytes(byteArrayOf(1))
+            assertRejected(resized.uri)
+
+            val linked = handOff()
+            val outside = File(context.filesDir, "outside.pdf").apply { writeBytes(PAYLOAD) }
+            linked.canonicalFile.delete()
+            Files.createSymbolicLink(linked.canonicalFile.toPath(), outside.toPath())
+            assertRejected(linked.uri)
+            outside.delete()
+        }
+
+    /** A removed copy is refused at once, even while a reader still holds its file open. */
+    @Test
+    fun removedOrWipedFileProviderCopyIsRejected() =
+        runBlocking<Unit> {
+            val held = materialize()
+            val heldUri = openAttachmentContentUri(context, held)!!
+            AttachmentPlaintextCache.protectPublicationFile(held)
+            try {
+                AttachmentPlaintextCache.deleteNowOrOnRelease(held)
+                assertTrue("the reader keeps the file for now", held.isFile)
+                assertRejected(heldUri)
+            } finally {
+                AttachmentPlaintextCache.unprotectPublicationFile(held)
+            }
+
+            val wiped = openAttachmentContentUri(context, materialize())!!
+            wipeSharedPlaintext(context, ACCOUNT) { area, failure -> throw AssertionError(area, failure) }
+            assertRejected(wiped)
+        }
+
+    /** Guessed tokens, neighbouring private files and altered URIs never reach a read. */
+    @Test
+    fun forgedAndNeighbouringOwnProviderUrisStayRejected() =
+        runBlocking<Unit> {
+            val handoff = handOff()
+            val document = materialize()
+            val copyUri = openAttachmentContentUri(context, document)!!
+            val neighbours = listOf("qr_card_1.png", "draft_source.pdf", "legacy.pdf", "account_x_document_1.pdf")
+            // The form File.createTempFile gave before: its random part can be predicted, so it proves nothing.
+            val predictable = listOf("message", "share").map { "account_${"a".repeat(64)}_${it}_1234567890.pdf" }
+            (neighbours + predictable).forEach { File(sharedDir, it).writeBytes(PAYLOAD) }
+            val handoffAuthority = attachmentHandoffAuthority(context)
+
+            (neighbours + predictable).forEach { name ->
+                assertRejected(Uri.parse("content://$fileAuthority/shared_media/$name"))
+            }
+            assertRejected(Uri.parse("content://$handoffAuthority/handoff/${"f".repeat(64)}/report.pdf"))
+            assertRejected(Uri.parse("content://$handoffAuthority/handoff/${handoff.token}/other.pdf"))
+            assertRejected(Uri.parse("content://0@$handoffAuthority${handoff.uri.encodedPath}"))
+            assertRejected(Uri.parse("content://0@$fileAuthority${copyUri.encodedPath}"))
+            assertRejected(Uri.parse("content://$fileAuthority/camera/${document.name}"))
+            assertRejected(Uri.parse("content://$fileAuthority/shared_media/..%2Fshared_media%2F${document.name}"))
+            assertRejected(copyUri.buildUpon().appendQueryParameter("other", "1").build())
+            assertRejected(Uri.parse("file://${document.absolutePath}"))
+        }
+
+    /** Registers one confined MDK handoff the way the coordinator does for a confirmed attachment. */
+    private fun handOff(): RegisteredAttachmentHandoff {
+        val file = writeHandoffFile()
+        return AttachmentHandoffRegistry.shared.register(
+            HandoffRegistrationRequest(
+                authority = attachmentHandoffAuthority(context),
+                leaseId = LEASE,
+                accountRef = ACCOUNT,
+                file = file,
+                displayName = "report.pdf",
+                verifiedMime = PDF,
+                declaredMediaType = PDF,
+                byteCount = file.length(),
+                verification = PDF_VERIFICATION,
+                allowedRoot = accountsRoot,
+            ),
+        )
+    }
+
+    /** Writes the attachment body where MDK puts a handoff. */
+    private fun writeHandoffFile(): File =
+        File(accountsRoot, "acct1/handoff/$LEASE/report.pdf").apply {
+            parentFile!!.mkdirs()
+            delete()
+            writeBytes(PAYLOAD)
+        }
+
+    /** Stages one PDF called [name] for the share sheet and returns the link the other app gets. */
+    private suspend fun shareSheetCopy(name: String): Uri =
+        stageMessageShareStreams(
+            context,
+            ACCOUNT,
+            messageShareAttachmentSources(emptyList(), listOf(PendingAttachment(PAYLOAD, PDF, name))),
+        ) { AttachmentPlaintext.Bytes(PAYLOAD) }
+            .streams
+            .single()
+            .uri
+
+    /** Publishes the viewer copy through the production document path. */
+    private suspend fun materialize(name: String = "report.pdf"): File =
+        materializeDocumentAttachmentSource(
+            context = context,
+            accountRef = ACCOUNT,
+            messageIdHex = MESSAGE,
+            attachmentIndex = 0,
+            reference =
+                MediaDownloadIntegrationFixture.reference(0).copy(
+                    mediaType = PDF,
+                    fileName = name,
+                    displayName = name,
+                ),
+        ) { AttachmentPlaintext.Bytes(PAYLOAD) }
+
+    /** Another app opens [uri] from our intent and shares that same URI back. */
+    private fun viewerShares(uri: Uri): ShareRequest {
+        val opened = attachmentOpenIntent(uri, PDF)
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = opened.type
+                putExtra(Intent.EXTRA_STREAM, opened.data)
+            }
+        return requireNotNull(parseShareRequest(send))
+    }
+
+    /** Fails unless [uri] is refused before anything is staged. */
+    private suspend fun assertRejected(uri: Uri) {
+        val imported = strictImporter().import(viewerShares(uri))
+        assertEquals("$uri", listOf(ShareImportError.Scheme), imported.payload.importErrors)
+        assertTrue(imported.payload.streamUris.isEmpty())
+    }
+
+    /** Fails unless [imported] holds one private copy in [files] with the PDF's bytes, type and [name]. */
+    private fun assertImported(
+        imported: ShareRequest,
+        name: String,
+        files: PrivateShareFiles = this.files,
+    ) {
+        assertEquals(emptyList<ShareImportError>(), imported.payload.importErrors)
+        val copy = imported.payload.streamUris.single()
+        assertTrue(files.owns(copy))
+        assertArrayEquals(PAYLOAD, files.resolve(copy)!!.readBytes())
+        val metadata = files.metadata(copy)!!
+        assertEquals(name, metadata.getString("name"))
+        assertEquals(PDF, metadata.getString("mime"))
+    }
+
+    /** The production admission rules, with provider callbacks that fail if one of our own URIs is ever resolved. */
+    private fun strictImporter() =
+        ShareFileImporter(
+            files,
+            { _, _ -> error("Must not query the app's own provider") },
+            { _, _ -> error("Must not open the app's own provider") },
+            isAppOwnedProvider = { ForeignContentSource.isAppOwned(context, it) },
+            trustedSource = { trustedSelfShareSource(context, it) },
+        )
+
+    /** Hands out one PDF body, as MDK does for a confirmed attachment. */
+    private class SingleHandoffGateway(
+        private val body: File,
+    ) : AttachmentHandoffGateway {
+        override suspend fun openMessageHandoff(
+            accountRef: String,
+            groupIdHex: String,
+            target: AttachmentLocalTargetFfi,
+            control: HandoffTransferControl,
+        ): AttachmentHandoffFfi =
+            AttachmentHandoffFfi(
+                lease = LEASE,
+                path = body.absolutePath,
+                byteCount = body.length().toULong(),
+                mediaType = PDF,
+                fileName = PDF_VERIFICATION.fileName,
+                verification = PDF_VERIFICATION,
+            )
+
+        override suspend fun openDraftHandoff(
+            accountRef: String,
+            revision: MessageDraftRevisionFfi,
+            attachmentId: String,
+            control: HandoffTransferControl,
+        ): AttachmentHandoffFfi? = null
+
+        override suspend fun releaseHandoff(lease: String) = Unit
+    }
+
+    private object InertControl : HandoffTransferControl {
+        override fun cancel() = Unit
+
+        override fun isCancelled(): Boolean = false
+
+        override fun processedBytes(): ULong = 0uL
+
+        override fun close() = Unit
+    }
+
+    private companion object {
+        const val ACCOUNT = "alice"
+        const val LEASE = "0123456789abcdef0123456789abcdef"
+        const val PDF = "application/pdf"
+        val MESSAGE = "11".repeat(32)
+        val PAYLOAD = "%PDF-1.7 lease agreement".encodeToByteArray()
+        val PDF_VERIFICATION =
+            AttachmentVerificationFfi(
+                kind = AttachmentKindFfi.PDF,
+                declaredMatch = AttachmentDeclaredMatchFfi.MATCHES,
+                declaredMediaType = PDF,
+                openClass = AttachmentOpenClassFfi.DOCUMENT,
+                fileName = "report.pdf",
+            )
+    }
+}

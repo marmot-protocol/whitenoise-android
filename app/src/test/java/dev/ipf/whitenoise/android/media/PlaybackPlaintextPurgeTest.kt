@@ -273,6 +273,33 @@ class PlaybackPlaintextPurgeTest {
         EphemeralPlaybackStore.forgetUnder(root)
     }
 
+    /** A removed file stays marked as removed until it is gone, and its queued deletion runs only once. */
+    @Test
+    fun aReleasedFileStaysRetiredUntilItsQueuedDeletionRuns() {
+        val queued = mutableListOf<Runnable>()
+        AttachmentPlaintextCache.purgeOnReleaseExecutor = Executor(queued::add)
+        val removed = file(voice, "removed.m4a")
+        AttachmentPlaintextCache.protectPublicationFile(removed)
+        AttachmentPlaintextCache.deleteNowOrOnRelease(removed)
+        AttachmentPlaintextCache.unprotectPublicationFile(removed)
+        val unheld = file(voice, "unheld.m4a")
+        scheduleDeleteCacheFileNowOrOnRelease(unheld)
+
+        listOf(removed, unheld).forEach {
+            assertTrue(it.exists())
+            assertTrue(AttachmentPlaintextCache.isRetired(it))
+        }
+        queued.forEach(Runnable::run)
+        listOf(removed, unheld).forEach {
+            assertFalse(it.exists())
+            assertFalse(AttachmentPlaintextCache.isRetired(it))
+        }
+
+        removed.writeBytes(byteArrayOf(2))
+        queued.forEach(Runnable::run)
+        assertTrue("a settled deletion must not remove a new file", removed.exists())
+    }
+
     private companion object {
         val HASH_A = "aa".repeat(32)
         val HASH_B = "bb".repeat(32)

@@ -6,7 +6,7 @@
       {
         "surface": "Media viewer video share uses outbound share chooser",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/media/MediaShareLaunch.kt",
-        "anchor": "OutboundShareStream(uri, mediaType.ifBlank { \"video/mp4\" })",
+        "anchor": "OutboundShareStream(uri, shareType)",
         "test_ids": [
           "MED-016"
         ]

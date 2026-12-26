@@ -19,8 +19,6 @@ import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.revokeSharedPlaintextGrant
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
-import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
@@ -57,6 +55,7 @@ internal suspend fun shareVideo(
 ): Result<Unit> =
     runCatchingCancellable {
         val token = bodyToken ?: throw AttachmentBodyRetiredException("shared attachment cleanup is in progress")
+        val shareType = mediaType.ifBlank { "video/mp4" }
         var stagedFile: java.io.File? = null
         try {
             val uri =
@@ -70,6 +69,7 @@ internal suspend fun shareVideo(
                             context,
                             source,
                             fileName,
+                            shareType,
                             accountRef,
                             messageIdHex,
                             ciphertextSha256,
@@ -86,7 +86,7 @@ internal suspend fun shareVideo(
             requireVideoMessageFenceCurrent(messageFence, messageIdHex, ciphertextSha256)
             launchOutboundShare(
                 context,
-                outboundShareIntent(null, listOf(OutboundShareStream(uri, mediaType.ifBlank { "video/mp4" }))),
+                outboundShareIntent(null, listOf(OutboundShareStream(uri, shareType))),
                 chooserTitle,
             ).getOrThrow()
         } catch (failure: Throwable) {
@@ -114,6 +114,7 @@ private fun stageSharedVideoFile(
     context: android.content.Context,
     source: java.io.File,
     fileName: String,
+    mediaType: String,
     accountRef: String,
     messageIdHex: String?,
     ciphertextSha256: String?,
@@ -122,14 +123,8 @@ private fun stageSharedVideoFile(
     attachmentIndex: Int,
     bodyToken: AttachmentBodyFence.Token,
 ): Pair<java.io.File, Uri> {
-    val dir = java.io.File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
     val safeName = MediaPipeline.safeDisplayName(fileName)
-    val file =
-        java.io.File.createTempFile(
-            "${sharedPlaintextPrefix(context, accountRef)}share_",
-            sharedPlaintextSuffix(safeName),
-            dir,
-        )
+    val file = createSharedAttachmentFile(context, accountRef, SharedAttachmentKind.Video, safeName, mediaType)
     try {
         writeSharedMediaFile(file, source)
         recordSharedMediaMessageFile(

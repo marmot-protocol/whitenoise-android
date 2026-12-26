@@ -12,7 +12,6 @@ import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.AttachmentPlaintextCache
-import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
@@ -22,8 +21,6 @@ import dev.ipf.whitenoise.android.media.forgetSharedMediaMessageFiles
 import dev.ipf.whitenoise.android.media.recordSharedMediaMessageFile
 import dev.ipf.whitenoise.android.media.retainUnlinkedSharedMediaFile
 import dev.ipf.whitenoise.android.media.scheduleSharedFileCleanup
-import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.share.OutboundShareStream
 import dev.ipf.whitenoise.android.share.launchOutboundShare
@@ -368,16 +365,11 @@ private suspend fun stageShareFile(
 ): OutboundShareStream {
     val job = currentCoroutineContext()[Job]
     return withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
-        check(directory.isDirectory) { "Unable to create outbound share cache" }
         val safeName = safeOutboundFileName(plaintext.verification?.exportFileName ?: source.fileName)
         val expectedBytes = plaintext.size
+        val mediaType = plaintext.verification?.exportMime ?: source.mediaType
         val file =
-            File.createTempFile(
-                "${sharedPlaintextPrefix(context, accountRef)}message_",
-                sharedPlaintextSuffix(safeName),
-                directory,
-            )
+            createSharedAttachmentFile(context, accountRef, SharedAttachmentKind.Message, safeName, mediaType)
         try {
             AttachmentPlaintextCache.requireEntryWithinLimit(file, expectedBytes)
             AttachmentPlaintextCache.protectPublicationFile(file)
@@ -404,7 +396,7 @@ private suspend fun stageShareFile(
             // `story.pdf` arrives as `story.pdf` rather than `message_…_story.pdf`.
             val authority = "${context.packageName}.fileprovider"
             val uri = FileProvider.getUriForFile(context, authority, file, safeName)
-            OutboundShareStream(uri, plaintext.verification?.exportMime ?: source.mediaType)
+            OutboundShareStream(uri, mediaType)
         } catch (failure: Throwable) {
             if (protectedFiles.remove(file)) AttachmentPlaintextCache.unprotectPublicationFile(file)
             runCatching { file.delete() }

@@ -91,6 +91,20 @@ class ShareImportStatusBehaviorTest {
         composeRule.onNodeWithText("Recipients").assertDoesNotExist()
     }
 
+    /** The refused-link message has its own next step, so the general advice shows only beside another error. */
+    @Test fun aRefusedLinkIsNotToldToShareAgain() {
+        var errors by mutableStateOf(listOf(ShareImportError.Scheme))
+        composeRule.setUiOtherContent {
+            val payload = SharePayload(null, emptyList(), null, true, errors, 1)
+            ShareImportStatus(false, null, ShareRequest(payload, shortcutId = null, requestId = "refused"), {}) { }
+        }
+        composeRule.onNodeWithText(text(R.string.share_import_scheme)).assertExists()
+        composeRule.onNodeWithText(text(R.string.share_import_recovery)).assertDoesNotExist()
+
+        errors = listOf(ShareImportError.Scheme, ShareImportError.Unreadable)
+        composeRule.onNodeWithText(text(R.string.share_import_recovery)).assertExists()
+    }
+
     /** A real import completion cannot dispose the accepted cancellation before its terminal frame. */
     @Test fun progressCancellationSurvivesImportCompletionDuringExit() {
         var importing by mutableStateOf(true)

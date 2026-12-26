@@ -8,7 +8,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.editor.InlineBodies
 import dev.ipf.whitenoise.android.media.editor.stagedPhotoAttachmentId
-import dev.ipf.whitenoise.android.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.media.withSharedPlaintextWrite
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
 import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
@@ -31,6 +30,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.openBoundedInputStream
 import dev.ipf.whitenoise.android.ui.conversation.media.prepareStagingDirectory
 import dev.ipf.whitenoise.android.ui.conversation.media.releaseUnadoptedStagedSources
 import dev.ipf.whitenoise.android.ui.conversation.media.runBoundedProviderRead
+import dev.ipf.whitenoise.android.ui.conversation.media.sharedPlaintextSuffix
 import dev.ipf.whitenoise.android.ui.conversation.media.usableSpaceFor
 import java.io.File
 import java.io.IOException

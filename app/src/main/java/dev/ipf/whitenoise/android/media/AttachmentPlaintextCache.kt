@@ -10,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executor
 
 /** Byte-bounded LRU janitor for decrypted attachment files. */
+@Suppress("TooManyFunctions") // Every operation shares the private per-directory lock and hold state.
 internal object AttachmentPlaintextCache {
     internal const val VOICE_MAX_DIRECTORY_BYTES: Long = 64L * 1024L * 1024L
     internal const val VIDEO_MAX_DIRECTORY_BYTES: Long = 128L * 1024L * 1024L
@@ -95,8 +96,8 @@ internal object AttachmentPlaintextCache {
         val path = file.absolutePath
         if (deleteOnLastRelease) purgeOnReleasePaths += path
         val remaining = activePublicationPathCounts.computeIfPresent(path) { _, count -> (count - 1).takeIf { it > 0 } }
-        if (remaining == null && purgeOnReleasePaths.remove(path)) {
-            purgeOnReleaseExecutor.execute { deleteNowOrOnRelease(file) }
+        if (remaining == null && path in purgeOnReleasePaths) {
+            purgeOnReleaseExecutor.execute { settleOwedDeletion(file) }
         }
     }
 
@@ -125,6 +126,19 @@ internal object AttachmentPlaintextCache {
                 EphemeralPlaybackStore.onFileDeleted(file)
             }
         }
+    }
+
+    /** Runs a queued deletion once. The mark stays until then, so [isRetired] stays true while the file exists. */
+    internal fun settleOwedDeletion(file: File) {
+        synchronized(trimLock(file.parentFile)) {
+            if (file.absolutePath in purgeOnReleasePaths) deleteNowOrOnRelease(file)
+        }
+    }
+
+    /** True from the moment [file] is removed until it is gone, including while a reader or writer still holds it. */
+    internal fun isRetired(file: File): Boolean {
+        val path = file.absolutePath
+        return synchronized(trimLock(file.parentFile)) { path in purgeOnReleasePaths }
     }
 
     /**
@@ -248,10 +262,8 @@ private val purgeOnReleasePaths = ConcurrentHashMap.newKeySet<String>()
 internal fun scheduleDeleteCacheFileNowOrOnRelease(file: File) {
     val path = file.absolutePath
     purgeOnReleasePaths += path
-    if (!activePublicationPathCounts.containsKey(path) && purgeOnReleasePaths.remove(path)) {
-        AttachmentPlaintextCache.purgeOnReleaseExecutor.execute {
-            AttachmentPlaintextCache.deleteNowOrOnRelease(file)
-        }
+    if (!activePublicationPathCounts.containsKey(path)) {
+        AttachmentPlaintextCache.purgeOnReleaseExecutor.execute { AttachmentPlaintextCache.settleOwedDeletion(file) }
     }
 }
 

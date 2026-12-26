@@ -123,7 +123,8 @@ internal fun documentHandoffExtension(
 
 private const val GENERIC_DOCUMENT_MIME = "application/octet-stream"
 
-private fun isDocumentExtension(candidate: String): Boolean {
+/** The one extension rule for generated document and share copies, used to write their names and to read them. */
+internal fun isDocumentExtension(candidate: String): Boolean {
     val bounded = candidate.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH
     return bounded && candidate.all(Char::isLetterOrDigit)
 }
