@@ -227,13 +227,13 @@ class RestoredForwardSourceCoverageTest {
     @Test
     fun anOpenMessagePickerClosesWhenItsTextSourceIsInvalidated() {
         val dropped = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "BeyondAnchor")
-        assertFalse("an invalidated source must close its picker", bubblePickerStaysOpen(dropped))
+        assertFalse("an invalidated source must close its picker", pickerStaysOpen(dropped))
     }
 
     /** Confirm in an open message picker re-reads the source, so an invalidation before recomposition refuses it. */
     @Test
     fun anOpenMessagePickerRefusesConfirmOnceItsSourceIsInvalidated() {
-        val (conversation, overlay) = openBubblePicker(timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT))
+        val (conversation, overlay) = picker(timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT))
         assertTrue(overlay.pickerVisible && overlay.canConfirm())
         conversation.timeline =
             conversation.timeline.map { item ->
@@ -247,7 +247,7 @@ class RestoredForwardSourceCoverageTest {
     @Test
     fun anOpenMessagePickerKeepsATextWhoseSendFailed() {
         val failed = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "local_publish_failed")
-        assertTrue("a failed send keeps its text forwardable", bubblePickerStaysOpen(failed))
+        assertTrue("a failed send keeps its text forwardable", pickerStaysOpen(failed))
     }
 
     /** Confirm refuses a text past its deadline in any picker, says it expired, and starts no forward. */
@@ -432,16 +432,13 @@ class RestoredForwardSourceCoverageTest {
     }
 
     /** Whether a text picker opened on a loaded [record] still shows. */
-    private fun bubblePickerStaysOpen(record: TimelineMessageRecordFfi): Boolean =
-        openBubblePicker(record).second.pickerVisible
+    private fun pickerStaysOpen(record: TimelineMessageRecordFfi) = picker(record).second.pickerVisible
 
-    /** Mounts the production bubble forward availability over a loaded [record] and opens a text picker on it. */
-    private fun openBubblePicker(
-        record: TimelineMessageRecordFfi,
-    ): Pair<ConversationController, MessageBubbleForwardOverlayState> {
-        val conversation = probeController(listOf(record)) { null }
-        composeRule.waitUntil(timeoutMillis = 5_000) { conversation.loadedRow(SOURCE_ID) != null }
-        val item = requireNotNull(conversation.loadedRow(SOURCE_ID))
+    /** Mounts the production bubble forward availability over a loaded [row] and opens a text picker on it. */
+    private fun picker(row: TimelineMessageRecordFfi): Pair<ConversationController, MessageBubbleForwardOverlayState> {
+        val conversation = probeController(listOf(row)) { null }
+        composeRule.waitUntil(timeoutMillis = 5_000) { conversation.row(SOURCE_ID) != null }
+        val item = requireNotNull(conversation.row(SOURCE_ID))
         var availability: MessageBubbleForwardAvailability? = null
         composeRule.setContent {
             availability =
@@ -462,8 +459,7 @@ class RestoredForwardSourceCoverageTest {
     }
 
     /** The loaded timeline row with [id], or null while it is outside the window. */
-    private fun ConversationController.loadedRow(id: String): TimelineMessage? =
-        timeline.firstOrNull { it.record.messageIdHex == id }
+    private fun ConversationController.row(id: String) = timeline.firstOrNull { it.record.messageIdHex == id }
 
     /** A signed-in conversation with [loaded] rows in its window, whose MDK one-message window answers [lookup]. */
     private fun probeController(
@@ -489,7 +485,10 @@ class RestoredForwardSourceCoverageTest {
     )
 
     /** The failure stage of this one-target session's only destination. */
-    private fun ForwardSession.onlyTargetStage(): ForwardFailureStage? = state.value.targets.single().failureStage
+    private fun ForwardSession.onlyTargetStage(): ForwardFailureStage? {
+        val target = state.value.targets.single()
+        return target.failureStage
+    }
 
     /** Fails a test on a native call it did not script. */
     private fun unexpected(name: String): Nothing = error("Unexpected Marmot call: $name")
@@ -524,7 +523,7 @@ class RestoredForwardSourceCoverageTest {
     /** An app state whose engine answers each call on [marmotIo] through [answer], by unmangled name and arguments. */
     private fun proxyAppState(
         marmotIo: CoroutineDispatcher = Dispatchers.IO,
-        answer: (name: String, arguments: Array<Any?>) -> Any?,
+        answer: (name: String, arguments: Array<out Any?>) -> Any?,
     ): WhiteNoiseAppState {
         val marmot =
             Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {

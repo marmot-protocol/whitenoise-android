@@ -7,12 +7,6 @@ import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
 import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.core.timelineInvalidationPresentation
 
-/** One text source's verdict and the disappearing deadline its row carries, when a row was read. */
-internal data class TextSourceCheck(
-    val outcome: ForwardOffWindowSourceOutcome,
-    val expiresAtSeconds: ULong? = null,
-)
-
 /**
  * True when [record] is gone for a text forward: deleted, or invalidated for any reason other than an unconfirmed
  * local publish. A failed send keeps its text, so it stays forwardable (#2794), and an unknown reason fails closed.

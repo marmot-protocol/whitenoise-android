@@ -57,6 +57,12 @@ internal enum class ForwardOffWindowSourceOutcome {
     Indeterminate,
 }
 
+/** One text source's verdict and the disappearing deadline its row carries, when a row was read. */
+internal data class TextSourceCheck(
+    val outcome: ForwardOffWindowSourceOutcome,
+    val expiresAtSeconds: ULong? = null,
+)
+
 /** Result of an indexed single-row lookup in MDK's group timeline. */
 internal sealed interface TimelineRecordLookupResult {
     data class Found(
