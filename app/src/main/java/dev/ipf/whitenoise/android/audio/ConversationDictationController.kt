@@ -233,8 +233,8 @@ internal class ConversationDictationController internal constructor(
     /** Recordings set aside for their chats, oldest first. Only a user decision or a lost origin destroys one. */
     internal val parkedRecoveries = mutableStateListOf<ParkedRecovery>()
 
-    /** The failed recording that [onRecoveryElsewhere] still has to mention, or null once that is settled. */
-    internal var unseenRecoverySessionId: Long? = null
+    /** The sessions whose failed recording [onRecoveryElsewhere] still has to mention. */
+    internal val unseenRecoverySessions = linkedSetOf<Long>()
     internal var draftTargetRemoved = false
     internal var recoveryTimeoutHandle: ConversationDictationTimeoutHandle? = null
     internal var recoveryDeadlineElapsedMillis: Long? = null

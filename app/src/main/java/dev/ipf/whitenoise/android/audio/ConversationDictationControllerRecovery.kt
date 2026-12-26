@@ -81,10 +81,19 @@ internal fun ConversationDictationController.holdsOnlyCopy(
     transcript: String,
 ): Boolean = transcript.isNotBlank() && !completion.draftRecovery.hasSavedTranscript(sessionId, target, transcript)
 
-/** Mentions the latest failed recording once, as soon as someone in front of the app can read it. */
+/** Discard on the card means the recording that the card offers, never one that waits its turn behind it. */
+internal fun ConversationDictationController.discardOfferedRecording() {
+    if (recoveryHandedToComposer) cancelSession()
+}
+
+/** Mentions every failed recording that still waits once, as soon as someone in front of the app can read it. */
 internal fun ConversationDictationController.mentionUnseenRecovery() {
-    val failed = (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == unseenRecoverySessionId }
-    if (failed == null || onRecoveryElsewhere(failed.target)) unseenRecoverySessionId = null
+    unseenRecoverySessions.removeAll { sessionId ->
+        val waiting =
+            (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == sessionId }
+                ?: parkedRecoveries.map { it.failure }.firstOrNull { it.sessionId == sessionId }
+        waiting == null || onRecoveryElsewhere(waiting.target)
+    }
 }
 
 /** Absence of a capture permits closure; an exception proves no such absence. */

@@ -49,9 +49,9 @@ internal class ConversationDictationFollowUpOwner {
     val pending: Pending?
         get() = queue.lastOrNull()
 
-    /** The next recording to promote. */
+    /** The next recording to promote, none while the queue is held. */
     val head: Pending?
-        get() = queue.firstOrNull()
+        get() = queue.firstOrNull().takeUnless { held }
 
     /** A queued Send whose conversation lost an earlier dictation must not send on its own. */
     var blockedSendSessionId: Long? = null
@@ -61,6 +61,9 @@ internal class ConversationDictationFollowUpOwner {
 
     /** Conversations where an earlier dictation in this chain ended without delivering. */
     val undelivered = mutableSetOf<ConversationDictationKey>()
+
+    /** True while an older recording takes the controller back, so that no waiting recording takes it in between. */
+    private var held = false
 
     val capturing: Boolean
         get() = queue.any { it.phase == Phase.Capturing }
@@ -83,6 +86,23 @@ internal class ConversationDictationFollowUpOwner {
     fun removeNewest() {
         queue = queue.dropLast(1)
         if (queue.isEmpty()) resetChain()
+    }
+
+    /** Runs [block] while every waiting recording keeps its place. */
+    fun <T> whileHeld(block: () -> T): T {
+        held = true
+        return try {
+            block()
+        } finally {
+            held = false
+        }
+    }
+
+    /** Puts [retried] ahead of the queue. The dictation it replaces did not arrive, which still holds back a Send. */
+    fun waitBehind(retried: ConversationDictationKey) {
+        if (queue.isEmpty()) return
+        drainingKey?.let { undelivered += it }
+        drainingKey = retried
     }
 
     fun resetChain() {

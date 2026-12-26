@@ -142,13 +142,16 @@ usable, and it needs no notification permission. An answered call, lost audio
 focus and a recorder failure end in the same place as unrecognized speech: known
 words are already in the draft and the recording waits. When the app is in front
 but another part of it is open, one top notice says that a recording waits in its
-original chat. When the app is not in front, that is said on the next return.
+original chat. When the app is not in front, that is said on the next return, once
+for every recording that still waits. The notice comes before the recording is set
+aside for a dictation that is already queued, so a queue does not swallow it.
 
 A new dictation never destroys a waiting recording. It sets the recording aside
 under its own chat, records at once and offers the older recording again
 afterwards. At most four recordings wait at a time. When there is no room, or a
 recording cannot be set aside because its text is not saved yet, the new dictation
-is refused and the waiting one is shown. Only a finished Retry, Discard, or the end
+is refused and the waiting one is shown. Retry on a recording that was set aside
+runs before dictations that are queued. Only a finished Retry, Discard, or the end
 of its account or chat removes a recording from a running app. Recordings that were set aside hold no
 foreground lease, so Android may still end the process and lose them.
 

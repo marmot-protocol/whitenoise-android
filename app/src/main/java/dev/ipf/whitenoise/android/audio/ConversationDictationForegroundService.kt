@@ -105,9 +105,9 @@ internal class ConversationDictationForegroundService(
             if (isStaleCompletionCommand(intent, controller)) return Service.START_NOT_STICKY
             if (isDictationCommandBlockedByDeviceLock(this, intent)) return Service.START_NOT_STICKY
             when (intent.action) {
-                ACTION_CANCEL, ACTION_DISCARD_RECOVERY -> controller.cancel()
+                ACTION_CANCEL -> controller.cancel()
+                ACTION_DISCARD_RECOVERY -> controller.discardOfferedRecording()
                 ACTION_PASTE -> controller.paste()
-                // Past the App Lock boundary the transcript stays in the draft instead of being sent, and says so.
                 ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else pasteUnsent(controller)
                 ACTION_RETRY_AUDIO -> controller.retryRetainedAudioIfAvailable()
             }

@@ -55,6 +55,22 @@ class ConversationDictationKeptRecordingCardTest {
         assertFalse(harness.conversationDictation.hasDurableSession)
     }
 
+    /** Discard on the card means the failed recording it names, not a newer dictation that waits behind it. */
+    @Test
+    fun discardMeansTheRecordingOnTheCard() {
+        keepRecording()
+        val controller = harness.conversationDictation
+        val behind = requireNotNull(controller.state.target).copy(groupIdHex = "another-chat")
+        val sealed = ConversationDictationFollowUpOwner.Phase.Sealed
+        controller.followUp.queue = listOf(ConversationDictationFollowUpOwner.Pending(99L, behind, sealed))
+        val discard = shadowOf(card().actions.last().actionIntent).savedIntent
+
+        service.onStartCommand(discard, 0, 2)
+
+        assertFalse(harness.platform.pendingCallerAudio)
+        assertFalse(controller.state is ConversationDictationState.Failed)
+    }
+
     /** A voice note recorded meanwhile covers the card, and ending it brings Retry and Discard back. */
     @Test
     fun endingAVoiceNoteBringsTheCardBack() {

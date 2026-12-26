@@ -189,7 +189,7 @@ open class ConversationDictationControllerHarness {
     }
 
     @Suppress("MaxLineLength")
-    internal class FakePlatform(
+    internal open class FakePlatform(
         var nativeUnblockSupported: Boolean = false,
         var providerPackage: String? = null,
         var providerSignerSha256: String? = null,

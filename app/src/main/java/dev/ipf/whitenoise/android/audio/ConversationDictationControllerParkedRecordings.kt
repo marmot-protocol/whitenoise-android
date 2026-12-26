@@ -91,13 +91,18 @@ internal fun ConversationDictationController.restoreParkedRecovery(
     val parked = parkedRecoveries.getOrNull(slot)
     if (parked == null || foregroundMicrophoneRequired) return false
     if (!runCatching { targetAvailable(parked.failure.target) }.getOrDefault(false)) return false
-    // The recording being retried frees one place, which a later failure still on screen can take.
+    // The recording being retried frees one place, which a later failure still on screen can take. A dictation that
+    // already waits its turn goes on after the retry, because either of them needs the controller.
     parkedRecoveries.removeAt(slot)
-    val restored = settleCurrentFailure() && runCatching(parked.audio::restore).getOrDefault(false)
+    val restored =
+        followUp.whileHeld { settleCurrentFailure() && runCatching(parked.audio::restore).getOrDefault(false) }
     if (!restored) {
         parkedRecoveries.add(slot.coerceAtMost(parkedRecoveries.size), parked)
+        promoteFollowUp(previousDelivered = false)
         return false
     }
+    val retried = parked.failure.target
+    followUp.waitBehind(ConversationDictationKey.from(retried.accountRef, retried.groupIdHex))
     draftTargetRemoved = false
     captureClosureGeneration += 1L
     notificationActionGeneration += 1L

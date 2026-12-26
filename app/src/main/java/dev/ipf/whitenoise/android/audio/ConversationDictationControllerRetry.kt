@@ -187,7 +187,8 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     state = failed
     notificationActionGeneration += 1L
     protectRetainedRecovery(failed)
-    unseenRecoverySessionId = sessionId
-    closeRecoveryCapture(failed, drainAlreadyExpired)
+    unseenRecoverySessions += sessionId
+    // Said first, because closing can set this recording aside for a dictation that already waits its turn.
     mentionUnseenRecovery()
+    closeRecoveryCapture(failed, drainAlreadyExpired)
 }

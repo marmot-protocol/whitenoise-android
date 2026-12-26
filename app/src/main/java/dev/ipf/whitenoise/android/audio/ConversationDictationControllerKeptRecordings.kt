@@ -95,6 +95,8 @@ internal fun ConversationDictationController.retryComposerAudio(access: Conversa
 internal fun ConversationDictationController.discardComposerAudio(access: ConversationDictationComposerAccess) {
     if (parkedRecoveries.any { it.isShownBy(access) }) {
         discardParkedRecordings { it.isShownBy(access) }
+        // The place it frees may be the one that a failed recording in front of the queue was waiting for.
+        (state as? ConversationDictationState.Failed)?.let { makeWayForFollowUp(it) }
     } else {
         composerRecovery(access)?.let { cancelSession() }
     }
