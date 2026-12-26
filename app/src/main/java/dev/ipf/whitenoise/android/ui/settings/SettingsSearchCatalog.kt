@@ -288,6 +288,13 @@ private fun privacySearchEntries(): List<SettingsSearchEntry> =
             summaryRes = R.string.default_disappearing_messages_detail,
         ),
         CatalogRow("diagnostics", R.string.diagnostics_improvements, "8"),
+        CatalogRow(
+            "network_proxy",
+            R.string.network_proxy_title,
+            "10",
+            summaryRes = R.string.network_proxy_search_summary,
+            aliasesRes = R.string.settings_search_alias_network_proxy,
+        ),
     )
 
 private fun speechSearchEntries(): List<SettingsSearchEntry> =

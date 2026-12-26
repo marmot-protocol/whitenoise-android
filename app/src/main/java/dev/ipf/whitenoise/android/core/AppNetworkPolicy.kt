@@ -142,6 +142,7 @@ internal object AppNetworkPolicy {
         testRouteOverride.set(null)
     }
 
+    /** Resolves the bound application context and storage root, failing closed if either is missing. */
     private fun resolveBoundRoute(): AppNetworkRoute {
         val context = appContext
         val root = rootPath
@@ -152,6 +153,7 @@ internal object AppNetworkPolicy {
         }
     }
 
+    /** Initializes native bindings and reads either the installed process route or the saved policy. */
     @Suppress("TooGenericExceptionCaught")
     private fun resolveRuntimeRoute(
         context: Context,
@@ -167,6 +169,7 @@ internal object AppNetworkPolicy {
         }
     }
 
+    /** Reads and caches MDK's process-installed network route, returning null before installation. */
     @Suppress("TooGenericExceptionCaught")
     private fun readInstalledRoute(): AppNetworkRoute? =
         installedRoute.get()
@@ -182,6 +185,7 @@ internal object AppNetworkPolicy {
                 AppNetworkRoute.FailClosed("installed_network_policy_invalid")
             }
 
+    /** Reads MDK's saved policy before any client opens, failing closed if the policy cannot be read. */
     @Suppress("TooGenericExceptionCaught")
     private fun loadPreClientRoute(root: String): AppNetworkRoute =
         try {
@@ -203,6 +207,7 @@ internal fun parseNumericIpLiteral(host: String): InetAddress? {
     }
 }
 
+/** Splits a `[ipv6]:port` string into its validated IPv6 host literal and port token. */
 private fun splitBracketedIpv6Endpoint(trimmed: String): Pair<String, String>? {
     val closeIndex = trimmed.indexOf(']')
     val validBrackets = closeIndex > 1 && closeIndex + 2 <= trimmed.length && trimmed[closeIndex + 1] == ':'
@@ -214,6 +219,7 @@ private fun splitBracketedIpv6Endpoint(trimmed: String): Pair<String, String>? {
     }
 }
 
+/** Splits an `ipv4:port` string into its validated IPv4 host literal and port token. */
 private fun splitIpv4Endpoint(trimmed: String): Pair<String, String>? {
     val colonIndex = trimmed.lastIndexOf(':')
     val singleColon = colonIndex > 0 && colonIndex == trimmed.indexOf(':')
@@ -225,21 +231,25 @@ private fun splitIpv4Endpoint(trimmed: String): Pair<String, String>? {
     }
 }
 
+/** Returns true when [host] is a canonical four-octet dotted-decimal IPv4 literal. */
 private fun isStrictIpv4Literal(host: String): Boolean {
     val parts = host.split('.')
     return parts.size == IPV4_PART_COUNT && parts.all(::isValidIpv4Octet)
 }
 
+/** Returns true when [part] is an IPv4 octet in 0..255 with no leading zeroes. */
 private fun isValidIpv4Octet(part: String): Boolean {
     val noLeadingZero = part.length == 1 || !part.startsWith('0')
     return part.isNotEmpty() && part.all(Char::isDigit) && noLeadingZero && part.toIntOrNull() in 0..MAX_OCTET
 }
 
+/** Returns true when [host] is an unzoned IPv6 literal parseable without DNS resolution. */
 private fun isStrictIpv6Literal(host: String): Boolean {
     val hasValidShape = host.isNotEmpty() && host.contains(':') && '%' !in host
     return hasValidShape && host.all(::isIpv6HostChar) && runCatching { InetAddress.getByName("[$host]") }.isSuccess
 }
 
+/** Returns true when [ch] is a valid character inside a bare IPv6 literal. */
 private fun isIpv6HostChar(ch: Char): Boolean {
     val isHex = ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F'
     return isHex || ch == ':' || ch == '.'

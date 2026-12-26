@@ -1,0 +1,291 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "NetworkProxyRestartCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "fun NetworkProxyRestartCallout(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxyModeGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "fun NetworkProxyModeGroup(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxyOrbotCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "fun NetworkProxyOrbotCard(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxyCustomFields",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "fun NetworkProxyCustomFields(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxyTestSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "fun NetworkProxyTestSection(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "setting:network_proxy_mode_direct",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_mode_direct",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:network_proxy_mode_tor_orbot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_mode_tor_orbot",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:network_proxy_mode_custom",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_mode_custom",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "setting:network_proxy_tor_dns_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_tor_dns_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_network_custom",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.explanation_privacy_network_custom",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_network_direct",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.explanation_privacy_network_direct",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_network_orbot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.explanation_privacy_network_orbot",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_network_tor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.explanation_privacy_network_tor",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_network_tor_dns",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.explanation_privacy_network_tor_dns",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_credentials_saved_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_credentials_saved_hint",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_endpoint_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_endpoint_hint",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_endpoint_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_endpoint_label",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_endpoint_placeholder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_endpoint_placeholder",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_get_orbot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_get_orbot",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_mode_custom_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_mode_custom_detail",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_mode_direct_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_mode_direct_detail",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_mode_tor_orbot_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_mode_tor_orbot_detail",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_open_orbot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_open_orbot",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_orbot_installed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_orbot_installed",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_orbot_not_installed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_orbot_not_installed",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_password_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_password_label",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_restart_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_restart_action",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_restart_detail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_restart_detail",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_restart_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_restart_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_restarting",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_restarting",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_summary_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_summary_off",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_test_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_test_action",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_testing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_testing",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_tor_dns_subtitle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_tor_dns_subtitle",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_username_label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.network_proxy_username_label",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

@@ -1,0 +1,41 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.network_proxy_error_invalid_policy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
+        "anchor": "R.string.network_proxy_error_invalid_policy",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
+        "anchor": "R.string.network_proxy_error_save_failed",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_save_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
+        "anchor": "R.string.network_proxy_error_save_unavailable",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_load_error",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyController.kt",
+        "anchor": "R.string.network_proxy_load_error",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

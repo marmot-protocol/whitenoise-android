@@ -421,6 +421,7 @@ object SafeHttpsGet {
  * result is wrapped in [SniPinnedSslSocket] because the platform HTTP stack
  * re-labels the socket with the URL host after this factory returns.
  */
+@Suppress("MissingUseCall") // Plain sockets transfer ownership to delegate.createSocket(..., autoClose = true).
 internal class SniPinningSslSocketFactory(
     private val delegate: SSLSocketFactory,
     private val hostname: String,
@@ -436,33 +437,30 @@ internal class SniPinningSslSocketFactory(
         autoClose: Boolean,
     ): Socket = pinned(delegate.createSocket(socket, hostname, port, autoClose))
 
-    // The host argument on the non-layering variants is the pinned URL's
-    // authority — the vetted IP literal, which the Socket constructors parse
-    // without a DNS query — so connect the plain socket there and layer TLS
-    // labeled with the real hostname on top.
+    // Non-layering variants route through AppProxySocketFactory so they honor MDK's proxy policy.
     override fun createSocket(
         host: String?,
         port: Int,
-    ): Socket = layered(Socket(host, port), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         host: String?,
         port: Int,
         localHost: InetAddress?,
         localPort: Int,
-    ): Socket = layered(Socket(host, port, localHost, localPort), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         host: InetAddress?,
         port: Int,
-    ): Socket = layered(Socket(host, port), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(host), port), port)
 
     override fun createSocket(
         address: InetAddress?,
         port: Int,
         localAddress: InetAddress?,
         localPort: Int,
-    ): Socket = layered(Socket(address, port, localAddress, localPort), port)
+    ): Socket = layered(AppProxySocketFactory().createSocket(requireNotNull(address), port), port)
 
     private fun layered(
         plain: Socket,

@@ -527,6 +527,14 @@
         "test_ids": [
           "NTF-046"
         ]
+      },
+      {
+        "surface": "string:notification_delivery_push_proxy_hint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NotificationsScreen.kt",
+        "anchor": "R.string.notification_delivery_push_proxy_hint",
+        "test_ids": [
+          "SEC-031"
+        ]
       }
     ],
     "source_coverage": [

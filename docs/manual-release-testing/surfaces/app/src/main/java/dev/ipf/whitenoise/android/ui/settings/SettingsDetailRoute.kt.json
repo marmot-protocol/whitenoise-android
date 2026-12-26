@@ -15,6 +15,14 @@
           "SET-082",
           "SET-083"
         ]
+      },
+      {
+        "surface": "PrivacySettingsDetailRoute",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsDetailRoute.kt",
+        "anchor": "fun PrivacySettingsDetailRoute(",
+        "test_ids": [
+          "SEC-031"
+        ]
       }
     ]
   },

@@ -1,7 +1,8 @@
 package dev.ipf.whitenoise.android.core
 
-import java.io.DataInputStream
+import java.io.EOFException
 import java.io.IOException
+import java.io.InputStream
 import java.net.IDN
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -68,7 +69,7 @@ internal object Socks5Client {
             val out = socket.getOutputStream()
             out.write(request)
             out.flush()
-            val resolved = readResolvedAddress(DataInputStream(socket.getInputStream()), asciiHost)
+            val resolved = readResolvedAddress(socket.getInputStream(), asciiHost)
             if (HostSafety.isPrivateOrLoopbackAddress(resolved)) {
                 throw UnknownHostException("Tor resolved a non-public address")
             }
@@ -92,7 +93,7 @@ internal object Socks5Client {
         try {
             performNoAuthHandshake(socket)
             sendConnectRequest(socket, targetIp, targetPort)
-            readConnectReply(DataInputStream(socket.getInputStream()))
+            readConnectReply(socket.getInputStream())
         } catch (error: IOException) {
             runCatching { socket.close() }
             throw error
@@ -103,6 +104,7 @@ internal object Socks5Client {
         }
     }
 
+    /** Validates that [targetAddress] carries a resolved IP literal and a valid nonzero port. */
     private fun validateTunnelTarget(targetAddress: InetSocketAddress): Pair<InetAddress, Int> {
         val targetIp = targetAddress.address
         val targetPort = targetAddress.port
@@ -112,6 +114,7 @@ internal object Socks5Client {
         return targetIp to targetPort
     }
 
+    /** Normalizes [hostname] into a strict ASCII domain suitable for Tor's `RESOLVE` request. */
     private fun normalizeHostForResolve(hostname: String): String {
         val trimmed = hostname.trim().trimEnd('.')
         val ascii =
@@ -122,18 +125,20 @@ internal object Socks5Client {
         return ascii ?: throw UnknownHostException("Invalid hostname for Tor resolution")
     }
 
+    /** Negotiates the RFC 1928 no-authentication handshake on [socket]. */
     private fun performNoAuthHandshake(socket: Socket) {
         val out = socket.getOutputStream()
         out.write(byteArrayOf(SOCKS_VERSION, 0x01, AUTH_NONE))
         out.flush()
-        val input = DataInputStream(socket.getInputStream())
-        val version = input.readByte()
-        val method = input.readByte()
+        val input = socket.getInputStream()
+        val version = readExactByte(input)
+        val method = readExactByte(input)
         if (version != SOCKS_VERSION || method != AUTH_NONE) {
             throw IOException("SOCKS5 proxy rejected no-auth handshake (ver=$version method=$method)")
         }
     }
 
+    /** Sends an RFC 1928 `CONNECT` request targeting the numeric [address] and [port]. */
     private fun sendConnectRequest(
         socket: Socket,
         address: InetAddress,
@@ -158,32 +163,34 @@ internal object Socks5Client {
         out.flush()
     }
 
+    /** Reads and decodes the IPv4 or IPv6 address returned by Tor's `RESOLVE` (`0xF0`) command. */
     private fun readResolvedAddress(
-        input: DataInputStream,
+        input: InputStream,
         hostname: String,
     ): InetAddress {
-        val version = input.readByte()
-        val reply = input.readByte()
-        input.readByte() // RSV
-        val atyp = input.readByte()
+        val version = readExactByte(input)
+        val reply = readExactByte(input)
+        readExactByte(input) // RSV
+        val atyp = readExactByte(input)
         if (version != SOCKS_VERSION || reply != REPLY_SUCCEEDED) {
             throw UnknownHostException("Tor SOCKS5 RESOLVE failed (reply=$reply)")
         }
         val rawBytes =
             when (atyp) {
-                ATYP_IPV4 -> ByteArray(IPV4_BYTES).also(input::readFully)
-                ATYP_IPV6 -> ByteArray(IPV6_BYTES).also(input::readFully)
+                ATYP_IPV4 -> readExactBytes(input, IPV4_BYTES)
+                ATYP_IPV6 -> readExactBytes(input, IPV6_BYTES)
                 else -> throw UnknownHostException("Tor SOCKS5 RESOLVE returned unsupported address type $atyp")
             }
-        input.readShort() // bound port (ignored by RESOLVE)
+        readExactBytes(input, PORT_BYTES) // bound port (ignored by RESOLVE)
         return InetAddress.getByAddress(hostname, rawBytes)
     }
 
-    private fun readConnectReply(input: DataInputStream) {
-        val version = input.readByte()
-        val reply = input.readByte()
-        input.readByte() // RSV
-        val atyp = input.readByte()
+    /** Validates the RFC 1928 `CONNECT` reply header and drains the trailing bound address bytes. */
+    private fun readConnectReply(input: InputStream) {
+        val version = readExactByte(input)
+        val reply = readExactByte(input)
+        readExactByte(input) // RSV
+        val atyp = readExactByte(input)
         if (version != SOCKS_VERSION || reply != REPLY_SUCCEEDED) {
             throw IOException("SOCKS5 CONNECT failed (reply=$reply)")
         }
@@ -191,10 +198,32 @@ internal object Socks5Client {
             when (atyp) {
                 ATYP_IPV4 -> IPV4_BYTES
                 ATYP_IPV6 -> IPV6_BYTES
-                ATYP_DOMAIN -> input.readUnsignedByte()
+                ATYP_DOMAIN -> readExactByte(input).toInt() and BYTE_MASK
                 else -> throw IOException("SOCKS5 CONNECT returned unsupported address type $atyp")
             }
-        input.readFully(ByteArray(boundLength + PORT_BYTES))
+        readExactBytes(input, boundLength + PORT_BYTES)
+    }
+
+    /** Reads exactly one byte from [input] or throws [EOFException] on premature stream close. */
+    private fun readExactByte(input: InputStream): Byte {
+        val value = input.read()
+        if (value < 0) throw EOFException("Unexpected EOF from SOCKS5 proxy")
+        return value.toByte()
+    }
+
+    /** Reads exactly [count] bytes from [input] or throws [EOFException] on premature stream close. */
+    private fun readExactBytes(
+        input: InputStream,
+        count: Int,
+    ): ByteArray {
+        val buffer = ByteArray(count)
+        var offset = 0
+        while (offset < count) {
+            val read = input.read(buffer, offset, count - offset)
+            if (read < 0) throw EOFException("Unexpected EOF from SOCKS5 proxy")
+            offset += read
+        }
+        return buffer
     }
 }
 
@@ -202,10 +231,12 @@ internal object Socks5Client {
 internal class Socks5TunnelSocket(
     private val proxyAddress: InetSocketAddress,
 ) : Socket() {
+    /** Connects this socket to [endpoint] through the configured SOCKS5 proxy using the default timeout. */
     override fun connect(endpoint: SocketAddress) {
         connect(endpoint, Socks5Client.DEFAULT_TIMEOUT_MS)
     }
 
+    /** Connects this socket to [endpoint] through the configured SOCKS5 proxy within [timeout] ms. */
     override fun connect(
         endpoint: SocketAddress,
         timeout: Int,

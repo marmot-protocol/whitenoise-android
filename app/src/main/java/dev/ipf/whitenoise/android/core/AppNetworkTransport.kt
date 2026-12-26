@@ -37,12 +37,14 @@ internal object AppNetworkTransport {
         return requirePublicAddresses(addresses)
     }
 
+    /** Rejects private, loopback, or local-only hosts before performing any resolution. */
     private fun requirePublicHost(host: String) {
         if (HostSafety.isPrivateOrLoopbackHost(host)) {
             throw UnknownHostException("Refusing private or loopback host")
         }
     }
 
+    /** Returns the active route or throws [ProxyRouteBlockedException] when policy fails closed. */
     private fun requireAllowedRoute(): AppNetworkRoute {
         val route = AppNetworkPolicy.currentRoute()
         if (route is AppNetworkRoute.FailClosed) {
@@ -51,6 +53,7 @@ internal object AppNetworkTransport {
         return route
     }
 
+    /** Resolves [host] via Tor `RESOLVE` when Tor egress is active, otherwise via [localResolver]. */
     private fun resolveByRoute(
         route: AppNetworkRoute,
         host: String,
@@ -62,6 +65,7 @@ internal object AppNetworkTransport {
             localResolver(host)
         }
 
+    /** Rejects empty results or any resolved private, link-local, or loopback IP address. */
     private fun requirePublicAddresses(addresses: Array<InetAddress>): Array<InetAddress> {
         if (addresses.isEmpty() || addresses.any(HostSafety::isPrivateOrLoopbackAddress)) {
             throw UnknownHostException("Refusing non-public resolved address")
@@ -86,6 +90,7 @@ internal object AppNetworkTransport {
 internal class AppProxyDns(
     private val localDns: Dns = Dns.SYSTEM,
 ) : Dns {
+    /** Resolves [hostname] under [AppNetworkPolicy], wrapping blocked-route errors as [UnknownHostException]. */
     override fun lookup(hostname: String): List<InetAddress> =
         try {
             AppNetworkTransport
@@ -104,6 +109,7 @@ internal class AppProxyDns(
 internal class AppProxySocketFactory(
     private val directFactory: SocketFactory = getDefault(),
 ) : SocketFactory() {
+    /** Creates an unconnected socket configured for the active network route. */
     override fun createSocket(): Socket =
         when (val route = AppNetworkPolicy.currentRoute()) {
             AppNetworkRoute.Direct -> directFactory.createSocket()
@@ -112,11 +118,13 @@ internal class AppProxySocketFactory(
                 throw ProxyRouteBlockedException("Socket creation blocked by policy: ${route.reason}")
         }
 
+    /** Resolves [host] under [AppNetworkPolicy] and connects a policy-enforced socket to [port]. */
     override fun createSocket(
         host: String,
         port: Int,
     ): Socket = connectThroughPolicy(InetSocketAddress(AppNetworkTransport.resolveHost(host).first(), port))
 
+    /** Resolves [host] under [AppNetworkPolicy] and connects a policy-enforced socket to [port]. */
     override fun createSocket(
         host: String,
         port: Int,
@@ -124,11 +132,13 @@ internal class AppProxySocketFactory(
         localPort: Int,
     ): Socket = connectThroughPolicy(InetSocketAddress(AppNetworkTransport.resolveHost(host).first(), port))
 
+    /** Connects a policy-enforced socket directly to the resolved [host] and [port]. */
     override fun createSocket(
         host: InetAddress,
         port: Int,
     ): Socket = connectThroughPolicy(InetSocketAddress(host, port))
 
+    /** Connects a policy-enforced socket directly to the resolved [address] and [port]. */
     override fun createSocket(
         address: InetAddress,
         port: Int,
@@ -136,6 +146,7 @@ internal class AppProxySocketFactory(
         localPort: Int,
     ): Socket = connectThroughPolicy(InetSocketAddress(address, port))
 
+    /** Connects a freshly created policy socket to [target], closing it cleanly on any I/O failure. */
     private fun connectThroughPolicy(target: InetSocketAddress): Socket {
         val socket = createSocket()
         return try {

@@ -38,20 +38,23 @@ internal const val WIPE_WHEN_UNLINKED_TAG = "privacy.wipe_when_unlinked"
  * Diagnostics & Improvements link with a truthful one-word summary. Screen security stays one combined control
  * because the app owns one secure-window flag (D05).
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 internal fun DevicePrivacyScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
     onOpenBlockedUsers: () -> Unit = {},
+    onOpenNetworkProxy: () -> Unit = {},
     credentialAvailableOverride: Boolean? = null,
     appLockChallenge: RawKeyExportAuthentication? = null,
     quantumSafeReady: Boolean = rememberQuantumSafeReady(appState, appState.activeAccountRef),
+    networkProxySummaryOverride: Int? = null,
 ) {
     val context = LocalContext.current
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.PRIVACY) }
     refreshDevicePrivacyOnEntry(appState)
+    val networkProxySummaryRes = rememberNetworkProxySummaryRes(appState, networkProxySummaryOverride)
     val secure = credentialAvailableOverride ?: appState.appLock.credentialAvailable
     val authenticationEnabled = secure && appState.appLock.required
     val effectiveAppLockChallenge = rememberDevicePrivacyAppLockChallenge(appState, appLockChallenge)
@@ -59,15 +62,12 @@ internal fun DevicePrivacyScreen(
     var wipeWhenUnlinked by remember { mutableStateOf(appState.wipeWhenUnlinked) }
     var defaultDisappearingPicker by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
     val defaultDisappearingDurations by appState.defaultDisappearingMessagesPreferences.durations.collectAsState()
-    val activeAccountRef = appState.activeAccountRef
     val defaultDisappearingSeconds =
         appState.defaultDisappearingMessagesPreferences.durationFor(
-            accountRef = activeAccountRef,
-            snapshot = defaultDisappearingDurations,
+            appState.activeAccountRef,
+            defaultDisappearingDurations,
         )
-    LaunchedEffect(authenticationEnabled) {
-        if (!authenticationEnabled) autoLockPicker = false
-    }
+    LaunchedEffect(authenticationEnabled) { if (!authenticationEnabled) autoLockPicker = false }
     val delayLabels = AppLockDelay.entries.associateWith { stringResource(it.labelRes) }
     SettingsScaffold(title = stringResource(R.string.settings_privacy_security), onBack = onBack) {
         SettingsList {
@@ -139,9 +139,11 @@ internal fun DevicePrivacyScreen(
             devicePrivacyBlockedUsersSection(appState, onOpenBlockedUsers)
             devicePrivacyMessageAndDiagnosticsSections(
                 appState = appState,
-                activeAccountRef = activeAccountRef,
+                activeAccountRef = appState.activeAccountRef,
                 defaultDisappearingSeconds = defaultDisappearingSeconds,
+                networkProxySummaryRes = networkProxySummaryRes,
                 onOpenDefaultDisappearing = { defaultDisappearingPicker = true },
+                onOpenNetworkProxy = onOpenNetworkProxy,
                 onOpenDiagnostics = onOpenDiagnostics,
             )
             if (quantumSafeReady) {
@@ -176,7 +178,7 @@ internal fun DevicePrivacyScreen(
             explainer = stringResource(R.string.default_disappearing_messages_picker_detail),
             onDismiss = { defaultDisappearingPicker = false },
             onPick = { seconds ->
-                appState.setDefaultDisappearingMessagesSeconds(seconds = seconds, accountRef = activeAccountRef)
+                appState.setDefaultDisappearingMessagesSeconds(seconds, appState.activeAccountRef)
                 defaultDisappearingPicker = false
             },
         )
@@ -266,12 +268,15 @@ private fun LazyListScope.devicePrivacyBlockedUsersSection(
     }
 }
 
-/** Default disappearing timer and diagnostics sections of [DevicePrivacyScreen]. */
+/** Network, default disappearing timer, and diagnostics sections of [DevicePrivacyScreen]. */
+@Suppress("LongParameterList")
 private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
     appState: WhiteNoiseAppState,
     activeAccountRef: String?,
     defaultDisappearingSeconds: Long,
+    networkProxySummaryRes: Int,
     onOpenDefaultDisappearing: () -> Unit,
+    onOpenNetworkProxy: () -> Unit,
     onOpenDiagnostics: () -> Unit,
 ) {
     val summary =
@@ -279,6 +284,20 @@ private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
             usageGranted = appState.diagnostics.granted,
             auditLogsEnabled = appState.auditLogSettings?.enabled == true,
         )
+    item(key = "search.DevicePrivacy.9") { SettingsSection(stringResource(R.string.network_proxy_section_network)) }
+    item(key = "search.DevicePrivacy.10") {
+        SettingsGroup(modifier = Modifier.testTag("privacy.network_proxy.group")) {
+            linkRow(
+                "network_proxy",
+                R.string.network_proxy_title,
+                onOpenNetworkProxy,
+                iconRes = R.drawable.ic_dns,
+                explanationRes = R.string.explanation_privacy_network_proxy,
+                value = { stringResource(networkProxySummaryRes) },
+                routeKey = SettingsDetail.NetworkProxy,
+            )
+        }
+    }
     item(key = "search.DevicePrivacy.5") { SettingsSection(stringResource(R.string.message_privacy)) }
     item(key = "search.DevicePrivacy.6") {
         SettingsGroup(modifier = Modifier.testTag("privacy.default_disappearing.group")) {

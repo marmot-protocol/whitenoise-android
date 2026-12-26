@@ -1065,10 +1065,10 @@
     <string name="relay_imported_issue_title">Relay address needs attention</string>
     <string name="relay_imported_issue_detail">An imported relay isn’t a secure wss:// address. Remove it or add a secure one. Its roles were kept.</string>
     <string name="relay_needs_attention">Needs attention</string>
-    <string name="relay_onion_issue_title">Onion relay needs Tor</string>
-    <string name="relay_onion_issue_detail">An imported .onion relay needs Tor, which White Noise doesn’t use, so it’s skipped. Editing here republishes the lists without it.</string>
-    <string name="relay_onion_needs_tor">Needs Tor</string>
-    <string name="relay_onion_add_error">Onion relays need Tor, which White Noise doesn’t connect through.</string>
+    <string name="relay_onion_issue_title">Onion relay unsupported</string>
+    <string name="relay_onion_issue_detail">An imported .onion relay isn’t supported yet, even with a Tor proxy, so it’s skipped. Editing here republishes the lists without it.</string>
+    <string name="relay_onion_needs_tor">Unsupported</string>
+    <string name="relay_onion_add_error">Onion relays aren’t supported yet, even when routing through Tor.</string>
     <string name="relay_unusable_issue_title">Relay address can’t be used</string>
     <string name="relay_unusable_issue_detail">An imported relay address is invalid or unusable. Remove it or add a valid wss:// one.</string>
     <string name="relay_unusable_address">Can’t be used</string>
@@ -3347,5 +3347,67 @@
         <item quantity="one">%d person</item>
         <item quantity="other">%d people</item>
     </plurals>
+    <string name="network_proxy_section_network">Network</string>
+    <string name="network_proxy_title">Network &amp; proxy</string>
+    <string name="network_proxy_search_summary">Route traffic through Tor (Orbot) or a SOCKS5 proxy</string>
+    <string name="settings_search_alias_network_proxy">tor orbot socks5 proxy</string>
+    <string name="network_proxy_summary_off">Off</string>
+    <string name="network_proxy_summary_tor" translatable="false">Tor</string>
+    <string name="network_proxy_summary_socks5" translatable="false">SOCKS5</string>
+    <string name="network_proxy_summary_restart">Restart needed</string>
+    <string name="network_proxy_section_connection">Connection</string>
+    <string name="network_proxy_section_details">Proxy details</string>
+    <string name="network_proxy_mode_direct">Direct</string>
+    <string name="network_proxy_mode_direct_detail">Connect directly without a proxy</string>
+    <string name="network_proxy_mode_tor_orbot" translatable="false">Tor (Orbot)</string>
+    <string name="network_proxy_mode_tor_orbot_detail">127.0.0.1:9050 with Tor DNS</string>
+    <string name="network_proxy_mode_custom">Custom SOCKS5</string>
+    <string name="network_proxy_mode_custom_detail">Use a local or LAN SOCKS5 proxy</string>
+    <string name="network_proxy_open_orbot">Open Orbot</string>
+    <string name="network_proxy_get_orbot">Get Orbot</string>
+    <string name="network_proxy_orbot_installed">Orbot is installed on this device</string>
+    <string name="network_proxy_orbot_not_installed">Install Orbot to route traffic through Tor</string>
+    <string name="network_proxy_endpoint_label">Proxy address</string>
+    <string name="network_proxy_endpoint_placeholder" translatable="false">127.0.0.1:1080</string>
+    <string name="network_proxy_endpoint_hint">Numeric IP and port, such as 127.0.0.1:1080</string>
+    <string name="network_proxy_username_label">Username (optional)</string>
+    <string name="network_proxy_password_label">Password (optional)</string>
+    <string name="network_proxy_credentials_saved_hint">Credentials are saved. Re-enter both to keep or change them.</string>
+    <string name="network_proxy_tor_dns_title">Use Tor DNS</string>
+    <string name="network_proxy_tor_dns_subtitle">Resolve hostnames through Tor instead of locally</string>
+    <string name="network_proxy_test_action">Test connection</string>
+    <string name="network_proxy_testing">Testing…</string>
+    <string name="network_proxy_saving">Saving…</string>
+    <string name="network_proxy_saved_active">Network setting saved and active.</string>
+    <string name="network_proxy_restart_title">Restart required</string>
+    <string name="network_proxy_restart_detail">Restart White Noise to apply your saved network setting.</string>
+    <string name="network_proxy_restart_action">Restart White Noise</string>
+    <string name="network_proxy_restarting">Restarting…</string>
+    <string name="network_proxy_onion_note">.onion relays aren’t supported yet.</string>
+    <string name="network_proxy_load_error">Couldn’t read the saved network setting.</string>
+    <string name="network_proxy_check_off">Direct mode doesn’t use a proxy.</string>
+    <string name="network_proxy_check_invalid">Check the proxy address and credentials.</string>
+    <string name="network_proxy_check_tor">Connected through Tor.</string>
+    <string name="network_proxy_check_not_tor">Proxy reached, but egress isn’t Tor.</string>
+    <string name="network_proxy_check_unreachable">Proxy unreachable. Make sure it’s running.</string>
+    <string name="network_proxy_check_timeout">Connection timed out.</string>
+    <string name="network_proxy_check_invalid_response">Proxy returned an unexpected response.</string>
+    <string name="network_proxy_error_invalid_endpoint">Enter a numeric IP address and port (for example 127.0.0.1:9050).</string>
+    <string name="network_proxy_error_credentials_pair">Enter both a username and a password, or leave both empty.</string>
+    <string name="network_proxy_error_credentials_invalid">Credentials contain unsupported characters.</string>
+    <string name="network_proxy_error_credentials_length">Username and password are too long.</string>
+    <string name="network_proxy_error_invalid_policy">Check the proxy address and credentials.</string>
+    <string name="network_proxy_error_save_unavailable">Couldn’t save proxy credentials to device storage.</string>
+    <string name="network_proxy_error_save_failed">Couldn’t save network setting.</string>
+    <string name="network_proxy_startup_failure_message">White Noise couldn’t load your saved proxy setting, so startup stopped to avoid bypassing your proxy.</string>
+    <string name="network_proxy_startup_switch_direct">Switch to direct &amp; retry</string>
+    <string name="network_proxy_startup_switching_direct">Switching…</string>
+    <string name="notification_delivery_push_proxy_hint">Push notifications use Google Play Services outside your proxy. Switch to Local notifications for extra privacy.</string>
+    <string name="explanation_privacy_network_proxy">Route White Noise connections through Tor (Orbot) or a SOCKS5 proxy without falling back to a direct connection.</string>
+    <string name="explanation_privacy_network_direct">Connect directly to relays and services using the device’s normal network.</string>
+    <string name="explanation_privacy_network_tor">Require all connections to pass through Orbot’s local Tor SOCKS5 proxy on 127.0.0.1:9050 with Tor DNS.</string>
+    <string name="explanation_privacy_network_custom">Require all connections to pass through a SOCKS5 proxy at a numeric IP address and port.</string>
+    <string name="explanation_privacy_network_orbot">Opens Orbot if it’s installed, or opens orbot.app in your browser to install it.</string>
+    <string name="explanation_privacy_network_tor_dns">Asks the proxy to resolve hostnames over Tor so DNS lookups don’t leave your device directly.</string>
 </resources>
 

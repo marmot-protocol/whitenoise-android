@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import android.util.Log
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.DiagnosticFormatter
@@ -126,13 +127,32 @@ internal inline fun <T> observePushState(read: () -> T): T? =
 
 /** Adds host stage attribution after an exception has unwound without retaining its sensitive text. */
 internal fun bootstrapFailure(error: Throwable): ErrorPresentation =
-    if (error is AccountWipeCleanupPending) {
-        privacySafeErrorPresentation(
-            "ACCOUNT_WIPE_CLEANUP",
-            error,
-            message = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
-            startupDetail = StartupDiagnostics.failureDetail(),
-        )
-    } else {
-        privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
+    when {
+        error is AccountWipeCleanupPending ->
+            privacySafeErrorPresentation(
+                "ACCOUNT_WIPE_CLEANUP",
+                error,
+                message = AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete),
+                startupDetail = StartupDiagnostics.failureDetail(),
+            )
+        error.isNetworkPolicyStartupFailure() ->
+            privacySafeErrorPresentation(
+                "NETWORK_POLICY_UNAVAILABLE",
+                error,
+                message = AppText.Resource(R.string.network_proxy_startup_failure_message),
+                startupDetail = StartupDiagnostics.failureDetail(),
+            ).copy(networkPolicyRecovery = true)
+        else ->
+            privacySafeErrorPresentation("APP_BOOTSTRAP", error, startupDetail = StartupDiagnostics.failureDetail())
     }
+
+/** True when startup failed because the saved installation network policy could not be loaded or applied. */
+internal fun Throwable.isNetworkPolicyStartupFailure(): Boolean =
+    generateSequence(this) { current -> current.cause?.takeUnless { it === current } }
+        .take(NETWORK_POLICY_CAUSE_DEPTH)
+        .any { cause ->
+            cause is MarmotKitException.NetworkPolicyUnavailable ||
+                cause is MarmotKitException.InvalidNetworkPolicy
+        }
+
+private const val NETWORK_POLICY_CAUSE_DEPTH = 8

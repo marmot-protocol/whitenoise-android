@@ -64,7 +64,7 @@ import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
-import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.StartupLocalProjectionScreen
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
@@ -660,8 +660,9 @@ internal fun WhiteNoiseApp(
                                         WarmResumeRenderedSurface.Error,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            StartupFailureScreen(
+                                            StartupFailureRoute(
                                                 title = stringResource(R.string.white_noise_couldnt_start),
+                                                appState = appState,
                                                 error = phase.error,
                                                 onShareDiagnostics =
                                                     if (StartupDiagnostics.enabled) {
@@ -680,7 +681,6 @@ internal fun WhiteNoiseApp(
                                                     } else {
                                                         null
                                                     },
-                                                onRetry = { scope.launch { appState.retryBootstrap() } },
                                             )
                                         }
                                     }

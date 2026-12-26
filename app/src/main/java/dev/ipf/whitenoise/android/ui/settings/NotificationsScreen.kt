@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -22,6 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
+import dev.ipf.whitenoise.android.core.AppNetworkRoute
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.notifications.NotificationBatteryPolicy
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -42,6 +45,8 @@ import dev.ipf.whitenoise.android.ui.group.notificationChannelIcon
 import dev.ipf.whitenoise.android.ui.group.notificationChannelTitle
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Refreshes Android permission, battery policy, push capability and local settings now and on subsequent resumes. */
 @Composable
@@ -223,16 +228,20 @@ internal fun NotificationSoundsScreen(
 }
 
 /** Delivery method (push or local) plus the Android permission and battery controls that affect it. */
+@Suppress("LongMethod")
 @Composable
 internal fun NotificationDeliveryScreen(
     appState: WhiteNoiseAppState,
     onBack: () -> Unit,
+    proxyActiveOverride: Boolean? = null,
 ) {
     val context = LocalContext.current
     NotificationStateRefresh(appState)
     val permissionGranted = appState.localNotificationPermissionGranted
     val hasAccount = appState.activeAccountRef != null
     val capability = appState.notificationDelivery.observedNativePushCapabilityOrNull()
+    val selectedMode = appState.notificationDeliveryMode()
+    val proxyActive = rememberNotificationProxyActive(appState.runtimeGeneration, proxyActiveOverride)
 
     SettingsScaffold(title = stringResource(R.string.notification_delivery_battery), onBack = onBack) {
         SettingsList {
@@ -242,13 +251,21 @@ internal fun NotificationDeliveryScreen(
             item(key = "search.NotificationDelivery.1") { SettingsSection(stringResource(R.string.delivery)) }
             item(key = "search.NotificationDelivery.2") {
                 NotificationDeliverySelector(
-                    selectedMode = appState.notificationDeliveryMode(),
+                    selectedMode = selectedMode,
                     destination = SettingsDetail.NotificationDelivery,
                     capability = capability,
                     enabled = hasAccount && permissionGranted && !appState.notificationDeliveryModeBusy,
                     localStalled = appState.notificationDelivery.backgroundConnectionStalled,
                     onSelect = { mode -> appState.launchMutation { appState.setNotificationDeliveryMode(mode) } },
                 )
+            }
+            if (selectedMode == NotificationDeliveryMode.Fcm && proxyActive) {
+                item(key = "search.NotificationDelivery.proxy_hint") {
+                    SettingsExplainer(
+                        text = stringResource(R.string.notification_delivery_push_proxy_hint),
+                        modifier = Modifier.testTag("notification-delivery.proxy-hint"),
+                    )
+                }
             }
             if (
                 appState.pushStorageRecovery != PushStorageRecovery.Checking &&
@@ -287,6 +304,21 @@ internal fun NotificationDeliveryScreen(
             }
         }
     }
+}
+
+/** Reads whether a required proxy is active off-main unless [override] is supplied by a test. */
+@Composable
+private fun rememberNotificationProxyActive(
+    runtimeGeneration: Int,
+    override: Boolean?,
+): Boolean {
+    val active by
+        produceState(initialValue = override ?: false, runtimeGeneration, override) {
+            value =
+                override
+                    ?: withContext(Dispatchers.IO) { AppNetworkPolicy.currentRoute() !is AppNetworkRoute.Direct }
+        }
+    return active
 }
 
 /**

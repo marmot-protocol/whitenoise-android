@@ -53,6 +53,14 @@
         "test_ids": [
           "SET-066"
         ]
+      },
+      {
+        "surface": "OnboardingSubflow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "fun OnboardingSubflow(",
+        "test_ids": [
+          "SEC-031"
+        ]
       }
     ],
     "settings_controls": [
@@ -181,6 +189,14 @@
           "ONB-009",
           "ONB-011",
           "ONB-024"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_summary_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "R.string.network_proxy_summary_off",
+        "test_ids": [
+          "SEC-031"
         ]
       }
     ],

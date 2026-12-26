@@ -55,6 +55,8 @@
         <!-- The dictation settings recommend Offline Speech to Text only when
              its production package is not already installed. -->
         <package android:name="app.offlinespeechtotext" />
+        <!-- Network & proxy settings detect Orbot so users can open or install it directly. -->
+        <package android:name="org.torproject.android" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="nostrsigner" />
