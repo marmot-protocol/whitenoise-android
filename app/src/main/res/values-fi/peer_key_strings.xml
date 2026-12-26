@@ -15,8 +15,8 @@
     <string name="peer_key_changed_inline">Yhteyshenkilön salausavain muuttui. Napauta nähdäksesi tiedot.</string>
     <string name="peer_key_changed_inline_named">Käyttäjän %1$s salausavain muuttui. Napauta nähdäksesi tiedot.</string>
     <string name="peer_key_changed_dialog_title">Salausavain muuttui</string>
-    <string name="peer_key_changed_info_named">Näin tapahtuu vain, jos %1$s asensi White Noisen uudelleen tai otti uuden puhelimen käyttöön linkittämättä sitä. Varmista sovelluksen ulkopuolella, ettei kukaan muu käytä tiliä.</string>
-    <string name="peer_key_changed_info_unnamed">Näin tapahtuu vain, jos tämä yhteyshenkilö asensi White Noisen uudelleen tai otti uuden puhelimen käyttöön linkittämättä sitä. Varmista sovelluksen ulkopuolella, ettei kukaan muu käytä tiliä.</string>
+    <string name="peer_key_changed_info_named">Näin voi tapahtua, jos %1$s asensi White Noisen uudelleen tai otti uuden puhelimen käyttöön linkittämättä sitä. Varmista sovelluksen ulkopuolella, ettei kukaan muu käytä tiliä. Tämän piilottaminen ei hyväksy uutta avainta.</string>
+    <string name="peer_key_changed_info_unnamed">Näin voi tapahtua, jos tämä yhteyshenkilö asensi White Noisen uudelleen tai otti uuden puhelimen käyttöön linkittämättä sitä. Varmista sovelluksen ulkopuolella, ettei kukaan muu käytä tiliä. Tämän piilottaminen ei hyväksy uutta avainta.</string>
     <string name="peer_key_changed_confirm_named">Ennen kuin vahvistat, kysy käyttäjältä %1$s toisessa kanavassa, vaihtoiko hän laitetta tai asensiko White Noisen uudelleen.</string>
     <string name="peer_key_changed_confirm_unnamed">Ennen kuin vahvistat, kysy tältä yhteyshenkilöltä toisessa kanavassa, vaihtoiko hän laitetta tai asensiko White Noisen uudelleen.</string>
     <string name="peer_key_missing_named">Käyttäjän %1$s on päivitettävä sovellus</string>

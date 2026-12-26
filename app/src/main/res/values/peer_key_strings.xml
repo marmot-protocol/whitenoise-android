@@ -14,8 +14,8 @@
     <string name="peer_key_changed_inline">Contact’s encryption key changed. Tap for details.</string>
     <string name="peer_key_changed_inline_named">%1$s’s encryption key changed. Tap for details.</string>
     <string name="peer_key_changed_dialog_title">Encryption key changed</string>
-    <string name="peer_key_changed_info_named">This only happens if %1$s reinstalled White Noise or set up a new phone without linking. Check with them outside the app to be sure no one else is using their account.</string>
-    <string name="peer_key_changed_info_unnamed">This only happens if this contact reinstalled White Noise or set up a new phone without linking. Check with them outside the app to be sure no one else is using their account.</string>
+    <string name="peer_key_changed_info_named">This can happen if %1$s reinstalled White Noise or set up a new phone without linking. Check with them outside the app to be sure no one else is using their account. Hiding this doesn’t accept the new key.</string>
+    <string name="peer_key_changed_info_unnamed">This can happen if this contact reinstalled White Noise or set up a new phone without linking. Check with them outside the app to be sure no one else is using their account. Hiding this doesn’t accept the new key.</string>
     <string name="peer_key_changed_confirm_named">Before confirming, ask %1$s on another channel if they changed devices or reinstalled White Noise.</string>
     <string name="peer_key_changed_confirm_unnamed">Before confirming, ask this contact on another channel if they changed devices or reinstalled White Noise.</string>
     <string name="peer_key_failed">Couldn’t check the key. Try again.</string>

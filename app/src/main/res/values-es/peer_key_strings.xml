@@ -15,8 +15,8 @@
     <string name="peer_key_changed_inline">Cambió la clave de cifrado del contacto. Toca para ver detalles.</string>
     <string name="peer_key_changed_inline_named">Cambió la clave de cifrado de %1$s. Toca para ver detalles.</string>
     <string name="peer_key_changed_dialog_title">Cambió la clave de cifrado</string>
-    <string name="peer_key_changed_info_named">Esto solo ocurre si %1$s reinstaló White Noise o configuró un teléfono nuevo sin vincularlo. Compruébalo fuera de la app para asegurarte de que nadie más usa su cuenta.</string>
-    <string name="peer_key_changed_info_unnamed">Esto solo ocurre si este contacto reinstaló White Noise o configuró un teléfono nuevo sin vincularlo. Compruébalo fuera de la app para asegurarte de que nadie más usa su cuenta.</string>
+    <string name="peer_key_changed_info_named">Esto puede ocurrir si %1$s reinstaló White Noise o configuró un teléfono nuevo sin vincularlo. Compruébalo fuera de la app para asegurarte de que nadie más usa su cuenta. Ocultar este aviso no acepta la clave nueva.</string>
+    <string name="peer_key_changed_info_unnamed">Esto puede ocurrir si este contacto reinstaló White Noise o configuró un teléfono nuevo sin vincularlo. Compruébalo fuera de la app para asegurarte de que nadie más usa su cuenta. Ocultar este aviso no acepta la clave nueva.</string>
     <string name="peer_key_changed_confirm_named">Antes de confirmar, pregúntale a %1$s por otro canal si cambió de dispositivo o reinstaló White Noise.</string>
     <string name="peer_key_changed_confirm_unnamed">Antes de confirmar, pregúntale a este contacto por otro canal si cambió de dispositivo o reinstaló White Noise.</string>
     <string name="peer_key_missing_named">%1$s necesita actualizar la app</string>

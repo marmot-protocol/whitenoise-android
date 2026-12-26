@@ -15,8 +15,8 @@
     <string name="peer_key_changed_inline">Verschlüsselungsschlüssel des Kontakts hat sich geändert. Für Details tippen.</string>
     <string name="peer_key_changed_inline_named">Verschlüsselungsschlüssel von %1$s hat sich geändert. Für Details tippen.</string>
     <string name="peer_key_changed_dialog_title">Verschlüsselungsschlüssel geändert</string>
-    <string name="peer_key_changed_info_named">Das passiert nur, wenn %1$s White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet hat. Frag außerhalb der App nach, um sicherzugehen, dass niemand sonst das Konto nutzt.</string>
-    <string name="peer_key_changed_info_unnamed">Das passiert nur, wenn dieser Kontakt White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet hat. Frag außerhalb der App nach, um sicherzugehen, dass niemand sonst das Konto nutzt.</string>
+    <string name="peer_key_changed_info_named">Das kann passieren, wenn %1$s White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet hat. Frag außerhalb der App nach, um sicherzugehen, dass niemand sonst das Konto nutzt. Das Ausblenden akzeptiert den neuen Schlüssel nicht.</string>
+    <string name="peer_key_changed_info_unnamed">Das kann passieren, wenn dieser Kontakt White Noise neu installiert oder ein neues Telefon ohne Verknüpfung eingerichtet hat. Frag außerhalb der App nach, um sicherzugehen, dass niemand sonst das Konto nutzt. Das Ausblenden akzeptiert den neuen Schlüssel nicht.</string>
     <string name="peer_key_changed_confirm_named">Bevor du bestätigst, frag %1$s über einen anderen Kanal, ob er oder sie das Gerät gewechselt oder White Noise neu installiert hat.</string>
     <string name="peer_key_changed_confirm_unnamed">Bevor du bestätigst, frag diesen Kontakt über einen anderen Kanal, ob er oder sie das Gerät gewechselt oder White Noise neu installiert hat.</string>
     <string name="peer_key_missing_named">%1$s muss die App aktualisieren</string>

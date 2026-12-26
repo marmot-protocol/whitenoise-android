@@ -15,11 +15,11 @@
     <string name="peer_key_changed_inline">Kişinin şifreleme anahtarı değişti. Ayrıntılar için dokunun.</string>
     <string name="peer_key_changed_inline_named">%1$s adlı kişinin şifreleme anahtarı değişti. Ayrıntılar için dokunun.</string>
     <string name="peer_key_changed_dialog_title">Şifreleme anahtarı değişti</string>
-    <string name="peer_key_changed_info_named">Bu durum yalnızca %1$s, White Noise’u yeniden yüklediğinde veya yeni bir telefonu bağlamadan kurduğunda olur. Hesabını başkasının kullanmadığından emin olmak için uygulama dışında doğrulayın.</string>
-    <string name="peer_key_changed_info_unnamed">Bu durum yalnızca bu kişi White Noise’u yeniden yüklediğinde veya yeni bir telefonu bağlamadan kurduğunda olur. Hesabını başkasının kullanmadığından emin olmak için uygulama dışında doğrulayın.</string>
+    <string name="peer_key_changed_info_named">Bu durum, %1$s White Noise’u yeniden yüklediğinde veya yeni bir telefonu bağlamadan kurduğunda oluşabilir. Hesabını başkasının kullanmadığından emin olmak için uygulama dışında doğrulayın. Bunu gizlemek yeni anahtarı kabul etmez.</string>
+    <string name="peer_key_changed_info_unnamed">Bu durum, bu kişi White Noise’u yeniden yüklediğinde veya yeni bir telefonu bağlamadan kurduğunda oluşabilir. Hesabını başkasının kullanmadığından emin olmak için uygulama dışında doğrulayın. Bunu gizlemek yeni anahtarı kabul etmez.</string>
     <string name="peer_key_changed_confirm_named">Onaylamadan önce %1$s adlı kişiye başka bir kanaldan cihaz değiştirip değiştirmediğini veya White Noise’u yeniden yükleyip yüklemediğini sorun.</string>
     <string name="peer_key_changed_confirm_unnamed">Onaylamadan önce bu kişiye başka bir kanaldan cihaz değiştirip değiştirmediğini veya White Noise’u yeniden yükleyip yüklemediğini sorun.</string>
-    <string name="peer_key_missing_named">%1$s uygulamasını güncellemeli</string>
+    <string name="peer_key_missing_named">%1$s adlı kişinin uygulamayı güncellemesi gerekiyor</string>
     <string name="peer_key_pinned_missing">Bu kişinin cihazlarını kontrol edin</string>
     <string name="peer_key_pinned_missing_named">%1$s adlı kişinin cihazlarını kontrol edin</string>
     <string name="peer_key_pinned_missing_body">Biri kuantum güvenli değil. Yeni bir cihaz ekleyip eklemediğini sorun. Eklemediyse başka biri eklemiş olabilir.</string>

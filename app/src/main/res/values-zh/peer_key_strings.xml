@@ -15,8 +15,8 @@
     <string name="peer_key_changed_inline">联系人的加密密钥已更改。点击查看详情。</string>
     <string name="peer_key_changed_inline_named">%1$s 的加密密钥已更改。点击查看详情。</string>
     <string name="peer_key_changed_dialog_title">加密密钥已更改</string>
-    <string name="peer_key_changed_info_named">只有在 %1$s 重新安装 White Noise，或未关联设备就设置了新手机时才会出现此情况。请在应用外向对方核实，确保没有其他人使用该账号。</string>
-    <string name="peer_key_changed_info_unnamed">只有在此联系人重新安装 White Noise，或未关联设备就设置了新手机时才会出现此情况。请在应用外向对方核实，确保没有其他人使用该账号。</string>
+    <string name="peer_key_changed_info_named">如果 %1$s 重新安装了 White Noise，或未关联设备就设置了新手机，可能会出现此情况。请在应用外向对方核实，确保没有其他人使用该账号。隐藏此提示不会接受新密钥。</string>
+    <string name="peer_key_changed_info_unnamed">如果此联系人重新安装了 White Noise，或未关联设备就设置了新手机，可能会出现此情况。请在应用外向对方核实，确保没有其他人使用该账号。隐藏此提示不会接受新密钥。</string>
     <string name="peer_key_changed_confirm_named">确认前，请通过其他渠道向 %1$s 核实对方是否更换了设备或重新安装了 White Noise。</string>
     <string name="peer_key_changed_confirm_unnamed">确认前，请通过其他渠道向此联系人核实对方是否更换了设备或重新安装了 White Noise。</string>
     <string name="peer_key_missing_named">%1$s 需要更新应用</string>

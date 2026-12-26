@@ -15,8 +15,8 @@
     <string name="peer_key_changed_inline">La clé de chiffrement du contact a changé. Touchez pour plus de détails.</string>
     <string name="peer_key_changed_inline_named">La clé de chiffrement de %1$s a changé. Touchez pour plus de détails.</string>
     <string name="peer_key_changed_dialog_title">Clé de chiffrement modifiée</string>
-    <string name="peer_key_changed_info_named">Cela n’arrive que si %1$s a réinstallé White Noise ou configuré un nouveau téléphone sans l’associer. Vérifiez hors de l’application que personne d’autre n’utilise ce compte.</string>
-    <string name="peer_key_changed_info_unnamed">Cela n’arrive que si ce contact a réinstallé White Noise ou configuré un nouveau téléphone sans l’associer. Vérifiez hors de l’application que personne d’autre n’utilise ce compte.</string>
+    <string name="peer_key_changed_info_named">Cela peut arriver si %1$s a réinstallé White Noise ou configuré un nouveau téléphone sans l’associer. Vérifiez hors de l’application que personne d’autre n’utilise ce compte. Masquer cet avis n’accepte pas la nouvelle clé.</string>
+    <string name="peer_key_changed_info_unnamed">Cela peut arriver si ce contact a réinstallé White Noise ou configuré un nouveau téléphone sans l’associer. Vérifiez hors de l’application que personne d’autre n’utilise ce compte. Masquer cet avis n’accepte pas la nouvelle clé.</string>
     <string name="peer_key_changed_confirm_named">Avant de confirmer, demandez à %1$s sur un autre canal s’il ou elle a changé d’appareil ou réinstallé White Noise.</string>
     <string name="peer_key_changed_confirm_unnamed">Avant de confirmer, demandez à ce contact sur un autre canal s’il ou elle a changé d’appareil ou réinstallé White Noise.</string>
     <string name="peer_key_missing_named">%1$s doit mettre à jour l’application</string>

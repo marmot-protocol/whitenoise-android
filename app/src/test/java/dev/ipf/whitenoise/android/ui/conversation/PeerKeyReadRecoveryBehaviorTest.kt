@@ -30,6 +30,11 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AppGroupMlsStateFfi
+import dev.ipf.marmotkit.AppProtocolProfileFfi
+import dev.ipf.marmotkit.GroupDetailsFfi
+import dev.ipf.marmotkit.GroupEncryptionStatusFfi
+import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.PeerPqKeyAlertFfi
@@ -518,6 +523,45 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         composeRule.onNodeWithTag("peer.key.read.failed").assertDoesNotExist()
     }
 
+    /** Tapping Try again after a failed inline hide retries DISMISS instead of only re-reading alerts. */
+    @Test fun failedChangedKeyHideRetryReSendsDismissAndClearsNotice() {
+        val alert = observedPeerKey().copy(groupIdHex = "chat", source = PeerPqKeyAlertSourceFfi.COMMIT)
+        val dismissCalls = AtomicInteger(0)
+        val confirmCalls = AtomicInteger(0)
+        var alerts = listOf(alert)
+        val runtime =
+            peerKeyRuntime(
+                alertsReader = { alerts },
+                groupDetailsReader = { id -> joinedGroupDetails(id) },
+                onDismiss = {
+                    if (dismissCalls.incrementAndGet() == 1) {
+                        throw MarmotKitException.AccountWorkerBusy()
+                    }
+                    alerts = emptyList()
+                },
+                onConfirm = { confirmCalls.incrementAndGet() },
+            )
+        val appState = peerKeyTestAppState(initialRuntime = runtime)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                PeerKeyWarning(appState = appState, accountRef = ACCOUNT_REF, group = "chat")
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("peer.key.warning").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("confirmation.confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dismissCalls.get())
+        assertEquals(0, confirmCalls.get())
+        composeRule.onNodeWithText("Couldn’t update this notice.").assertIsDisplayed()
+        composeRule.onNodeWithText("Try again").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, dismissCalls.get())
+        assertEquals(0, confirmCalls.get())
+        composeRule.onNodeWithText("Couldn’t update this notice.").assertDoesNotExist()
+        composeRule.onNodeWithTag("peer.key.warning").assertDoesNotExist()
+    }
+
     /** Builds a deterministic app state running native key reads on an unconfined test dispatcher. */
     private fun peerKeyTestAppState(initialRuntime: AppMarmotRuntime?): WhiteNoiseAppState =
         WhiteNoiseAppState(
@@ -538,24 +582,62 @@ class PeerKeyReadRecoveryBehaviorTest : ShotsRobolectricTest() {
         WhiteNoiseAppState::class.java
             .getDeclaredField("marmotRuntime")
             .apply { isAccessible = true }
-            .set(appState, peerKeyRuntime(alertsReader))
+            .set(appState, peerKeyRuntime(alertsReader = alertsReader))
     }
 
-    /** Creates an [AppMarmotRuntime] backed by a dynamic proxy handling `peerPqKeyAlerts` and `npub`. */
-    private fun peerKeyRuntime(alertsReader: () -> List<PeerPqKeyAlertFfi>): AppMarmotRuntime {
+    /** Creates an [AppMarmotRuntime] backed by a dynamic proxy handling peer-key alert reads and writes. */
+    private fun peerKeyRuntime(
+        groupDetailsReader: ((String) -> GroupDetailsFfi)? = null,
+        onDismiss: (() -> Unit)? = null,
+        onConfirm: (() -> Unit)? = null,
+        alertsReader: () -> List<PeerPqKeyAlertFfi>,
+    ): AppMarmotRuntime {
         val marmot =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
                 arrayOf(MarmotInterface::class.java),
-            ) { _, method, _ ->
+            ) { _, method, args ->
                 when (method.name.substringBefore('-')) {
                     "peerPqKeyAlerts" -> alertsReader()
                     "npub" -> "npub1" + "a".repeat(58)
+                    "groupDetails" ->
+                        groupDetailsReader?.invoke(args[1] as String)
+                            ?: error("Unexpected groupDetails call")
+                    "dismissPeerPqKeyAlert" -> {
+                        onDismiss?.invoke() ?: error("Unexpected dismissPeerPqKeyAlert call")
+                        Unit
+                    }
+                    "confirmPeerPqKey" -> {
+                        onConfirm?.invoke() ?: error("Unexpected confirmPeerPqKey call")
+                        Unit
+                    }
                     else -> error("Unexpected MarmotInterface call: ${method.name}")
                 }
             } as MarmotInterface
         return AppMarmotRuntime(rootPath = "test", marmot = marmot)
     }
+
+    /** Builds a joined (non-pending) [GroupDetailsFfi] for testing dismissible commit alerts. */
+    private fun joinedGroupDetails(groupIdHex: String): GroupDetailsFfi =
+        GroupDetailsFfi(
+            mlsState =
+                AppGroupMlsStateFfi(
+                    groupIdHex = groupIdHex,
+                    protocolProfile = AppProtocolProfileFfi.CURRENT,
+                    lifecycleState = GroupLifecycleStateFfi.STABLE,
+                    epoch = 1uL,
+                    memberCount = 2u,
+                    unrecoverable = false,
+                    requiredAppComponents = emptyList(),
+                    disbandingEnabled = false,
+                    disbanding = false,
+                    disbandingBlockers = emptyList(),
+                    disbandRequest = null,
+                    encryptionStatus = GroupEncryptionStatusFfi.UNAVAILABLE,
+                ),
+            group = group(groupIdHex).copy(pendingConfirmation = false),
+            members = emptyList(),
+        )
 
     /** Returns the root-relative bounds of the node matching [label]. */
     private fun boundsFor(label: String) = composeRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot

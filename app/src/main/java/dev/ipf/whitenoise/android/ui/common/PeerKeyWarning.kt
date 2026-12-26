@@ -163,7 +163,12 @@ internal fun PeerKeyWarningCard(warning: PeerKeyWarningState?) {
             busy = warning.busy,
             failed = warning.readFailed || warning.decisionFailed,
             contactName = warning.contactName,
-            onRetry = warning.retry,
+            onRetry =
+                if (warning.decisionFailed) {
+                    { warning.decide(PeerKeyDecision.DISMISS) {} }
+                } else {
+                    warning.retry
+                },
         ) {
             warning.decide(it) {}
         }

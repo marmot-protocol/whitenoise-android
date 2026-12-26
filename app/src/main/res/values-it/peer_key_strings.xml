@@ -15,8 +15,8 @@
     <string name="peer_key_changed_inline">La chiave di crittografia del contatto è cambiata. Tocca per i dettagli.</string>
     <string name="peer_key_changed_inline_named">La chiave di crittografia di %1$s è cambiata. Tocca per i dettagli.</string>
     <string name="peer_key_changed_dialog_title">Chiave di crittografia cambiata</string>
-    <string name="peer_key_changed_info_named">Succede solo se %1$s ha reinstallato White Noise o configurato un nuovo telefono senza collegarlo. Verifica fuori dall’app che nessun altro stia usando l’account.</string>
-    <string name="peer_key_changed_info_unnamed">Succede solo se questo contatto ha reinstallato White Noise o configurato un nuovo telefono senza collegarlo. Verifica fuori dall’app che nessun altro stia usando l’account.</string>
+    <string name="peer_key_changed_info_named">Può succedere se %1$s ha reinstallato White Noise o configurato un nuovo telefono senza collegarlo. Verifica fuori dall’app che nessun altro stia usando l’account. Nascondere questo avviso non accetta la nuova chiave.</string>
+    <string name="peer_key_changed_info_unnamed">Può succedere se questo contatto ha reinstallato White Noise o configurato un nuovo telefono senza collegarlo. Verifica fuori dall’app che nessun altro stia usando l’account. Nascondere questo avviso non accetta la nuova chiave.</string>
     <string name="peer_key_changed_confirm_named">Prima di confermare, chiedi a %1$s su un altro canale se ha cambiato dispositivo o reinstallato White Noise.</string>
     <string name="peer_key_changed_confirm_unnamed">Prima di confermare, chiedi a questo contatto su un altro canale se ha cambiato dispositivo o reinstallato White Noise.</string>
     <string name="peer_key_missing_named">%1$s deve aggiornare l’app</string>
