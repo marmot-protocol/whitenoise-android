@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
@@ -9,7 +12,7 @@ import kotlinx.coroutines.Job
 internal class AttachedChatList(
     private val draftStore: DraftStore,
 ) {
-    var controller: ChatsController? = null
+    var controller by mutableStateOf<ChatsController?>(null)
         private set
 
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */

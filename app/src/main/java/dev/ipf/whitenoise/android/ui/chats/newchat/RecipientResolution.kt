@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,7 +15,10 @@ import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
+import dev.ipf.whitenoise.android.state.forwardTargets
+import dev.ipf.whitenoise.android.state.forwardTargetsRevision
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
 import dev.ipf.whitenoise.android.state.resolveNostrEntityAccountIdHex
 import dev.ipf.whitenoise.android.ui.profile.rememberProfileAccountWideGroups
@@ -123,39 +127,62 @@ internal fun isPlainNameQuery(
     return true
 }
 
+/** Holds the last settled older-chat list for one account-wide holder across in-flight re-reads. */
+private class LastSettledOlderChats(
+    var value: List<ChatListItem> = emptyList(),
+)
+
 /**
  * People to suggest from every active chat of the account. The loaded chat-list rows answer the first frame. Chats
  * further down the list are read from local storage when the screen opens or a chat comes or goes, with member lists
- * they still miss, and only add people. The loaded rows stay alone while that read runs, when it fails, and after an
- * account or runtime change.
+ * they still miss, and only add people. The loaded rows stay alone before the first read settles, when it fails, and
+ * after an account or runtime change.
  */
 @Composable
 internal fun rememberRecipientCandidates(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
 ): List<RecipientSearch.Candidate> {
-    val holder = rememberProfileAccountWideGroups(appState, enabled = appState.activeAccountRef != null)
+    val accountRef = appState.activeAccountRef
+    // During an account switch the chat list can still belong to the previous account.
+    val ownsChats = accountRef != null && appState.groupPresentationChatsController?.accountRef == accountRef
+    val holder = rememberProfileAccountWideGroups(appState, enabled = ownsChats)
     val accountWide = holder.current()
+    val chatsRevision = appState.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
     val blocks = appState.runtimeMirrors.blocks
     val blockRevision = blocks.revision
     val blocksAvailable = blocks.available
-    // During an account switch the chat list can still belong to the previous account.
-    val ownsChats = appState.groupPresentationChatsController?.accountRef == appState.activeAccountRef
+    val lastOlderChats = remember(holder) { LastSettledOlderChats() }
     LaunchedEffect(holder, accountWide.snapshot, ownsChats) {
         val withoutMembers = accountWide.snapshot?.missingMemberGroupIds { !it.group.archived }.orEmpty()
         if (ownsChats && withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
     }
-    val olderChats =
+    val liveOlderChats =
         remember(accountWide, ownsChats, rosterRevision, blockRevision, blocksAvailable) {
             accountWide
                 .items()
                 ?.takeIf { ownsChats }
-                .orEmpty()
-                .filterNot { it.group.archived }
+                ?.filterNot { it.group.archived }
         }
-    return remember(appState.chatListItems, olderChats, activeAccountIdHex, appState.profileRevisionForCompose) {
-        deriveRecipientCandidates(appState, activeAccountIdHex, olderChats)
+    SideEffect {
+        when {
+            !ownsChats || accountWide.readFailed -> lastOlderChats.value = emptyList()
+            liveOlderChats != null -> lastOlderChats.value = liveOlderChats
+        }
+    }
+    val settledOlderChats = liveOlderChats ?: lastOlderChats.value.takeIf { ownsChats }.orEmpty()
+    val extraChats =
+        remember(settledOlderChats, ownsChats, chatsRevision, rosterRevision, blockRevision, blocksAvailable) {
+            if (ownsChats) {
+                mergeForwardTargets(appState.forwardTargets(), settledOlderChats)
+                    .filterNot { it.group.archived }
+            } else {
+                emptyList()
+            }
+        }
+    return remember(appState.chatListItems, extraChats, activeAccountIdHex, appState.profileRevisionForCompose) {
+        deriveRecipientCandidates(appState, activeAccountIdHex, extraChats)
     }
 }
 

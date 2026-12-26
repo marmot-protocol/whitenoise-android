@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.formatExactTimestamp
 import dev.ipf.whitenoise.android.ui.EmojiLabel
+import dev.ipf.whitenoise.android.ui.common.rememberDisplayZone
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
 import dev.ipf.whitenoise.android.ui.settings.SettingsAction
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
@@ -40,7 +41,6 @@ import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.settings.settingsLeadingSlot
 import dev.ipf.whitenoise.android.ui.settings.settingsRow
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
-import java.time.ZoneId
 
 internal const val PROFILE_GROUP_LAST_MESSAGE_TAG = "profile-group-last-message"
 
@@ -48,7 +48,10 @@ internal const val PROFILE_GROUP_LAST_MESSAGE_OPEN_TAG = "profile-group-last-mes
 
 internal const val PROFILE_GROUP_LAST_MESSAGE_RETRY_TAG = "profile-group-last-message-retry"
 
-/** The found row's time and preview. The other states keep the same room, so the rows below stay in place. */
+/**
+ * The found row's time and preview. The other states reserve at least two supporting lines so rows below stay in place
+ * while text fits on two lines (longer translations or larger font scales can still expand the row).
+ */
 private const val FOUND_ROW_SUPPORTING_LINES = 2
 
 /** Matches Material's three-line list item height so static and tappable states never shift rows below. */
@@ -180,9 +183,10 @@ private fun ProfileLastMessageFoundRow(
             ?: stringResource(R.string.profile_last_message_attachment)
     val relative = rememberedRelativeTime(state.timelineAtSeconds).takeIf { it.isNotBlank() }
     val locale = LocalConfiguration.current.locales[0]
+    val zone = rememberDisplayZone()
     val exact =
-        remember(state.timelineAtSeconds, locale) {
-            formatExactTimestamp(state.timelineAtSeconds, ZoneId.systemDefault(), locale)
+        remember(state.timelineAtSeconds, zone, locale) {
+            formatExactTimestamp(state.timelineAtSeconds, zone, locale)
         }
     val description =
         if (exact.isBlank()) {

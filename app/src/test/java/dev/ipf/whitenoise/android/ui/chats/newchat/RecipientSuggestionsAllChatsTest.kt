@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
@@ -11,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.presentedRow
+import dev.ipf.whitenoise.android.state.removeChatRow
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.share.PEER_A
@@ -94,13 +96,102 @@ class RecipientSuggestionsAllChatsTest {
         assertEquals(listOf(PEER_A), suggestedPeople())
     }
 
-    /** While the chat list still belongs to the previous account, its older chats suggest nobody. */
+    /** While the chat list still belongs to the previous account, no read runs until the new account attaches. */
     @Test
     fun anotherAccountsOlderChatsSuggestNobody() {
-        collect(suggestionsState(activeAccountRef = OTHER_REF))
-        composeRule.waitUntil(WAIT_MS) { listReads == 1 }
+        val state = suggestionsState(activeAccountRef = OTHER_REF)
+        collect(state)
         composeRule.waitForIdle()
+        assertEquals(0, listReads)
         assertEquals(listOf(PEER_A), suggestedPeople())
+
+        val otherController =
+            ChatsController(
+                state,
+                initialAccountRef = OTHER_REF,
+                initialLocalSnapshot =
+                    AccountSwitchLocalSnapshot(
+                        OTHER_REF,
+                        OTHER_HEX,
+                        emptyList(),
+                        listOf(group(OLDER).copy(name = "Older group")),
+                        emptyList(),
+                        emptyList(),
+                    ),
+                memberSnapshotLoader = { _, _ ->
+                    listOf(member(OTHER_HEX, local = true), member(PEER_B, local = false))
+                },
+            ).also(controllers::add)
+        otherController.applyChatListRow(chatRow(LOADED))
+        otherController.applyLocalGroupDetails(
+            group(LOADED),
+            listOf(member(OTHER_HEX, local = true), member(PEER_A, local = false)),
+        )
+        composeRule.runOnIdle {
+            state.attachChatsController(otherController)
+            otherController.recompute(scheduleBackgroundEnrichment = false)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            listReads == 1
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            suggestedPeople().contains(PEER_B)
+        }
+        assertEquals(1, listReads)
+    }
+
+    /** A chat that enters the live window while the chat list is hidden still suggests its members. */
+    @Test
+    fun aChatEnteringTheLiveWindowWhileHiddenStillSuggestsItsMembers() {
+        val state = suggestionsState()
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople().size == 2 }
+
+        composeRule.runOnIdle {
+            controller.setChatListVisible(false)
+            controller.applyChatListRow(chatRow(OLDER))
+            controller.applyLocalGroupDetails(group(OLDER), roster(PEER_B))
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(PEER_A, PEER_B), suggestedPeople())
+    }
+
+    /** Older-chat suggestions stay visible while a window change triggers a fresh account-wide read. */
+    @Test
+    fun olderPeopleStaySuggestedDuringAReread() {
+        val secondRead = CompletableDeferred<List<PresentedChatRowFfi>>()
+        val state =
+            suggestionsState(
+                presented = {
+                    if (listReads == 1) {
+                        listOf(presentedRow(LOADED), olderRow("Older group", archived = false))
+                    } else {
+                        secondRead.await()
+                    }
+                },
+            )
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+
+        composeRule.runOnIdle {
+            controller.removeChatRow("c4".repeat(32))
+            controller.recompute(scheduleBackgroundEnrichment = false)
+            Snapshot.sendApplyNotifications()
+        }
+        composeRule.waitUntil(WAIT_MS) {
+            Snapshot.sendApplyNotifications()
+            listReads == 2
+        }
+        assertEquals(listOf(PEER_A, PEER_B), suggestedPeople())
+
+        secondRead.complete(listOf(presentedRow(LOADED), olderRow("Older group", archived = false)))
+        composeRule.waitForIdle()
+        assertEquals(listOf(PEER_A, PEER_B), suggestedPeople())
     }
 
     /** Renders the suggestions as every people picker does. */
@@ -117,7 +208,7 @@ class RecipientSuggestionsAllChatsTest {
         olderName: String = "Older group",
         olderArchived: Boolean = false,
         olderRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_B) },
-        presented: () -> List<PresentedChatRowFfi> = {
+        presented: suspend () -> List<PresentedChatRowFfi> = {
             listOf(presentedRow(LOADED), olderRow(olderName, olderArchived))
         },
     ): WhiteNoiseAppState {
