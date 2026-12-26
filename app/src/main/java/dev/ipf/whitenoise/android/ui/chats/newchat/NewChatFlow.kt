@@ -563,6 +563,6 @@ private fun NewMessageAccountScreen(
     }
 }
 
-/** Existing direct chat for this search candidate, falling back to the loaded recipient-candidate map. */
-private fun RecipientSearch.Candidate.directChatId(candidates: RecipientCandidateSet): String? =
+/** Existing direct chat for this search candidate, falling back to the loaded recipient-candidate list. */
+private fun RecipientSearch.Candidate.directChatId(candidates: List<RecipientSearch.Candidate>): String? =
     existingDmGroupIdHex ?: candidates.knownDirectChatId(accountIdHex)
