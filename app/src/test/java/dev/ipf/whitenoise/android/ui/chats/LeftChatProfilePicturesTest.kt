@@ -132,14 +132,17 @@ class LeftChatProfilePicturesTest {
         assertHeld()
     }
 
-    /** The same moment for a joined chat: nobody can say yet that the user is still in it, and then MDK's rows do. */
+    /**
+     * The same moment for a joined chat: nobody can say yet that the user is still in it, and then MDK's rows do. The
+     * banner is still drawn from before, so only the picture has to load again.
+     */
     @Test
     fun recreatedProfileOfAJoinedChatLoadsOnceTheChatListIsBack() =
         withChatList { chats ->
             recreateProfileOf(invited.accepted())
             assertHeld()
             composeRule.runOnIdle { chats.report(invited.accepted()) }
-            checks.await(PICTURE_URL, BANNER_URL)
+            checks.await(PICTURE_URL)
         }
 
     /** The same person opened from outside the chat loads both images, with the left chat still open. */

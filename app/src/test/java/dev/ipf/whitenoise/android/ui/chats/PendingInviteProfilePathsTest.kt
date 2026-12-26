@@ -29,6 +29,8 @@ import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.acceptInvite
 import dev.ipf.whitenoise.android.state.applyGroupState
+import dev.ipf.whitenoise.android.state.applyLocalGroupDetails
+import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
 import dev.ipf.whitenoise.android.ui.InAppLinkHandler
 import dev.ipf.whitenoise.android.ui.LocalInAppLinkHandler
@@ -273,17 +275,17 @@ class PendingInviteProfilePathsTest {
     fun chatListProfileLoadsOnlyOnceTheChatIsJoined() {
         val invited = InvitedProfileFixture()
         withChatList(invited) { chats ->
-            chats.items = listOf(invited.row())
+            chats.report(invited, invited.invitation())
             showRowOf(invited)
             openProfileFromRow()
             assertProfileRequestsNothing()
 
             val declinedHere = invited.accepted().copy(archived = true)
             listOf(declinedHere, invited.declined()).forEach { declined ->
-                composeRule.runOnIdle { chats.items = listOf(invited.row(declined)) }
+                composeRule.runOnIdle { chats.report(invited, declined) }
                 assertNoRequests()
             }
-            composeRule.runOnIdle { chats.items = listOf(invited.row(invited.accepted())) }
+            composeRule.runOnIdle { chats.report(invited, invited.accepted()) }
             awaitRequests(PICTURE_URL, BANNER_URL)
         }
     }
@@ -371,6 +373,17 @@ class PendingInviteProfilePathsTest {
                 ChatRow(invited.row(), invited.state, onClick = {}, onOpenProfile = invited.state::presentProfile)
             }
         }
+    }
+
+    /** Lets the chat list hold [group] of [invited] with its record and its members. */
+    private fun ChatsController.report(
+        invited: InvitedProfileFixture,
+        group: AppGroupRecordFfi,
+    ) {
+        applyChatListRow(invited.chatListRow(group))
+        foldGroupRecordForTest(group)
+        applyLocalGroupDetails(group, checkNotNull(invited.row(group).memberSnapshot).members)
+        recompute(scheduleBackgroundEnrichment = false)
     }
 
     /** Runs [check] with a chat list of the invited account attached to the app. */

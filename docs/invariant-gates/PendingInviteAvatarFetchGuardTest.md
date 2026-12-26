@@ -18,7 +18,7 @@ A download that waits for its turn asks again before it contacts the host: see [
 
 Lists of people are derived from the chats. A person the user knows only from chats that withhold their pictures shows initials in every list, on the pages a selection is carried to, and in a profile opened from there. Following them, a nickname, a photo set on the device, a chat that is joined, a directory search or their key gives the picture back. `state/PeopleFromChats.kt` puts one mark on the candidate, and [PeopleKnownFromChatsPicturesTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/chats/newchat/PeopleKnownFromChatsPicturesTest.kt) draws every list.
 
-Search follows both rules. A message belongs to the chat it was found in, so its sender shows initials while that chat is withheld, and the people of the Sender filter are known from the chats in scope: [SearchPicturesTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/chats/SearchPicturesTest.kt).
+Search follows both rules. A message belongs to the chat it was found in, so its sender shows initials while that chat is withheld, and the people of the Senders filter are known from the chats in scope: [SearchPicturesTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/chats/SearchPicturesTest.kt).
 
 A screen that names no permission of its own still asks the chats, because `peopleRelationshipsFor` gives the whole app the permission of `rememberPeoplePictures`. Only a place that shows the result of a lookup opts out, and [PictureDomainCoverageTest](PictureDomainCoverageTest.md) lists those: [DefaultPicturePermissionTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/common/DefaultPicturePermissionTest.kt).
 
