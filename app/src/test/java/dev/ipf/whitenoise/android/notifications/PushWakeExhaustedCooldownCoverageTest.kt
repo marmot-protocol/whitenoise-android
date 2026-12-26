@@ -23,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -64,6 +65,7 @@ class PushWakeExhaustedCooldownCoverageTest {
     private val clock = AtomicLong(START_MS)
     private val nativeCatchUps = AtomicInteger()
     private val runtimeStarts = AtomicInteger()
+    private val runningWorkers = AtomicInteger()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val releaseNative = CountDownLatch(1)
 
@@ -102,13 +104,19 @@ class PushWakeExhaustedCooldownCoverageTest {
         manager = WorkManager.getInstance(context)
     }
 
-    /** Releases a held native call before cancelling work, so no worker outlives its scenario. */
+    /**
+     * Releases a held native call and cancels work, then waits for every worker body to return, so no worker outlives
+     * its scenario or schedules into the next one's WorkManager.
+     */
     @After
     fun tearDown() {
         releaseNative.countDown()
         manager.cancelAllWork().result.get()
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS)
+        while (runningWorkers.get() > 0 && System.nanoTime() < deadline) Thread.sleep(10L)
         scope.cancel()
         store.clearPendingPushWakeCatchUp()
+        assertEquals("a worker outlived its scenario", 0, runningWorkers.get())
     }
 
     /** Wakes during the cooldown queue one successor, timed for its end, that runs one real catch-up then. */
@@ -427,16 +435,29 @@ class PushWakeExhaustedCooldownCoverageTest {
             ): ListenableWorker? {
                 if (workerClassName != PushWakeRecoveryWorker::class.java.name) return null
                 return object : CoroutineWorker(appContext, workerParameters) {
-                    /** Runs the production worker contract with this worker's id excluded from in-flight work. */
-                    override suspend fun doWork(): Result =
-                        executePushWakeWork(
-                            runAttemptCount = runAttemptCount,
-                            loadStore = { store },
-                            recoveryAllowed = { controller.pushWakeRecoveryAllowed() },
-                            recover = { controller.runPushWakeRecoveryAttempt() },
-                            schedule = { schedule(caller = id) },
-                            nowMs = clock::get,
-                        )
+                    /**
+                     * Runs the production worker contract with this worker's id excluded from in-flight work. It runs
+                     * on [Dispatchers.Default], as WorkManager's default worker context does, and never inline on the
+                     * test thread: the test WorkManager's serial task executor would queue the worker's own blocking
+                     * enqueue behind the task that started it, and the run would deadlock.
+                     */
+                    override suspend fun doWork(): Result {
+                        runningWorkers.incrementAndGet()
+                        return try {
+                            withContext(Dispatchers.Default) {
+                                executePushWakeWork(
+                                    runAttemptCount = runAttemptCount,
+                                    loadStore = { store },
+                                    recoveryAllowed = { controller.pushWakeRecoveryAllowed() },
+                                    recover = { controller.runPushWakeRecoveryAttempt() },
+                                    schedule = { schedule(caller = id) },
+                                    nowMs = clock::get,
+                                )
+                            }
+                        } finally {
+                            runningWorkers.decrementAndGet()
+                        }
+                    }
                 }
             }
         }
