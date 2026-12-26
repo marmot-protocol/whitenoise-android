@@ -242,6 +242,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         composeRule.runOnIdle { rowFile = replacement }
         composeRule.waitForIdle()
         composeRule.waitUntil(WAIT_MS) { toggle.working }
+        awaitRecognizer()
         try {
             composeRule.runOnIdle {
                 assertTrue(AttachmentBodyFence.beginReconciliation("alice"))
@@ -387,6 +388,7 @@ class VoiceTranscriptionPlaybackCoverageTest {
         settle()
         requestFromMenu()
         awaitTranscriptionCopy()
+        awaitRecognizer()
 
         remountRow()
         composeRule.waitUntil(WAIT_MS) { runtime.materializationAttempts.get() == 2 && toggle.working }
@@ -541,10 +543,21 @@ class VoiceTranscriptionPlaybackCoverageTest {
 
     /** Lets the speech app answer the running recognition that it has no model for the language, so it fails. */
     private fun finishRecognition() {
-        awaitOnMainThread { ShadowSpeechRecognizer.getLatestSpeechRecognizer() != null }
-        shadowOf(ShadowSpeechRecognizer.getLatestSpeechRecognizer())
-            .triggerSupportError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
+        awaitRecognizer().triggerSupportError(SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED)
         awaitOnMainThread { !toggle.working }
+    }
+
+    /**
+     * Waits until the running recognition is connected to the speech app. An interrupted one closes its recognizer,
+     * which stays the latest until the restarted one connects, so a closed recognizer is never the running one.
+     */
+    private fun awaitRecognizer(): ShadowSpeechRecognizer {
+        val running = {
+            val latest: SpeechRecognizer? = ShadowSpeechRecognizer.getLatestSpeechRecognizer()
+            latest?.let { shadowOf(it) }?.takeUnless { it.isDestroyed }
+        }
+        awaitOnMainThread { running() != null }
+        return checkNotNull(running())
     }
 
     /** Waits for [done] while running the main thread, where the speech app is asked and answers. */
