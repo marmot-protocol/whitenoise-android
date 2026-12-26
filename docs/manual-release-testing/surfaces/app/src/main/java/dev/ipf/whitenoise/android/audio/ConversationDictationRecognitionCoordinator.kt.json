@@ -4,14 +4,6 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Dictation no-speech retries are bounded to the exact speech-bearing caller-audio chunk",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationRecognitionCoordinator.kt",
-        "anchor": "fun resolveFailure(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "Contextual final replaces the complete recognized span, including corrections and punctuation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationRecognitionCoordinator.kt",
         "anchor": "fun accept(settlement: ConversationDictationAudioSettlement)",

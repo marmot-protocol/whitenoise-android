@@ -28,6 +28,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.audio.conversationDictationChannelId
 
 internal const val DICTATION_NOTIFICATION_NOTICE_TAG = "dictation-notification-notice"
 
@@ -55,6 +56,8 @@ internal fun ConversationDictationNotificationNotice(modifier: Modifier = Modifi
         onOpenSettings = {
             val appNotificationsEnabled =
                 context.getSystemService(NotificationManager::class.java)?.areNotificationsEnabled() == true
+            // Before the first dictation of this version the category may still be the earlier one.
+            ConversationDictationForegroundService.ensureChannel(context)
             runCatching {
                 context.startActivity(
                     Intent(
@@ -64,7 +67,7 @@ internal fun ConversationDictationNotificationNotice(modifier: Modifier = Modifi
                             Settings.ACTION_APP_NOTIFICATION_SETTINGS
                         },
                     ).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                        .putExtra(Settings.EXTRA_CHANNEL_ID, ConversationDictationForegroundService.CHANNEL_ID)
+                        .putExtra(Settings.EXTRA_CHANNEL_ID, conversationDictationChannelId(context))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 )
             }

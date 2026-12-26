@@ -203,6 +203,8 @@ internal data class ConversationDictationComposerRoute(
     val renderedAccountRef: String?,
     val navigationAccountStable: Boolean,
     val composerVisible: Boolean,
+    /** A notification, a share, a link or a read-aloud return is still on its way to another screen. */
+    val routing: Boolean = false,
 )
 
 /** Transfers controls synchronously with the route while keeping the session target immutable. */

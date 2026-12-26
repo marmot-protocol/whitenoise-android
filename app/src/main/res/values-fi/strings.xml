@@ -1750,7 +1750,7 @@
     <string name="dictation_continue">Jatka</string>
     <string name="dictation_settings_title">Sanelu</string>
     <string name="dictation_pause_other_audio_title">Keskeytä muu ääni</string>
-    <string name="dictation_pause_other_audio_subtitle">Keskeyttää musiikin ja podcastit sanelun ajaksi ja jatkaa niitä sen jälkeen. White Noisen puhe ja ääniviestit keskeytetään aina.</string>
+    <string name="dictation_pause_other_audio_subtitle">Koskee sanelua White Noisen sisällä. Keskeyttää musiikin ja podcastit ja jatkaa niitä sen jälkeen. Ilmoitukset pysyvät yleensä äänettöminä, ja joissakin puhelimissa myös puhelut. Pois päältä: vain White Noisen puhe ja ääniviestit keskeytetään.</string>
     <string name="dictation_transcribe_voice_messages_title">Litteroi ääniviestit automaattisesti</string>
     <string name="dictation_transcribe_voice_messages_subtitle">Näyttää ladattujen ääniviestien litteroinnit, kun katselet keskustelua. Vaatii Offline Speech to Text -sovelluksen.</string>
     <string name="dictation_settings_explainer">Laitteesi puhepalvelu käsittelee äänen ja voi lähettää sen palveluntarjoajalleen. Palautettu teksti pysyy luonnoksessa.</string>

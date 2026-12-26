@@ -2601,7 +2601,7 @@
     <string name="toast_couldnt_export_audit_logs">Diagnoseprotokolle konnten nicht für den Export vorbereitet werden</string>
     <string name="toast_no_audit_logs_to_export">Keine Diagnoseprotokolle zum Exportieren vorhanden</string>
     <string name="dictation_pause_other_audio_title">Andere Audioinhalte pausieren</string>
-    <string name="dictation_pause_other_audio_subtitle">Pausiert Musik und Podcasts beim Diktieren und setzt sie danach fort. Sprachausgabe und Sprachnachrichten von White Noise pausieren immer.</string>
+    <string name="dictation_pause_other_audio_subtitle">Gilt beim Diktieren in White Noise. Pausiert Musik und Podcasts und setzt sie danach fort. Benachrichtigungen bleiben meist stumm, auf manchen Telefonen auch Anrufe. Ausgeschaltet pausieren nur Sprachausgabe und Sprachnachrichten von White Noise.</string>
     <string name="dictation_audio_focus_unavailable">Andere Audioinhalte konnten nicht pausiert werden. Versuche es erneut oder deaktiviere diese Option in den Diktiereinstellungen.</string>
     <string name="checking_invitation">Einladung wird geprüft…</string>
     <string name="couldnt_check_invitation">Einladung konnte nicht geprüft werden</string>

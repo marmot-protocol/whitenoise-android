@@ -1,5 +1,13 @@
 package dev.ipf.whitenoise.android.audio
 
+/** Why nothing may be tried again: the chat is gone, or the message may already be on its way. */
+internal fun ConversationDictationController.retryRefusal(failed: ConversationDictationState.Failed): String? =
+    when {
+        draftTargetRemoved -> "target_removed"
+        failed.reason == ConversationDictationFailure.DeliveryUnknown -> "delivery_unknown"
+        else -> null
+    }
+
 /** Revalidates retained text without upgrading an automatic completion to an explicit Send. */
 internal fun ConversationDictationController.retryRetainedTranscript(
     failed: ConversationDictationState.Failed,
@@ -187,5 +195,8 @@ internal fun ConversationDictationController.failWithRetainedCallerAudio(
     state = failed
     notificationActionGeneration += 1L
     protectRetainedRecovery(failed)
+    unseenRecoverySessions += sessionId
+    // Said first, because closing can set this recording aside for a dictation that already waits its turn.
+    mentionUnseenRecovery()
     closeRecoveryCapture(failed, drainAlreadyExpired)
 }

@@ -1,0 +1,52 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerKeptRecordings.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Remaining PCM draft-only explicit retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerKeptRecordings.kt",
+        "anchor": "internal fun ConversationDictationController.retryComposerAudio(",
+        "test_ids": [
+          "DIC-002",
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "Confirmed recovery discard and stale receipt fence",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerKeptRecordings.kt",
+        "anchor": "internal fun ConversationDictationController.discardComposerAudio(",
+        "test_ids": [
+          "DIC-002",
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "Resume only the current displayed parked audio receipt",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerKeptRecordings.kt",
+        "anchor": "internal fun ConversationDictationController.canRetryComposerAudio(",
+        "test_ids": [
+          "DIC-002",
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "Failed recognition settles saved text or ends an empty attempt without replaying an uncertain send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerKeptRecordings.kt",
+        "anchor": "internal fun ConversationDictationController.finishFailedToDraft(",
+        "test_ids": [
+          "DIC-009",
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "A new dictation sets a kept recording aside instead of destroying it",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationControllerKeptRecordings.kt",
+        "anchor": "internal fun ConversationDictationController.settleCurrentFailure(",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ]
+  }
+}

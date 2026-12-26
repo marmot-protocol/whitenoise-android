@@ -2521,7 +2521,7 @@
     <string name="toast_couldnt_export_audit_logs">無法準備要匯出的診斷日誌</string>
     <string name="toast_no_audit_logs_to_export">沒有可匯出的診斷日誌</string>
     <string name="dictation_pause_other_audio_title">暫停其他音訊</string>
-    <string name="dictation_pause_other_audio_subtitle">聽寫時暫停音樂和播客，結束後恢復。White Noise 朗讀和語音訊息一律會暫停。</string>
+    <string name="dictation_pause_other_audio_subtitle">在 White Noise 內聽寫時生效。暫停音樂和播客，結束後恢復。通知通常會保持靜音，部分手機上的來電也會靜音。關閉此設定後，只會暫停 White Noise 朗讀和語音訊息。</string>
     <string name="dictation_audio_focus_unavailable">無法暫停其他音訊。請重試，或在聽寫設定中關閉「暫停其他音訊」。</string>
     <string name="checking_invitation">正在檢查邀請…</string>
     <string name="couldnt_check_invitation">無法檢查邀請</string>

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="dictation_send_blocked">Nicht gesendet</string>
+    <string name="dictation_not_sent_text">Dein Diktat ist in dem Chat, in dem du es aufgenommen hast. Öffne White Noise, um es zu prüfen und zu senden.</string>
     <string name="dictation_retry_send">Erneut senden</string>
     <string name="dictation_recovery_title">Diktat benötigt Aufmerksamkeit</string>
     <string name="dictation_recovery_text">Öffne White Noise, um das Diktat wiederherzustellen. Gespeichertes Audio ist vorübergehend und kann verloren gehen, wenn Android die App beendet.</string>
@@ -11,6 +12,9 @@
     <string name="dictation_finishing_microphone">Mikrofon wird geschlossen…</string>
     <string name="dictation_audio_state_unavailable">Das gespeicherte Audio konnte nicht geprüft werden. Behalte es und versuche es erneut.</string>
     <string name="dictation_original_conversation">Beende das Diktat im ursprünglichen Gespräch.</string>
+    <string name="dictation_unsaved_title">Diktat nicht gespeichert</string>
+    <string name="dictation_unsaved_text">Du kannst in dem Chat nicht mehr schreiben. Kopiere den Text, wenn du ihn noch brauchst.</string>
+    <string name="dictation_unsaved_show">Text anzeigen</string>
     <string name="dictation_provider_missing">Installiere Offline Speech to Text, um auf diesem Gerät zu diktieren.</string>
     <string name="dictation_provider_setup_needed">Öffne Offline Speech to Text einmal, um die Einrichtung abzuschließen, und versuche es dann erneut.</string>
     <string name="speech_model_needed">Richte in Offline Speech to Text ein Spracherkennungsmodell ein und versuche es dann erneut.</string>

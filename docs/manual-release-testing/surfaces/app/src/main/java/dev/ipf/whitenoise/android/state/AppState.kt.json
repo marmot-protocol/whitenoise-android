@@ -148,14 +148,6 @@
         ]
       },
       {
-        "surface": "Blocked dictation send notice delegation",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
-        "anchor": "transientNotices.publishDictationSendBlocked(cause)",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "R.string.toast_identity_imported",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppState.kt",
         "anchor": "R.string.toast_identity_imported",

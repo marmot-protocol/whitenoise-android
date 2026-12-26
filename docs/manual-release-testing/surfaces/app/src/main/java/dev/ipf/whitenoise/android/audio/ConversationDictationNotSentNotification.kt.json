@@ -1,0 +1,50 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "string:dictation_send_blocked",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+        "anchor": "R.string.dictation_send_blocked",
+        "test_ids": [
+          "DIC-034"
+        ]
+      },
+      {
+        "surface": "string:dictation_not_sent_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+        "anchor": "R.string.dictation_not_sent_text",
+        "test_ids": [
+          "DIC-034"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Notification that a dictated message was not sent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+        "anchor": "internal fun notifyDictationNotSent(",
+        "test_ids": [
+          "DIC-034"
+        ]
+      },
+      {
+        "surface": "Send on the card behind App Lock keeps the words and says so",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationNotSentNotification.kt",
+        "anchor": "internal fun Context.pasteUnsent(",
+        "test_ids": [
+          "DIC-034"
+        ]
+      }
+    ]
+  }
+}

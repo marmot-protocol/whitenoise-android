@@ -51,6 +51,9 @@ internal class ConversationDictationTranslationBinding(
 ) {
     /** Match the conversation that owns the captured translation choice. */
     fun matches(target: ConversationDictationTarget) = target.matchesConversation(key.accountRef, key.groupIdHex)
+
+    /** True while the composer still shows [choice], even if it may not translate because the app is not in front. */
+    fun keeps(choice: ConversationDictationTranslationChoice) = resolve()?.choice == choice
 }
 
 internal class ConversationDictationTranslation(

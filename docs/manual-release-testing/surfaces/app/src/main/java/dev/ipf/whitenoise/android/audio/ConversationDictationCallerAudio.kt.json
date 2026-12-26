@@ -28,6 +28,14 @@
         "test_ids": [
           "DIC-002"
         ]
+      },
+      {
+        "surface": "A full audio buffer leaves out room noise instead of ending the recording",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationCallerAudio.kt",
+        "anchor": "private fun onBufferFull(",
+        "test_ids": [
+          "DIC-035"
+        ]
       }
     ]
   },

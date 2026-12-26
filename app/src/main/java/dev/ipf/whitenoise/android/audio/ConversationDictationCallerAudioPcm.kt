@@ -21,6 +21,7 @@ internal class CallerAudioProgress(
     private var totalBytes = 0L
     private var intervalPeak = 0f
     private var speechReported = false
+    private var skipReported = false
     var stopReason: String? = null
 
     /** Accumulates byte counts and peak levels, emitting periodic diagnostics without storing speech content. */
@@ -47,6 +48,13 @@ internal class CallerAudioProgress(
             )
             intervalPeak = 0f
         }
+    }
+
+    /** Reports once that a full buffer let quiet audio go instead of ending the recording. */
+    fun recordSkipped(bufferedBytes: Int) {
+        if (skipReported) return
+        skipReported = true
+        conversationDictationDiagnostic("event=caller_audio_backpressure bytes=$bufferedBytes action=skip_quiet")
     }
 
     /** Reports the capture stop cause and retained-byte count without exposing PCM or transcript text. */
@@ -84,5 +92,15 @@ internal fun conversationDictationPeak(
 ): Float {
     var peak = 0
     for (index in 0 until count) peak = max(peak, abs(samples[index].toInt()))
+    return peak / CALLER_AUDIO_SHORT_FULL_SCALE
+}
+
+/** Loudest sample of little-endian PCM 16-bit [pcm], on the same 0..1 scale as [conversationDictationPeak]. */
+internal fun conversationDictationPcm16Peak(pcm: ByteArray): Float {
+    var peak = 0
+    for (low in 0 until pcm.size - 1 step PCM16_BYTES_PER_FRAME) {
+        val sample = (pcm[low].toInt() and BYTE_MASK) or (pcm[low + 1].toInt() shl HIGH_BYTE_SHIFT)
+        peak = max(peak, abs(sample))
+    }
     return peak / CALLER_AUDIO_SHORT_FULL_SCALE
 }

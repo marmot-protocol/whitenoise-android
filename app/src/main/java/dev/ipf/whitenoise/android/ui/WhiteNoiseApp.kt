@@ -449,9 +449,6 @@ internal fun WhiteNoiseApp(
     dictationProviderActivityLaunchEffect(dictation, dictationProviderActivityRequestId) {
         dictationProviderActivityLauncher.launch(it)
     }
-    LaunchedEffect(appState.appLock.screenVisible) {
-        if (appState.appLock.screenVisible) dictation.cancel()
-    }
     val explanationHost = rememberExplanationHostState()
     // Privacy hardening (#405): when "Force incognito keyboard" is on, wrap the
     // whole app UI so every descendant text field requests incognito mode from

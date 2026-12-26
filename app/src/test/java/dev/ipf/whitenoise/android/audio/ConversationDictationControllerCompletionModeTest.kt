@@ -537,11 +537,7 @@ class ConversationDictationControllerCompletionModeTest : ConversationDictationC
         f.controller.interruptForAudioFocusLoss()
         assertTrue(f.platform.pendingCallerAudio)
         assertEquals("Draft", f.drafts.getValue(key()).text)
-        // Recovery may be parked once capture closes; neither state is destructive Cancel.
-        assertTrue(
-            f.controller.state is ConversationDictationState.Failed ||
-                f.controller.hasParkedComposerAudio(ACCOUNT, GROUP),
-        )
+        assertTrue(f.controller.canRetryComposerAudio(f.controller.composerAccess(ACCOUNT, GROUP)))
     }
 
     /** A button press while the automatic endpoint drains its tail owns delivery, not the default. */

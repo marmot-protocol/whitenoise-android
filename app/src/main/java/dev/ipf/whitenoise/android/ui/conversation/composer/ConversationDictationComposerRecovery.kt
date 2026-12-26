@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
@@ -18,11 +19,13 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationComposerAccess
 import dev.ipf.whitenoise.android.audio.ConversationDictationComposerPhase
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
+import dev.ipf.whitenoise.android.audio.ConversationDictationFailure
 import dev.ipf.whitenoise.android.audio.ConversationDictationKey
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationBinding
 import dev.ipf.whitenoise.android.audio.queueDictation
 import dev.ipf.whitenoise.android.audio.requestFreshComposerStart
+import dev.ipf.whitenoise.android.state.dictationFailureLabelResource
 
 /** Dictate starts a fresh attempt after safe local settlement, with no recovery decision pop-ups. */
 @Composable
@@ -82,6 +85,7 @@ internal fun ConversationDictationRecoveryStatus(access: ConversationDictationCo
     )
 }
 
+/** Says in one line what the dictation of this chat is doing or waiting for. */
 @Composable
 private fun recoveryPhaseLabel(access: ConversationDictationComposerAccess): String =
     when (access.phase) {
@@ -96,3 +100,10 @@ private fun recoveryPhaseLabel(access: ConversationDictationComposerAccess): Str
         ConversationDictationComposerPhase.Protected ->
             access.failure?.let { dictationFailureLabel(it) } ?: stringResource(R.string.dictation_preparing)
     }
+
+/** Resolves the shared failure label using the current composition resources. */
+@Composable
+internal fun dictationFailureLabel(reason: ConversationDictationFailure): String {
+    val context = LocalContext.current
+    return stringResource(dictationFailureLabelResource(context, reason))
+}

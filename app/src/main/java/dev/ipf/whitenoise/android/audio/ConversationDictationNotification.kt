@@ -21,7 +21,7 @@ internal fun buildConversationDictationNotification(
 ): Notification {
     val recovery = controller.state is ConversationDictationState.Failed || controller.recoveryHandedToComposer
     return Notification
-        .Builder(context, ConversationDictationForegroundService.CHANNEL_ID)
+        .Builder(context, conversationDictationChannelId(context))
         // Only the live session gets the microphone mark; recovery keeps the app mark.
         .setSmallIcon(if (recovery) R.drawable.ic_stat_whitenoise else R.drawable.ic_stat_dictation)
         .setContentTitle(
@@ -34,10 +34,10 @@ internal fun buildConversationDictationNotification(
             ),
         ).setContentText(
             context.getString(
-                if (recovery) {
-                    R.string.dictation_recovery_text
-                } else {
-                    dictationNotificationStatus(controller)
+                when {
+                    !recovery -> dictationNotificationStatus(controller)
+                    controller.state is ConversationDictationState.Failed -> R.string.dictation_recovery_text
+                    else -> R.string.dictation_processing
                 },
             ),
         )
@@ -74,9 +74,9 @@ private fun Notification.Builder.addRecoveryActions(
             actionIntent(ConversationDictationForegroundService.ACTION_RETRY_AUDIO, token),
         )
     }
-    addAction(
-        0,
-        context.getString(R.string.dismiss),
+    // This destroys the only copy of what was said, so a locked device cannot do it by accident.
+    addUnlockedAction(
+        context.getString(R.string.discard),
         actionIntent(ConversationDictationForegroundService.ACTION_DISCARD_RECOVERY, token),
     )
 }
@@ -87,7 +87,7 @@ internal fun notifyConversationDictationRecoveryExpired(context: Context) {
     ConversationDictationForegroundService.ensureChannel(context)
     val notification =
         Notification
-            .Builder(context, ConversationDictationForegroundService.CHANNEL_ID)
+            .Builder(context, conversationDictationChannelId(context))
             .setSmallIcon(R.drawable.ic_stat_whitenoise)
             .setContentTitle(context.getString(R.string.dictation_recovery_expired_title))
             .setContentText(context.getString(R.string.dictation_recovery_expired_text))
@@ -135,7 +135,8 @@ private fun Notification.Builder.addUnlockedAction(
     addAction(action.build())
 }
 
-private fun openDictationAppIntent(context: Context): PendingIntent =
+/** Opens the app where it was, the card and its notices never name the chat they belong to. */
+internal fun openDictationAppIntent(context: Context): PendingIntent =
     PendingIntent.getActivity(
         context,
         0,

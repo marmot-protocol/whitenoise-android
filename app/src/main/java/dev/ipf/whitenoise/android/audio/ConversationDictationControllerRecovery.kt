@@ -24,7 +24,7 @@ internal fun ConversationDictationController.closeRecoveryCapture(
         if (currentFailure != null) {
             val retainedAudio = runCatching(platform::callerAudioHasPending).getOrDefault(true)
             handRecoveryToComposer(currentFailure)
-            parkClosedRecovery(currentFailure)
+            makeWayForFollowUp(currentFailure)
             if (!retainedAudio && currentFailure.retainedTranscript.isNullOrBlank()) releaseDurableSessionLease()
         }
     }
@@ -60,20 +60,55 @@ internal fun ConversationDictationController.closeRecoveryCapture(
     }
 }
 
-/** Closed recovery belongs to its origin, not the app-wide active recording slot. */
-internal fun ConversationDictationController.parkClosedRecovery(failed: ConversationDictationState.Failed) {
-    if (state !== failed || runCatching(platform::callerAudioHasPending).getOrNull() != true) return
-    val access =
-        ConversationDictationComposerAccess(
-            failed.sessionId,
-            notificationActionGeneration,
-            ConversationDictationComposerPhase.RemainingAudio,
-            failed.cause ?: failed.reason,
+/**
+ * A dictation already waiting its turn needs the controller, so the failed recording is set aside for its chat.
+ * Without one the failure keeps its foreground protection and its notification with Retry and Discard.
+ */
+internal fun ConversationDictationController.makeWayForFollowUp(failed: ConversationDictationState.Failed) {
+    if (followUp.head == null || state !== failed) return
+    if (runCatching(platform::callerAudioHasPending).getOrNull() != true) return
+    if (!keepComposerAudioForLater(composerReceipt(failed))) {
+        conversationDictationDiagnostic(
+            "event=recovery_owner_release session=${failed.sessionId} outcome=protected",
         )
-    val parked = keepComposerAudioForLater(access)
-    conversationDictationDiagnostic(
-        "event=recovery_owner_release session=${failed.sessionId} outcome=${if (parked) "parked" else "protected"}",
-    )
+    }
+}
+
+/** Whether these words reached no draft, so that ending the session would destroy their only copy. */
+internal fun ConversationDictationController.holdsOnlyCopy(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    transcript: String,
+): Boolean = transcript.isNotBlank() && !completion.draftRecovery.hasSavedTranscript(sessionId, target, transcript)
+
+/** Discard on the card means the recording that the card offers, never one that waits its turn behind it. */
+internal fun ConversationDictationController.discardOfferedRecording() {
+    if (recoveryHandedToComposer) cancelSession()
+}
+
+/** Whether [target] is the dictation whose chat is gone. A recording that waits in another chat is not affected. */
+internal fun ConversationDictationController.lostTheChatOf(target: ConversationDictationTarget): Boolean {
+    val current = state.target
+    return draftTargetRemoved && current == target
+}
+
+/**
+ * Mentions every failed recording that still waits once, as soon as someone who can read it has landed somewhere else
+ * than in its chat. Until the shell knows where that is, nothing is said: the chat that was open before proves nothing.
+ * In its own chat the composer offers the recording and reports with [onRecoverySeen] when someone has seen exactly
+ * its card. While something covers or replaces that card, the notice is neither shown nor used up.
+ * Words whose chat is gone wait in the shell itself, so no chat is named for them.
+ */
+internal fun ConversationDictationController.mentionUnseenRecovery() {
+    val place = landing ?: return
+    unseenRecoverySessions.removeAll { sessionId ->
+        val waiting = waitingFailure(sessionId)
+        when {
+            waiting == null -> true
+            place.shows(waiting.target) -> false
+            else -> onRecoveryElsewhere(waiting.target)
+        }
+    }
 }
 
 /** Absence of a capture permits closure; an exception proves no such absence. */
@@ -88,14 +123,18 @@ internal fun ConversationDictationController.requestForcedRecoveryCaptureClosure
         }
 }
 
-/** Only a verified save or respected editor change can release completion controls. */
+/**
+ * Only a verified save or respected editor change can release completion controls. A recording without any
+ * recognized text has nothing to save, so its audio alone moves to the composer's Retry and Discard.
+ */
 internal fun ConversationDictationController.handRecoveryToComposer(failed: ConversationDictationState.Failed) {
     if (state !== failed ||
         failed.reason == ConversationDictationFailure.DeliveryUnknown
     ) {
         return
     }
-    if (!failed.draftRecovered && !failed.draftSuperseded) {
+    val audioOnly = failed.retainedTranscript.isNullOrBlank() && callerAudioHasPendingOr(false)
+    if (!failed.draftRecovered && !failed.draftSuperseded && !audioOnly) {
         recoveryHandedToComposer = false
         return
     }
@@ -112,7 +151,7 @@ internal fun ConversationDictationController.handRecoveryToComposer(failed: Conv
         recoveryHandedToComposer = true
         notificationActionGeneration += 1L
     }
-    if (!foregroundMicrophoneRequired) parkClosedRecovery(failed)
+    if (!foregroundMicrophoneRequired) makeWayForFollowUp(failed)
     promoteFollowUp(previousDelivered = false)
 }
 

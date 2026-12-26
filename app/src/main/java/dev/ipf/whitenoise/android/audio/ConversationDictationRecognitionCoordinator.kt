@@ -3,7 +3,8 @@ package dev.ipf.whitenoise.android.audio
 /** Main-thread owner of recognized spans and the retry budget of one newly captured input. */
 internal class ConversationDictationRecognitionCoordinator {
     internal sealed interface FailureResolution {
-        data object ConfirmedDigitalSilence : FailureResolution
+        /** The chunk held no speech and was released, so the dictation goes on without it. */
+        data object ConfirmedSilence : FailureResolution
 
         data object Exhausted : FailureResolution
 
@@ -110,54 +111,13 @@ internal class ConversationDictationRecognitionCoordinator {
     internal data class FailureInput(
         val session: ConversationDictationRecognitionSession?,
         val empty: Boolean,
+        /** False once Paste, Send or the silence timer ended the recording. */
+        val recordingOpen: Boolean,
         val callerAudioPending: Boolean,
         val countInputRetry: Boolean,
         val capacityFailure: Boolean,
         val maxRetries: Int,
     )
-
-    fun resolveFailure(input: FailureInput): FailureResolution {
-        val session = input.session
-        val empty = input.empty
-        val digitalSilence =
-            empty &&
-                session?.callerAudioContainsSpeech() == false &&
-                session?.callerAudioFullyFed() == true &&
-                session?.acknowledgeCallerAudio() == true
-        val chunkId = session?.callerAudioChunkId()
-        val request = session?.callerAudioRequest()
-        val exhausted =
-            !digitalSilence &&
-                input.callerAudioPending &&
-                input.countInputRetry &&
-                recordFailure(chunkId, session?.callerAudioRequestVersion(), input.capacityFailure) > input.maxRetries
-        return when {
-            digitalSilence -> {
-                resetFailure()
-                FailureResolution.ConfirmedDigitalSilence
-            }
-            exhausted -> FailureResolution.Exhausted
-            else -> {
-                val requeued =
-                    if (empty) {
-                        if (request?.replacedSpanId != null) {
-                            session?.retryCallerAudio() == true
-                        } else {
-                            (
-                                chunkId != null &&
-                                    tryContextOnce(chunkId) {
-                                        session?.retryCallerAudioWithContext() == true
-                                    }
-                            ) ||
-                                session?.retryCallerAudioWithFollowingAudio() == true
-                        }
-                    } else {
-                        session?.retryCallerAudio() == true
-                    }
-                FailureResolution.Retained(requeued)
-            }
-        }
-    }
 
     fun resetFailure() {
         retry = null
