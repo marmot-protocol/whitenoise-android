@@ -114,9 +114,13 @@ internal sealed class NotificationCandidateState(
     /** Still unread for its account and conversation, or not a message the read marker governs. */
     data object Unread : NotificationCandidateState("unread")
 
-    /** An agent run that failed for this account, alerting although its row is where the run began (#5569). */
+    /**
+     * An agent run that failed for this account, alerting although its row is where the run began (#5569).
+     * [newestMessageIdHex] is the chat's newest message at that moment, when it is newer than the run.
+     */
     data class AgentFailure(
         val readMarker: String?,
+        val newestMessageIdHex: String? = null,
     ) : NotificationCandidateState("agent_failure")
 
     /** Covered by the conversation's durable read marker. */

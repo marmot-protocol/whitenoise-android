@@ -21,11 +21,18 @@ internal suspend fun NotificationDeliveryController.notificationDeliveryActivati
 ): NotificationDeliveryActivationPlan? {
     val settingsByAccount = readNotificationDeliverySettings(owner) ?: return null
     val anyNativeEnabled = settingsByAccount.values.any { it.nativePushEnabled }
+    val replacesPush = connectionReplacesPush
+    val capability = nativePushCapability()
     val mode =
-        resolvedNotificationDeliveryMode(anyNativeEnabled, backgroundConnectionEnabled, nativePushCapability())
+        resolvedNotificationDeliveryMode(
+            anyNativeEnabled = anyNativeEnabled || replacesPush,
+            persistentConnectionEnabled = backgroundConnectionEnabled && !replacesPush,
+            nativePushCapability = capability,
+        )
     val noTransportConfigured = !backgroundConnectionEnabled && !anyNativeEnabled
     return NotificationDeliveryActivationPlan(
         mode = mode,
+        pushAvailable = capability.isAvailable,
         requiresDeviceWideReconciliation =
             includeBackgroundAccountModes ||
                 noTransportConfigured ||
@@ -64,6 +71,7 @@ private suspend fun NotificationDeliveryController.readNotificationDeliverySetti
 
 /**
  * Reuses safe capability sync for restoration and reserves device-wide cutover for a real account switch.
+ * [pushAvailable] is the answer that [mode] was chosen with.
  * Adopts the caller's open delivery-mode change and ends it after its finish. It starts atomically, so even a
  * job cancelled before it runs reaches that `finally`.
  */
@@ -71,6 +79,7 @@ internal fun NotificationDeliveryController.launchNotificationDeliveryModeReconc
     owner: NotificationDeliveryModeOwner,
     mode: NotificationDeliveryMode,
     applyDeviceWideMode: Boolean,
+    pushAvailable: Boolean,
 ) {
     notificationDeliveryModeBusy = true
     notificationScope.launch(start = CoroutineStart.ATOMIC) {
@@ -81,7 +90,12 @@ internal fun NotificationDeliveryController.launchNotificationDeliveryModeReconc
                     if (mode == NotificationDeliveryMode.Local) nativePushFallback.invalidateAll()
                     when (mode) {
                         NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner)
-                        NotificationDeliveryMode.Local -> selectPersistentDelivery(owner)
+                        NotificationDeliveryMode.Local -> {
+                            rememberPushBeforeFallback(owner.runtime, owner.accountRefs, pushAvailable) {
+                                ownsNotificationDeliveryMode(owner)
+                            }
+                            selectPersistentDelivery(owner)
+                        }
                     }
                 } else {
                     syncNativePushRegistrationIfEnabled()

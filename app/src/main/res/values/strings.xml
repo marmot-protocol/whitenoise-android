@@ -1189,6 +1189,8 @@
     <string name="notification_reacted_hidden">reacted to a message</string>
     <string name="background_connection_notification_title">White Noise is connected</string>
     <string name="background_connection_notification_text">Listening for messages</string>
+    <string name="background_connection_stalled_title">White Noise is not connected</string>
+    <string name="background_connection_stalled_text">New messages may not arrive. Trying again.</string>
     <string name="background_connection_notification_hint">Long-press to hide this notification</string>
     <string name="notification_channel_background_connection">Background connection</string>
     <string name="notification_channel_background_connection_description">Keeps White Noise connected for local notifications</string>
@@ -1443,6 +1445,7 @@
     <string name="notification_delivery_push">Push notifications</string>
     <string name="notification_delivery_push_detail">Uses Google servers (Firebase Cloud Messaging) to briefly wake White Noise, which then checks securely for messages.</string>
     <string name="notification_delivery_local_detail">Keeps a persistent connection while notifications are on.</string>
+    <string name="notification_delivery_local_stalled">Not connected right now. White Noise keeps trying.</string>
     <string name="notification_sounds_vibration">Sounds &amp; vibration</string>
     <string name="notification_delivery_battery">Delivery &amp; battery</string>
     <string name="notification_delivery_value_push">Push</string>
