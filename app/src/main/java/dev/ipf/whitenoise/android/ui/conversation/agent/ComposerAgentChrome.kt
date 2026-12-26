@@ -106,7 +106,12 @@ private fun buildComposerModelGate(
 ): ComposerModelGate =
     { outgoing ->
         val tracked = progress.trackedModelAgents.isNotEmpty()
-        val mentions = if (tracked) rememberComposerModelMentions(controller, target, outgoing) else emptySet()
+        val mentions =
+            if (tracked) {
+                rememberComposerModelMentions(controller, target, outgoing, allowBlank = !canFollowUp)
+            } else {
+                emptySet()
+            }
         composerModelSendCheckFor(outgoing, mentions, progress.modelAnswers, captureTap) { addressed ->
             val changes = controller.modelChangesForPrompt(progress, addressed)
             changes.all {

@@ -5,6 +5,7 @@ internal fun prependAgentMention(
     text: String,
     agentNpub: String,
 ): String {
+    if (text.isBlank()) return "@$agentNpub"
     val separator = if (BlockStart.containsMatchIn(text)) "\n\n" else " "
     return "@$agentNpub$separator$text"
 }

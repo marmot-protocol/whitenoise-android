@@ -106,6 +106,21 @@ class AgentOverviewModelTest {
         assertFalse(promptOnly.allowsChange(model, viewerPubkeyHex = null))
     }
 
+    /** Joined and ended sessions keep sessionCanSend false for own actions while rights still govern settings. */
+    @Test
+    fun joinedAndEndedSessionsGateOwnActionsWithoutBlockingSettingRights() {
+        val base = sessionItem(events = Int.MAX_VALUE)
+        val joined = base.copy(state = AgentItemState.Done, session = null)
+        val ended = base.copy(state = AgentItemState.Done)
+        assertFalse(joined.sessionCanSend)
+        assertFalse(ended.sessionCanSend)
+        val body = joined.body as AgentItemBody.Session
+        val model = body.settings.single { it.id == "model" }
+        val rights = AgentSessionRights(prompt = members(VIEWER_ID), approve = members(OTHER_ID))
+        assertTrue(rights.allowsChange(model, VIEWER_ID))
+        assertFalse(rights.allowsChange(model, OTHER_ID))
+    }
+
     /** The holders read compactly: the viewer first as You, others by name, Everyone and No one as words. */
     @Test
     fun rightHoldersNameTheViewerFirst() {

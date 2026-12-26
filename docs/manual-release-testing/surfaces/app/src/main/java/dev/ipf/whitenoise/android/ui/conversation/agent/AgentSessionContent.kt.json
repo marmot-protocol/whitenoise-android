@@ -16,7 +16,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionContent.kt",
         "anchor": "fun AgentSessionControls(",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "CON-072"
         ]
       },
       {
@@ -40,7 +41,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/agent/AgentSessionContent.kt",
         "anchor": "fun AgentSessionSettingRow(",
         "test_ids": [
-          "CON-060"
+          "CON-060",
+          "CON-072"
         ]
       },
       {
@@ -49,6 +51,7 @@
         "anchor": "fun AgentSessionSettingControl(",
         "test_ids": [
           "CON-060",
+          "CON-072",
           "SEC-023"
         ]
       },

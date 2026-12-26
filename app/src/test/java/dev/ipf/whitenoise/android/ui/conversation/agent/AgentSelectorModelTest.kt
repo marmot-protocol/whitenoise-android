@@ -101,7 +101,7 @@ class AgentSelectorModelTest {
         assertEquals(listOf(true, true, true), open.map { it.enabled })
     }
 
-    /** A read-only chat, a closed or unnamed session and a request in flight each disable every setting. */
+    /** A read-only chat or a request in flight disables settings; joined and ended current sessions keep them open. */
     @Test
     fun closedGatesDisableEverySetting() {
         fun disabled(settings: List<AgentSelectorSetting>) = settings.none { it.enabled || it.opensOptions }
@@ -110,9 +110,36 @@ class AgentSelectorModelTest {
         assertTrue(disabled(agentSelectorSettings(overview(), VIEWER, readOnly = false, requestIdle = false)))
         val closed = overview(state = AgentItemState.Done)
         assertFalse(closed.sessionCanSend)
-        assertTrue(disabled(agentSelectorSettings(closed, VIEWER, readOnly = false, requestIdle = true)))
-        val unnamed = overview(session = null)
-        assertTrue(disabled(agentSelectorSettings(unnamed, VIEWER, readOnly = false, requestIdle = true)))
+        assertEquals(
+            listOf(true, true, true),
+            agentSelectorSettings(closed, VIEWER, readOnly = false, requestIdle = true).map { it.enabled },
+        )
+        val joined = overview(state = AgentItemState.Done, session = null)
+        assertFalse(joined.sessionCanSend)
+        val rights = AgentSessionRights(prompt = members(VIEWER), approve = members(OTHER))
+        assertEquals(
+            listOf(true, false, true),
+            agentSelectorSettings(
+                overview(rights = rights, state = AgentItemState.Done, session = null),
+                VIEWER,
+                readOnly = false,
+                requestIdle = true,
+            ).map { it.enabled },
+        )
+        val joinedEntry =
+            AgentSelectorEntry(
+                AGENT,
+                "Codex",
+                null,
+                AgentStatus.Idle,
+                null,
+                agentSelectorSettings(joined, VIEWER, readOnly = false, requestIdle = true),
+                session = null,
+            )
+        assertEquals(
+            joinedEntry to joined.body.settings.first(),
+            listOf(joinedEntry).resolveSetting(AGENT, null, "model"),
+        )
     }
 
     /** A viewer the agent does not list may change nothing, and an unknown viewer neither. */

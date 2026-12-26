@@ -47,22 +47,29 @@ class AgentOverviewNewSessionTest {
     private var actions by mutableStateOf(AgentItemActions("Codex", enabled = true))
     private val sent = mutableListOf<AgentRequest>()
 
-    /** Settings and the agent's own actions need an open session that has a name; New session does not. */
+    /** Settings and New session act on the current session item whatever its state; own actions still need it open. */
     @Test
-    fun onlyNewSessionOutlivesTheSession() {
+    fun settingsAndNewSessionOutliveTheSessionWhileOwnActionsStayGated() {
         render()
         for (label in listOf("Model", "Compact", "New session")) node(label).assertIsEnabled()
 
         val done = sessionItem().copy(state = AgentItemState.Done)
         val cancelled = sessionItem().copy(state = AgentItemState.Cancelled)
-        for (closed in listOf(done, cancelled, done.copy(session = null))) {
+        val joined = done.copy(session = null)
+        for (closed in listOf(done, cancelled, joined)) {
             session = closed
             composeRule.waitForIdle()
-            node("Model").assertIsNotEnabled()
+            node("Model").assertIsEnabled()
             node("Compact").assertIsNotEnabled().performClick()
             node("New session").assertIsEnabled().performClick()
         }
-        assertEquals(List(3) { AgentRequest.NewSession("New session") }, sent)
+        node("Model").performClick()
+        node("b").performClick()
+        assertEquals(
+            List(3) { AgentRequest.NewSession("New session") } +
+                AgentRequest.Set("model", "b", "Model · b"),
+            sent,
+        )
     }
 
     /** A read-only chat, a request in flight and a missing right to prompt still disable it. */
@@ -124,23 +131,28 @@ class AgentOverviewNewSessionTest {
                 }
             }
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
             log = true
             composeRule.waitForIdle()
             node(composeRule.activity.getString(R.string.agent_session_controls)).performClick()
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
 
             // A failed read keeps the nearby one.
             reads.finish(session.agentPubkeyHex, null)
             composeRule.waitForIdle()
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
 
             val full = AgentSelectorRead(session, turn = null, activity = 0uL, serial = reads.begin())
             reads.finish(session.agentPubkeyHex, full)
             composeRule.waitForIdle()
             node("New session").assertIsEnabled()
+            node("Model").assertIsEnabled()
             log = false
             composeRule.waitForIdle()
             node("New session").assertIsEnabled()
+            node("Model").assertIsEnabled()
         } finally {
             controller.onCleared()
         }
@@ -191,11 +203,13 @@ class AgentOverviewNewSessionTest {
             }
             if (expand) node(composeRule.activity.getString(R.string.agent_session_controls)).performClick()
             node("New session").assertIsEnabled()
-            for (label in listOf("Model", "Compact")) node(label).assertIsNotEnabled()
+            node("Model").assertIsEnabled()
+            node("Compact").assertIsNotEnabled()
 
             readOnly = true
             composeRule.waitForIdle()
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
         } finally {
             controller.onCleared()
         }

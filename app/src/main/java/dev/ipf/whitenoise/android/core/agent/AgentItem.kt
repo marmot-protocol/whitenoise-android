@@ -296,7 +296,18 @@ data class AgentSessionSetting(
      * owner-only control in a session that does not name its owner, which keeps its [approve] gate.
      */
     val requiredOwner: String? = null,
-)
+    /** Optional human-readable labels keyed by wire option values (marmot-agents D-201). */
+    val optionLabels: Map<String, String> = emptyMap(),
+) {
+    /** Human-readable display label for a wire option [optionValue], falling back to the wire value itself. */
+    fun displayOption(optionValue: String): String = optionLabels[optionValue] ?: optionValue
+
+    /** Human-readable display label for the current [value], or null when unset. */
+    val displayValue: String? get() = value?.let(::displayOption)
+
+    /** Plain fallback summary sent in [AgentRequest.Set.words] for [optionValue]. */
+    fun requestSummary(optionValue: String): String = "$label · ${displayOption(optionValue)}"
+}
 
 /**
  * Who in the chat may prompt and who may approve, as the agent states it. Only the agent enforces its rights, so an app

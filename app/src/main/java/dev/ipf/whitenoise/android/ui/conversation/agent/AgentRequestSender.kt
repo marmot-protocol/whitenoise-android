@@ -126,7 +126,7 @@ internal fun rememberAgentRequestSender(
     progress: AgentRequestProgress = LocalAgentRequestProgress.current,
 ): AgentRequestSender {
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
-    val session = item.session.takeIf { target.isSession }
+    val session = item.session.takeIf { target.isSession && item.state.isOpen }
     val answersUnaddressed = (item.body as? AgentItemBody.Session)?.answersUnaddressed == true
     return remember(progress, controller, target, item.session, item.turn, answersUnaddressed) {
         AgentRequestSender(
