@@ -20,12 +20,14 @@ import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.attachChatListKnowing
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_MEMBER
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.newchat.NewGroupRecipientPickerScreen
+import dev.ipf.whitenoise.android.ui.conversation.ConversationScope
 import dev.ipf.whitenoise.android.ui.group.GroupDetailsScreen
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
@@ -131,7 +133,11 @@ class LeftChatPicturesScreenshotTest : ShotsComposeV2Test() {
     ) {
         val chat = group.conversation(record.copy(avatarUrl = GROUP_PICTURE_URL)).also { conversation = it }
         composeRule.setContent {
-            group.Shell(chat) { Page { GroupDetailsScreen(group.state, chat, onBack = {}, onLeft = {}) } }
+            group.Shell(chat) {
+                ConversationScope(chat, ACCOUNT_REF, chat.group.groupIdHex) {
+                    Page { GroupDetailsScreen(group.state, chat, onBack = {}, onLeft = {}) }
+                }
+            }
         }
         PictureRequestChecks(composeRule, group).awaitDrawn(*requested.toTypedArray())
         capture(name)

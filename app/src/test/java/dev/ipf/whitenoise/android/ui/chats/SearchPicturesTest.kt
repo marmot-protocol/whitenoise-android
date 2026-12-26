@@ -154,8 +154,8 @@ class SearchPicturesTest {
     }
 
     /**
-     * Right after a start nothing else on the screen has loaded these pictures, so the filter's own rows have to ask for
-     * them, and MDK is asked for the account that looks at the filter.
+     * Right after a start nothing else on the screen has loaded these pictures, so the filter's own rows have to ask
+     * for them, and MDK is asked for the account that looks at the filter.
      */
     @Test
     fun theSendersOfAJoinedChatAreRequestedWhileNoChatWasOpened() {

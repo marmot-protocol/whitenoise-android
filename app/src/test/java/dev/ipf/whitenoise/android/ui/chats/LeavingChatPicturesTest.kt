@@ -105,7 +105,7 @@ class LeavingChatPicturesTest {
         stage.assertAllRequested(groupPicturePlaces, chat)
     }
 
-    /** MDK reports that leave, and that it was taken back, with either record first. The row's picture loads throughout. */
+    /** MDK reports that leave, and its end, with either record first. The row's picture loads throughout. */
     @Test
     fun aHeldBackLeaveKeepsTheRowsPictureWhicheverRecordComesFirst() {
         val joined = stage.open(direct = false) { accepted().withPicture() }.group
@@ -114,7 +114,8 @@ class LeavingChatPicturesTest {
         val row = "row" to { record: AppGroupRecordFfi -> chats.applyChatListRow(fixture.chatListRow(record)) }
         val group = "group" to { record: AppGroupRecordFfi -> chats.foldGroupRecordForTest(record) }
         listOf(listOf(row, group), listOf(group, row)).forEach { order ->
-            listOf("held back" to fixture.leaveHeldBack().withPicture(), "taken back" to joined).forEach { (step, record) ->
+            val steps = listOf("held back" to fixture.leaveHeldBack().withPicture(), "taken back" to joined)
+            steps.forEach { (step, record) ->
                 order.forEach { (source, report) ->
                     checks.startOver { chats.shows { report(record) } }
                     checks.settle()
@@ -148,7 +149,8 @@ class LeavingChatPicturesTest {
         checks.startOver { chats.recompute(scheduleBackgroundEnrichment = false) }
         checks.await(GROUP_PICTURE_URL, PICTURE_URL)
         assertTrue("the open chat still shows the held-back leave", chat.group.leaveBlocked)
-        assertTrue("and so does its row", chats.items.single().group.leaveBlocked)
+        val row = chats.items.single()
+        assertTrue("and so does its row", row.group.leaveBlocked)
     }
 
     /** Taking back a leave MDK held back loads the pictures at once, while the member list is still being verified. */
@@ -298,7 +300,8 @@ class LeavingChatPicturesTest {
     /** Waits until the app knows that the user is leaving the chat, by the [route] they took. */
     private fun awaitLeaving(route: String = "leave") =
         checks.settleUntil("$route began") {
-            fixture.state.attachedChatList.leavingChats.contains(ACCOUNT_REF, GROUP)
+            val chats = fixture.state.attachedChatList
+            chats.leavingChats.contains(ACCOUNT_REF, GROUP)
         }
 
     /** Applies [report] and lets the list show it at once. */

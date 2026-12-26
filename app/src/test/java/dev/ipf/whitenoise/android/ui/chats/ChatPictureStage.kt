@@ -137,7 +137,7 @@ internal class ChatPictureStage(
         chats.recompute(scheduleBackgroundEnrichment = false)
     }
 
-    /** Lets the attached chat list hold a joined direct chat that MDK says is with [person], before its members are read. */
+    /** Lets the chat list hold a joined direct chat that MDK says is with [person], before its members are read. */
     fun showsDirectChatWith(person: String) {
         val chats = checkNotNull(chatList)
         val direct = otherGroup().copy(name = "")

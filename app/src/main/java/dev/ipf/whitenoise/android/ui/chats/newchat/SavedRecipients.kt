@@ -13,8 +13,8 @@ internal fun savedRecipient(person: RecipientSearch.Candidate): List<String> =
 /** The people [savedRecipient] kept in [saved]. An incomplete last person is dropped. */
 internal fun restoredRecipients(saved: List<String>): List<RecipientSearch.Candidate> =
     saved.chunked(SAVED_RECIPIENT_FIELDS).filter { it.size == SAVED_RECIPIENT_FIELDS }.map { fields ->
-        val (hex, name, npub, reason) = fields
-        RecipientSearch.Candidate(hex, name, npub, isLookedUp = reason == LOOKED_UP)
+        val (hex, name, npub) = fields
+        RecipientSearch.Candidate(hex, name, npub, isLookedUp = fields.last() == LOOKED_UP)
     }
 
 private const val SAVED_RECIPIENT_FIELDS = 4

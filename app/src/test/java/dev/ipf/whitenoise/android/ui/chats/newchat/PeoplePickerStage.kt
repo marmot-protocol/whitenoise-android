@@ -150,7 +150,9 @@ internal class PeoplePickerStage(
 
     /** What each of [lists] asked for once it shows [people]. */
     fun requestsOfEveryList(people: List<String> = listOf("Alice", "Hana")): Map<String, Set<String>> =
-        lists.keys.associateWith { requestsOf(it, people) }
+        lists.keys.associateWith { name ->
+            requestsOf(name, people)
+        }
 
     /** What the list [name] asked for once it shows [people] and [use] ran. */
     fun requestsOf(
@@ -197,8 +199,10 @@ internal class PeoplePickerStage(
     fun rowOf(person: String): SemanticsMatcher = hasText(person) and hasSetTextAction().not()
 
     /** Whether the open list has a row of [person]. */
-    private fun isListed(person: String): Boolean =
-        composeRule.onAllNodes(rowOf(person)).fetchSemanticsNodes().isNotEmpty()
+    private fun isListed(person: String): Boolean {
+        val rows = composeRule.onAllNodes(rowOf(person))
+        return rows.fetchSemanticsNodes().isNotEmpty()
+    }
 
     companion object {
         val NONE = emptySet<String>()

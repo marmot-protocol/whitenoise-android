@@ -177,7 +177,7 @@ class LeftChatProfilePicturesTest {
         assertHeld()
     }
 
-    /** What a left chat was refused is remembered for no address, so a joined chat's profile loads both images at once. */
+    /** No address remembers what a left chat was refused, so a joined chat's profile loads both images at once. */
     @Test
     fun whatALeftChatWasRefusedLoadsFromAJoinedOne() {
         val left = invited.conversation(invited.left()).also { conversation = it }

@@ -32,7 +32,7 @@ class ChatLeaveProjectionTest {
     private val joined = Leave(MEMBER)
 
     /** MDK holds the leave of a last admin back, with the membership it had or already as left. */
-    private val heldBack = listOf(Leave(MEMBER, pending = true, blocked = true), Leave(LEFT, pending = true, blocked = true))
+    private val heldBack = listOf(MEMBER, LEFT).map { Leave(it, pending = true, blocked = true) }
     private val everyLeave = heldBack + listOf(joined, Leave(MEMBER, pending = true), Leave(LEFT), Leave(REMOVED))
 
     /** The two flags of a leave belong together, so whatever the row and the group say, they come from one of them. */

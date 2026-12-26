@@ -194,7 +194,9 @@ internal object GroupAvatarImageLoader {
 
     /** Whether [key], or any image when it is null, has a load in flight, for deterministic concurrency tests. */
     internal fun isInFlightForTest(key: String? = null): Boolean =
-        synchronized(lock) { if (key == null) inFlight.isNotEmpty() else inFlight.containsKey(key) }
+        synchronized(lock) {
+            if (key == null) inFlight.isNotEmpty() else inFlight.containsKey(key)
+        }
 
     /** Rejects work retired by either an account clear or a connectivity recovery. */
     private fun isCurrentGeneration(

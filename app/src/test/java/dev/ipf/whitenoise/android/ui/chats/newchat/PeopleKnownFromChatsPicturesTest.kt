@@ -223,7 +223,8 @@ class PeopleKnownFromChatsPicturesTest {
                     pickers.search("Hana")
                     composeRule.onNodeWithTag("people.lookup.directory").performScrollTo().performClick()
                     checks.settleUntil("the directory is asked") { pickers.source.directoryStreams.isNotEmpty() }
-                    pickers.source.directoryStreams.last().complete(profiles.last())
+                    val stream = pickers.source.directoryStreams.last()
+                    stream.complete(profiles.last())
                 }
             pickers.source.directoryStreams.clear()
             assertEquals(name, setOf(OTHER_PICTURE_URL), asked)

@@ -378,11 +378,15 @@ object AvatarImageLoader {
 
     /** Whether [key], or any picture when it is null, is being fetched or decoded, so tests need not sleep. */
     internal fun isInFlightForTest(key: String? = null) =
-        synchronized(lock) { inFlight.keys.any { key == null || it.cacheKey == key } }
+        synchronized(lock) {
+            inFlight.keys.any { key == null || it.cacheKey == key }
+        }
 
     /** Whether [key], or any picture when it is null, has a queued pre-warm, even if denied before inFlight. */
     internal fun isPreWarmQueuedForTest(key: String? = null) =
-        synchronized(lock) { preWarmQueuedGeneration.keys.any { key == null || it.cacheKey == key } }
+        synchronized(lock) {
+            preWarmQueuedGeneration.keys.any { key == null || it.cacheKey == key }
+        }
 
     /** Encoded GIF behind [url]'s cached first frame, or null when static, uncached, or evicted. */
     fun peekAnimatedSource(url: String?): ByteArray? = url?.let { synchronized(lock) { animatedSources.get(it) } }

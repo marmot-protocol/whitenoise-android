@@ -26,7 +26,8 @@ private fun WhiteNoiseAppState.hasOwnDetails(
     person: String,
     accountRef: String?,
 ): Boolean =
-    contactNicknameFor(accountRef, person) != null || contactDetails.privatePicture(person, accountRef) != null
+    contactNicknameFor(accountRef, person) != null ||
+        contactDetails.privatePicture(person, accountRef) != null
 
 /**
  * The pictures of someone the user looked up by name, key, code or link. They load whatever the chats say (#6279), so
@@ -63,7 +64,9 @@ internal class PeoplePictures(
 
     /** Whether the user knows [person] in a way that lets their picture load. */
     private fun hasReason(person: String): Boolean =
-        isFollowed(person) || appState.hasOwnDetails(person, accountRef) || aChatAllows(person)
+        isFollowed(person) ||
+            appState.hasOwnDetails(person, accountRef) ||
+            aChatAllows(person)
 
     /** Whether one of the chats that know [person] may have its pictures requested right now. */
     private fun aChatAllows(person: String): Boolean =
