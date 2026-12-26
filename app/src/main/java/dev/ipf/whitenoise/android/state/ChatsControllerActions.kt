@@ -175,3 +175,13 @@ internal fun ChatsController.applyPinState(state: ChatPinStateFfi) {
     }
     if (changed) scheduleRecompute()
 }
+
+/**
+ * Returns the latest native message id to pass to `markTimelineMessageRead`, skipping any temporary optimistic send
+ * preview id so "Mark as read" never forwards a local UUID to MarmotKit.
+ */
+internal fun ChatsController.nativeLastMessageIdForRead(item: ChatListItem): String? {
+    val rowKey = chatRowKey(item.group.groupIdHex)
+    val row = optimisticChatListPreviewByGroup[rowKey]?.baselineRow ?: item.projection
+    return row?.lastMessage?.messageIdHex?.takeIf { it.isNotBlank() }
+}

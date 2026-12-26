@@ -187,7 +187,7 @@ internal class PhotoDraftStager(
                 }
             }
         } finally {
-            if (!handedOff) releaseOwned(owned)
+            withContext(NonCancellable + ioDispatcher) { finishOwned(owned, handedOff) }
         }
     }
 
@@ -211,7 +211,7 @@ internal class PhotoDraftStager(
         var handedOff = false
         try {
             val staged =
-                acquireSource(owned) { sources.stageBytes(sourceBytes) }
+                acquireSource(owned) { sources.stageBytes(sourceBytes, pinInFlight = true) }
                     ?: return PhotoDraftStageResult.SourceUnavailable
             handedOff = true
             return stageLease(
@@ -224,7 +224,7 @@ internal class PhotoDraftStager(
                 domain = domain,
             )
         } finally {
-            if (!handedOff) releaseOwned(owned)
+            withContext(NonCancellable + ioDispatcher) { finishOwned(owned, handedOff) }
         }
     }
 
@@ -243,12 +243,16 @@ internal class PhotoDraftStager(
             }
         }.getOrNull()
 
-    /** Releases a lease [acquireSource] recorded but never handed to [stageLease], even while cancelled. */
-    private suspend fun releaseOwned(owned: AtomicReference<String?>) {
+    /**
+     * Releases the in-flight pin on [owned], and releases its lease too when it was never handed to [stageLease].
+     */
+    private fun finishOwned(
+        owned: AtomicReference<String?>,
+        handedOff: Boolean,
+    ) {
         val leaseId = owned.getAndSet(null) ?: return
-        withContext(NonCancellable + ioDispatcher) {
-            runCatching { sources.release(leaseId) }
-        }
+        if (!handedOff) runCatching { sources.release(leaseId) }
+        runCatching { sources.unpinInFlight(leaseId) }
     }
 
     /**

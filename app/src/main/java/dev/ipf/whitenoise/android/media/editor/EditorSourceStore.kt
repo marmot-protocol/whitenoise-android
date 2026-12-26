@@ -69,6 +69,7 @@ internal class EditorSourceStore(
     private val lock = Any()
     private var loaded = false
     private var leases = linkedMapOf<String, EditorSourceLease>()
+    private val pinnedInFlight = linkedMapOf<String, Int>()
 
     fun prepare() {
         payloads.prepare()
@@ -80,6 +81,7 @@ internal class EditorSourceStore(
     fun stageUri(
         contentResolver: ContentResolver,
         uri: Uri,
+        pinInFlight: Boolean = false,
         openStream: (ContentResolver, Uri) -> InputStream? = { resolver, source -> resolver.openInputStream(source) },
     ): EditorSourceStageResult {
         val bytes =
@@ -93,14 +95,18 @@ internal class EditorSourceStore(
             } catch (_: SecurityException) {
                 return EditorSourceStageResult.Unavailable
             }
-        return stageBytes(bytes)
+        return stageBytes(bytes, pinInFlight = pinInFlight)
     }
 
     /**
      * Stores [bytes] encrypted under a new lease, or adds a reference to a lease with the same digest and size, and
-     * returns them with the lease. A write the store cannot confirm fails rather than returning bytes it does not hold.
+     * returns them with the lease. When [pinInFlight] is true, pins the lease in memory under the same lock until
+     * [unpinInFlight] runs, so a concurrent wipe reconciliation cannot delete an uncommitted pick's source.
      */
-    fun stageBytes(bytes: ByteArray): EditorSourceStageResult {
+    fun stageBytes(
+        bytes: ByteArray,
+        pinInFlight: Boolean = false,
+    ): EditorSourceStageResult {
         if (bytes.isEmpty()) return EditorSourceStageResult.Empty
         if (bytes.size > maxSourceBytes) return EditorSourceStageResult.TooLarge
         val digest = sha256Hex(bytes)
@@ -114,6 +120,7 @@ internal class EditorSourceStore(
                         return EditorSourceStageResult.Unavailable
                     }
                     leases[existing.id] = retained
+                    pinIfRequestedLocked(existing.id, pinInFlight)
                     return EditorSourceStageResult.Success(retained, bytes)
                 }
             val resident = leases.values.sumOf { it.plaintextBytes.toLong() }
@@ -134,7 +141,24 @@ internal class EditorSourceStore(
                 return EditorSourceStageResult.Unavailable
             }
             leases[lease.id] = lease
+            pinIfRequestedLocked(lease.id, pinInFlight)
             return EditorSourceStageResult.Success(lease, bytes)
+        }
+    }
+
+    /** Records an in-flight staging pin under [lock] when [pinInFlight] is true. */
+    private fun pinIfRequestedLocked(
+        leaseId: String,
+        pinInFlight: Boolean,
+    ) {
+        if (pinInFlight) pinnedInFlight[leaseId] = (pinnedInFlight[leaseId] ?: 0) + 1
+    }
+
+    /** Releases one in-flight staging pin acquired via [stageBytes] or [stageUri]. */
+    fun unpinInFlight(leaseId: String) {
+        synchronized(lock) {
+            val remaining = (pinnedInFlight[leaseId] ?: 0) - 1
+            if (remaining > 0) pinnedInFlight[leaseId] = remaining else pinnedInFlight.remove(leaseId)
         }
     }
 
@@ -173,10 +197,14 @@ internal class EditorSourceStore(
 
     fun reconcile(liveLeaseIds: Set<String>): Int? = reconcile(liveLeaseIds.associateWith { 1 })
 
-    /** Reconciles both ownership and deduplicated reference counts after restart. */
+    /** Reconciles both ownership and deduplicated reference counts, preserving leases pinned by in-flight picks. */
     fun reconcile(liveLeaseReferences: Map<String, Int>): Int? =
         withLoaded(null) {
-            val validReferences = liveLeaseReferences.filterValues { it > 0 }
+            val validReferences = linkedMapOf<String, Int>()
+            liveLeaseReferences.forEach { (id, count) -> if (count > 0) validReferences[id] = count }
+            pinnedInFlight.forEach { (id, count) ->
+                if (count > 0) validReferences[id] = (validReferences[id] ?: 0) + count
+            }
             val stale = leases.keys - validReferences.keys
             val updated =
                 leases
@@ -217,12 +245,13 @@ internal class EditorSourceStore(
      */
     fun clearIfUnused(): Boolean =
         withLoaded(false) {
-            leases.isNotEmpty() || runCatching { payloads.clear() }.isSuccess
+            leases.isNotEmpty() || pinnedInFlight.isNotEmpty() || runCatching { payloads.clear() }.isSuccess
         }
 
     fun clear() {
         synchronized(lock) {
             leases.clear()
+            pinnedInFlight.clear()
             loaded = true
             records.clear()
             payloads.clear()

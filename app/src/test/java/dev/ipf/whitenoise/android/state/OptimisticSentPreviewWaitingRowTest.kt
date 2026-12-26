@@ -4,19 +4,23 @@ import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.FAILED
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.PENDING
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.applySubscriptionChatListRow
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.controllerWithRows
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.preview
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.replaceRows
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.row
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.withLast
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 /**
  * While a message waits to be sent, MarmotKit's row already carries it as pending. The list keeps its own preview and
@@ -107,6 +111,101 @@ class OptimisticSentPreviewWaitingRowTest {
         assertTrue(controller.projection().manuallyMarkedUnread)
         controller.rollbackOptimisticSentPreview(CHAT, "temp-2")
         assertTrue(controller.projection().manuallyMarkedUnread)
+    }
+
+    /** Mark as read targets the native chat tail rather than the temporary waiting-send UUID, or clears the flag. */
+    @Test
+    fun markAllReadTargetsTheNativeMessageWhileASendWaits() =
+        runBlocking {
+            val readTargets = mutableListOf<String>()
+            val manualClears = mutableListOf<Boolean>()
+            val cleared = waitingRow()
+            val withNativeTail =
+                controllerWithFakeMarmot(
+                    initialRow = row(CHAT, "Beta", 10uL).copy(manuallyMarkedUnread = true, hasUnread = true),
+                    onMarkRead = {
+                        readTargets += it
+                        cleared
+                    },
+                    onSetManualUnread = {
+                        manualClears += it
+                        cleared
+                    },
+                )
+            withNativeTail.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+
+            assertTrue(withNativeTail.markAllRead(withNativeTail.items.single()))
+            assertEquals(listOf("message-$CHAT"), readTargets)
+            assertEquals(emptyList<Boolean>(), manualClears)
+            assertFalse(withNativeTail.projection().manuallyMarkedUnread)
+            assertEquals("temp", withNativeTail.projection().lastMessage?.messageIdHex)
+
+            readTargets.clear()
+            manualClears.clear()
+            val withoutNativeTail =
+                controllerWithFakeMarmot(
+                    initialRow =
+                        row(CHAT, "Beta", 10uL).copy(
+                            lastMessage = null,
+                            manuallyMarkedUnread = true,
+                            hasUnread = true,
+                        ),
+                    onMarkRead = {
+                        readTargets += it
+                        cleared
+                    },
+                    onSetManualUnread = {
+                        manualClears += it
+                        cleared
+                    },
+                )
+            withoutNativeTail.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+
+            assertTrue(withoutNativeTail.markAllRead(withoutNativeTail.items.single()))
+            assertEquals(emptyList<String>(), readTargets)
+            assertEquals(listOf(false), manualClears)
+            assertFalse(withoutNativeTail.projection().manuallyMarkedUnread)
+            assertEquals("temp", withoutNativeTail.projection().lastMessage?.messageIdHex)
+        }
+
+    /** Builds a controller backed by a fake native runtime that records read-action calls. */
+    private fun controllerWithFakeMarmot(
+        initialRow: ChatListRowFfi,
+        onMarkRead: (String) -> ChatListRowFfi,
+        onSetManualUnread: (Boolean) -> ChatListRowFfi,
+    ): ChatsController {
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, args ->
+                when (method.name) {
+                    "markTimelineMessageRead" -> onMarkRead(args!![2] as String)
+                    "setChatManuallyUnread" -> onSetManualUnread(args!![2] as Boolean)
+                    "toString" -> "OptimisticSentPreviewWaitingRowFake"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === args?.firstOrNull()
+                    else -> throw UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                }
+            } as MarmotInterface
+        val app =
+            WhiteNoiseAppState(
+                context = RuntimeEnvironment.getApplication(),
+                draftStore = DraftStore(StateBMemoryDrafts()),
+                accountIdHexResolver = { null },
+                accounts =
+                    listOf(
+                        stateBAccount(
+                            OptimisticSentPreviewFixtures.ACCOUNT_REF,
+                            OptimisticSentPreviewFixtures.ACCOUNT_ID,
+                        ),
+                    ),
+                activeAccountRef = OptimisticSentPreviewFixtures.ACCOUNT_REF,
+                initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
+            )
+        return controllerWithRows(app, initialRow).apply {
+            boundAccountRef = OptimisticSentPreviewFixtures.ACCOUNT_REF
+        }
     }
 
     /** A visible one-chat list whose newest message is still waiting to be sent. */

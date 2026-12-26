@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
@@ -13,10 +15,18 @@ import dev.ipf.whitenoise.android.media.editor.EditorSourceStageResult
 import dev.ipf.whitenoise.android.media.editor.EditorSourceStore
 import dev.ipf.whitenoise.android.media.editor.InMemoryEditorPayloads
 import dev.ipf.whitenoise.android.media.editor.InMemoryEditorStrings
+import dev.ipf.whitenoise.android.media.editor.InMemoryMessageDraftGateway
+import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.media.editor.PhotoDraftStageResult
+import dev.ipf.whitenoise.android.media.editor.PhotoDraftStager
 import dev.ipf.whitenoise.android.media.editor.PhotoEditRecipe
+import dev.ipf.whitenoise.android.media.editor.PhotoEditorRenderer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -26,7 +36,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
 
 /**
@@ -34,12 +49,17 @@ import java.lang.reflect.Proxy
  * wiped account's sessions and originals, and must keep them when the account was never removed.
  */
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class AccountWipeEditorCrashTest {
     private val context: Application = RuntimeEnvironment.getApplication()
     private val sessionRecords = InMemoryEditorStrings()
     private val sourceRecords = InMemoryEditorStrings()
     private val payloads = InMemoryEditorPayloads()
+
+    /** Clears any registered picker stream after each test. */
+    @After
+    fun clearPickerStreams() = ShadowContentResolver.reset()
 
     /** A crash immediately after native account removal finishes deleting the wiped profile's originals on restart. */
     @Test
@@ -150,6 +170,71 @@ class AccountWipeEditorCrashTest {
             assertNull(payloads.values[WIPED])
             state.assertKept(SURVIVING)
         }
+
+    /** A surviving profile's in-flight photo pick keeps its original if a wipe retry runs before the pick commits. */
+    @Test
+    fun anInFlightPhotoPickSurvivesAConcurrentWipeRetry() =
+        runBlocking {
+            seedPhotoEdits(WIPED)
+            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+
+            val restarted = open(SURVIVING)
+            val bytes = pngBytes()
+            val uri = Uri.parse("content://photo-editor/in-flight-pick")
+            shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+            val gateway = InMemoryMessageDraftGateway()
+            val stager =
+                PhotoDraftStager(
+                    contentResolver = context.contentResolver,
+                    sources = restarted.editorSourceStore,
+                    sessions = restarted.editorSessionStore,
+                    renderer =
+                        PhotoEditorRenderer(
+                            renderDispatcher = Dispatchers.Unconfined,
+                            memoryBudgetBytes = { Long.MAX_VALUE },
+                        ),
+                    drafts = MessageDraftRepository(gateway, restarted.editorSessionStore, Dispatchers.Unconfined),
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+
+            var wipeRan = false
+            val staged =
+                stager.stage(
+                    uri = uri,
+                    attachmentSlotId = "slot-1",
+                    accountRef = SURVIVING,
+                    groupIdHex = "aa11bb22",
+                    quality = MediaQuality.Standard,
+                    beforeCommit = {
+                        wipeRan = true
+                        restarted.reconcileResidue()
+                    },
+                )
+
+            assertTrue(
+                "expected Success, got $staged (wipeRan=$wipeRan, keys=${payloads.values.keys})",
+                staged is PhotoDraftStageResult.Success,
+            )
+            val success = staged as PhotoDraftStageResult.Success
+            assertTrue(wipeRan)
+            assertFalse(restarted.readAccountWipeCleanup { hasRecord(WIPED) })
+            assertNull(payloads.values[WIPED])
+            assertArrayEquals(bytes, restarted.editorSourceStore.bytes(success.photo.sourceLeaseId))
+        }
+
+    /** Builds a small valid PNG for in-flight photo staging tests. */
+    private fun pngBytes(): ByteArray {
+        val bitmap = Bitmap.createBitmap(80, 60, Bitmap.Config.ARGB_8888)
+        return try {
+            bitmap.eraseColor(0xFF336699.toInt())
+            ByteArrayOutputStream().use { output ->
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     /** Prepares a wipe, runs [progress] as the part that finished, then restarts without the removed account. */
     private fun crashAfterRemoval(progress: (WhiteNoiseAppState) -> Unit) =

@@ -131,10 +131,11 @@ private suspend fun acquireBoundedUriSource(
             onAbandoned = { late ->
                 if (late is EditorSourceStageResult.Success) {
                     runCatching { sources.release(late.lease.id) }
+                    runCatching { sources.unpinInFlight(late.lease.id) }
                 }
             },
         ) { handle ->
-            sources.stageUri(contentResolver, uri) { resolver, source ->
+            sources.stageUri(contentResolver, uri, pinInFlight = true) { resolver, source ->
                 resolver.openBoundedInputStream(source, handle)
             }
         }

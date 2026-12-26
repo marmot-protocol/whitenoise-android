@@ -1369,11 +1369,7 @@ class ChatsController private constructor(
     ): Boolean {
         if (owner == null || !chatListActionIsCurrent(owner)) return false
         val account = owner.accountRef
-        val lastId =
-            item.projection
-                ?.lastMessage
-                ?.messageIdHex
-                ?.takeIf { it.isNotBlank() }
+        val lastId = nativeLastMessageIdForRead(item)
         val hasReadTarget = lastId != null || item.projection?.manuallyMarkedUnread == true
         val gid = item.group.groupIdHex
         return hasReadTarget &&
