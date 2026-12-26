@@ -141,7 +141,11 @@ The origin chat shows the same recording above its composer, with the reason,
 Retry and Discard. That notice is not modal, so typing, attachments and Send stay
 usable, and it needs no notification permission. An answered call, lost audio
 focus and a recorder failure end in the same place as unrecognized speech: known
-words are already in the draft and the recording waits. When the app is in front
+words are already in the draft and the recording waits. Pause other audio holds
+exclusive audio focus while a dictation records, so Android plays no notification
+sounds. A ringtone depends on the version: late Android 15 and 16 keep it silent and
+the dictation goes on, while earlier versions and 17 ring aloud, take the focus and
+so end the dictation at the first ring. When the app is in front
 but another part of it is open, one top notice says that a recording waits in its
 original chat. When the app is not in front, that is said on the next return, once
 for every recording that still waits. The shell reports the screen the person lands
