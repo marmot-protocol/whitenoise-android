@@ -410,7 +410,7 @@ private fun ConversationController.reconcileBlockedLeaveReadback(
     if (restored || settled) blockedLeave = BlockedLeave.NONE
     if (restored) {
         selfMembership.clearSelfLeft()
-        window.endedLeave.mark(window.frame)
+        window.endedLeave.mark(window.frame, timelineSubscription?.latestWindowFrame())
     }
     return restored
 }

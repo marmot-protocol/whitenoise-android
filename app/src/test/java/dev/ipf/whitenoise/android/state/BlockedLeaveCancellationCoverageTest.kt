@@ -117,6 +117,40 @@ class BlockedLeaveCancellationCoverageTest {
         assertFalse("the next window counts again", controller.canSendMessages)
     }
 
+    /** Opening Chat Info during readback must not lose the proof that a cancellation committed. */
+    @Test
+    fun chatInfoCannotSupersedeCancellationReadback() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        engine.cancelBreaksOff = CancelBreak.BEFORE_THE_ANSWER_ARRIVES
+        engine.beforeDetails = {
+            engine.beforeDetails = {}
+            onMain { controller.refreshManagementState() }
+        }
+        assertTrue(onMain { controller.cancelBlockedLeave() })
+        assertNull(controller.lastMutationError)
+        assertTrue(controller.canSendMessages)
+        assertEquals(1, engine.cancellations.size)
+    }
+
+    /** A pre-cancel window may reach Compose after membership has already been restored. */
+    @Test
+    fun queuedLeavingFrameCannotUndoRestoration() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        engine.queueLeavingFrame()
+        val queued = engine.frame
+        assertTrue(onMain { controller.cancelBlockedLeave() })
+        controller.window.install(queued)
+        assertTrue(controller.canSendMessages)
+        assertNull(controller.window.capabilities)
+        engine.block()
+        assertOffersCancelLeave(controller)
+        assertFalse(controller.canSendMessages)
+    }
+
     /** The same error before anything was saved. The member list looks the same, so it must not free the chat. */
     @Test
     fun cancellationThatFailsKeepsTheLeaveAndCanBeRepeated() {

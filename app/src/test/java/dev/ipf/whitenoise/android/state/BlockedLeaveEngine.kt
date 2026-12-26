@@ -185,6 +185,13 @@ internal class BlockedLeaveEngine(
         check(cancelBreaksOff != CancelBreak.BEFORE_THE_ANSWER_ARRIVES) { "native response lost" }
     }
 
+    /** Advance the handle while the timeline batch still holds the previous presentation. */
+    fun queueLeavingFrame() {
+        check(blocked)
+        sequence += 1uL
+        installed = window()
+    }
+
     /** Delivers the current state on both streams, the group record first. */
     private fun announce() {
         sequence += 1uL

@@ -79,21 +79,21 @@ internal enum class BlockedLeave {
     val isOutstanding: Boolean get() = this == BLOCKED || this == GOING_ON
 }
 
-/**
- * Remembers the window that still said leaving when a member read proved that the leave is over. Its permissions are
- * outdated, so they count for nothing until MDK's next window, as before the first window arrived.
- */
+/** Retires leaving permissions through the last revision received before the membership was restored. */
 internal class EndedLeaveWindow {
-    private var revision by mutableStateOf<ConversationWindowRevisionFfi?>(null)
+    private var cutoffs by mutableStateOf<List<ConversationWindowRevisionFfi>>(emptyList())
 
-    /** Whether [frame] is the window from before the end of the leave. */
-    fun outdates(frame: ConversationWindowFrame): Boolean = frame.revision == revision
+    /** Later leave requests and active frames always carry their own permissions. */
+    fun outdates(frame: ConversationWindowFrame): Boolean =
+        frame.header.capabilities.participation == ConversationParticipationFfi.LEAVING &&
+            cutoffs.any { it.generation == frame.revision.generation && frame.revision.sequence <= it.sequence }
 
-    /** Marks [frame] if it still says leaving. */
-    fun mark(frame: ConversationWindowFrame?) {
-        if (frame?.header?.capabilities?.participation == ConversationParticipationFfi.LEAVING) {
-            revision = frame.revision
-        }
+    /** The handle can already have a newer frame waiting in the timeline batch. */
+    fun mark(
+        displayed: ConversationWindowFrame?,
+        received: ConversationWindowFrame?,
+    ) {
+        cutoffs = listOfNotNull(displayed?.revision, received?.revision)
     }
 }
 

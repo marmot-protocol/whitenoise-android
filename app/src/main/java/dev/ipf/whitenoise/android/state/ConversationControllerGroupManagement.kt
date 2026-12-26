@@ -74,7 +74,7 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
         }
         // MDK can durably cancel before its membership projection is updated.
         // Read back even after a native error or an already-cancelled request.
-        readManagementSnapshot(MemberRead.AFTER_CANCEL)
+        readAfterCancellation(account, groupId)
         if (!ownsBlockedLeaveAction(account, groupId)) return@withMutationLockResult false
         val stayed = isSelfMember && !showsBlockedLeave && !group.leaveRequestPending
         // Once MDK reported the leave as over, the error no longer says that the cancellation failed.

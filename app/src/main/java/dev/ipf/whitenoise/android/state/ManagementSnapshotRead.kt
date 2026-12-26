@@ -66,3 +66,14 @@ private fun ConversationController.ownsManagementRead(
         appState.runtimeGeneration == runtimeGeneration &&
         appState.activeAccountRef == activeAccount &&
         matchesConversation(account, groupId)
+
+/** Chat Info can take the read token, but its ordinary refresh cannot settle a lost cancellation reply. */
+internal suspend fun ConversationController.readAfterCancellation(
+    account: String,
+    groupId: String,
+) {
+    while (readManagementSnapshot(MemberRead.AFTER_CANCEL) == ManagementSnapshotRead.SUPERSEDED) {
+        kotlinx.coroutines.yield()
+        if (!ownsBlockedLeaveAction(account, groupId) || !blockedLeave.isOutstanding) return
+    }
+}
