@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="quarantined_groups">Groupes en quarantaine</string>
-    <string name="quarantine_explanation">Ces groupes n’ont pas pu être chargés en toute sécurité. La récupération relance la validation sans supprimer l’historique, contourner les contrôles ni rejoindre à nouveau le groupe.</string>
+    <string name="quarantine_explanation">Ces groupes n’ont pas pu être chargés en toute sécurité. La récupération les vérifie à nouveau sans supprimer les messages, ignorer les contrôles de sécurité ni rejoindre le groupe.</string>
     <string name="quarantine_unavailable">Aucun compte actif connecté n’est disponible.</string>
     <string name="quarantine_loading">Chargement des groupes en quarantaine…</string>
     <string name="quarantine_load_failed">Impossible de charger les groupes en quarantaine. Essayez d’actualiser.</string>
@@ -10,15 +10,15 @@
     <string name="quarantine_empty">Aucun groupe n’est en quarantaine.</string>
     <string name="quarantine_group">Groupe %1$s</string>
     <string name="quarantine_retry">Réessayer la récupération</string>
-    <string name="quarantine_stored_state">Impossible de charger l’état de chiffrement enregistré.</string>
-    <string name="quarantine_missing_state">L’état de chiffrement enregistré est manquant.</string>
-    <string name="quarantine_member_validation">La validation des membres ou de l’état de chiffrement a échoué.</string>
+    <string name="quarantine_stored_state">Les données de sécurité enregistrées pour ce groupe n’ont pas pu être chargées.</string>
+    <string name="quarantine_missing_state">Les données de sécurité enregistrées pour ce groupe sont manquantes.</string>
+    <string name="quarantine_member_validation">Les membres ou les données de sécurité de ce groupe n’ont pas pu être vérifiés.</string>
     <string name="quarantine_group_record">Impossible de charger le dossier du groupe.</string>
-    <string name="quarantine_pending_commit">Impossible de récupérer une mise à jour du groupe interrompue.</string>
-    <string name="quarantine_rewind_restore">Le groupe n’a pas pu être restauré après la lecture de son état antérieur. Pour réessayer, forcez l’arrêt de White Noise dans les paramètres Android ou redémarrez votre téléphone, puis rouvrez White Noise.</string>
+    <string name="quarantine_pending_commit">Une mise à jour inachevée du groupe n’a pas pu être récupérée.</string>
+    <string name="quarantine_rewind_restore">Ce groupe n’a pas pu être restauré. Pour réessayer, forcez l’arrêt de White Noise dans les paramètres Android ou redémarrez votre téléphone, puis ouvrez White Noise.</string>
     <string name="quarantine_unsupported_ciphersuite">Cette version de White Noise ne prend pas en charge le chiffrement de ce groupe.</string>
     <string name="notice_rewind_restore_title">Redémarrez White Noise</string>
     <string name="quarantine_recovered">Récupération réussie. Le groupe peut revenir dans la liste des discussions.</string>
-    <string name="quarantine_still_quarantined">Le groupe reste en quarantaine. Son historique n’a pas été supprimé.</string>
+    <string name="quarantine_still_quarantined">Ce groupe est toujours en quarantaine. Ses messages n’ont pas été supprimés.</string>
     <string name="quarantine_retry_failed">La récupération n’a pas pu être terminée. Réessayez plus tard.</string>
 </resources>

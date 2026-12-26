@@ -1,17 +1,24 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.group.GroupExpiredInvitesNotice
 import dev.ipf.whitenoise.android.ui.group.MemberExpiredInviteDismissAction
 import dev.ipf.whitenoise.android.ui.group.inviteNoticeStatusLine
 import dev.ipf.whitenoise.android.ui.group.memberRoleLabel
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -129,8 +137,57 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
             }
         }
         val desc = app.getString(R.string.group_invite_dismiss_expired_own_device_description)
-        composeRule.onNodeWithContentDescription(desc).assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithContentDescription(desc)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         assertEquals(1, dismissed)
+    }
+
+    /** Tapping the member row opens the row without dismissing; tapping the sibling Dismiss control only dismisses. */
+    @Test fun memberRowAndTrailingDismissHaveSeparateNonNestedClickTargets() {
+        var rowClicks = 0
+        val dismissed = mutableListOf<String>()
+        val notices = fixtureNotices()
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        PersonRow(
+                            segmented = false,
+                            title = "Linus Torvalds",
+                            subtitle = memberRoleLabel(isAdmin = false, updating = false),
+                            secondaryContent =
+                                inviteNoticeStatusLine(GroupInviteNotice.Expired(listOf("c-linus")), LINUS),
+                            avatarSeed = LINUS,
+                            avatarUrl = null,
+                            onClick = { rowClicks++ },
+                        )
+                    }
+                    MemberExpiredInviteDismissAction(
+                        memberIdHex = LINUS,
+                        memberTitle = "Linus Torvalds",
+                        notices = notices,
+                        onDismissExpired = { dismissed += it },
+                        modifier = Modifier.padding(end = Dimens.spaceXs),
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Linus Torvalds").performClick()
+        assertEquals(1, rowClicks)
+        assertEquals(emptyList<String>(), dismissed)
+
+        val expectedDesc = app.getString(R.string.group_invite_dismiss_expired_description, "Linus Torvalds")
+        composeRule
+            .onNodeWithContentDescription(expectedDesc)
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, rowClicks)
+        assertEquals(listOf(LINUS), dismissed)
     }
 
     /** Group details overview notice renders only when count >= 1 and opens Members when tapped. */
@@ -241,16 +298,26 @@ class GroupInviteNoticesScreenshotTest : ShotsComposeTest() {
                         isSelf = false,
                         mutationPending = false,
                     )
-                PersonRow(
-                    segmented = false,
-                    title = title,
-                    subtitle = memberRoleLabel(isAdmin, updating = false),
-                    secondaryContent = notice?.let { inviteNoticeStatusLine(it, memberIdHex) },
-                    avatarSeed = memberIdHex,
-                    avatarUrl = null,
-                )
-                if (notice is GroupInviteNotice.Expired) {
-                    MemberExpiredInviteDismissAction(memberIdHex, title, notices) {}
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) {
+                        PersonRow(
+                            segmented = false,
+                            title = title,
+                            subtitle = memberRoleLabel(isAdmin, updating = false),
+                            secondaryContent = notice?.let { inviteNoticeStatusLine(it, memberIdHex) },
+                            avatarSeed = memberIdHex,
+                            avatarUrl = null,
+                        )
+                    }
+                    if (notice is GroupInviteNotice.Expired) {
+                        MemberExpiredInviteDismissAction(
+                            memberIdHex,
+                            title,
+                            notices,
+                            onDismissExpired = {},
+                            modifier = Modifier.padding(end = Dimens.spaceXs),
+                        )
+                    }
                 }
             }
             BELOW_ROSTER_ROWS.forEach { (row, title) ->

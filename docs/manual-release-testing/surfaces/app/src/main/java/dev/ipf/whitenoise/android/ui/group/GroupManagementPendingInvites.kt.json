@@ -22,6 +22,15 @@
           "GRP-001",
           "GRP-055"
         ]
+      },
+      {
+        "surface": "Pending invitations section header on Group management",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupManagementPendingInvites.kt",
+        "anchor": "R.string.group_management_pending_invitations",
+        "test_ids": [
+          "GRP-001",
+          "GRP-055"
+        ]
       }
     ]
   },

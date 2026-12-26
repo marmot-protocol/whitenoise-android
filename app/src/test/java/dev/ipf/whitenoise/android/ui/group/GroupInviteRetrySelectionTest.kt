@@ -161,11 +161,8 @@ class GroupInviteRetrySelectionTest {
     /** Checks the mounted route and recipient while the prior change still owns the lock. */
     private fun assertPendingMembersBeforeNative(fixture: Fixture) {
         composeRule.onNodeWithTag("chat_info.members_screen").assertIsDisplayed()
-        val npub =
-            dev.ipf.whitenoise.android.core.IdentityFormatter
-                .short(REVIEW_FIRST_MEMBER_NPUB)
-        val pending = context.getString(R.string.invite_pending, npub)
-        composeRule.onNode(hasText(pending)).assertIsDisplayed()
+        val pending = context.getString(R.string.invite_pending_plain)
+        composeRule.onNode(hasText("Retry peer") and hasText(pending)).assertIsDisplayed()
         composeRule.onNodeWithTag(SELECTED_MEMBERS_CONFIRM_TAG).assertDoesNotExist()
         composeRule.runOnIdle {
             assertEquals(listOf(PEER), fixture.controller.pendingInviteMemberRefs)

@@ -6516,11 +6516,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "scope": "Actual reset dialog Cancel/Back/reopen and bounded reset dispatch; direct/invitation/busy guards have separate cases, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"
@@ -6535,11 +6535,11 @@
         {
           "case": "presentation-modal-group-control-reset",
           "selector": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "scope": "The shared single-chat abandonment review opened from the group reset control; the same reset fixture covers its Cancel/Back/reopen and bounded confirm dispatch, no history or encryption deletion.",
           "entry_assertion": {
-            "text": "Reset this group\\?"
+            "text": "Reset group"
           },
           "opened_by": {
             "text": "Reset and wait for a new invite"

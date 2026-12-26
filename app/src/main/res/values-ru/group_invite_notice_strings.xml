@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Слишком большое для реле. Повторяем отправку.</string>
+    <string name="group_member_invitation_delayed_too_large">Приглашение слишком большое для их сервера. Повторяем отправку.</string>
     <string name="group_member_invitation_expired">Приглашение истекло. Удалите и пригласите снова.</string>
     <string name="group_member_invitation_expired_off_roster">Приглашение истекло</string>
     <string name="group_member_invitation_expired_own_device">Приглашение на другое устройство истекло</string>

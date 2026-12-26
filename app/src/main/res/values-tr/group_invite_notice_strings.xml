@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Röleleri için çok büyük. Yeniden deneniyor.</string>
+    <string name="group_member_invitation_delayed_too_large">Davet sunucuları için çok büyük. Yeniden deneniyor.</string>
     <string name="group_member_invitation_expired">Davet süresi doldu. Çıkarıp yeniden davet et.</string>
     <string name="group_member_invitation_expired_off_roster">Davet süresi doldu</string>
     <string name="group_member_invitation_expired_own_device">Diğer cihaz daveti süresi doldu</string>

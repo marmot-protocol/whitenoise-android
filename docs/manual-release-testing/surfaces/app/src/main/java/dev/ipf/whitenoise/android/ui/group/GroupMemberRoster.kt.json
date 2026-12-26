@@ -70,9 +70,9 @@
         ]
       },
       {
-        "surface": "Member row expired invitation dismiss action below the profile row",
+        "surface": "Member row expired invitation trailing dismiss action beside the profile row",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberRoster.kt",
-        "anchor": "MemberExpiredInviteDismissAction(member.memberIdHex, title, inviteNotices, onDismissExpired)",
+        "anchor": "MemberExpiredInviteDismissAction(",
         "test_ids": [
           "GRP-065"
         ]

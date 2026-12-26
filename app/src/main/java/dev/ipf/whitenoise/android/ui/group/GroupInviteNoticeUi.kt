@@ -2,16 +2,20 @@ package dev.ipf.whitenoise.android.ui.group
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -60,6 +64,7 @@ import kotlinx.coroutines.withContext
 
 private const val INVITE_NOTICE_SUBSCRIPTION_RETRY_MS = 2_000L
 private const val INVITE_NOTICE_RECONCILE_MS = 30_000L
+private const val DISABLED_DISMISS_ALPHA = 0.38f
 
 /** The roster a notice holder last read beside, so entering the screen does not read twice. */
 private class LastRoster {
@@ -254,8 +259,8 @@ private fun InviteNoticeText(
 }
 
 /**
- * The Dismiss button below a row, outside the row's own tap target. It names whose invitation it dismisses through
- * [description] and stays visible but disabled while [dismissing].
+ * Compact trailing Dismiss control placed beside an expired-invitation row, outside the row's own tap target.
+ * It names whose invitation it dismisses through [description] and stays visible but disabled while [dismissing].
  */
 @Suppress("FunctionNaming")
 @Composable
@@ -265,19 +270,27 @@ internal fun ExpiredInviteDismissAction(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TextButton(
+    IconButton(
         onClick = onDismiss,
         enabled = !dismissing,
         modifier =
             modifier
-                .padding(start = 56.dp, end = 16.dp, bottom = 4.dp)
+                .size(48.dp)
                 .semantics { contentDescription = description },
     ) {
-        Text(stringResource(R.string.dismiss))
+        Icon(
+            painter = painterResource(R.drawable.ic_close),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint =
+                MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                    alpha = if (dismissing) DISABLED_DISMISS_ALPHA else 1f,
+                ),
+        )
     }
 }
 
-/** The member row's Dismiss for its expired invitation, keyed by [memberIdHex] and named after [memberTitle]. */
+/** Trailing Dismiss for an expired invitation on a member row, keyed by [memberIdHex] and [memberTitle]. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun MemberExpiredInviteDismissAction(
@@ -285,12 +298,13 @@ internal fun MemberExpiredInviteDismissAction(
     memberTitle: String,
     notices: GroupInviteNotices?,
     onDismissExpired: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     ExpiredInviteDismissAction(
         description = stringResource(R.string.group_invite_dismiss_expired_description, memberTitle),
         dismissing = notices?.dismissing.orEmpty().contains(recipientKey(memberIdHex)),
         onDismiss = { onDismissExpired(memberIdHex) },
-        modifier = Modifier.testTag("group-member-dismiss-expired.$memberIdHex"),
+        modifier = modifier.testTag("group-member-dismiss-expired.$memberIdHex"),
     )
 }
 
@@ -317,8 +331,8 @@ internal fun GroupExpiredInviteRow(
 }
 
 /**
- * A passive person row naming why the invitation is listed here, with Dismiss below it. Unlike a pending invite row
- * it has no progress indicator: nothing is in flight.
+ * A passive person row naming why the invitation is listed here, with a compact trailing Dismiss control beside it.
+ * Unlike a pending invite row it has no progress indicator: nothing is in flight.
  */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
@@ -341,24 +355,29 @@ internal fun ExpiredInviteRowContent(
         } else {
             stringResource(R.string.group_invite_dismiss_expired_description, title)
         }
-    Column(Modifier.testTag("chat_info.expired_invite.${row.key}")) {
-        PersonRow(
-            segmented = false,
-            title = title,
-            subtitle = null,
-            secondaryContent = { InviteNoticeText(status) },
-            avatarSeed = row.inviteeHex,
-            avatarUrl = avatarUrl,
-            officialAccount = row.inviteeHex.takeIf { row.kind != ExpiredInviteRowKind.OWN_DEVICE },
-            onClick = null,
-            avatarDomain = AvatarImageLoader.publicProfiles(),
-            allowRemoteAvatarFetch = allowRemoteAvatarFetch,
-        )
+    Row(
+        modifier = Modifier.fillMaxWidth().testTag("chat_info.expired_invite.${row.key}"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f)) {
+            PersonRow(
+                segmented = false,
+                title = title,
+                subtitle = null,
+                secondaryContent = { InviteNoticeText(status) },
+                avatarSeed = row.inviteeHex,
+                avatarUrl = avatarUrl,
+                officialAccount = row.inviteeHex.takeIf { row.kind != ExpiredInviteRowKind.OWN_DEVICE },
+                onClick = null,
+                avatarDomain = AvatarImageLoader.publicProfiles(),
+                allowRemoteAvatarFetch = allowRemoteAvatarFetch,
+            )
+        }
         ExpiredInviteDismissAction(
             description = description,
             dismissing = dismissing,
             onDismiss = onDismiss,
-            modifier = Modifier.testTag("chat_info.expired_invite.dismiss.${row.key}"),
+            modifier = Modifier.padding(end = Dimens.spaceXs).testTag("chat_info.expired_invite.dismiss.${row.key}"),
         )
     }
 }

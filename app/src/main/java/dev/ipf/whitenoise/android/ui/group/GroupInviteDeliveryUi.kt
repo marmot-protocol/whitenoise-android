@@ -34,8 +34,10 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.canCancelPendingInvite
+import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.pendingInviteLabel
 import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
@@ -43,6 +45,7 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseMenuItem
+import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -204,12 +207,16 @@ internal fun GroupPendingInviteRow(
     val label = controller.pendingInviteLabel(invite.memberRef)
     val inviteNpub = label?.npub?.takeIf(String::isNotBlank) ?: appState.npubForDisplay(invite.memberRef)
     val name = label?.displayName?.takeIf(String::isNotBlank) ?: appState.displayName(invite.memberRef)
+    val generatedPseudonym =
+        appState.defaultPseudonymOrNull(invite.memberRef)?.takeIf {
+            appState.authoredDisplayNameOrNull(invite.memberRef) == null
+        }
     val canCancel = controller.canCancelPendingInvite(invite.memberRef)
     var menuOpen by remember(invite.memberRef, canCancel) { mutableStateOf(false) }
     Box {
         PendingGroupInviteRow(
             title = name,
-            subtitle = stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub)),
+            subtitle = pendingInviteSubtitle(name, inviteNpub, invite.memberRef, generatedPseudonym),
             avatarSeed = invite.memberRef,
             avatarUrl = appState.contactAvatarSource(invite.memberRef),
             onClick =
@@ -239,6 +246,30 @@ internal fun GroupPendingInviteRow(
                     },
             )
         }
+    }
+}
+
+/**
+ * Subtitle for a local pending invite row: plain "Invite pending" when [name] is an authored display name,
+ * keeping the shortened [inviteNpub] fallback when the invitee is nameless or only has a [generatedPseudonym].
+ */
+@Composable
+internal fun pendingInviteSubtitle(
+    name: String,
+    inviteNpub: String,
+    memberRef: String,
+    generatedPseudonym: String? = null,
+): String {
+    val nameless =
+        name.isBlank() ||
+            abbreviatesPublicKey(name, inviteNpub) ||
+            name.equals(memberRef, ignoreCase = true) ||
+            name == IdentityFormatter.short(memberRef) ||
+            (generatedPseudonym != null && name == generatedPseudonym)
+    return if (nameless && inviteNpub.isNotBlank()) {
+        stringResource(R.string.invite_pending, IdentityFormatter.short(inviteNpub))
+    } else {
+        stringResource(R.string.invite_pending_plain)
     }
 }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Members screen, under a member: an older invitation is still waiting to be sent because every inbox relay refused it as too large. White Noise keeps retrying. Never means they received it or joined. -->
-    <string name="group_member_invitation_delayed_too_large">Too large for their relays. Still retrying.</string>
+    <string name="group_member_invitation_delayed_too_large">Invitation too large for their server. Retrying.</string>
     <!-- Members screen, under a member: the invitation expired before they joined, so they can no longer join from it. The fix is to remove them and invite them again. -->
     <string name="group_member_invitation_expired">Invite expired. Remove and invite again.</string>
     <!-- Members screen, below the members: someone no longer in the group whose invitation expired before they joined. Shown with a Dismiss button. -->

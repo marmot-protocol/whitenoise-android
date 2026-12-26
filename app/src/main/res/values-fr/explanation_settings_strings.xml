@@ -19,7 +19,7 @@
     <string name="explanation_developer_key_packages">Affiche les paquets de clés publiés pour ce compte, qui permettent aux autres de vous inviter dans des groupes, et vous permet de les gérer.</string>
     <string name="explanation_developer_quarantined_groups">Liste les groupes qui n’ont pas pu être chargés en toute sécurité et vous permet de relancer la récupération. Rien n’est supprimé.</string>
     <string name="explanation_quarantine_refresh">Recharge la liste des groupes en quarantaine. Cela ne relance pas la récupération.</string>
-    <string name="explanation_quarantine_retry">Relance la validation de ce groupe par le moteur partagé. Cela ne supprime pas l’historique, ne contourne aucun contrôle et ne fait pas rejoindre le groupe.</string>
+    <string name="explanation_quarantine_retry">Vérifie à nouveau ce groupe. Cela ne supprime pas les messages, n’ignore pas les contrôles de sécurité et ne rejoint pas le groupe.</string>
     <string name="explanation_notifications_push">Utilise Google Firebase Cloud Messaging pour réveiller brièvement White Noise, qui vérifie ensuite en toute sécurité la présence de messages. Les notifications locales gardent une connexion ouverte à la place.</string>
     <string name="explanation_notifications_local">Garde une connexion permanente tant que les notifications sont activées et les crée sur cet appareil, au lieu d’utiliser le push.</string>
     <string name="explanation_diagnostics_usage">Partage l’utilisation des fonctionnalités et les performances de l’app pour tous les profils de cet appareil, avec un ID de session temporaire et un ID d’installation réinitialisable. Jamais d’ID de compte ou de groupe.</string>

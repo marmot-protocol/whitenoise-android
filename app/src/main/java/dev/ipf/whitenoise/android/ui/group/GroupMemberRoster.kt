@@ -1,8 +1,11 @@
 package dev.ipf.whitenoise.android.ui.group
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -44,6 +47,7 @@ import dev.ipf.whitenoise.android.ui.settings.rememberSettingsNativeSurface
 import dev.ipf.whitenoise.android.ui.settings.rememberViewport
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 import java.util.Locale
 
@@ -243,51 +247,57 @@ internal fun GroupMemberRosterRow(
     val deliveries = inviteDeliveries?.deliveries.orEmpty()
     val notice =
         memberInviteNotice(
-            deliveries = deliveries,
-            notices = inviteNotices,
-            memberIdHex = member.memberIdHex,
-            isSelf = isSelfRow,
-            mutationPending = mutationPending,
-            queuedInviteRefs = controller.pendingInviteMemberRefs,
+            deliveries,
+            inviteNotices,
+            member.memberIdHex,
+            isSelfRow,
+            mutationPending,
+            controller.pendingInviteMemberRefs,
         )
     // An expired invitation replaces the delivery note: a stored Welcome cannot help once the group data is gone.
-    val invitationNote =
-        if (notice is GroupInviteNotice.Expired) {
-            null
-        } else {
-            inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
-        }
-    val canRemove = controller.canRemoveRosterMember(member, isSelfRow)
+    val expired = notice is GroupInviteNotice.Expired
+    val invitationNote = if (expired) null else inviteDeliveryNote(deliveries, member.memberIdHex, mutationPending)
     val statusLine =
         invitationNote?.let(::invitationStatusLine)
-            ?: notice?.let { inviteNoticeStatusLine(it, member.memberIdHex, canRemove) }
-    val deviceBlock = accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow }
+            ?: notice?.let {
+                inviteNoticeStatusLine(it, member.memberIdHex, controller.canRemoveRosterMember(member, isSelfRow))
+            }
     ChatInfoMemberCard(
-        index = index,
-        count = count,
+        index,
+        count,
         suppressChrome = suppressChrome,
         nativeGroup = nativeGroup,
         nativeKey = member.memberIdHex,
         modifier = Modifier.testTag("chat_info.member.${member.memberIdHex}"),
     ) {
         Column {
-            GroupMemberPersonRow(
-                appState,
-                controller,
-                member,
-                index,
-                isSelfRow,
-                mutationPending,
-                statusLine,
-                deviceBlock,
-                selection,
-            )
-            invitationNote?.inboxRelayInstructionsRes()?.let { instructionsRes ->
-                MemberInboxInstructionsAction(member.memberIdHex, instructionsRes, onCopy)
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    GroupMemberPersonRow(
+                        appState,
+                        controller,
+                        member,
+                        index,
+                        isSelfRow,
+                        mutationPending,
+                        statusLine,
+                        accountDeviceBlock.takeIf { controller.isSelfAdmin && !isSelfRow },
+                        selection,
+                        showChevron = !expired,
+                    )
+                }
+                if (expired) {
+                    MemberExpiredInviteDismissAction(
+                        member.memberIdHex,
+                        controller.memberDisplayName(member),
+                        inviteNotices,
+                        onDismissExpired,
+                        modifier = Modifier.padding(end = Dimens.spaceXs),
+                    )
+                }
             }
-            if (notice is GroupInviteNotice.Expired) {
-                val title = controller.memberDisplayName(member)
-                MemberExpiredInviteDismissAction(member.memberIdHex, title, inviteNotices, onDismissExpired)
+            invitationNote?.inboxRelayInstructionsRes()?.let {
+                MemberInboxInstructionsAction(member.memberIdHex, it, onCopy)
             }
         }
     }
@@ -322,6 +332,7 @@ private fun GroupMemberPersonRow(
     secondary: (@Composable () -> Unit)?,
     deviceBlock: AccountDevicesBlockFfi?,
     selection: GroupMemberRowSelection?,
+    showChevron: Boolean = true,
 ) {
     val open = selection?.takeIf { it.selecting }
     val start = selection?.onSelect?.takeIf { open == null }
@@ -369,7 +380,7 @@ private fun GroupMemberPersonRow(
         publicKeyCopyEnabled = open == null,
         onClick = if (open == null) profileLaunch.second.takeIf { opensProfile } else open.onSelect,
         onLongClick = start,
-        trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = opensProfile && open == null),
+        trailing = memberRowTrailing(memberTitle, deviceBlock, chevron = showChevron && opensProfile && open == null),
         avatarDomain = AvatarImageLoader.publicProfiles(),
         allowRemoteAvatarFetch = !controller.automaticMediaBlockedFor(member.memberIdHex),
     )

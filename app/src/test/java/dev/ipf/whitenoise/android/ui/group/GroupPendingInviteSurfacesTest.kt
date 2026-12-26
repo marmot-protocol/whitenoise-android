@@ -76,11 +76,19 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
     /** Both people appear in group management with their Members rows, and leave it when the invitation ends. */
     @Test fun groupManagementListsThePendingMembersUntilTheySettle() {
         val controller = showManagement(ShotsLook.Light)
+        composeRule
+            .onNodeWithText(context.getString(R.string.group_management_pending_invitations))
+            .performScrollTo()
+            .assertIsDisplayed()
         pendingRow(ADA_NPUB).performScrollTo().assertIsDisplayed()
         pendingRow(BEN_NPUB).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(pendingFallbackText(ADA_NPUB)).assertDoesNotExist()
         composeRule.runOnIdle { release.complete(Unit) }
         await { controller.pendingInviteMemberRefs.isEmpty() }
         composeRule.onAllNodes(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG)).assertCountEquals(0)
+        composeRule
+            .onNodeWithText(context.getString(R.string.group_management_pending_invitations))
+            .assertDoesNotExist()
         composeRule.onNodeWithTag(GROUP_MANAGEMENT_SCREEN_TAG).assertIsDisplayed()
     }
 
@@ -94,13 +102,53 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         pendingRow(BEN_NPUB).performScrollTo().assertIsDisplayed()
     }
 
+    /** A profile-less npub invitee whose default pseudonym cache is warm keeps the shortened npub subtitle fallback. */
+    @Test fun profileLessInviteeWithWarmPseudonymKeepsShortNpubSubtitle() {
+        val state = appState()
+        val peerHex = "cd".repeat(32)
+        val peerNpub = "npub1pseudonym0000000000000000000000000000000000000000000000000"
+        val pseudonym = "Quiet Otter"
+        state.profiles.npubs.put(peerHex, peerNpub)
+        state.profiles.defaultPseudonyms.putIfCurrent(peerHex, pseudonym) { true }
+        val controller = groupController(state)
+        val invite =
+            OptimisticGroupRosterMutation.Invite(
+                memberRefs = listOf(peerHex),
+                memberLabels = mapOf(peerHex to SubmittedMemberLabel(pseudonym, peerNpub)),
+            )
+        scope.launch {
+            controller.refreshManagementState()
+            val owner = checkNotNull(controller.currentRosterChangeOwner())
+            controller.appState.groupRosterChanges.submit(owner, invite) { _, _ ->
+                release.await()
+                GroupRosterChangeResult(listOf(false))
+            }
+        }
+        await {
+            controller.memberRosterState == GroupRosterLoadState.READY &&
+                controller.pendingInviteMemberRefs == listOf(peerHex)
+        }
+        composeRule.setThemedContent(ShotsLook.Light) {
+            GroupPendingInviteRow(
+                appState = state,
+                invite = GroupPendingInvite(peerHex, queued = false),
+                controller = controller,
+                onCopy = {},
+                onCancel = {},
+            )
+        }
+        composeRule.onNodeWithText(pseudonym).assertIsDisplayed()
+        composeRule.onNodeWithText(pendingFallbackText(peerNpub)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.invite_pending_plain)).assertDoesNotExist()
+    }
+
     /** A large invite composes only the rows near the screen, and its last person can still be reached. */
     @Test fun groupManagementComposesOnlyThePendingRowsNearTheScreen() {
         val crowd = List(CROWD_SIZE) { "%064x".format(it + 1) to "npub1crowd%04d".format(it) }
         showManagement(ShotsLook.Light, crowd)
         // The newest person is listed first, so the last row belongs to the first one submitted.
         pendingRow(crowd.last().second).assertIsDisplayed()
-        composeRule.onAllNodes(hasText(pendingText(crowd.first().second))).assertCountEquals(0)
+        composeRule.onAllNodes(hasText(pendingFallbackText(crowd.first().second))).assertCountEquals(0)
         val composed = composeRule.onAllNodes(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG)).fetchSemanticsNodes().size
         assertTrue("$composed of $CROWD_SIZE pending rows are composed", composed <= MAX_ROWS_NEAR_SCREEN)
 
@@ -114,7 +162,7 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         val line = composeRule.onNode(hasText(pendingStatus) and politeLiveRegion)
         line.performScrollTo().assertIsDisplayed().assertHasNoClickAction()
         composeRule.onAllNodes(hasText("Ada Lovelace")).assertCountEquals(1)
-        composeRule.onNodeWithText(pendingText(ADA_NPUB)).assertDoesNotExist()
+        composeRule.onNodeWithText(pendingFallbackText(ADA_NPUB)).assertDoesNotExist()
         composeRule.runOnIdle { release.complete(Unit) }
         await { controller.pendingInviteMemberRefs.isEmpty() }
         composeRule.onNodeWithText(pendingStatus).assertDoesNotExist()
@@ -252,11 +300,18 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
     /** Matches the row for the person with [npub] inside its tagged pending item. */
     private fun pendingMatcher(npub: String): SemanticsMatcher {
         val inPendingItem = hasAnyAncestor(hasTestTag(GROUP_MANAGEMENT_PENDING_TAG))
-        return hasText(pendingText(npub)) and inPendingItem
+        val name = namesByNpub[npub]
+        val rowText =
+            if (name != null) {
+                hasText(name) and hasText(context.getString(R.string.invite_pending_plain))
+            } else {
+                hasText(pendingFallbackText(npub))
+            }
+        return rowText and inPendingItem
     }
 
-    /** The pending line Members shows for [npub]. */
-    private fun pendingText(npub: String): String {
+    /** The nameless pending line Members shows for [npub]. */
+    private fun pendingFallbackText(npub: String): String {
         val shortKey = IdentityFormatter.short(npub)
         return context.getString(R.string.invite_pending, shortKey)
     }
@@ -334,6 +389,7 @@ class GroupPendingInviteSurfacesTest : ShotsComposeV2Test() {
         /** Rows that fit the 780 dp test screen, with room for the few a lazy list prepares ahead. */
         const val MAX_ROWS_NEAR_SCREEN = 20
         val names = mapOf(ADA to "Ada Lovelace", BEN to "Ben Okri")
+        val namesByNpub = mapOf(ADA_NPUB to "Ada Lovelace", BEN_NPUB to "Ben Okri")
 
         /** One invitation for two people, listed newest first: Ada, then Ben. */
         val adaAndBen = listOf(BEN to BEN_NPUB, ADA to ADA_NPUB)

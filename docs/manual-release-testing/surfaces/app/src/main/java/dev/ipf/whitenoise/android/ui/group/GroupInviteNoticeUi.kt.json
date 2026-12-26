@@ -96,9 +96,9 @@
         ]
       },
       {
-        "surface": "Expired invitation dismiss label",
+        "surface": "Expired invitation trailing dismiss icon",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteNoticeUi.kt",
-        "anchor": "R.string.dismiss",
+        "anchor": "R.drawable.ic_close",
         "test_ids": [
           "GRP-065"
         ]

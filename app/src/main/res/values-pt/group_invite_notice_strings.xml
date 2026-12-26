@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="group_member_invitation_delayed_too_large">Grande demais para os relays. Ainda tentando.</string>
+    <string name="group_member_invitation_delayed_too_large">Convite grande demais para o servidor deles. Tentando novamente.</string>
     <string name="group_member_invitation_expired">Convite expirado. Remova e convide novamente.</string>
     <string name="group_member_invitation_expired_off_roster">Convite expirado</string>
     <string name="group_member_invitation_expired_own_device">Convite para outro dispositivo expirado</string>

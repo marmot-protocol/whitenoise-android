@@ -3,7 +3,7 @@ name: presentation-modal-group-control-delete-unverified
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertNotVisible:
-    text: Reset this group\?
+    text: Reset group
 - assertNotVisible:
     text: Delete group\?
 - assertNotVisible:

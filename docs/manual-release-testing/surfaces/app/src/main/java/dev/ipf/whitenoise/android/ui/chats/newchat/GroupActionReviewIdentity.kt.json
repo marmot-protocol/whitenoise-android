@@ -16,6 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupActionReviewIdentity.kt",
         "anchor": "fun GroupActingAccountIdentity(",
         "test_ids": [
+          "GRP-033",
           "GRP-034"
         ]
       },
@@ -72,6 +73,15 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupActionReviewIdentity.kt",
         "anchor": "R.string.group_action_acting_account",
         "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
+        "surface": "Plain account label for multi-account reset confirmation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupActionReviewIdentity.kt",
+        "anchor": "R.string.account",
+        "test_ids": [
+          "GRP-033",
           "GRP-034"
         ]
       },

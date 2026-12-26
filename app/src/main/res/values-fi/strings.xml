@@ -224,8 +224,8 @@
     <string name="leave_and_delete_message">Poistutaanko tästä ryhmästä ja poistetaanko sen historia tältä laitteelta?</string>
     <string name="toast_left_chat_delete_failed">Poistuit ryhmästä. Paikallinen poisto epäonnistui.</string>
     <string name="group_reset_action">Nollaa ja odota uutta kutsua</string>
-    <string name="group_reset_dialog_title">Nollataanko tämä ryhmä?</string>
-    <string name="group_reset_dialog_message">Poistaa tämän ryhmän historian ja salaustilan tältä laitteelta. Mitään ei lähetetä. Liittyäksesi uudelleen tarvitset uuden kutsun, jonka ylläpitäjä on luonut nollauksen jälkeen.</string>
+    <string name="group_reset_dialog_title">Nollaa ryhmä</string>
+    <string name="group_reset_dialog_message">Poistaa tämän ryhmän viestit tältä laitteelta. Mitään ei lähetetä. Ylläpitäjän täytyy lähettää uusi kutsu, joka on luotu nollauksen jälkeen.</string>
     <string name="group_reset_confirm">Nollaa</string>
     <string name="toast_group_reset_done">Ryhmä nollattiin. Se tulee uudelleen näkyviin, kun uusi kutsu saapuu.</string>
     <string name="toast_group_reset_already_waiting">Tämä ryhmä odottaa jo uutta kutsua.</string>
@@ -436,6 +436,8 @@
     <string name="mention_picker_member">Mainitse %1$s</string>
     <string name="mentioned_you">Sinut mainittiin</string>
     <string name="invite_pending">Kutsu odottaa: %1$s</string>
+    <string name="invite_pending_plain">Kutsu odottaa</string>
+    <string name="group_management_pending_invitations">Odottavat kutsut</string>
     <string name="member_removal_pending">Poisto odottaa: %1$s</string>
     <string name="latest_group_error">Viimeisin ryhmävirhe: %1$s</string>
     <string name="actions">Toiminnot</string>
@@ -875,7 +877,7 @@
     <string name="preview">Esikatselu</string>
     <string name="no_active_account_period">Ei aktiivista tiliä.</string>
     <string name="about">Tietoja</string>
-    <string name="nip_05">NIP-05-osoite</string>
+    <string name="nip_05">Nostr-osoite</string>
     <string name="profile_picture_hint">Julkinen HTTPS-kuvan URL</string>
     <string name="profile_picture_invalid">Vain julkiset HTTPS-kuvien URL-osoitteet ovat sallittuja.</string>
     <string name="profile_picture_edit">Muokkaa profiilikuvaa</string>
@@ -3136,7 +3138,7 @@
     <string name="group_management_title">Ryhmän hallinta</string>
     <string name="group_policy_section">Ryhmän käytännöt</string>
     <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>
-    <string name="group_reset_device_only_subtitle">Tyhjentää historian ja salaustilan vain tältä laitteelta</string>
+    <string name="group_reset_device_only_subtitle">Poistaa tämän ryhmän viestit vain tältä laitteelta</string>
     <string name="chat_abandon_device_only_subtitle">Poistaa tämän keskustelun vain tältä laitteelta; mitään ei lähetetä</string>
     <string name="profile_mute_in_group_subtitle">Piilota ilmoitukset häneltä tässä ryhmässä</string>
     <string name="profile_muted_in_group_subtitle">Ilmoitukset häneltä on piilotettu tässä ryhmässä</string>

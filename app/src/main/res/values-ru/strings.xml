@@ -185,8 +185,8 @@
     <string name="leave_and_delete_message">Выйти из группы и удалить её историю с этого устройства?</string>
     <string name="toast_left_chat_delete_failed">Вы вышли из группы. Не удалось удалить локальную историю.</string>
     <string name="group_reset_action">Сбросить и ждать новое приглашение</string>
-    <string name="group_reset_dialog_title">Сбросить эту группу?</string>
-    <string name="group_reset_dialog_message">История и состояние шифрования группы будут удалены на этом устройстве. Ничего не отправляется. Чтобы вернуться, нужно новое приглашение, созданное администратором после сброса.</string>
+    <string name="group_reset_dialog_title">Сбросить группу</string>
+    <string name="group_reset_dialog_message">Удаляет сообщения этой группы на этом устройстве. Ничего не отправляется. Администратору нужно будет отправить новое приглашение, созданное после сброса.</string>
     <string name="group_reset_confirm">Сбросить</string>
     <string name="toast_group_reset_done">Группа сброшена. Она появится снова, когда придёт новое приглашение.</string>
     <string name="toast_group_reset_already_waiting">Эта группа уже ждёт новое приглашение.</string>
@@ -392,6 +392,8 @@
     <string name="large_group_invite_warning_message">В группах из 1000 и более участников дополнительные приглашения могут доставляться ненадёжно.</string>
     <string name="large_group_invite_confirm_message">В группах из 1000 и более участников дополнительные приглашения могут доставляться ненадёжно. Вы всё равно можете продолжить.</string>
     <string name="invite_pending">Приглашение ожидает: %1$s</string>
+    <string name="invite_pending_plain">Приглашение ожидает</string>
+    <string name="group_management_pending_invitations">Ожидающие приглашения</string>
     <string name="member_removal_pending">Ожидается удаление: %1$s</string>
     <string name="latest_group_error">Последняя ошибка группы: %1$s</string>
     <string name="actions">Действия</string>
@@ -744,7 +746,7 @@
     <string name="preview">Предварительный просмотр</string>
     <string name="no_active_account_period">Нет активного аккаунта.</string>
     <string name="about">Описание</string>
-    <string name="nip_05">Адрес NIP-05</string>
+    <string name="nip_05">Адрес Nostr</string>
     <string name="nsec_or_npub">Введите ваш приватный ключ</string>
     <string name="white_noise_logo">Логотип White Noise</string>
     <string name="identity_entry_error_invalid_key">Это не похоже на действительный ключ nsec или npub.</string>
@@ -3186,7 +3188,7 @@
     <string name="group_management_title">Управление группой</string>
     <string name="group_policy_section">Правила группы</string>
     <string name="group_policy_admin_only_hint">Изменять правила группы могут только админы.</string>
-    <string name="group_reset_device_only_subtitle">Очищает историю и состояние шифрования только на этом устройстве</string>
+    <string name="group_reset_device_only_subtitle">Удаляет сообщения этой группы только на этом устройстве</string>
     <string name="chat_abandon_device_only_subtitle">Удаляет этот чат только на этом устройстве; ничего не отправляется</string>
     <string name="profile_mute_in_group_subtitle">Скрыть уведомления от этого участника в этой группе</string>
     <string name="profile_muted_in_group_subtitle">Уведомления от этого участника скрыты в этой группе</string>

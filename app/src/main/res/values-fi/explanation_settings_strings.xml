@@ -20,7 +20,7 @@
     <string name="explanation_developer_key_packages">Näyttää tälle tilille julkaistut avainpaketit, joiden avulla muut voivat kutsua sinut ryhmiin, ja antaa sinun hallita niitä.</string>
     <string name="explanation_developer_quarantined_groups">Luettelee ryhmät, joita ei voitu ladata turvallisesti, ja antaa sinun yrittää palautusta uudelleen. Mitään ei poisteta.</string>
     <string name="explanation_quarantine_refresh">Lataa karanteenissa olevien ryhmien luettelon uudelleen. Se ei yritä palautusta uudelleen.</string>
-    <string name="explanation_quarantine_retry">Yrittää uudelleen tämän ryhmän jaettua moottoritarkistusta. Se ei poista historiaa, ohita tarkistuksia eikä liity ryhmään uudelleen.</string>
+    <string name="explanation_quarantine_retry">Tarkistaa tämän ryhmän uudelleen. Se ei poista viestejä, ohita turvatarkistuksia tai liity ryhmään uudelleen.</string>
     <string name="explanation_notifications_push">Käyttää Google Firebase Cloud Messagingia herättämään White Noisen hetkeksi, minkä jälkeen se tarkistaa viestit turvallisesti. Paikalliset ilmoitukset pitävät sen sijaan yhteyden auki.</string>
     <string name="explanation_notifications_local">Pitää yhteyden jatkuvasti auki, kun ilmoitukset ovat päällä, ja luo ilmoitukset tällä laitteella push-ilmoitusten sijaan.</string>
     <string name="explanation_diagnostics_usage">Jakaa ominaisuuksien käytön ja sovelluksen suorituskyvyn tiedot kaikista tämän laitteen profiileista väliaikaisen istuntotunnuksen ja nollattavan asennustunnuksen kanssa. Tiedot eivät koskaan sisällä tilien tai ryhmien tunnuksia.</string>
