@@ -237,9 +237,7 @@ private fun rememberDevicePrivacyAppLockChallenge(
     override: RawKeyExportAuthentication?,
 ): RawKeyExportAuthentication {
     val defaultChallenge =
-        rememberDeviceCredentialChallenge(R.string.require_device_authentication) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
+        rememberDeviceCredentialChallenge(R.string.require_device_authentication) { appState.present(it) }
     return override ?: defaultChallenge
 }
 

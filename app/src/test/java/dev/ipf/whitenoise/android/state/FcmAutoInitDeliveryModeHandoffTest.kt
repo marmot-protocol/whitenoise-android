@@ -261,6 +261,7 @@ class FcmAutoInitDeliveryModeHandoffTest {
                         owner,
                         NotificationDeliveryMode.Local,
                         applyDeviceWideMode = true,
+                        pushAvailable = true,
                     )
                     withTimeout(10_000L) {
                         while (delivery.notificationDeliveryModeBusy ||

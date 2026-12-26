@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Why an unlock for a protected action did not go through. -->
+    <string name="device_unlock_cancelled">Unlock was cancelled. Nothing changed.</string>
+    <string name="device_unlock_interrupted">Unlock was interrupted. Try again.</string>
+    <string name="device_unlock_failed">Couldn’t confirm the unlock. Try again.</string>
+</resources>

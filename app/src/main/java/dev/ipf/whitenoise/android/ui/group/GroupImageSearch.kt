@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.ui.group
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -83,6 +82,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetHeader
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseSheetInset
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.pickImageOrElse
 import dev.ipf.whitenoise.android.ui.common.rememberSheetTerminalMotion
 import dev.ipf.whitenoise.android.ui.settings.subtitleRes
 import dev.ipf.whitenoise.android.ui.theme.Radii
@@ -307,6 +307,10 @@ internal fun ImageSearchSheet(
     var results by remember { mutableStateOf<List<ImageSearchResult>>(emptyList()) }
     var isSearching by remember { mutableStateOf(false) }
     var searchErrorRes by remember { mutableStateOf<Int?>(null) }
+    val pickPhoto: () -> Unit = {
+        searchErrorRes = null
+        photoPicker.pickImageOrElse { searchErrorRes = R.string.photo_picker_unavailable }
+    }
     var requestId by remember { mutableIntStateOf(0) }
     var searchJob by remember { mutableStateOf<Job?>(null) }
     val trimmedUrl = draftState.trimmedUrl
@@ -415,11 +419,7 @@ internal fun ImageSearchSheet(
                             icon = ImageVector.vectorResource(R.drawable.ic_image),
                             enabled = !inputBlocked,
                             loading = inputBlocked && pendingAction == GroupImageAction.PickPhoto,
-                            onClick = {
-                                photoPicker.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                )
-                            },
+                            onClick = pickPhoto,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -439,11 +439,7 @@ internal fun ImageSearchSheet(
                         icon = ImageVector.vectorResource(R.drawable.ic_image),
                         enabled = !inputBlocked,
                         loading = inputBlocked && pendingAction == GroupImageAction.PickPhoto,
-                        onClick = {
-                            photoPicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
+                        onClick = pickPhoto,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

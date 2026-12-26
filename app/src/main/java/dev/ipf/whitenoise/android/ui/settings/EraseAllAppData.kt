@@ -111,14 +111,15 @@ internal val WhiteNoiseAppState.eraseNeedsAuthentication: Boolean
 
 /**
  * Returns the confirmed start of Erase all app data: with App Lock on it waits for a fresh device-credential check,
- * which fails closed when the check is cancelled, refused or cannot be shown.
+ * which fails closed when the check is cancelled, refused or cannot be shown. [onFailed] gets the reason for each
+ * check that does not go through, shown as the app's notice unless the caller shows it where the user is looking.
  */
 @Composable
-internal fun rememberEraseAllAppDataStart(appState: WhiteNoiseAppState): () -> Unit {
-    val challenge =
-        rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
+internal fun rememberEraseAllAppDataStart(
+    appState: WhiteNoiseAppState,
+    onFailed: (Int) -> Unit = { appState.present(it) },
+): () -> Unit {
+    val challenge = rememberDeviceCredentialChallenge(R.string.erase_all_app_data_auth_title, onFailed)
     return {
         requestEraseAllAppData(appState.eraseNeedsAuthentication, challenge) { launchEraseAllAppData(appState) }
     }

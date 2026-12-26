@@ -12,6 +12,14 @@
           "FIND-020",
           "FIND-026"
         ]
+      },
+      {
+        "surface": "Find in chat waits less after a letter while reads are quick.",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationSearchMatches.kt",
+        "anchor": "typingPause.millisBefore(",
+        "test_ids": [
+          "FIND-028"
+        ]
       }
     ]
   },
