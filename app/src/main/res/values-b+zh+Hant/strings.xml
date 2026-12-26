@@ -32,6 +32,7 @@
     <string name="poll_closed">投票已結束</string>
     <string name="poll_vote_failed">無法提交投票</string>
     <string name="poll_create_failed">無法建立投票</string>
+    <string name="poll_create_failed_kept">您的投票已保留。選擇「建立投票」即可重試。</string>
     <string name="poll_enter_question">輸入問題。</string>
     <string name="poll_question_too_long">這個問題太長。</string>
     <string name="poll_add_two_options">請至少新增兩個選項。</string>
@@ -413,6 +414,10 @@
     <string name="remove_member">移出群組</string>
     <string name="confirm_remove_member_title">移除成員？</string>
     <string name="confirm_remove_member_message">%1$s 將失去對此聊天的存取權限，不會收到通知。</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="other">移除 %1$d 位成員？</item>
+    </plurals>
+    <string name="confirm_remove_members_message">他們將失去對此聊天的存取權限，不會收到通知。</string>
     <string name="confirm_step_down_admin_message">你將失去此群組的管理員權限。其他管理員稍後可以重新新增你。</string>
     <string name="confirm_leave_title">離開聊天？</string>
     <string name="confirm_leave_message">你將被移出此群組。重新加入需要新的邀請。</string>
@@ -498,12 +503,16 @@
     <string name="forward_payload_too_large">這些附件合計過大，無法轉發</string>
     <string name="forward_failed_expired">附件在轉發前已過期</string>
     <string name="forward_failed_session_changed">帳號已變更。請關閉後重試。</string>
-    <string name="forward_failed_after_partial">%1$s · 已傳送 %2$d / %3$d 則訊息</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="other">%1$s · 已傳送 %2$d / %3$d 則訊息</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">已轉發至 %1$d 個聊天</item>
         <item quantity="other">已轉發至 %1$d 個聊天</item>
     </plurals>
-    <string name="forward_partial_summary">已轉發至 %1$d / %2$d 個聊天</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="other">已轉發至 %1$d / %2$d 個聊天</item>
+    </plurals>
     <string name="forward_failed_summary">無法轉發至所選聊天</string>
     <string name="forward_start_failed">無法開始轉發。請關閉後重試。</string>
     <string name="forward_restore_discarded">無法安全還原未完成的轉發，已將其捨棄</string>
@@ -754,7 +763,9 @@
     <string name="event">活動</string>
     <string name="ref">參考號</string>
     <string name="size">尺寸</string>
-    <string name="bytes_count">%1$d 位元組</string>
+    <plurals name="bytes_count">
+        <item quantity="other">%1$d 位元組</item>
+    </plurals>
     <string name="local">本地</string>
     <string name="relay">中繼站</string>
     <string name="unknown">未知群組</string>
@@ -833,6 +844,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">你不再是群組管理員</string>
     <string name="background_connection_notification_title">White Noise 已連線</string>
     <string name="background_connection_notification_text">正在監聽訊息</string>
+    <string name="background_connection_stalled_title">White Noise 未連線</string>
+    <string name="background_connection_stalled_text">可能收不到新訊息。正在重試。</string>
     <string name="background_connection_notification_hint">長按以隱藏此通知</string>
     <string name="notification_channel_background_connection">背景連線</string>
     <string name="notification_channel_background_connection_description">保持 White Noise 連接以取得本地通知</string>
@@ -928,6 +941,10 @@
     <string name="toast_couldnt_add_member_duplicate_detail">無法新增 %1$s。對方已是成員，或其簽署金鑰與現有成員衝突。</string>
     <string name="toast_member_removed">會員已刪除</string>
     <string name="toast_couldnt_remove_member">移除成員失敗。請再試一次。</string>
+    <plurals name="toast_members_removed">
+        <item quantity="other">已移除 %1$d 位成員</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">無法移除 %1$s</string>
     <string name="toast_group_roster_changed">群組成員已變更。請檢查群組並再試一次。</string>
     <string name="toast_group_member_changes_busy">請等待一項成員變更完成。</string>
     <string name="toast_group_member_change_unconfirmed">變更尚未確認。請重新整理成員清單後再試。</string>
@@ -964,7 +981,9 @@
     <string name="toast_notification_permission_denied">通知權限被拒絕</string>
     <string name="toast_signed_out">登出</string>
     <string name="group_title_invite_from">來自 %1$s 的邀請</string>
-    <string name="group_title_people_count">%1$d 人群組</string>
+    <plurals name="group_title_people_count">
+        <item quantity="other">%1$d 人群組</item>
+    </plurals>
     <string name="just_you">只有你</string>
     <string name="one_member">1 位成員</string>
     <plurals name="members_count">
@@ -1027,6 +1046,7 @@
     <string name="notification_delivery_push">推播通知</string>
     <string name="notification_delivery_push_detail">使用 Google 伺服器（Firebase Cloud Messaging）短暫喚醒 White Noise，隨後它會安全地檢查訊息。</string>
     <string name="notification_delivery_local_detail">通知開啟時保持持久連線。</string>
+    <string name="notification_delivery_local_stalled">目前未連線。White Noise 會繼續嘗試。</string>
     <string name="notification_device_policy">裝置狀態</string>
     <string name="notification_device_policy_detail">權限決定提醒是否顯示。電池政策可能在兩種模式下延遲送達。返回時會重新整理。</string>
     <string name="notification_permission_status">通知權限</string>
@@ -1076,7 +1096,9 @@
         <item quantity="other">這會在此裝置上目前個人檔案的聊天介面中隱藏 %1$d 則訊息。其他人仍可看到。</item>
     </plurals>
     <string name="batch_delete_complete">已移除所選訊息</string>
-    <string name="batch_delete_failure_progress">已移除 %2$d 則所選訊息中的 %1$d 則</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="other">已移除 %2$d 則所選訊息中的 %1$d 則</item>
+    </plurals>
     <string name="batch_delete_failures_local">本機移除失敗：%1$d</string>
     <string name="batch_delete_failures_everyone">為所有人刪除失敗：%1$d</string>
     <string name="batch_delete_failures_mixed">本機移除失敗：%1$d · 為所有人刪除失敗：%2$d</string>
@@ -2078,7 +2100,9 @@
     <string name="setup_title">帳號設定</string>
     <string name="setup_working">正在檢查你的帳號…</string>
     <string name="setup_stage_label">第 %1$d 階段，共 %2$d 階段 · %3$s</string>
-    <string name="setup_stage_completed">已完成 %1$d/%2$d 個階段</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="other">已完成 %1$d/%2$d 個階段</item>
+    </plurals>
     <string name="setup_stage_time_help">有些檢查需要更長的時間。</string>
     <string name="setup_stage_unavailable">設定階段進度不可用</string>
     <string name="setup_acknowledge_single_device">我明白了 — 繼續</string>

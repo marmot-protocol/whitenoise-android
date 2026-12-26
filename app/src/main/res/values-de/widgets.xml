@@ -8,4 +8,5 @@
     <string name="widget_conversation">Unterhaltung</string>
     <string name="widget_unread">Ungelesene Nachrichten</string>
     <string name="widget_recent">Aktuelle Unterhaltung</string>
+    <string name="widget_row_account_chat">%1$s: %2$s</string>
 </resources>

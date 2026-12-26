@@ -198,8 +198,8 @@ internal fun DataUsageScreen(
                     row("erase_all_app_data") { context ->
                         EraseAllAppDataAction(
                             context = context,
-                            enabled = appState.canStartEraseAllAppData,
-                            onClick = { if (appState.canStartEraseAllAppData) eraseAll.open() },
+                            enabled = appState.canStartDestructiveWipe,
+                            onClick = { if (appState.canStartDestructiveWipe) eraseAll.open() },
                         )
                     }
                 }

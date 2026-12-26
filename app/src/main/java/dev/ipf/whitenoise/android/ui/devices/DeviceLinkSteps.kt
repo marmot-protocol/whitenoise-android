@@ -117,6 +117,7 @@ internal enum class DeviceLinkAction(
     ConfirmMatch(R.string.link_device_they_match),
     Cancel(R.string.cancel),
     TryAgain(R.string.link_device_try_again),
+    Retry(R.string.retry),
     Link(R.string.link_request_link),
     NotNow(R.string.link_request_not_now),
     Done(R.string.done),
@@ -201,6 +202,22 @@ internal fun notStartedLinkStep(starting: Boolean): DeviceLinkStep =
             secondary = DeviceLinkAction.Close,
         )
     }
+
+/**
+ * True while this device's link waits for an answer, compares emoji or waits for the other device, the steps a lost
+ * link strands. Joining is left out: MDK keeps its wait for the Welcome on disk, so a joining link can still finish
+ * after MDK stops reporting it.
+ */
+internal fun NewDeviceLinkStateFfi.canBeLost(): Boolean = inProgress() && this !is NewDeviceLinkStateFfi.Joining
+
+/**
+ * The step after this device's link disappeared while it was still under way, as when MDK forgets it on a reconnect.
+ * It says the link was interrupted and that the other device's old request must be closed before a new attempt.
+ */
+internal fun lostLinkStep(): DeviceLinkStep {
+    val notStarted = notStartedLinkStep(starting = false)
+    return notStarted.copy(detail = R.string.link_device_lost_detail)
+}
 
 /**
  * Explains why MDK ended a link. [DeviceLinkEndReasonFfi.CANNOT_LINK] covers capability checks and failures after

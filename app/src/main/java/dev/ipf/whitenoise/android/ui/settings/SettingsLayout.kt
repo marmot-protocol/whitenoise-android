@@ -44,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.AppRevision
 import dev.ipf.whitenoise.android.BuildConfig
@@ -56,6 +57,7 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseLazyColumn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseScaffold
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBar
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTopBarNavigation
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.common.motionBoundsOnScreen
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
@@ -87,6 +89,7 @@ internal fun SettingsScaffold(
     topBarActions: @Composable RowScope.() -> Unit = {},
     titleContent: (@Composable () -> Unit)? = null,
     topBarModifier: Modifier = Modifier,
+    navigation: WhiteNoiseTopBarNavigation = WhiteNoiseTopBarNavigation.Back,
     bottomBar: @Composable () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -98,6 +101,7 @@ internal fun SettingsScaffold(
                 title = title,
                 modifier = topBarModifier,
                 titleContent = titleContent,
+                navigation = navigation,
                 onBack = onBack,
                 titleStyle =
                     if (prominentTitle) {
@@ -204,12 +208,13 @@ private fun LazyListScope.emitSettingsListItems(
 
 /**
  * Section label above a settings group at the 32 dp heading line, announced as a heading. [trailing] ends on the
- * same line at the matching end inset.
+ * same line at the matching end inset. A caller with its own controls beside the label may give up that [endInset].
  */
 @Composable
 internal fun SettingsSection(
     title: String,
     explanation: String? = null,
+    endInset: Dp = WhiteNoiseSpacing.SettingsSectionInset,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     SectionHeader(
@@ -220,7 +225,7 @@ internal fun SettingsSection(
             PaddingValues(
                 start = WhiteNoiseSpacing.SettingsSectionInset,
                 top = if (LocalSettingsList.current) WhiteNoiseSpacing.FormField else WhiteNoiseSpacing.Section,
-                end = WhiteNoiseSpacing.SettingsSectionInset,
+                end = endInset,
                 bottom = if (LocalSettingsList.current) 0.dp else WhiteNoiseSpacing.Related,
             ),
     )

@@ -11,5 +11,8 @@ appId: dev.ipf.whitenoise.android.maestrolab
       text: "Sign out & wipe"
     direction: DOWN
 - tapOn: "Sign out & wipe"
+# The generated account has no saved copy of its key recorded, so the backup step comes first (#6379).
+- assertVisible: "Save your private key first[?]"
+- tapOn: "Wipe without saving"
 - assertVisible: "Permanently removes this account from this device[.]"
 - assertVisible: "What gets destroyed"

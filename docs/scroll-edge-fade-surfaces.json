@@ -1206,6 +1206,19 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMemberSelectionUi.kt",
+      "calls": {
+        "WhiteNoiseLazyColumn": 1
+      },
+      "family": "group",
+      "policy": "Scroll the names of everyone selected on their own above a fixed height, so the question, Cancel and Remove stay in view.",
+      "test_ids": [
+        "GRP-072",
+        "SCR-001",
+        "SCR-002"
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupMembers.kt",
       "calls": {
         "WhiteNoiseLazyColumn": 1,
@@ -1553,6 +1566,20 @@
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
       "calls": {
         "fadingVerticalScroll": 2
+      },
+      "family": "settings",
+      "policy": "ordinary",
+      "test_ids": [
+        "SCR-001",
+        "SCR-002",
+        "SCR-003",
+        "SCR-004"
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeKeyBackup.kt",
+      "calls": {
+        "fadingVerticalScroll": 1
       },
       "family": "settings",
       "policy": "ordinary",

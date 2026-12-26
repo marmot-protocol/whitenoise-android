@@ -35,6 +35,7 @@
     <string name="poll_closed">Anket kapandı</string>
     <string name="poll_vote_failed">Oy gönderilemedi</string>
     <string name="poll_create_failed">Anket oluşturulamadı</string>
+    <string name="poll_create_failed_kept">Anketiniz saklandı. Yeniden denemek için Anket oluştur\'u seçin.</string>
     <string name="poll_enter_question">Bir soru girin.</string>
     <string name="poll_question_too_long">Bu soru çok uzun.</string>
     <string name="poll_add_two_options">En az iki seçenek ekleyin.</string>
@@ -426,6 +427,11 @@
     <string name="remove_member">Gruptan çıkar</string>
     <string name="confirm_remove_member_title">Üye çıkarılsın mı?</string>
     <string name="confirm_remove_member_message">%1$s bu sohbete erişimini kaybedecek. Bildirim gönderilmez.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">%1$d üye çıkarılsın mı?</item>
+        <item quantity="other">%1$d üye çıkarılsın mı?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">Bu sohbete erişimlerini kaybedecekler. Bildirim gönderilmez.</string>
     <string name="confirm_step_down_admin_message">Bu grup için yönetici haklarını kaybedeceksin. Başka bir yönetici daha sonra seni tekrar ekleyebilir.</string>
     <string name="confirm_leave_title">Sohbetten ayrılınsın mı?</string>
     <string name="confirm_leave_message">Bu gruptan çıkarılacaksın. Tekrar katılmak için yeni bir davetiye gerekir.</string>
@@ -511,12 +517,18 @@
     <string name="forward_payload_too_large">Bu ekler birlikte iletilemeyecek kadar büyük</string>
     <string name="forward_failed_expired">Ek iletilemeden önce süresi doldu</string>
     <string name="forward_failed_session_changed">Hesap değişti. Kapatıp tekrar deneyin.</string>
-    <string name="forward_failed_after_partial">%1$s · %3$d mesajın %2$d tanesi gönderildi</string>
+    <plurals name="forward_failed_after_partial">
+        <item quantity="one">%1$s · %3$d mesajın %2$d tanesi gönderildi</item>
+        <item quantity="other">%1$s · %3$d mesajın %2$d tanesi gönderildi</item>
+    </plurals>
     <plurals name="forward_completed_summary">
         <item quantity="one">%1$d sohbete iletildi</item>
         <item quantity="other">%1$d sohbete iletildi</item>
     </plurals>
-    <string name="forward_partial_summary">%2$d sohbetin %1$d tanesine iletildi</string>
+    <plurals name="forward_partial_summary">
+        <item quantity="one">%2$d sohbetin %1$d tanesine iletildi</item>
+        <item quantity="other">%2$d sohbetin %1$d tanesine iletildi</item>
+    </plurals>
     <string name="forward_failed_summary">Seçilen sohbetlere iletilemedi</string>
     <string name="forward_start_failed">İletme başlatılamadı. Kapatıp tekrar deneyin.</string>
     <string name="forward_restore_discarded">Tamamlanmamış iletme güvenli şekilde geri yüklenemediği için silindi</string>
@@ -771,7 +783,10 @@
     <string name="event">Etkinlik</string>
     <string name="ref">Referans</string>
     <string name="size">Boyut</string>
-    <string name="bytes_count">%1$d bayt</string>
+    <plurals name="bytes_count">
+        <item quantity="one">%1$d bayt</item>
+        <item quantity="other">%1$d bayt</item>
+    </plurals>
     <string name="local">Yerel</string>
     <string name="relay">Röle</string>
     <string name="unknown">Bilinmeyen grup</string>
@@ -850,6 +865,8 @@
     <string name="notification_removed_as_admin_of_unnamed_group">Artık bir grubun yöneticisi değilsiniz</string>
     <string name="background_connection_notification_title">White Noise bağlı</string>
     <string name="background_connection_notification_text">Mesajlar dinleniyor</string>
+    <string name="background_connection_stalled_title">White Noise bağlı değil</string>
+    <string name="background_connection_stalled_text">Yeni mesajlar gelmeyebilir. Yeniden deneniyor.</string>
     <string name="background_connection_notification_hint">Bu bildirimi gizlemek için uzun basın</string>
     <string name="notification_channel_background_connection">Arka plan bağlantısı</string>
     <string name="notification_channel_background_connection_description">Yerel bildirimler için White Noise’yi bağlı tutar</string>
@@ -946,6 +963,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">%1$s eklenemedi. Zaten üye ya da imzalama anahtarı mevcut bir üyeninkiyle çakışıyor.</string>
     <string name="toast_member_removed">Üye kaldırıldı</string>
     <string name="toast_couldnt_remove_member">Üye çıkarılamadı. Lütfen tekrar deneyin.</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d üye çıkarıldı</item>
+        <item quantity="other">%1$d üye çıkarıldı</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Çıkarılamadı: %1$s</string>
     <string name="toast_group_roster_changed">Grup üyeliği değişti. Grubu gözden geçirip tekrar deneyin.</string>
     <string name="toast_group_member_changes_busy">Bir üye değişikliğinin tamamlanmasını bekleyin.</string>
     <string name="toast_group_member_change_unconfirmed">Değişiklik doğrulanmadı. Yeniden denemeden önce üye listesini yenileyin.</string>
@@ -982,7 +1004,10 @@
     <string name="toast_notification_permission_denied">Bildirim izni reddedildi</string>
     <string name="toast_signed_out">Çıkış yap</string>
     <string name="group_title_invite_from">%1$s tarafından davet</string>
-    <string name="group_title_people_count">%1$d kişilik grup</string>
+    <plurals name="group_title_people_count">
+        <item quantity="one">%1$d kişilik grup</item>
+        <item quantity="other">%1$d kişilik grup</item>
+    </plurals>
     <string name="just_you">Sadece sen</string>
     <string name="one_member">1 üye</string>
     <plurals name="members_count">
@@ -1045,6 +1070,7 @@
     <string name="notification_delivery_push">Push bildirimleri</string>
     <string name="notification_delivery_push_detail">White Noise’u kısa süre uyandırmak için Google sunucularını (Firebase Cloud Messaging) kullanır; uygulama sonra mesajları güvenle kontrol eder.</string>
     <string name="notification_delivery_local_detail">Bildirimler açıkken kalıcı bağlantıyı korur.</string>
+    <string name="notification_delivery_local_stalled">Şu anda bağlı değil. White Noise denemeye devam ediyor.</string>
     <string name="notification_device_policy">Cihaz durumu</string>
     <string name="notification_device_policy_detail">İzin, uyarıların görünüp görünmeyeceğini belirler. Pil politikası her iki modda teslimi geciktirebilir. Döndüğünüzde yenilenir.</string>
     <string name="notification_permission_status">Bildirim izni</string>
@@ -1097,7 +1123,10 @@
         <item quantity="other">Bu, %1$d mesajı bu cihazda bu profilin sohbet akışından gizler. Diğer kişiler mesajları görmeye devam edebilir.</item>
     </plurals>
     <string name="batch_delete_complete">Seçili mesajlar kaldırıldı</string>
-    <string name="batch_delete_failure_progress">Seçilen %2$d mesajdan %1$d tanesi kaldırıldı</string>
+    <plurals name="batch_delete_failure_progress">
+        <item quantity="one">Seçilen %2$d mesajdan %1$d tanesi kaldırıldı</item>
+        <item quantity="other">Seçilen %2$d mesajdan %1$d tanesi kaldırıldı</item>
+    </plurals>
     <string name="batch_delete_failures_local">Yerel kaldırma hataları: %1$d</string>
     <string name="batch_delete_failures_everyone">Herkes için silme hataları: %1$d</string>
     <string name="batch_delete_failures_mixed">Yerel kaldırma hataları: %1$d · Herkes için silme hataları: %2$d</string>
@@ -2124,7 +2153,10 @@
     <string name="setup_title">Hesap kurulumu</string>
     <string name="setup_working">Hesabınız kontrol ediliyor…</string>
     <string name="setup_stage_label">Aşama %1$d / %2$d · %3$s</string>
-    <string name="setup_stage_completed">%2$d aşamadan %1$d tanesi tamamlandı</string>
+    <plurals name="setup_stage_completed">
+        <item quantity="one">%2$d aşamadan %1$d tanesi tamamlandı</item>
+        <item quantity="other">%2$d aşamadan %1$d tanesi tamamlandı</item>
+    </plurals>
     <string name="setup_stage_time_help">Bazı kontroller daha uzun sürüyor.</string>
     <string name="setup_stage_unavailable">Kurulum aşaması ilerleme durumu kullanılamıyor</string>
     <string name="setup_acknowledge_single_device">Anladım — devam et</string>

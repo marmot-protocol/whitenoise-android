@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_out_and_wipe_backup_title">Salvare prima la tua chiave privata?</string>
+    <string name="sign_out_and_wipe_backup_body">A White Noise non risulta alcuna copia salvata della chiave privata di questo account. La cancellazione elimina la chiave memorizzata su questo dispositivo e, senza una copia, non potrai più accedere a questo account.</string>
+    <string name="sign_out_and_wipe_backup_wipe">Cancella senza salvare</string>
+    <string name="sign_out_and_wipe_sheet_no_saved_copy">A White Noise non risulta alcuna copia salvata della tua chiave privata. Senza una copia non potrai più accedere a questo account, e gruppi, messaggi e media passati non saranno più su questo dispositivo.</string>
+    <string name="sign_out_and_wipe_auth_title">Conferma la tua identità per cancellare questo account</string>
+</resources>
