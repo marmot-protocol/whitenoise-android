@@ -267,7 +267,8 @@ class ChatFolderCompleteSourceTest {
     private fun CompleteSourceFixture.manageItems(): List<ChatFolderManageItem> {
         val storeState by appState.chatFolderPreferences.state.collectAsState()
         val folders = appState.chatFolderPreferences.foldersFor(ACCOUNT)
-        return rememberChatFolderManageItems(appState, ACCOUNT, folders, storeState, 0, GroupTitleCopy("", "", "Group"))
+        val titles = GroupTitleCopy("", { "" }, "Group")
+        return rememberChatFolderManageItems(appState, ACCOUNT, folders, storeState, 0, titles)
     }
 
     /** Lets the screen recompose and the main looper run until [condition] holds, then lets the screen catch up. */
