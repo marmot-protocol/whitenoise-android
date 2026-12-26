@@ -204,7 +204,9 @@ class NotificationStartupOrderingTest {
 
     @Test
     fun appLockAtTheFinalWriteBoundaryRejectsUnredactedLateCorrection() =
-        runBlocking { assertLateCorrectionRejected { it.appState.setAppLockScreenVisibleForTest(true) } }
+        runBlocking {
+            assertLateCorrectionRejected(inForeground = true) { it.appState.setAppLockScreenVisibleForTest(true) }
+        }
 
     @Test
     fun accountTeardownAtTheFinalWriteBoundaryRejectsLateCorrection() =
@@ -561,10 +563,14 @@ class NotificationStartupOrderingTest {
     }
 
     /** Holds a late writer at its final gate, applies invalidation, then releases it. */
-    private suspend fun assertLateCorrectionRejected(invalidate: suspend (NotificationBootstrapTestFixture) -> Unit) {
+    private suspend fun assertLateCorrectionRejected(
+        inForeground: Boolean = false,
+        invalidate: suspend (NotificationBootstrapTestFixture) -> Unit,
+    ) {
         grantPostNotifications()
         val releaseFirstRead = CountDownLatch(1)
         val fixture = lateCorrectionFixture(releaseFirstRead)
+        fixture.appState.setAppInForeground(inForeground)
         val barrier = LateCorrectionBarrier(fixture)
         try {
             withCardTestHook(barrier) {

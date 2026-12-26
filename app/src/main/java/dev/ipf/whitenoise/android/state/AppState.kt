@@ -1157,7 +1157,7 @@ class WhiteNoiseAppState private constructor(
                 object : AppContactDetailsHost {
                     override val activeAccountRef: String? get() = this@WhiteNoiseAppState.activeAccountRef
                     override val accounts: List<AccountSummaryFfi> get() = this@WhiteNoiseAppState.accounts
-                    override val appLockScreenVisible: Boolean get() = appLock.screenVisible
+                    override val appLockCoversApp: Boolean get() = appLock.coversApp
                     override val signOutInProgress: Boolean get() = this@WhiteNoiseAppState.signOutInProgress
                     override val wipeInProgress: Boolean get() = this@WhiteNoiseAppState.wipeInProgress
                     override val mutationsScope: CoroutineScope get() = this@WhiteNoiseAppState.mutationsScope
