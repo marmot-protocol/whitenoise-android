@@ -153,6 +153,7 @@ internal class ConversationForegroundRecord(
     private val keepsAuthorizedMicrophone: Boolean
         get() = foregroundPromoted && publishedServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0
 
+    /** Keeps the existing foreground identity if Android rejected a switch between microphone services. */
     private fun notifyPresentation(notification: Notification) {
         val presentation =
             if (NotificationStreamForegroundService.foregroundNotificationId(notification) != publishedNotificationId) {
