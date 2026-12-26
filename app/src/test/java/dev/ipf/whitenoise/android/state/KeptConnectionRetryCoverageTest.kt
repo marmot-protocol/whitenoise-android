@@ -153,8 +153,10 @@ internal class KeptConnectionRetryCoverageTest : NotificationDeliveryModeTestBas
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so the saved choice alone answers. */
+        override suspend fun keepConnectedMayRun() = appState.backgroundConnectionEnabled
 
         /** Starts the real runtime from the second round on. */
         override suspend fun superviseAttempt(trigger: ForegroundStartTrigger): NotificationRuntimeSupervisionOutcome {

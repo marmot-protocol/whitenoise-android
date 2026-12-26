@@ -76,8 +76,10 @@ internal interface NotificationBootstrapHost {
     var completedPushWakeGeneration: Long
     var pendingUserOwnedStart: Boolean
     val pendingNativePushRegistrationSync: Boolean
-    val backgroundConnectionEnabled: Boolean
     val capabilityFallbackRequests: CapabilityFallbackServiceRequests
+
+    /** Whether Keep connected may run now: chosen, and Android shows the app's notifications (#6381). */
+    suspend fun keepConnectedMayRun(): Boolean
 
     /** Reads the durable native-push sync flag off-main when a push wake did not run the drain step. */
     suspend fun durablePushSyncPending(): Boolean = false
@@ -106,9 +108,9 @@ internal interface NotificationBootstrapHost {
 
 /**
  * Runs the foreground-service bootstrap loop across push-wake and non-push rounds until a
- * terminal decision settles, then releases one-shot connections when Keep Connected is off.
+ * terminal decision settles, then releases one-shot connections when Keep connected may not run.
  *
- * While Keep Connected is on, a failed round never ends the service, because Android may refuse to
+ * While Keep connected may run, a failed round never ends the service, because Android may refuse to
  * start it again from the background. The next round follows after [slowRetryDelays], or at once
  * when another start arrives or the connection recovers by itself (#6352).
  */
@@ -116,6 +118,9 @@ internal class NotificationBootstrapCoordinator(
     private val host: NotificationBootstrapHost,
     private val slowRetryDelays: Iterator<Long> = connectionSlowRetryDelays().iterator(),
 ) {
+    // The last round's answer: a second read after the decision would let a new start slip past the loop (#6381).
+    private var keepConnected = false
+
     /** Drives rounds from [initialTrigger] until completion, boundary change, or terminal failure. */
     suspend fun run(
         initialTrigger: ForegroundStartTrigger,
@@ -150,7 +155,7 @@ internal class NotificationBootstrapCoordinator(
         }
         host.recordPendingPushWakeCatchUp()
         if (action == NotificationRuntimeBootstrapAction.Finish &&
-            shouldStopAfterOneShotForegroundStart(stopWhenFinished, host.backgroundConnectionEnabled)
+            shouldStopAfterOneShotForegroundStart(stopWhenFinished, keepConnected)
         ) {
             host.releaseConnection(terminalStartId)
         }
@@ -178,6 +183,7 @@ internal class NotificationBootstrapCoordinator(
             } else {
                 false
             }
+        keepConnected = host.keepConnectedMayRun()
         val decision =
             decideNotificationRuntimeBootstrap(
                 outcome = outcome,
@@ -191,7 +197,7 @@ internal class NotificationBootstrapCoordinator(
                         pendingNativePushRegistrationSync =
                             host.pendingNativePushRegistrationSync || durablePushSync,
                         pendingUserOwnedStart = host.pendingUserOwnedStart,
-                        backgroundConnectionEnabled = host.backgroundConnectionEnabled,
+                        backgroundConnectionEnabled = keepConnected,
                         pendingCapabilityFallback = host.capabilityFallbackRequests.hasPendingRequest,
                     ),
             )
@@ -283,22 +289,31 @@ internal fun decideNotificationRuntimeBootstrap(
 ): NotificationRuntimeBootstrapDecision =
     when (outcome) {
         is NotificationRuntimeSupervisionOutcome.Started -> snapshot.decideStarted()
-        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged ->
-            NotificationRuntimeBootstrapDecision(
-                // Removing one account must not end the retries that the others still rely on.
-                action =
-                    if (snapshot.backgroundConnectionEnabled) {
-                        NotificationRuntimeBootstrapAction.RetryLater
-                    } else {
-                        NotificationRuntimeBootstrapAction.Finish
-                    },
-                completedPushWakeGeneration = snapshot.completedPushWakeGeneration,
-                pendingUserOwnedStart = false,
-            )
+        is NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged -> snapshot.decideBoundaryChanged()
         is NotificationRuntimeSupervisionOutcome.Deferred,
         is NotificationRuntimeSupervisionOutcome.Exhausted,
         -> snapshot.decideIncomplete()
     }
+
+/**
+ * Ends the round after a wipe or sign-out changed the recovery boundary. A start that came after the round gets a
+ * round of its own, which the boundary ends before any runtime start while it stays closed, so the final release names
+ * the newest start, the only one the service accepts (#6381). Removing one account must not end the retries that the
+ * others still rely on.
+ */
+private fun NotificationRuntimeBootstrapSnapshot.decideBoundaryChanged(): NotificationRuntimeBootstrapDecision {
+    val newerStart = latestStartId > attemptedStartId
+    return NotificationRuntimeBootstrapDecision(
+        action =
+            when {
+                newerStart -> NotificationRuntimeBootstrapAction.Continue
+                backgroundConnectionEnabled -> NotificationRuntimeBootstrapAction.RetryLater
+                else -> NotificationRuntimeBootstrapAction.Finish
+            },
+        completedPushWakeGeneration = completedPushWakeGeneration,
+        pendingUserOwnedStart = newerStart && pendingUserOwnedStart,
+    )
+}
 
 /** Computes the next loop transition after a verified runtime start. */
 private fun NotificationRuntimeBootstrapSnapshot.decideStarted(): NotificationRuntimeBootstrapDecision {

@@ -462,6 +462,53 @@ class NotificationBootstrapCoordinatorTest {
             assertTrue(host.diagnostics.isEmpty())
         }
 
+    /** A start that arrives while the coordinator reads whether Keep connected may run gets its own round (#6381). */
+    @Test
+    fun aStartArrivingDuringTheKeepConnectedReadIsNeverLeftBehind() =
+        runTest {
+            for (arrivingRead in 1..3) {
+                val host =
+                    runCoordinatorScenario(
+                        setup = { state ->
+                            state.onKeepConnectedRead = { read -> if (read == arrivingRead) state.deliverStart() }
+                        },
+                        onRoundStart = { _, _ -> },
+                        attemptBehavior = { _, _, _ -> true },
+                    )
+                val rounds = if (host.latestStartId > 1) 2 else 1
+                assertEquals("start during read $arrivingRead", rounds, host.roundTriggers.size)
+                assertEquals("start during read $arrivingRead", listOf(host.latestStartId), host.releasedStartIds)
+            }
+        }
+
+    /**
+     * A wipe that changes the recovery boundary ends the round, and a start that arrives while the coordinator then
+     * reads whether Keep connected may run gets its own round. The wipe still running ends that round before any
+     * runtime start, and the release names the newest start, which is the only one the service accepts (#6381).
+     */
+    @Test
+    fun aStartArrivingAfterAWipeEndedTheRoundGetsItsOwnRound() =
+        runTest {
+            lateinit var wiping: FakeBootstrapHost
+            val host =
+                runCoordinatorScenario(
+                    setup = { state ->
+                        wiping = state
+                        state.onKeepConnectedRead = { read -> if (read == 1) state.deliverStart() }
+                    },
+                    onRoundStart = { _, _ -> },
+                    attemptBehavior = { _, _, _ ->
+                        wiping.recoveryAllowed = false
+                        error("wipe started")
+                    },
+                )
+
+            assertEquals("the newer start gets a round of its own", 2, host.roundTriggers.size)
+            assertEquals("no runtime start while the wipe runs", listOf(1, 0), host.roundAttempts)
+            assertEquals(listOf(host.latestStartId), host.releasedStartIds)
+            assertEquals(NotificationRuntimeBootstrapAction.Finish, host.finalAction)
+        }
+
     /** Drives the real [NotificationBootstrapCoordinator] with real 1-attempt and 4-attempt supervisors. */
     private suspend fun runCoordinatorScenario(
         initialTrigger: ForegroundStartTrigger = ForegroundStartTrigger.PushWake,
@@ -499,8 +546,23 @@ class NotificationBootstrapCoordinatorTest {
         override var pendingNativePushRegistrationSync = false
         var durableNativePushSyncPending = false
         var onDurableSyncCheck: (suspend () -> Boolean)? = null
-        override var backgroundConnectionEnabled = false
+        var backgroundConnectionEnabled = false
+
+        /** False once a wipe or sign-out changed the recovery boundary, which ends a round before its next attempt. */
+        var recoveryAllowed = true
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        private var keepConnectedReads = 0
+
+        /** Runs while the coordinator reads whether Keep connected may run, with that read's number. */
+        var onKeepConnectedRead: (read: Int) -> Unit = {}
+
+        /** Notifications count as allowed here, so [backgroundConnectionEnabled] alone answers. */
+        override suspend fun keepConnectedMayRun(): Boolean {
+            keepConnectedReads += 1
+            onKeepConnectedRead(keepConnectedReads)
+            return backgroundConnectionEnabled
+        }
 
         override suspend fun durablePushSyncPending() = onDurableSyncCheck?.invoke() ?: durableNativePushSyncPending
 
@@ -528,7 +590,7 @@ class NotificationBootstrapCoordinatorTest {
             val supervisor = if (trigger == ForegroundStartTrigger.PushWake) pushSupervisor else runtimeSupervisor
             val outcome =
                 supervisor.superviseAttempt(
-                    recoveryAllowed = { true },
+                    recoveryAllowed = { recoveryAllowed },
                     startRuntime = {
                         attempts += 1
                         val started = attemptBehavior(round, trigger, attempts)

@@ -18,6 +18,14 @@
         "test_ids": [
           "NTF-077"
         ]
+      },
+      {
+        "surface": "A sticky restart ends at once while White Noise's notifications are not allowed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NotificationStreamForegroundService.kt",
+        "anchor": "canKeepConnected(keepConnectedAtStart)",
+        "test_ids": [
+          "NTF-079"
+        ]
       }
     ],
     "composable_surfaces": [

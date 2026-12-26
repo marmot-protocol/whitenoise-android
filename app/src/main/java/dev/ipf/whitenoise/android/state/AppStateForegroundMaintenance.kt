@@ -24,7 +24,7 @@ internal fun WhiteNoiseAppState.scheduleForegroundMaintenance() {
         notificationOpenPriority.launchForegroundCatchUp(notificationScope) { catchUpAfterForegroundActivation() }
         scheduleShortcutAccountSwitchWarmup()
         scheduleForegroundDisplayThumbnailReconciliation()
-        notificationScope.launch { notificationDelivery.reconcileNotificationDeliveryMode() }
+        notificationScope.launch { notificationDelivery.reconcileAfterNotificationRead() }
         notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = false) }
         refreshAppSelfUpdateInstallPermission()
     }

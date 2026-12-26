@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.notifications.recordRotatedTokenAndPendingSync
 import dev.ipf.whitenoise.android.notifications.resetNativePushRegistrationSyncAttempts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -56,11 +57,8 @@ internal interface NotificationDeliveryHost {
     /** True until startup publishes its first account list, while an empty list is not yet authoritative. */
     val startupAccountListPending: Boolean
 
-    /**
-     * Runs whenever a refresh finds Android allows notifications, so notices held back while it refused them can be
-     * posted. [newlyGranted] is true when the last refresh saw them refused.
-     */
-    val onLocalNotificationsAllowed: (newlyGranted: Boolean) -> Unit
+    /** Runs after each finished read of whether Android shows notifications, with what it found (#6381). */
+    val onNotificationsRead: (LocalNotificationRead) -> Unit
 
     /** Signed-in signing accounts whose setup is eligible for native push registration. */
     fun nativePushAccountRefs(): List<String>
@@ -175,10 +173,11 @@ internal class NotificationDeliveryController(
     var localNotificationPermissionGranted by mutableStateOf(localNotificationPresenter.canPostNotifications())
         private set
 
-    // Whether Android showed notifications at the last refresh, which also needs the app-level switch in system
-    // settings on. Held-back sign-in notices retry on this, since below Android 13 the permission above never changes.
-    private var localNotificationsAllowed: Boolean? = if (localNotificationPermissionGranted) null else false
-    private val notificationAvailability = StalenessGuard()
+    private val notificationAvailability = LocalNotificationAvailability(localNotificationPermissionGranted)
+
+    /** Local can run: the permission is granted and the last read did not find the app's switch off (#6381). */
+    internal val localNotificationsShown
+        get() = localNotificationPermissionGranted && !notificationAvailability.switchedOff
 
     var backgroundConnectionEnabled by mutableStateOf(BackgroundConnectionPreferences.isEnabled(appContext))
         internal set
@@ -280,7 +279,7 @@ internal class NotificationDeliveryController(
         }
         refreshLocalNotificationPermission()
         val settings = localNotificationSettings
-        if (!localNotificationPermissionGranted) return pauseNotificationDeliveryReconciliation()
+        if (!localNotificationsShown) return pauseNotificationDeliveryReconciliation()
         return if (settings == null) {
             syncNativePushRegistrationIfEnabled()
         } else {
@@ -303,7 +302,7 @@ internal class NotificationDeliveryController(
     ): Boolean {
         refreshLocalNotificationPermission()
         val settings = localNotificationSettings
-        if (!localNotificationPermissionGranted) return pauseNotificationDeliveryReconciliation()
+        if (!localNotificationsShown) return pauseNotificationDeliveryReconciliation()
         if (settings == null) return syncNativePushRegistrationIfEnabled()
         val intentGeneration = beginDeliveryModeTransaction()
         var handedOff = false
@@ -342,7 +341,7 @@ internal class NotificationDeliveryController(
                 return false
             }
         refreshLocalNotificationPermission()
-        if (enabled && !localNotificationPermissionGranted) {
+        if (enabled && !modeCanRun(NotificationDeliveryMode.Local, explicit = true)) {
             host.present(R.string.toast_notification_permission_needed)
             return false
         }
@@ -516,7 +515,7 @@ internal class NotificationDeliveryController(
         refreshLocalNotificationPermission()
         val owner =
             nativePushFallback.acknowledge(generation) { candidate ->
-                localNotificationPermissionGranted && ownsNativePushFallback(candidate)
+                localNotificationsShown && ownsNativePushFallback(candidate)
             } ?: return null
         return notificationScope.launch {
             if (ownsNativePushFallback(owner) && !notificationDeliveryModeBusy) {
@@ -558,16 +557,16 @@ internal class NotificationDeliveryController(
 
     /** Keeps permission checks current while reading the app-level notification switch off the UI thread. */
     fun refreshLocalNotificationPermission() {
+        notificationScope.launch(start = CoroutineStart.UNDISPATCHED) { readLocalNotifications() }
+    }
+
+    /** Takes the permission at once, then returns after the switch read, recorded unless a newer one began (#6381). */
+    internal suspend fun readLocalNotifications() {
         val granted = localNotificationPresenter.canPostNotifications()
-        val request = notificationAvailability.advance()
+        val read = notificationAvailability.begin()
         localNotificationPermissionGranted = granted
-        notificationScope.launch {
-            val allowed = granted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
-            if (!notificationAvailability.isCurrent(request)) return@launch
-            val newlyAllowed = localNotificationsAllowed == false
-            localNotificationsAllowed = allowed
-            if (allowed) host.onLocalNotificationsAllowed(newlyAllowed)
-        }
+        val allowed = granted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
+        notificationAvailability.record(read, granted, allowed)?.let(host.onNotificationsRead)
     }
 
     /** Stores the setting. A changed one is the person's own choice, so it ends the memory of replaced Push. */
