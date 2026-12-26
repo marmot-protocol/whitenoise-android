@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.RemoteSignerHealth
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.ExplanationHost
@@ -78,6 +80,30 @@ class AccountKeysPresentationTest {
             longClick()
         }
         assertExplanation(R.string.explanation_account_keys_public_key)
+    }
+
+    /** Holding Sign out & wipe for a key stored here names the saved copy that signing in again needs (#6379). */
+    @Test fun holdingTheWipeRowOfALocalKeyExplainsTheSavedCopyItNeeds() {
+        render()
+        holdWipeRow()
+        assertExplanation(R.string.explanation_account_keys_wipe)
+    }
+
+    /** A signer account keeps its key in the signer app, so its wipe explanation never asks for a saved copy. */
+    @Test fun holdingTheWipeRowOfASignerAccountExplainsSigningInThroughTheSigner() {
+        render(localSigning = false)
+        holdWipeRow()
+        assertExplanation(R.string.explanation_account_keys_wipe_signer)
+    }
+
+    /** A remote signer, maybe on another device, gets the same signer explanation, never one placing the key here. */
+    @Test fun holdingTheWipeRowOfARemoteSignerAccountExplainsSigningInThroughTheSigner() {
+        val appState = render(localSigning = false)
+        appState.remoteSigners.markWithoutSession(Any(), ACCOUNT_HEX, RemoteSignerHealth.Paired)
+        val remoteSection = hasText(app.getString(R.string.remote_signer_owns_key), substring = true)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(remoteSection)
+        holdWipeRow()
+        assertExplanation(R.string.explanation_account_keys_wipe_signer)
     }
 
     /** Holding the masked private key, or its Explain action, explains it and leaves the key hidden. */
@@ -233,6 +259,12 @@ class AccountKeysPresentationTest {
             }
         }
         return appState
+    }
+
+    /** Scrolls to the Sign out & wipe row and holds it, which explains it without starting the wipe. */
+    private fun holdWipeRow() {
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WIPE_ACTION_TAG))
+        composeRule.onNodeWithTag(WIPE_ACTION_TAG).performTouchInput { longClick() }
     }
 
     private fun assertExplanation(body: Int) {
