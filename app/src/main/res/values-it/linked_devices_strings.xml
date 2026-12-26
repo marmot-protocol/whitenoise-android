@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Collega questo dispositivo</string>
     <string name="link_device_this_detail">Unisciti ai dispositivi già collegati a questo account.</string>
     <string name="link_device_add_title">Aggiungi un nuovo dispositivo</string>
-    <string name="link_device_add_steps">Sul nuovo dispositivo, accedi e tocca «Collega questo dispositivo». Poi confronta qui le emoji. Tieni White Noise aperto su entrambi i dispositivi.</string>
+    <string name="link_device_add_steps">Avvia il collegamento solo sul nuovo dispositivo. Accedi da lì. Su Android, apri Impostazioni → Profilo → Dispositivi e tocca «Collega questo dispositivo». Su un iPhone, apri Impostazioni → Dispositivi e tocca «Collega a un altro dispositivo». Su un computer, apri Account e dispositivi → Dispositivi collegati → Collega a un altro dispositivo → Avvia il collegamento. Tieni White Noise aperto su entrambi i dispositivi, con la schermata Conversazioni visibile qui. Quando la richiesta appare qui, confronta le emoji per approvarla.</string>
     <string name="link_device_signer_approves">La tua app di firma ti chiederà di approvare.</string>
     <string name="link_device_waiting_title">Apri White Noise su un altro dispositivo</string>
     <string name="link_device_waiting_detail">Apri White Noise su un altro dispositivo connesso a questo account. Cerca lì la richiesta di collegamento e tieni aperte entrambe le app.</string>
@@ -146,7 +146,7 @@
     <string name="sign_in_question_new">Eri tu?</string>
     <string name="sign_in_question_before">Questo dispositivo è tuo?</string>
     <string name="sign_in_reject_title">Qualcun altro ha effettuato l’accesso?</string>
-    <string name="sign_in_link_there">Per collegarlo, apri Impostazioni → Profilo → Dispositivi su quel dispositivo e tocca «Collega questo dispositivo».</string>
+    <string name="sign_in_link_there">Per collegarlo, inizia solo su quel dispositivo. Su Android, apri Impostazioni → Profilo → Dispositivi e tocca «Collega questo dispositivo». Su un iPhone, apri Impostazioni → Dispositivi e tocca «Collega a un altro dispositivo». Su un computer, apri Account e dispositivi → Dispositivi collegati → Collega a un altro dispositivo → Avvia il collegamento. Tieni aperta qui la schermata Conversazioni, poi confronta qui le emoji per approvarlo.</string>
     <string name="sign_in_link_here">Per collegarlo, tocca «Collega questo dispositivo» qui sopra.</string>
     <string name="sign_in_previously_linked">In precedenza era collegato qui.</string>
     <string name="sign_in_reject">Non ero io</string>
@@ -245,6 +245,10 @@
     <string name="link_activity_ended_answered_elsewhere">Risposta data altrove</string>
     <string name="link_activity_ended_cannot_link">Collegamento non riuscito</string>
     <string name="link_activity_ended_update_other">È necessario aggiornare l’app</string>
-    <string name="link_activity_ended_rejected">Richiesta di collegamento rifiutata</string>
+    <string name="link_request_blocked_title">Richiesta di collegamento bloccata</string>
+    <string name="link_request_blocked_title_other_profile">Richiesta di collegamento a %1$s bloccata</string>
+    <string name="link_request_blocked_reason">Questo accesso è stato segnato come non tuo o il suo dispositivo è stato rimosso.</string>
+    <string name="link_request_blocked_if_yours">Se è un tuo dispositivo, rimuovi da White Noise su di esso questo profilo e le sue chat. Uscire non basta. Poi accedi di nuovo per collegarlo.</string>
+    <string name="link_request_blocked_if_not">Se non è tuo, qualcuno potrebbe avere la tua chiave segreta.</string>
     <string name="link_activity_ended_link_failed">Il collegamento non è stato completato</string>
 </resources>

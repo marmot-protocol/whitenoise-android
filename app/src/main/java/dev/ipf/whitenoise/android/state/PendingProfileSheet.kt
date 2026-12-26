@@ -44,6 +44,31 @@ internal class PendingProfileSheet {
     var pendingProfileGroupsInCommon by mutableStateOf(false)
         private set
 
+    /**
+     * The unanswered invitation this profile was opened from (#6279). It lives with the presentation, so a recreated
+     * screen still holds that person's pictures; null for every other entry point.
+     */
+    var pendingProfileInvite by mutableStateOf<ProfileInviteContext?>(null)
+        private set
+
+    /** The invitation whose surface is opening a profile right now, taken over by a presentation made meanwhile. */
+    var openingInvite: ProfileInviteContext? = null
+        private set
+
+    /** Runs [present] with [invite] as the origin of a profile it presents. Main thread only. */
+    fun openedFrom(
+        invite: ProfileInviteContext?,
+        present: () -> Unit,
+    ) {
+        val outer = openingInvite
+        openingInvite = invite
+        try {
+            present()
+        } finally {
+            openingInvite = outer
+        }
+    }
+
     /** Opens a profile link as a fresh presentation without carrying any previous group or launch origin. */
     fun presentProfilePayload(raw: String): Boolean {
         val link = ProfileLink.parse(raw) ?: return false
@@ -51,6 +76,7 @@ internal class PendingProfileSheet {
         pendingProfileContour = null
         pendingProfileOrigin = null
         pendingProfileGroupContext = null
+        pendingProfileInvite = openingInvite
         pendingProfileGroupsInCommon = false
         pendingProfileMetadata = null
         pendingProfileFromDiscovery = false
@@ -70,6 +96,7 @@ internal class PendingProfileSheet {
         pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
         pendingProfileContour = contour
         pendingProfileGroupContext = groupContext
+        pendingProfileInvite = openingInvite
         pendingProfileGroupsInCommon = groupsInCommon
         pendingProfileMetadata = null
         pendingProfileFromDiscovery = false
@@ -86,6 +113,7 @@ internal class PendingProfileSheet {
         pendingProfileContour = null
         pendingProfileOrigin = origin?.takeUnless { it.isEmpty }
         pendingProfileGroupContext = null
+        pendingProfileInvite = openingInvite
         pendingProfileGroupsInCommon = false
         pendingProfileMetadata = profile
         pendingProfileFromDiscovery = true
@@ -98,6 +126,7 @@ internal class PendingProfileSheet {
         pendingProfileContour = null
         pendingProfileOrigin = null
         pendingProfileGroupContext = null
+        pendingProfileInvite = null
         pendingProfileGroupsInCommon = false
         pendingProfileNpub = null
         pendingProfileMetadata = null

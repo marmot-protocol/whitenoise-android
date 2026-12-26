@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupRecordFfi
@@ -27,10 +29,14 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.acceptInvite
+import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.contactPicturePng
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.common.GroupAvatar
 import dev.ipf.whitenoise.android.ui.common.allowedGroupAvatarFallback
+import dev.ipf.whitenoise.android.ui.conversation.ConversationInvitePreview
+import dev.ipf.whitenoise.android.ui.conversation.INVITE_CONTEXT_HEADER_TAG
+import dev.ipf.whitenoise.android.ui.profile.PROFILE_SHEET_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -59,7 +65,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * Verifies pending invites never trigger speculative remote HTTP(S) avatar pre-warming or Compose avatar
- * fetches for inviter profile URLs or legacy group URLs, while accepted chats continue fetching normally.
+ * fetches for inviter profile URLs or legacy group URLs, also in the inviter's profile opened from the invite,
+ * while accepted chats continue fetching normally. [PendingInviteProfilePathsTest] opens that profile every other way.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -574,6 +581,30 @@ class PendingInviteAvatarFetchGuardTest {
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), accountRef = ACCOUNT_REF)
         }
         awaitComposeUrl(INVITER_PICTURE_URL)
+    }
+
+    /** The inviter's profile, opened from an unanswered invitation, requests no image until the user accepts. */
+    @Test
+    fun inviterProfileRequestsNoImageBeforeTheInviteIsAccepted() {
+        val fixture = InvitedProfileFixture()
+        val conversation = fixture.conversation()
+        try {
+            composeRule.setContent {
+                fixture.Shell(conversation) { ConversationInvitePreview(fixture.state, conversation) }
+            }
+            composeRule.onNodeWithTag(INVITE_CONTEXT_HEADER_TAG).performClick()
+            composeRule.onNodeWithTag(PROFILE_SHEET_CONTENT_TAG).assertExists()
+            settleComposeEffects()
+            assertEquals(emptyList<String>(), fixture.requests.toList())
+
+            composeRule.runOnIdle { conversation.applyGroupState(fixture.accepted()) }
+            val images = setOf(InvitedProfileFixture.PICTURE_URL, InvitedProfileFixture.BANNER_URL)
+            repeat(20) { if (fixture.requests.toSet() != images) settleComposeEffects() }
+            assertEquals(images, fixture.requests.toSet())
+        } finally {
+            conversation.onCleared()
+            fixture.close()
+        }
     }
 
     /**

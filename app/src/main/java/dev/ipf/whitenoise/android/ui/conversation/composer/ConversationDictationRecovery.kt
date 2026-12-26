@@ -19,6 +19,9 @@ internal fun dictationFailureRecovery(reason: ConversationDictationFailure): Con
         ConversationDictationFailure.PermissionPermanentlyDenied -> ConversationDictationRecovery.AppSettings
         ConversationDictationFailure.ProviderAccessRejected,
         ConversationDictationFailure.ProviderUnavailable,
+        ConversationDictationFailure.SpeechModelNeeded,
+        ConversationDictationFailure.SpeechModelDownloading,
+        ConversationDictationFailure.SpeechLanguageUnsupported,
         -> ConversationDictationRecovery.SpeechProviderSetup
         else -> ConversationDictationRecovery.Retry
     }

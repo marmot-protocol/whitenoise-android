@@ -32,6 +32,7 @@ import dev.ipf.marmotkit.StickerPackFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.state.rethrowIfCancellation
@@ -119,7 +120,7 @@ internal fun StickerSheet(
                         cache = cache,
                         authorName = appState.networkDisplayName(current.pack.authorPubkeyHex),
                         onOpenAuthor = {
-                            openStickerPackAuthor(appState, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
+                            openStickerPackAuthor(controller, current.pack.authorPubkeyHex, scope, terminal, onDismiss)
                         },
                         onSend = send,
                         launchChange = appState::launchMutation,
@@ -148,17 +149,18 @@ private fun stickerFailureReporter(
 
 /** Opens the sticker pack author's profile, resolving an uncached npub off-main before dismissing the sheet. */
 private fun openStickerPackAuthor(
-    appState: WhiteNoiseAppState,
+    controller: ConversationController,
     authorHex: String,
     scope: kotlinx.coroutines.CoroutineScope,
     terminal: dev.ipf.whitenoise.android.ui.common.SheetTerminalMotion,
     onDismiss: () -> Unit,
 ) {
+    val appState = controller.appState
     val cached = appState.npubForDisplay(authorHex)
     if (cached.isNotBlank()) {
         terminal.close(cached) {
             onDismiss()
-            appState.presentProfile(it)
+            controller.openingProfile { appState.presentProfile(it) }
         }
         return
     }
@@ -167,7 +169,7 @@ private fun openStickerPackAuthor(
         if (npub.isNotBlank() && terminal.acceptsInput) {
             terminal.close(npub) {
                 onDismiss()
-                appState.presentProfile(it)
+                controller.openingProfile { appState.presentProfile(it) }
             }
         }
     }

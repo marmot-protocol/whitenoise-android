@@ -122,6 +122,95 @@ class ProfileEditPublicationTest {
         }
     }
 
+    /** Another app changed the biography since this phone stored the profile, and only the name is edited here. */
+    @Test fun savingOverAnOlderStoredProfileKeepsWhatAnotherAppPublished() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val lookups = CopyOnWriteArrayList<Any?>()
+        val marmot =
+            publicationEngine(cached = stored, refresh = {
+                lookups.add(it[1])
+                published
+            }) { requests.add(it.take(2)) }
+        val app = saveStored(marmot)
+        composeRule.runOnIdle {
+            assertNull(app.toast?.diagnosticReport ?: "Unexpected publication error", app.toast)
+            assertEquals(published.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
+            assertEquals("Only the account's own relays are asked", listOf(listOf(RELAY)), lookups.toList())
+        }
+    }
+
+    /** With a long relay list the newest profile can be in the last batch, also after one that gave no answer. */
+    @Test fun everyBatchOfTheAccountIsAskedForANewerProfile() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        var lookups = 0
+        val marmot =
+            publicationEngine(cached = stored, nip65 = manyRelays, refresh = {
+                if (++lookups == 1) error("connect relays failed")
+                published
+            }) { requests.add(it.take(2)) }
+        saveStored(marmot)
+        composeRule.runOnIdle {
+            assertEquals(2, lookups)
+            assertEquals(published.about, (requests.single()[1] as UserProfileMetadataFfi).about)
+        }
+    }
+
+    /** While the account's relays are silent the stored copy may be an old one, so it is not published again. */
+    @Test fun silentRelaysOfTheAccountPublishNothingOverAStoredProfile() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val asked = CopyOnWriteArrayList<Any?>()
+        val marmot =
+            publicationEngine(cached = stored, refresh = {
+                asked.addAll(it[1] as List<*>)
+                error("connect relays failed")
+            }) { requests.add(it.take(2)) }
+        val app = saveStored(marmot)
+        composeRule.runOnIdle {
+            assertEquals(listOf(RELAY), asked.toList())
+            assertEquals(emptyList<Any>(), requests.toList())
+            assertEquals(AppText.Resource(R.string.toast_couldnt_publish_profile), app.toast?.title)
+        }
+        composeRule.onNodeWithTag("profile.edit").performClick()
+        composeRule.onNodeWithTag("profile.name_field").performScrollTo().assertTextContains("Edited name")
+    }
+
+    /** An account without relays of its own has nowhere better to look, so its stored profile is used as before. */
+    @Test fun anAccountWithoutRelaysSavesOverItsStoredProfile() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        val marmot =
+            publicationEngine(cached = stored, nip65 = emptyList(), refresh = { error("No lookup was expected") }) {
+                requests.add(it.take(2))
+            }
+        saveStored(marmot)
+        composeRule.runOnIdle {
+            assertEquals(stored.copy(name = "Edited name", displayName = "Edited name"), requests.single()[1])
+        }
+    }
+
+    /** A switch while the stored profile is refreshed asks no more relays and publishes nothing. */
+    @Test fun aSwitchWhileTheStoredProfileIsRefreshedPublishesNothing() {
+        val requests = CopyOnWriteArrayList<List<Any?>>()
+        lateinit var app: WhiteNoiseAppState
+        var lookups = 0
+        val marmot =
+            publicationEngine(cached = stored, nip65 = manyRelays, refresh = {
+                lookups++
+                app.clearCrossAccountCachesForTest()
+                app.switchMediaSessionForTest("bob")
+                published
+            }) { requests.add(it.take(2)) }
+        val bob = UiOtherFixtures.account("bob", "02".repeat(32))
+        app = profilePortTestState(context, "alice", ACCOUNT, marmot, listOf(bob), Dispatchers.Unconfined)
+        composeRule.runOnIdle { submit(app, ProfileEditDraft(), ProfileEditDraft(displayName = "Edited name")) }
+        composeRule.waitUntil { app.profileSave.saves[ACCOUNT]?.pending == false }
+        composeRule.runOnIdle {
+            val draft = app.profileSave.saves[ACCOUNT]?.draft
+            assertEquals("Edited name", draft?.displayName)
+            assertEquals(emptyList<Any>(), requests.toList())
+            assertEquals(1, lookups)
+        }
+    }
+
     /** MarmotKit fails a whole lookup that names one relay it refuses, so that relay is left out of it. */
     @Test fun aRefusedRelayInTheAccountsListDoesNotStopTheSave() {
         val requests = CopyOnWriteArrayList<List<Any?>>()
@@ -426,6 +515,14 @@ class ProfileEditPublicationTest {
         return app
     }
 
+    /** Saves an edited name over [marmot] on a device that shows the [stored] profile. */
+    private fun saveStored(marmot: MarmotInterface): WhiteNoiseAppState {
+        val app = profilePortTestState(context, "alice", ACCOUNT, marmot, marmotIoDispatcher = Dispatchers.Unconfined)
+        show(app, cached = stored)
+        saveEditedName(app)
+        return app
+    }
+
     /** Hands [draft] to the native publish path the way the editor does. */
     private fun submit(
         app: WhiteNoiseAppState,
@@ -510,5 +607,8 @@ class ProfileEditPublicationTest {
                 nip05 = "alice@example.com",
                 lud16 = "alice@wallet.example",
             )
+
+        /** What this phone stored before [published] replaced it in another app. */
+        val stored = published.copy(about = "Biography before the change")
     }
 }

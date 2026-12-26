@@ -46,6 +46,7 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserExcepti
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
@@ -305,7 +306,7 @@ internal fun VoiceLibraryRow(
                 )
             },
         )
-        SenderAvatar(sender = row.sender, appState = appState)
+        SenderAvatar(sender = row.sender, controller = controller, appState = appState)
         Column(modifier = Modifier.weight(1f)) {
             EmojiLabel(
                 appState.displayName(row.sender),
@@ -467,10 +468,14 @@ private suspend fun loadOrPlayVoiceLibraryClip(
     return file
 }
 
-/** Displays a media sender through the active viewer's local contact-picture choice. */
+/**
+ * Displays a media sender through the active viewer's local contact-picture choice, which is all that shows until the
+ * chat's invite is accepted (#6279).
+ */
 @Composable
 private fun SenderAvatar(
     sender: String,
+    controller: ConversationController,
     appState: WhiteNoiseAppState,
 ) {
     Avatar(
@@ -480,5 +485,6 @@ private fun SenderAvatar(
         pictureUrl = appState.contactAvatarSource(sender),
         pictureDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = sender,
+        allowRemoteFetch = !controller.automaticMediaBlockedFor(sender),
     )
 }

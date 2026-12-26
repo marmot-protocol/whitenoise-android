@@ -110,7 +110,7 @@ internal class DetachedDictationSendLifecycleTest : ComposerExpansionDestructive
             val request =
                 dictationRequest(fixture.appState, "typed").copy(
                     replyToMessageIdHex = CONFIRMED_REPLY_MESSAGE_ID,
-                    beginDispatch = {
+                    reserveDispatch = {
                         fixture.appState.detachConversationController(fixture.conversationController)
                         true
                     },

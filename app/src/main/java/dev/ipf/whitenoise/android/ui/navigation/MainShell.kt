@@ -1787,9 +1787,8 @@ internal fun MainShell(
                                             conversationScrollSnapshots[scrollKey] = snapshot
                                         }
                                     },
-                                    onStartGroupWithPeer = { profileGroupForegroundState.open(it) },
                                     onStartGroupWithPeerMeasured = { member, origin ->
-                                        profileGroupForegroundState.open(member, origin)
+                                        profileGroupForegroundState.openFrom(content.controller, member, origin)
                                     },
                                     onBack = {
                                         // A very quick Back can leave before the provisional

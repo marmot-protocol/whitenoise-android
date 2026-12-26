@@ -2504,6 +2504,13 @@
       ]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/BlockedLinkRequestNotice.kt",
+      "symbol": "BlockedLinkRequestDialog",
+      "bindings": [],
+      "remaining": "A blocked link request requires a second installation of the same account. SET-133 covers the notice, its details and the way to Devices.",
+      "second_device": ["SET-133"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/DeviceLinkRequestNotice.kt",
       "symbol": "DeviceLinkDevicesWindow",
       "bindings": [],
@@ -2663,6 +2670,19 @@
           "opened_by": {
             "text": "Custom time"
           }
+        }
+      ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/DmAddToGroupsScreen.kt",
+      "symbol": "DmAddToGroupsScreen",
+      "bindings": [
+        {
+          "case": "presentation-extra-native-dm-add-to-groups",
+          "selector": {
+            "text": "Add Maestro Bob to groups"
+          },
+          "scope": "The chat info route's own Add to a group page over a native conversation names the other person; Back dismisses it. This case does not cover group selection, native invitations or withheld invite pictures."
         }
       ]
     },

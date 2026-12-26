@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
 import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
+import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.NotificationDismissalKey
 import dev.ipf.whitenoise.android.notifications.testProfile
@@ -260,9 +261,9 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
             assertFalse("nothing is left to retry", fixture.retryPending())
         }
 
-    /** The app-lock screen holds the retry back, and it posts once the app is unlocked and left. */
+    /** A message read again while the lock screen is in front is announced without its text, not held back. */
     @Test
-    fun theLockScreenOnlyDelaysTheRetry() =
+    fun theLockScreenDoesNotHoldTheRetry() =
         withFixture { fixture ->
             withheldMessage(fixture)
             fixture.onMain {
@@ -270,12 +271,39 @@ internal class NotificationCandidateRetryTest : NotificationCandidateRetryTestBa
                 showAppLock(fixture.appState)
             }
             chatRead.set { null }
-            assertFalse("nothing is posted over the lock screen", pumpFor(NO_POST_WINDOW_MS))
+            awaitMain("the message") { fixture.activeCardNotificationOrNull() != null }
+            val card = checkNotNull(fixture.activeCardNotificationOrNull())
+            assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+            assertFalse("the text stays behind the lock", "text" in cardMessages())
+        }
+
+    /** Muting the chat ends the retry behind the lock screen too. */
+    @Test
+    fun mutingTheChatEndsTheRetryBehindTheLockScreen() =
+        withFixture { fixture ->
+            withheldMessage(fixture)
+            muteRead.set { _, _ -> muteSettings(muted = true) }
             fixture.onMain {
-                fixture.appState.appLock.markUnlockSucceeded(dismissRetainedVisibleConversation = false)
+                fixture.appState.setAppInForeground(true)
+                showAppLock(fixture.appState)
+            }
+            awaitMain("the retry to end") { !fixture.retryPending() }
+            assertFalse("a muted chat stays silent", cardActive())
+        }
+
+    /** #6351: leaving the lock screen without unlocking keeps the retry, which then posts the message in full. */
+    @Test
+    fun leavingTheLockScreenKeepsTheRetry() =
+        withFixture { fixture ->
+            withheldMessage(fixture)
+            fixture.onMain {
+                fixture.appState.setAppInForeground(true)
+                showAppLock(fixture.appState)
                 fixture.appState.setAppInForeground(false)
             }
+            chatRead.set { null }
             awaitMain("the message") { cardMessages() == listOf("text") }
+            assertTrue("the app is still locked", fixture.appState.appLock.screenVisible)
         }
 
     /** Muting the chat while its message waits ends the retry. */

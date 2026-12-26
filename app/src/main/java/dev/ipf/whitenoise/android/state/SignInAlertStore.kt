@@ -15,6 +15,10 @@ internal data class SignInAlertRecord(
     val announcedWarning: Set<String> = emptySet(),
     /** Warning items the full-screen alert has already shown. */
     val alertedWarning: Set<String> = emptySet(),
+    /** When each sign-in the user rejected here had appeared, in Unix seconds by slot. MDK stops listing them. */
+    val rejected: Map<String, Long> = emptyMap(),
+    /** Sign-ins whose blocked link request the user dismissed, by slot. */
+    val dismissedBlocks: Set<String> = emptySet(),
 )
 
 /** Keeps [SignInAlertRecord]s per account, keyed by the account's public key. */
@@ -44,6 +48,8 @@ internal class PreferencesSignInAlertStore(
             announcedSignIns = set(accountIdHex, ANNOUNCED_SIGN_INS),
             announcedWarning = set(accountIdHex, ANNOUNCED_WARNING),
             alertedWarning = set(accountIdHex, ALERTED_WARNING),
+            rejected = set(accountIdHex, REJECTED).mapNotNull(::rejectedSignIn).toMap(),
+            dismissedBlocks = set(accountIdHex, DISMISSED_BLOCKS),
         )
 
     override fun write(
@@ -56,6 +62,8 @@ internal class PreferencesSignInAlertStore(
             .putStringSet(key(accountIdHex, ANNOUNCED_SIGN_INS), record.announcedSignIns)
             .putStringSet(key(accountIdHex, ANNOUNCED_WARNING), record.announcedWarning)
             .putStringSet(key(accountIdHex, ALERTED_WARNING), record.alertedWarning)
+            .putStringSet(key(accountIdHex, REJECTED), record.rejected.map { (slot, at) -> "$slot:$at" }.toSet())
+            .putStringSet(key(accountIdHex, DISMISSED_BLOCKS), record.dismissedBlocks)
             .apply()
     }
 
@@ -66,6 +74,8 @@ internal class PreferencesSignInAlertStore(
             .remove(key(accountIdHex, ANNOUNCED_SIGN_INS))
             .remove(key(accountIdHex, ANNOUNCED_WARNING))
             .remove(key(accountIdHex, ALERTED_WARNING))
+            .remove(key(accountIdHex, REJECTED))
+            .remove(key(accountIdHex, DISMISSED_BLOCKS))
             .commit()
     }
 
@@ -79,6 +89,13 @@ internal class PreferencesSignInAlertStore(
         val editor = preferences.edit()
         stale.forEach(editor::remove)
         check(editor.commit()) { "sign-in alert cleanup not saved" }
+    }
+
+    /** Reads one stored `slot:seconds` entry, or null when it is damaged. */
+    private fun rejectedSignIn(entry: String): Pair<String, Long>? {
+        val slot = entry.substringBefore(':', "")
+        val appearedAt = entry.substringAfter(':').toLongOrNull()?.takeIf { it > 0 }
+        return if (slot.isEmpty() || appearedAt == null) null else slot to appearedAt
     }
 
     // The returned set must not be modified, so it is copied.
@@ -98,5 +115,7 @@ internal class PreferencesSignInAlertStore(
         private const val ANNOUNCED_SIGN_INS = "announced_sign_ins"
         private const val ANNOUNCED_WARNING = "announced_warning"
         private const val ALERTED_WARNING = "alerted_warning"
+        private const val REJECTED = "rejected"
+        private const val DISMISSED_BLOCKS = "dismissed_blocks"
     }
 }

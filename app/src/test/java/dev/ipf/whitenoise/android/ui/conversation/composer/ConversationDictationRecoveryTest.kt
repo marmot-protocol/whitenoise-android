@@ -6,11 +6,15 @@ import org.junit.Test
 
 /** Each dictation failure maps to the single in-app action that can clear it. */
 class ConversationDictationRecoveryTest {
+    /** A provider or model problem is fixed in the speech app, so trying again here would only repeat it. */
     @Test
     fun unusableProviderOffersItsOwnSetupInsteadOfRetry() {
         listOf(
             ConversationDictationFailure.ProviderAccessRejected,
             ConversationDictationFailure.ProviderUnavailable,
+            ConversationDictationFailure.SpeechModelNeeded,
+            ConversationDictationFailure.SpeechModelDownloading,
+            ConversationDictationFailure.SpeechLanguageUnsupported,
         ).forEach { reason ->
             assertEquals(
                 ConversationDictationRecovery.SpeechProviderSetup,
