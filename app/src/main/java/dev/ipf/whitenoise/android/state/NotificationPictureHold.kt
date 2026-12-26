@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import dev.ipf.marmotkit.AppGroupRecordFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
@@ -28,14 +29,13 @@ internal suspend fun WhiteNoiseAppState.preWarmNotificationPictures(
     senderStored: Boolean,
 ): PreWarmedNotificationAvatars =
     if (pictureRow(update) != null) {
-        val pictures = ChatPictures(this, update.accountRef, update.groupIdHex)
-        notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored) { !pictures.isWithheld() }
+        notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored, notificationPicturePermission(update))
     } else {
         PreWarmedNotificationAvatars(null, null)
     }
 
 /** MDK's current row for [update]'s chat, or null unless it lets the chat's pictures be requested. */
-private suspend fun WhiteNoiseAppState.pictureRow(update: NotificationUpdateFfi): ChatListRowFfi? {
+internal suspend fun WhiteNoiseAppState.pictureRow(update: NotificationUpdateFfi): ChatListRowFfi? {
     val row =
         runCatchingCancellable {
             marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(update.accountRef, update.groupIdHex) }
@@ -44,10 +44,32 @@ private suspend fun WhiteNoiseAppState.pictureRow(update: NotificationUpdateFfi)
 }
 
 /**
- * Whether a picture for a card of [update]'s chat may be requested now: no lock covers it, and no record in the app
- * says that the user is not in the chat any more. A card can belong to an account whose chat list is not loaded, so a
- * chat the app does not know is no reason against it. MDK's own row was read first.
+ * Captures the page at registration so a departure it heard before closing still vetoes the download. A newer
+ * page, the chat list and the locks can veto it too. The loaders check again on their workers after admission.
  */
-internal fun WhiteNoiseAppState.mayRequestNotificationPicture(update: NotificationUpdateFfi): Boolean =
-    notificationRemoteAvatarFetchAllowed() &&
-        !ChatPictures(this, update.accountRef, update.groupIdHex).isWithheld()
+internal fun WhiteNoiseAppState.notificationPicturePermission(
+    update: NotificationUpdateFfi,
+    checkUrl: Boolean = true,
+): () -> Boolean {
+    val account = update.accountRef
+    val group = update.groupIdHex
+    val original = ChatPictures(this, account, group, conversationControllers.newestMatching(account, group))
+    return {
+        notificationRemoteAvatarFetchAllowed() &&
+            (!checkUrl || notificationRowAllowsPictures(update)) &&
+            !original.isWithheld() &&
+            conversationControllers.newestMatching(account, group)?.withholdsPictures != true &&
+            notificationRemoteAvatarFetchAllowed()
+    }
+}
+
+/**
+ * The main thread only registers a caller. URL workers recheck MDK after they acquire the network permit.
+ * Encrypted group downloads use [pictureRow] inside the transfer instead, so the read stays on the short IO lane.
+ */
+private fun WhiteNoiseAppState.notificationRowAllowsPictures(update: NotificationUpdateFfi): Boolean {
+    if (Looper.myLooper() == Looper.getMainLooper()) return true
+    val runtime = marmotOrNull() ?: return false
+    val row = runCatching { runtime.chatListRow(update.accountRef, update.groupIdHex) }.getOrNull()
+    return row != null && !row.withholdsPictures && marmotOrNull() === runtime
+}

@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.state.encryptedGroupIdentityLoader
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.setArchived
 import dev.ipf.whitenoise.android.state.stateBNotificationUpdate
+import dev.ipf.whitenoise.android.state.withLeaveOf
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP_PICTURE_URL
@@ -133,6 +134,49 @@ class LeaveMissingFromDetailsTest {
         assertEquals("held back", GROUP_IMAGE, cardRequests(details = left, row = fixture.leaveHeldBack().withImage()))
         assertEquals("left", NONE, cardRequests(details = left, row = left))
         assertEquals("the row cannot be read", NONE, cardRequests(details = joined, row = null))
+    }
+
+    /** An unanswered invitation reported by the row must also be reflected in the adopted group. */
+    @Test
+    fun adoptingAnInvitationKeepsPicturesWithheld() {
+        stage.open(direct = false) { accepted() }
+        val joined = fixture.accepted()
+        val invitation = joined.withLeaveOf(fixture.chatListRow(fixture.invitation()))
+        assertTrue(invitation.pendingConfirmation)
+        assertEquals(joined, invitation.withLeaveOf(fixture.chatListRow(joined)))
+    }
+
+    /** MDK can remove a user after preparing the card, while no page or list is observing the chat. */
+    @Test
+    fun aCardChecksMembershipAgainWhenItsPictureIsRequested() {
+        stage.open(direct = false) { accepted() }
+        val loader = preparedCard()
+        native.row = { fixture.chatListRow(fixture.removed()) }
+        runBlocking { loader() }
+        checks.assertNone()
+    }
+
+    /** A page that heard of the departure before the list still vetoes the card after the page closes. */
+    @Test
+    fun aCardRemembersTheDepartureOfItsClosedPage() {
+        val chat = stage.open(direct = false) { accepted() }
+        stage.attachChatList(chat.group)
+        fixture.state.attachConversationController(chat)
+        val loader = preparedCard()
+        composeRule.runOnIdle {
+            chat.applyGroupState(fixture.left())
+            fixture.state.detachConversationController(chat)
+            chat.onCleared()
+        }
+        runBlocking { loader() }
+        checks.assertNone()
+    }
+
+    /** Constructs the real late loader while the notification's group is still joined. */
+    private fun preparedCard(): suspend () -> android.graphics.Bitmap? {
+        stage.storeInMdk(fixture.accepted().copy(imageHashHex = "77".repeat(32)))
+        val update = stateBNotificationUpdate().copy(accountRef = ACCOUNT_REF, groupIdHex = GROUP, isDm = false)
+        return checkNotNull(runBlocking { fixture.state.encryptedGroupIdentityLoader(update) })
     }
 
     /** What the late picture of a card asks for while MDK answers with [details] and [row], or has no row. */

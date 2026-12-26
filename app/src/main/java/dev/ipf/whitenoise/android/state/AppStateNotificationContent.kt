@@ -514,16 +514,14 @@ private fun WhiteNoiseAppState.latePictureLoader(
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
     update: NotificationUpdateFfi,
     group: Boolean,
-): suspend () -> Bitmap? =
-    lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
-        val mayRequest = { mayRequestNotificationPicture(update) }
+): suspend () -> Bitmap? {
+    val mayRequest = notificationPicturePermission(update)
+    return lockCheckedPictureLoader(url, domain, { !notificationRemoteAvatarFetchAllowed() }) { target, trust ->
         AvatarImageLoader.loadBitmap(target, trust, update.sender.accountIdHex, group, allowRemoteFetch = mayRequest)
     }
+}
 
-/**
- * #3635: [storedConversationIdentity] for a row already read. Once the loader decodes the row's stored picture, it
- * records that picture for the row's peer, so a cleared private choice shows it while no chat list holds the row.
- */
+/** Retains the row's stored peer picture so clearing a private override still works without a mounted list. */
 internal fun WhiteNoiseAppState.lateRowIdentity(
     account: String,
     item: ChatListItem,
@@ -568,6 +566,7 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
     val cachedUrl = group?.let(::cachedGroupUrlNotificationBitmap)
     val key = if (cachedUrl == null) group?.let { encryptedGroupAvatarCacheKey(update.accountRef, it) } else null
     val groupId = group?.groupIdHex
+    val mayRequest = notificationPicturePermission(update, checkUrl = false)
     return cachedUrl?.let { cached -> { cached.takeUnless { appLock.coversApp } } }
         ?: if (groupId == null || key == null) {
             null
@@ -579,8 +578,9 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
                     else ->
                         runCatchingCancellable {
                             GroupAvatarImageLoader
-                                .load(key, allowRemoteFetch = { mayRequestNotificationPicture(update) }) { mayStart ->
+                                .load(key, allowRemoteFetch = mayRequest) { mayStart ->
                                     marmotTransfer {
+                                        if (pictureRow(update) == null) return@marmotTransfer null
                                         if (mayStart()) downloadGroupBlossomImage(update.accountRef, groupId) else null
                                     }
                                 }?.asAndroidBitmap()

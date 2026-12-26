@@ -87,7 +87,9 @@ class NotificationIdentityImageCoverageTest {
         assertTrue("nothing decrypts behind the lock screen", "appLock.coversApp" in loader)
         assertTrue(
             "remote downloads obey device and app lock and the chat's own rule",
-            "allowRemoteFetch = { mayRequestNotificationPicture(update) }" in loader && "if (mayStart())" in loader,
+            "val mayRequest = notificationPicturePermission(update, checkUrl = false)" in loader &&
+                "allowRemoteFetch = mayRequest" in loader &&
+                "if (mayStart())" in loader,
         )
         val ready = appState.functionBody("readyNotificationAvatars")
         assertTrue("the first post reads the row", ".withChatRow(item, update.accountRef)" in ready)

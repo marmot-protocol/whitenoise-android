@@ -247,13 +247,13 @@ class LeftChatPicturesTest {
         val photo = checkNotNull(fixture.state.contactAvatarSource(INVITER, ACCOUNT_REF))
         assertTrue(PrivateContactAvatarLoader.isPrivate(photo))
         AvatarImageLoader.clearStoredAvatars()
+        var row by mutableStateOf(true)
         stage.show(chat) {
-            Column {
-                stage.RowPicture(fixture.row(fixture.left()))
-                stage.Sender(it)
-            }
+            if (row) stage.RowPicture(fixture.row(fixture.left())) else stage.Sender(it)
         }
-        checks.settleUntil("the photo is shown") { AvatarImageLoader.peek(photo) != null }
+        checks.settleUntil("the row draws the private photo") { stage.pixels(android.graphics.Color.BLUE) > 0 }
+        composeRule.runOnIdle { row = false }
+        checks.settleUntil("the sender draws the private photo") { stage.pixels(android.graphics.Color.BLUE) > 0 }
         checks.assertNone()
     }
 

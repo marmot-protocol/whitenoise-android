@@ -162,6 +162,7 @@ internal fun AppGroupRecordFfi.withLeaveOf(known: AppGroupRecordFfi): AppGroupRe
 internal fun AppGroupRecordFfi.withLeaveOf(row: ChatListRowFfi): AppGroupRecordFfi =
     copy(
         selfMembership = row.selfMembership,
+        pendingConfirmation = row.pendingConfirmation,
         leaveRequestPending = row.leaveRequestPending,
         leaveRequestedAtMs = row.leaveRequestedAtMs,
         leaveBlocked = row.leaveBlocked,

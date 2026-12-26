@@ -151,10 +151,10 @@ class UnknownPeoplePicturesTest {
 
     /** Opens Hana's profile from her row and closes the list behind it, so only the profile can still ask. */
     private fun openTheirProfile() {
+        checks.startOver()
         composeRule.onNode(pickers.rowOf("Hana")).performTouchInput { longClick() }
         composeRule.onNodeWithTag("person_profile.avatar").assertExists()
         composeRule.runOnIdle { pickers.list = null }
-        checks.startOver()
     }
 
     private companion object {
