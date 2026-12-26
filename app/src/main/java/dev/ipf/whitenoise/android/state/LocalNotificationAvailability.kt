@@ -111,3 +111,12 @@ internal suspend fun NotificationDeliveryController.modeCanRun(
         explicit -> notificationsShownNow()
         else -> localNotificationsShown
     }
+
+/**
+ * Applies automatic default delivery setup silently without overriding an account's disabled notification setting,
+ * while still reading Android's notification switch afresh before changing transports (#6381).
+ */
+internal suspend fun NotificationDeliveryController.applyDefaultDeliveryMode(
+    mode: NotificationDeliveryMode,
+    pushAvailable: Boolean,
+): Boolean = applyMode(mode, enableRendering = false, pushAvailable = pushAvailable, checkSwitchNow = true)

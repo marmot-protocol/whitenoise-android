@@ -2,7 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import android.Manifest
 import android.app.NotificationManager
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -11,6 +13,7 @@ import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -154,8 +157,61 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                         }
                     }
                 assertEquals("Local must be refused while the app's notifications are off", false, chosen)
+                assertEquals(
+                    "explicit Local refusal must still explain why",
+                    AppText.Resource(R.string.toast_notification_permission_needed),
+                    fixture.appState.toast?.title,
+                )
                 assertEquals("a refused Local starts nothing", startsBefore, platform.starts.size)
                 assertEquals("the choice stays", choiceBefore, BackgroundConnectionPreferences.isEnabled(context))
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * Below Android 13, automatic default setup with Push unavailable defers silently while the app's notifications
+     * are switched off, stays eligible once they return, and preserves an intentionally disabled account setting.
+     */
+    @Test
+    @Config(sdk = [31])
+    fun defaultSetupDefersSilentlyWhileNotificationsAreOffBelowAndroid13() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val fixture =
+                fixture(
+                    platform = platform,
+                    nativeEnabled = false,
+                    initialLocalEnabled = false,
+                    fcmAvailable = false,
+                )
+            try {
+                fixture.bootstrap()
+                switchNotifications(on = false)
+                val deferred =
+                    fixture.runWithMainLooperPumping {
+                        withTimeoutOrNull(2_000L) { fixture.appState.enableDefaultNotificationsIfReady() }
+                    }
+                assertEquals("automatic setup must defer while notifications are off", false, deferred)
+                assertNull("automated refusal must stay silent", fixture.appState.toast)
+                assertTrue("deferred setup starts nothing", platform.starts.isEmpty())
+                assertFalse(BackgroundConnectionPreferences.isEnabled(context))
+
+                switchNotifications(on = true)
+                val setup = async { fixture.appState.enableDefaultNotificationsIfReady() }
+                awaitStart(fixture, platform)
+                fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
+                assertTrue("automatic setup stays eligible after notifications return", setup.await())
+                assertNull("automatic setup shows no permission refusal", fixture.appState.toast)
+                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+                assertFalse(
+                    "automatic setup preserves an intentionally disabled account setting",
+                    fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled,
+                )
+                assertFalse(
+                    "the one-shot is consumed after automatic setup runs",
+                    fixture.appState.enableDefaultNotificationsIfReady(),
+                )
             } finally {
                 fixture.close()
             }

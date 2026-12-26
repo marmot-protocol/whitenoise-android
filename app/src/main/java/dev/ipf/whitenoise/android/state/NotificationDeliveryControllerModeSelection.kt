@@ -15,11 +15,15 @@ import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Applies the transport, chosen with [pushAvailable], and enables rendering only for an explicit selection. */
+/**
+ * Applies the transport, chosen with [pushAvailable], enabling rendering and permission-refusal notices only for an
+ * explicit selection. [checkSwitchNow] reads Android's app notification switch afresh before changing transports.
+ */
 internal suspend fun NotificationDeliveryController.applyMode(
     mode: NotificationDeliveryMode,
     enableRendering: Boolean,
     pushAvailable: Boolean = true,
+    checkSwitchNow: Boolean = enableRendering,
 ): Boolean {
     val intentGeneration = beginDeliveryModeTransaction()
     if (mode == NotificationDeliveryMode.Local) nativePushFallback.invalidateAll()
@@ -27,10 +31,10 @@ internal suspend fun NotificationDeliveryController.applyMode(
     return try {
         notificationDeliveryModeMutex.withLock {
             refreshLocalNotificationPermission()
-            val canRun = modeCanRun(mode, explicit = enableRendering)
+            val canRun = modeCanRun(mode, explicit = checkSwitchNow)
             if (!notificationDeliveryModeIntent.isCurrent(intentGeneration)) return@withLock false
             if (!canRun) {
-                host.present(R.string.toast_notification_permission_needed)
+                if (enableRendering) host.present(R.string.toast_notification_permission_needed)
                 return@withLock false
             }
             val owner = captureNotificationDeliveryModeOwner(intentGeneration) ?: return@withLock false

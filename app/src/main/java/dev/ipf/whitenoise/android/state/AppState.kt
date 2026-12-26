@@ -4293,18 +4293,17 @@ class WhiteNoiseAppState private constructor(
      * persistent connection whenever native push cannot be used or enabled.
      */
     suspend fun enableDefaultNotificationsIfReady(): Boolean {
-        if (defaultNotificationsEnableAttempted) return false
-        activeAccountRef ?: return false
+        if (defaultNotificationsEnableAttempted || activeAccountRef == null) return false
+        val pushAvailable = nativePushCapability().isAvailable
+        val mode = if (pushAvailable) NotificationDeliveryMode.Fcm else NotificationDeliveryMode.Local
         refreshLocalNotificationPermission()
-        if (!localNotificationPermissionGranted) return false
-        markDefaultNotificationsEnableAttempted()
-        return setNotificationDeliveryMode(
-            if (nativePushCapability().isAvailable) {
-                NotificationDeliveryMode.Fcm
-            } else {
-                NotificationDeliveryMode.Local
-            },
-        )
+        val canRun = notificationDelivery.modeCanRun(mode, explicit = true)
+        return if (canRun && !defaultNotificationsEnableAttempted && activeAccountRef != null) {
+            markDefaultNotificationsEnableAttempted()
+            notificationDelivery.applyDefaultDeliveryMode(mode, pushAvailable)
+        } else {
+            false
+        }
     }
 
     /** The active account's name for [accountIdHex]: its private nickname, else its network display name. */
