@@ -132,14 +132,16 @@ class LeaveMissingFromDetailsTest {
         assertEquals("the leave waits", NONE, cardRequests(details = joined, row = fixture.leaving().withImage()))
         assertEquals("held back", GROUP_IMAGE, cardRequests(details = left, row = fixture.leaveHeldBack().withImage()))
         assertEquals("left", NONE, cardRequests(details = left, row = left))
+        assertEquals("the row cannot be read", NONE, cardRequests(details = joined, row = null))
     }
 
-    /** What the late picture of a card asks for while MDK answers with [details] and [row]. */
+    /** What the late picture of a card asks for while MDK answers with [details] and [row], or has no row. */
     private fun cardRequests(
         details: AppGroupRecordFfi,
-        row: AppGroupRecordFfi,
+        row: AppGroupRecordFfi?,
     ): Set<String> {
-        stage.storeInMdk(details, row)
+        stage.storeInMdk(details, row ?: details)
+        if (row == null) native.row = { null }
         checks.startOver()
         val update = stateBNotificationUpdate().copy(accountRef = ACCOUNT_REF, groupIdHex = GROUP, isDm = false)
         runBlocking { fixture.state.encryptedGroupIdentityLoader(update)?.invoke() }

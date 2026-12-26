@@ -509,6 +509,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "parseMarkdown",
                 "sendTextWithClientToken",
                 "markTimelineMessageRead",
+                "chatListRow",
                 "groupDetails",
                 "localSendStatus",
                 "sendPreparedMediaWithClientToken",
