@@ -20,7 +20,7 @@ Lists of people are made from the chats, and a search by name also finds everyon
 
 `state/PeopleFromChats.kt` `PeoplePictures` is that rule. It is asked when a row is drawn and again when a download gets its turn, so no row carries a mark that could grow old, and it reads the chats and the people the user follows at that moment: `LocalFollowsNow` stays with the app, so an unfollow also reaches a download whose sheet has closed. Asking is only a read. It never looks a person up, in MDK's store or on a relay.
 
-Search follows both rules. A message belongs to the chat it was found in, so its sender shows initials while that chat is withheld, and the people of the Senders filter are known from the chats in scope and every other loaded chat: [SearchPicturesTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/chats/SearchPicturesTest.kt).
+Search follows both rules. A message belongs to the chat it was found in, so its sender shows initials while that chat is withheld, and the people of the Senders filter are known from the chats in scope and every other loaded chat. Such a list also names people the user blocked, whose pictures it never loads: [SearchPicturesTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/chats/SearchPicturesTest.kt).
 
 A screen that names no permission of its own still asks the chats, because `peopleRelationshipsFor` gives the whole app the permission of `rememberPeoplePictures`. Only a place that shows the result of a lookup opts out, and [PictureDomainCoverageTest](PictureDomainCoverageTest.md) lists those: [DefaultPicturePermissionTest](../../app/src/test/java/dev/ipf/whitenoise/android/ui/common/DefaultPicturePermissionTest.kt).
 

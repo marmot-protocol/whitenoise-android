@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SnippetHighlight
@@ -189,6 +191,21 @@ class SearchPicturesTest {
 
         composeRule.runOnIdle { stage.knownFrom(stage.otherGroup(), OTHER_MEMBER) }
         checks.await(OTHER_PICTURE_URL)
+    }
+
+    /** The filter lists people whom the user blocked too, and their pictures wait until the user unblocks them. */
+    @Test
+    fun aBlockedSenderIsNotRequested() {
+        openList { accepted() }
+        val blocks = fixture.state.runtimeMirrors.blocks
+        val hana = BlockedUserFfi(OTHER_MEMBER, isPrivate = false, createdAtMs = 1L)
+        blocks.install(BlockListSnapshotFfi(1uL, listOf(hana)), accountRef = ACCOUNT_REF)
+        draw { SenderFilter(chats.items) }
+        awaitSenders()
+        checks.await(PICTURE_URL)
+
+        composeRule.runOnIdle { blocks.install(BlockListSnapshotFfi(2uL, emptyList()), accountRef = ACCOUNT_REF) }
+        checks.await(PICTURE_URL, OTHER_PICTURE_URL)
     }
 
     /** Someone who is also in a joined chat outside the filter's scope is requested. */

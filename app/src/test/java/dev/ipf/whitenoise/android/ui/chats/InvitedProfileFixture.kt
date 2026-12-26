@@ -281,6 +281,7 @@ internal class InvitedProfileFixture(
         val FOURTH_MEMBER = "dd".repeat(32)
         val GROUP = "44".repeat(32)
         val INVITER_NPUB = "npub1" + "a".repeat(58)
+        val OTHER_NPUB = "npub1" + "c".repeat(58)
         const val PICTURE_URL = "https://profiles.example/inviter-alice.png"
         const val BANNER_URL = "https://profiles.example/inviter-alice-banner.png"
         const val GROUP_PICTURE_URL = "https://pictures.example/book-club.png"
@@ -289,7 +290,7 @@ internal class InvitedProfileFixture(
             mapOf(
                 ACCOUNT_REF to ACCOUNT,
                 INVITER_NPUB to INVITER,
-                "npub1" + "c".repeat(58) to OTHER_MEMBER,
+                OTHER_NPUB to OTHER_MEMBER,
                 "npub1" + "d".repeat(58) to FOURTH_MEMBER,
             )
         private val PROFILE =

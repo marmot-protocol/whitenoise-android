@@ -53,7 +53,10 @@ internal fun rememberPeoplePictures(
     return remember(appState, account, follows) { PeoplePictures(appState, account, isFollowed = follows) }
 }
 
-/** The permission for people who are listed because they are in [chats], which can hold more than the loaded ones. */
+/**
+ * The permission for people who are listed because they are in [chats], which can hold more than the loaded ones. Such
+ * a list names people the user blocked as well, and their pictures never load in it.
+ */
 @Composable
 internal fun rememberPicturesOfPeopleIn(
     appState: WhiteNoiseAppState,
@@ -63,7 +66,14 @@ internal fun rememberPicturesOfPeopleIn(
     val latest = rememberUpdatedState(chats)
     val follows = LocalFollowsNow.current
     return remember(appState, accountRef, follows) {
-        PeoplePictures(appState, accountRef, others = { latest.value }, isFollowed = follows)
+        val blocks = appState.runtimeMirrors.blocks
+        PeoplePictures(
+            appState = appState,
+            accountRef = accountRef,
+            others = { latest.value },
+            isFollowed = follows,
+            isBlocked = { person -> blocks.isBlockedOrUnresolved(accountRef, person) },
+        )
     }
 }
 

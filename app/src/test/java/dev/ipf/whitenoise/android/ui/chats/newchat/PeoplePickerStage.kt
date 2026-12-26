@@ -27,7 +27,9 @@ import dev.ipf.whitenoise.android.ui.chats.ChatPictureStage
 import dev.ipf.whitenoise.android.ui.chats.HeldPictureDownloads
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_MEMBER
+import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_NPUB
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.OTHER_PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
 import dev.ipf.whitenoise.android.ui.common.FollowedPeople
@@ -202,15 +204,20 @@ internal class PeoplePickerStage(
         val NONE = emptySet<String>()
 
         /** What MDK stores about the two people of the chat, and answers a search on this device with. */
-        val profiles = listOf(profile(INVITER, "Alice", PICTURE_URL), profile(OTHER_MEMBER, "Hana", OTHER_PICTURE_URL))
+        val profiles =
+            listOf(
+                profile(INVITER, INVITER_NPUB, "Alice", PICTURE_URL),
+                profile(OTHER_MEMBER, OTHER_NPUB, "Hana", OTHER_PICTURE_URL),
+            )
 
         /** One published profile as a search returns it. */
         private fun profile(
             person: String,
+            npub: String,
             name: String,
             picture: String,
         ): UserDirectorySearchResultFfi {
-            val found = searchRow(person, name)
+            val found = searchRow(person, name).copy(npub = npub)
             return found.copy(profile = found.profile?.copy(picture = picture))
         }
 

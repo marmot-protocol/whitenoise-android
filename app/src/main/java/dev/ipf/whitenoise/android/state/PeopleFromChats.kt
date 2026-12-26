@@ -45,22 +45,25 @@ internal object LookedUpPictures : PicturePermission {
  * of people from chats that are deleted, that the list has not loaded, or that belong to another account, so not
  * knowing someone can mean that they are from a chat the user left.
  *
- * Asking only reads what the app already holds. It never looks anyone up.
+ * Asking only reads what the app already holds. It never looks anyone up. [isBlocked] is for a list that does not leave
+ * out the people the user blocked: nobody else's reason counts for them.
  */
 internal class PeoplePictures(
     private val appState: WhiteNoiseAppState,
     private val accountRef: String?,
     private val others: () -> List<ChatListItem> = noChats,
     private val isFollowed: (String) -> Boolean = nobody,
+    private val isBlocked: (String) -> Boolean = nobody,
 ) : PicturePermission {
     /** Whether the user knows [owner] apart from the chats, or a chat that knows them lets their picture load. */
     override fun allows(owner: String?): Boolean {
         val person = owner?.personKey() ?: return false
-        return appState.ownsProfile(person) ||
-            isFollowed(person) ||
-            appState.hasOwnDetails(person, accountRef) ||
-            aChatAllows(person)
+        return appState.ownsProfile(person) || (!isBlocked(person) && hasReason(person))
     }
+
+    /** Whether the user knows [person] in a way that lets their picture load. */
+    private fun hasReason(person: String): Boolean =
+        isFollowed(person) || appState.hasOwnDetails(person, accountRef) || aChatAllows(person)
 
     /** Whether one of the chats that know [person] may have its pictures requested right now. */
     private fun aChatAllows(person: String): Boolean =
@@ -76,7 +79,8 @@ internal class PeoplePictures(
             other.appState === appState &&
             other.accountRef == accountRef &&
             other.others === others &&
-            other.isFollowed == isFollowed
+            other.isFollowed == isFollowed &&
+            other.isBlocked == isBlocked
 
     /** Only the account, because equal permissions share it. */
     override fun hashCode(): Int = accountRef.hashCode()
@@ -93,7 +97,7 @@ private fun ChatListItem.knows(person: String): Boolean {
     return false
 }
 
-/** Follows nobody, for a place that has read whom the user follows already. */
+/** Follows or blocks nobody, for a place that has read that already. */
 private val nobody: (String) -> Boolean = { false }
 
 /** No chats besides the loaded ones. */
