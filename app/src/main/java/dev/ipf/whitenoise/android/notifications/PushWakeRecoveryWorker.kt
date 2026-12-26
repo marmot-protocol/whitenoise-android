@@ -43,9 +43,6 @@ class PushWakeRecoveryWorker(
  * Every non-fatal initialization/runtime exception consumes the same bounded retry budget, except a failed attempt
  * that spent the durable budget, which parks as any spent run does.
  * A reopen owed by a wake, unlock or network return during the exhausted cooldown is spent here once it ends (#6391).
- * A request that has already retried has fewer runs left than the reopened episode's four attempts, so it hands the
- * episode to a fresh request instead of starting it. It hands off only after the reopen commits, so a reopen that
- * fails to persist retries within this request's runs and never chains fresh requests.
  */
 @Suppress("TooGenericExceptionCaught")
 internal suspend fun executePushWakeWork(
@@ -60,16 +57,8 @@ internal suspend fun executePushWakeWork(
     var loaded: PushTokenStore? = null
     return try {
         val store = loadStore().also { loaded = it }
-        val now = nowMs()
-        val handOffReopen = runAttemptCount > 0 && store.pushWakeReopenDue(now)
-        when {
-            // Spends an owed reopen once the cooldown has ended, before any budget check reads the episode.
-            !store.reopenRequestedPushWakeEpisode(now) -> {
-                PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
-                Result.retry()
-            }
-            // The run cap would end the new episode early here. If the hand-off fails, this request runs it.
-            handOffReopen && schedule() -> Result.success()
+        // Spends an owed reopen once the cooldown has ended, before any budget check reads the episode.
+        reopenOwedPushWakeEpisode(store, runAttemptCount, nowMs(), schedule) ?: when {
             !store.pushWakeCatchUpPending() -> Result.success()
             store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS -> parkSpentPushWake(store, schedule)
             store.pushWakeRetryDelay(nowMs()) > 0L -> Result.retry()
@@ -83,6 +72,29 @@ internal suspend fun executePushWakeWork(
     } catch (_: Exception) {
         PushWakeDiagnostics.event(PushWakeEvent.AttemptFailed)
         retryUnlessSpent(loaded, schedule)
+    }
+}
+
+/**
+ * Reopens an episode whose cooldown owes one, and returns the result that ends this run, or null to carry on. A request
+ * that has already retried has fewer runs left than the new episode's four attempts, so it hands the episode to a
+ * fresh request instead of starting it. It hands off only after the reopen commits, so a reopen that fails to persist
+ * retries within this request's runs and never chains fresh requests. If the hand-off fails, this request runs it.
+ */
+private fun reopenOwedPushWakeEpisode(
+    store: PushTokenStore,
+    runAttemptCount: Int,
+    nowMs: Long,
+    schedule: () -> Boolean,
+): Result? {
+    val handOff = runAttemptCount > 0 && store.pushWakeReopenDue(nowMs)
+    return when {
+        !store.reopenRequestedPushWakeEpisode(nowMs) -> {
+            PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
+            Result.retry()
+        }
+        handOff && schedule() -> Result.success()
+        else -> null
     }
 }
 
