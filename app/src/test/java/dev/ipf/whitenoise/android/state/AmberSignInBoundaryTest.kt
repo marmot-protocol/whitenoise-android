@@ -91,7 +91,7 @@ class AmberSignInBoundaryTest {
             fixture.state.loginWithAmber()
 
             assertEquals(
-                listOf("listAccounts", "accountIdHex", "beginExternalSignerOnboarding"),
+                listOf("listAccounts", "accountIdHex", "listAccounts", "beginExternalSignerOnboarding"),
                 fixture.calls.toList(),
             )
             assertEquals(SIGNER_A, Nip55.savedSignerPackage(context, ACCOUNT_ID))
@@ -378,12 +378,9 @@ class AmberSignInBoundaryTest {
         runBlocking {
             val fixture = fixture(legacyFallback)
             fixture.state.loginWithAmber()
-            val expectedCalls =
-                if (legacyFallback) {
-                    listOf("listAccounts", "accountIdHex", "beginExternalSignerOnboarding", "loginExternalSigner")
-                } else {
-                    listOf("listAccounts", "accountIdHex", "beginExternalSignerOnboarding")
-                }
+            // Amber's public ID triggers a fresh wipe check before either native login path.
+            val stagedCalls = listOf("listAccounts", "accountIdHex", "listAccounts", "beginExternalSignerOnboarding")
+            val expectedCalls = if (legacyFallback) stagedCalls + "loginExternalSigner" else stagedCalls
             assertEquals(expectedCalls, fixture.calls.toList())
             assertEquals("existing", fixture.state.activeAccountRef)
             assertEquals(listOf(fixture.existingAccount), fixture.state.accounts)

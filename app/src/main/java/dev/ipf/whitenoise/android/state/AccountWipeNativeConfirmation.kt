@@ -19,11 +19,11 @@ internal suspend fun WhiteNoiseAppState.recordNativeWipeCompleted(account: Strin
     }
 }
 
-/** An empty inventory and UnknownAccount can both come from unreadable native account directories. */
-internal suspend fun WhiteNoiseAppState.hasNativeWipeEvidence(
-    cleanup: AccountWipeCleanup,
-    inventoryHasAccounts: Boolean,
-): Boolean =
-    cleanup.removed ||
-        cleanup.account in unrecordedAccountWipeRemovals ||
-        (inventoryHasAccounts && confirmNativeAccountRemoved(cleanup.account))
+/** Native account lists can omit an unreadable account, and a lookup may then report UnknownAccount. */
+internal fun AccountWipeCleanup.hasNativeWipeEvidence(): Boolean = removed || account in unrecordedAccountWipeRemovals
+
+/** A missing row still needs a recorded or observed removal before its device cleanup can settle. */
+internal fun AccountWipeCleanup.canSettleDeviceResidue(
+    present: Set<String>,
+    knownWipedAccount: String?,
+): Boolean = deviceResiduePending && account !in present && (hasNativeWipeEvidence() || account == knownWipedAccount)

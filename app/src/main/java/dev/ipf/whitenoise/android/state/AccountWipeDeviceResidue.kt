@@ -169,8 +169,8 @@ internal suspend fun WhiteNoiseAppState.reconcilePendingLastAccountDeviceResidue
             val journal = accountWipeCleanupJournal()
             val scan = runCatching { journal.scan() }.getOrNull()
             val journalUnreadable = scan == null || scan.hasUnreadable
-            val diskEntries = scan?.entries.orEmpty()
-            val eligibleDisk = diskEntries.filter { it.deviceResiduePending && it.account !in present }
+            val eligibleDisk =
+                scan?.entries.orEmpty().filter { it.canSettleDeviceResidue(present, knownWipedAccount) }
             val eligibleMemory = unrecordedDeviceResidueCleanups.filter { it !in present }
             val hasKnownObligation = knownWipedAccount != null && knownWipedAccount !in present
             val hasReadableObligation = eligibleDisk.isNotEmpty() || eligibleMemory.isNotEmpty()

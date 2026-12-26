@@ -141,9 +141,14 @@ class AccountWipeEditorCrashTest {
             assertTrue(voiceFile.exists())
             assertTrue(unreadable.readAccountWipeCleanup { hasRecord(WIPED) })
 
-            val confirmed =
-                openWithLookup(SURVIVING) { account -> throw MarmotKitException.UnknownAccount(account) }
-            confirmed.reconcileResidue()
+            val missing = open(SURVIVING).apply { reconcileResidue() }
+            missing.assertKept(WIPED)
+            assertTrue(voiceFile.exists())
+            assertEquals(false, missing.readAccountWipeCleanup { pendingFor(WIPED)?.removed })
+
+            val wiped = open(WIPED, SURVIVING)
+            assertTrue(wiped.wipeAccountAndPurgeVoiceDrafts(WIPED).localCleanup.completed)
+            val confirmed = open(SURVIVING).apply { reconcileResidue() }
 
             assertFalse(confirmed.readAccountWipeCleanup { hasRecord(WIPED) })
             assertNull(payloads.values[WIPED])
@@ -199,7 +204,9 @@ class AccountWipeEditorCrashTest {
     fun anInFlightPhotoPickSurvivesAConcurrentWipeRetry() =
         runBlocking {
             seedPhotoEdits(WIPED)
-            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            val interrupted = open(WIPED, SURVIVING)
+            assertTrue(interrupted.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            assertTrue(interrupted.wipeAccountAndPurgeVoiceDrafts(WIPED).localCleanup.completed)
 
             val restarted = open(SURVIVING)
             val bytes = pngBytes()
@@ -300,7 +307,9 @@ class AccountWipeEditorCrashTest {
     fun wipeRecoveryDuringRemovalOfSharedPhotoKeepsTheSurvivingDraftsOriginal() =
         runBlocking {
             seedPhotoEdits(WIPED)
-            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            val interrupted = open(WIPED, SURVIVING)
+            assertTrue(interrupted.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            assertTrue(interrupted.wipeAccountAndPurgeVoiceDrafts(WIPED).localCleanup.completed)
 
             val restarted = open(SURVIVING)
             val bytes = pngBytes()
@@ -361,7 +370,9 @@ class AccountWipeEditorCrashTest {
     fun wipeRecoveryAfterSessionSaveBeforePinReleaseDoesNotDoubleCountOriginal() =
         runBlocking {
             seedPhotoEdits(WIPED)
-            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            val interrupted = open(WIPED, SURVIVING)
+            assertTrue(interrupted.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            assertTrue(interrupted.wipeAccountAndPurgeVoiceDrafts(WIPED).localCleanup.completed)
 
             val restarted = open(SURVIVING)
             val bytes = pngBytes()
@@ -486,6 +497,7 @@ class AccountWipeEditorCrashTest {
             seedPhotoEdits()
             val interrupted = open(WIPED, SURVIVING)
             assertTrue(interrupted.prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+            assertTrue(interrupted.wipeAccountAndPurgeVoiceDrafts(WIPED).localCleanup.completed)
             progress(interrupted)
 
             val restarted = open(SURVIVING).apply { reconcileResidue() }

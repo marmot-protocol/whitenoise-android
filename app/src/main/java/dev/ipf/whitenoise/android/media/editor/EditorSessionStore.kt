@@ -94,10 +94,16 @@ internal class EditorSessionStore(
             commitLocked(sessions - pendingKey - committedKey)?.let { current }
         }
 
-    fun reconcile(committedDigestsByKey: Map<Triple<String, String, String>, String>): Set<String>? =
+    /** Promotes pending edits that matched the durable draft and keeps sessions for protected accounts. */
+    fun reconcile(
+        committedDigestsByKey: Map<Triple<String, String, String>, String>,
+        retainedAccounts: Set<String> = emptySet(),
+    ): Set<String>? =
         withLoaded(null) {
-            val promotedOrKept = linkedMapOf<String, EditorAttachmentSession>()
+            val promotedOrKept =
+                sessions.filterTo(linkedMapOf()) { (_, session) -> session.accountRef in retainedAccounts }
             sessions.values
+                .filterNot { it.accountRef in retainedAccounts }
                 .groupBy { Triple(it.accountRef, it.groupIdHex, it.attachmentId) }
                 .forEach { (attachmentKey, candidates) ->
                     val committedDigest = committedDigestsByKey[attachmentKey] ?: return@forEach

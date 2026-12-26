@@ -8017,6 +8017,20 @@
       "second_device": ["SET-065"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "ProtectYourAccountDialog",
+      "bindings": [],
+      "remaining": "This dialog opens from the Devices compromise alert strip, which requires a native compromise warning from a second installation. Its recovery steps, disclaimer and Keep/Hide actions are covered by DeviceManagementContentTest and manual SET-065.",
+      "second_device": ["SET-065"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+      "symbol": "RemovedDeviceChatsDialog",
+      "bindings": [],
+      "remaining": "This dialog opens from the Devices removed-device alert strip when MDK reports chats still holding a removed device, which requires a second installation. Its explanation and dismissal are covered by DeviceManagementContentTest and manual SET-065.",
+      "second_device": ["SET-065"]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesChatSyncInfoSheet.kt",
       "symbol": "LinkedDevicesChatSyncInfoSheet",
       "bindings": [],

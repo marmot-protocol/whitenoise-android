@@ -225,6 +225,26 @@ class ConversationDraftProviderStallTest {
             assertEquals(0, app.editorSourceStore.reconcile(emptySet()))
         }
 
+    /** Checks that a readable photo cannot enter a draft via the fallback during teardown. */
+    @Test
+    fun photoFallbackCannotWriteDuringAccountTeardown() =
+        withHarness(timeoutMs = LONG_TIMEOUT_MS) { app, _, gateway, owner ->
+            val opened = CompletableDeferred<Unit>()
+            val uri = registerEntry("during-wipe.png", "image/png", pngBytes(), entered = opened)
+            val slot = PendingMediaSlot("during-wipe", uri)
+
+            app.accountSession.teardownSuppression.suppressing(ACCOUNT) {
+                owner.updateInputs(listOf(slot), emptyList(), ACCOUNT)
+                owner.prepareMissingAttachments()
+                app.awaitMutations()
+
+                assertTrue(opened.isCompleted)
+                assertNull(gateway.current)
+                assertFalse(owner.preparedAttachments().containsKey(slot.id))
+                assertTrue(stagedUploadFiles().isEmpty())
+            }
+        }
+
     /** Account switch, remembered-owner replacement, and chat switch while stalled do not hang or leak. */
     @Test
     fun accountSwitchAndChatSwitchWhileProviderStalledDoNotHangOrLeak() =

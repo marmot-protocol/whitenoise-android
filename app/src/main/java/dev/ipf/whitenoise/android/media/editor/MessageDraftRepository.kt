@@ -253,12 +253,14 @@ internal class MessageDraftRepository(
      * Any MDK read failure leaves both stores untouched and retries next start, except for an account MDK does not
      * know that is also missing from [presentAccounts], the confirmed account labels: that one was wiped, so its
      * sessions hold no draft and must not stop the other profiles' repair. An empty list proves nothing, because MDK
-     * also reports one when it cannot open its account folder.
+     * also reports one when it cannot open its account folder. [retainedAccounts] hold unconfirmed wipe records.
+     * Their sessions and source references stay intact while other accounts are reconciled.
      */
     @Suppress("TooGenericExceptionCaught") // Reconciliation is retryable for all non-cancellation gateway failures.
     suspend fun reconcileEditorState(
         sources: EditorSourceStore,
         presentAccounts: Set<String>,
+        retainedAccounts: Set<String> = emptySet(),
     ): Result<Int> =
         withContext(ioDispatcher) {
             try {
@@ -267,6 +269,7 @@ internal class MessageDraftRepository(
                         ?: return@withContext Result.failure(editorSessionStoreUnavailable())
                 val committedDigests = linkedMapOf<Triple<String, String, String>, String>()
                 sessionKeys
+                    .filterNot { it.first in retainedAccounts }
                     .groupBy { it.first to it.second }
                     .forEach { (accountGroup, keys) ->
                         val draft = gateway.readUnlessWiped(accountGroup.first, accountGroup.second, presentAccounts)
@@ -281,13 +284,12 @@ internal class MessageDraftRepository(
                                 ] = attachment.editorDigest()
                             }
                     }
-                if (editorSessions.reconcile(committedDigests) == null) {
+                if (editorSessions.reconcile(committedDigests, retainedAccounts) == null) {
                     return@withContext Result.failure(editorSessionStoreUnavailable())
                 }
                 val reconciledSources =
                     sources.reconcile(editorSessions)
                         ?: return@withContext Result.failure(editorSourceStoreUnavailable())
-                sources.clearIfUnused()
                 Result.success(reconciledSources)
             } catch (cancelled: CancellationException) {
                 throw cancelled

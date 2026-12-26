@@ -5,12 +5,17 @@ import androidx.compose.runtime.MutableIntState
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi.GROUP
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.DELIVERED
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.PENDING
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.ChatPinStateFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MessageTagFfi
+import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.preview
 import dev.ipf.whitenoise.android.ui.chats.reconcileChatListSelection
 import kotlinx.coroutines.CancellationException
@@ -94,6 +99,84 @@ class ChatsControllerBatchActionsTest {
             val result = checkNotNull(fixture.controller.runChatListBatch(listOf(A), ChatListBatchCommand.READ, owner))
 
             assertEquals(listOf("fresh"), fixture.readTargets)
+            assertEquals(1, result.changed)
+            fixture.controller.onCleared()
+        }
+
+    @Test fun failedNativeTimelineLookupLeavesTheBatchTargetUnreadAndRetryable() =
+        runTest {
+            val fixture = Fixture(this)
+            val row =
+                fixture.rows.getValue(A).copy(
+                    lastMessage = preview("outgoing", "sent", 20uL, DELIVERED),
+                    hasUnread = true,
+                    unreadCount = 2uL,
+                )
+            fixture.rows[A] = row
+            fixture.controller.applyChatListRow(row)
+            fixture.controller.applyOptimisticSentPreview(A, preview("temp", "waiting", 30uL))
+            val owner = checkNotNull(fixture.controller.captureChatListActionOwner())
+
+            val result = checkNotNull(fixture.controller.runChatListBatch(listOf(A), ChatListBatchCommand.READ, owner))
+
+            assertEquals(1, result.failed)
+            assertEquals(listOf(A), result.retryIds)
+            assertTrue(fixture.commands.isEmpty())
+            assertTrue(fixture.readTargets.isEmpty())
+            assertEquals(row, fixture.rows[A])
+            fixture.controller.onCleared()
+        }
+
+    /** Marks an eligible group event read while the newest local send is still waiting. */
+    @Test fun batchReadTargetsGroupActivityBeforeAWaitingSend() =
+        runTest {
+            val fixture = Fixture(this)
+            val row =
+                fixture.rows.getValue(A).copy(
+                    lastMessage = preview("waiting", "waiting", 30uL, PENDING),
+                    conversationKind = GROUP,
+                    hasUnread = true,
+                    unreadCount = 1uL,
+                )
+            fixture.rows[A] = row
+            fixture.controller.applyChatListRow(row)
+            fixture.controller.applyOptimisticSentPreview(A, preview("temp", "waiting", 30uL))
+            val text =
+                stateBTimelineRecord().copy(
+                    groupIdHex = A,
+                    messageIdHex = "older",
+                    sourceMessageIdHex = "network-older",
+                    sourceEpoch = 5uL,
+                    timelineAt = 10uL,
+                )
+            val admin =
+                text.copy(
+                    messageIdHex = "admin",
+                    sourceMessageIdHex = "network-admin",
+                    timelineAt = 20uL,
+                    kind = 1210uL,
+                    tags = listOf(MessageTagFfi(listOf("system", "admin_added"))),
+                )
+            val renamed =
+                admin.copy(
+                    messageIdHex = "renamed",
+                    sourceMessageIdHex = "network-renamed",
+                    timelineAt = 21uL,
+                    tags = listOf(MessageTagFfi(listOf("system", "group_renamed"))),
+                )
+            val waiting =
+                text.copy(
+                    messageIdHex = "waiting",
+                    sourceMessageIdHex = null,
+                    sourceEpoch = null,
+                    timelineAt = 30uL,
+                )
+            fixture.timelinePage = TimelinePageFfi(listOf(text, admin, renamed, waiting), false, false)
+            val owner = checkNotNull(fixture.controller.captureChatListActionOwner())
+
+            val result = checkNotNull(fixture.controller.runChatListBatch(listOf(A), ChatListBatchCommand.READ, owner))
+
+            assertEquals(listOf("admin"), fixture.readTargets)
             assertEquals(1, result.changed)
             fixture.controller.onCleared()
         }
@@ -844,6 +927,7 @@ class ChatsControllerBatchActionsTest {
         var rejectB = true
         var archiveUpdater: (suspend (String, String, Boolean) -> AppGroupRecordFfi)? = null
         var beforeRead: (suspend () -> Unit)? = null
+        var timelinePage: TimelinePageFfi? = null
         var afterCommit: (() -> Unit)? = null
         var completeIds = listOf(A, B, C)
         var departedIds = emptyList<String>()
@@ -875,11 +959,15 @@ class ChatsControllerBatchActionsTest {
                     arrayOf(MarmotInterface::class.java),
                 ) { _, method, args ->
                     when (method.name.substringBefore('-')) {
+                        "timelineMessages" -> checkNotNull(timelinePage) { "Native timeline unavailable" }
                         "markTimelineMessageRead" -> {
                             check(args!![0] == ACCOUNT)
                             val id = args[1] as String
                             readTargets += args[2] as String
-                            rows.getValue(id).copy(manuallyMarkedUnread = false).also { rows[id] = it }
+                            rows
+                                .getValue(id)
+                                .copy(manuallyMarkedUnread = false, unreadCount = 0uL, hasUnread = false)
+                                .also { rows[id] = it }
                         }
                         "setChatManuallyUnread" -> {
                             check(args!![0] == ACCOUNT)

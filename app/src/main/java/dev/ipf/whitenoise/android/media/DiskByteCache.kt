@@ -547,17 +547,18 @@ internal class DiskByteCache(
         return checkedScan.forEach(visit) && cacheLifetime.isCurrent(generation)
     }
 
+    /** Sweeps obsolete slots without reading their payloads. The caller serializes writes against this sweep. */
+    fun checkedRetainKeys(keys: Set<String>): Boolean {
+        ensureHydrated()
+        return checkedScan.retainSlots(keys.mapTo(hashSetOf(), ::fileNameFor)) { checkedRemoveStoredEntry(it) }
+    }
+
     /** Clears entries attributed to [account] plus unmapped/legacy entries while preserving other accounts. */
     fun checkedClearAccount(account: String): Boolean {
         ensureHydrated()
-        val removed = mutableListOf<String>()
-        val complete =
-            checkedScan.clearAccount { slot ->
-                checkedRemoveStoredEntry(slot, onlyIfOwnedByOrUnmapped = account, removedOwners = removed)
-            }
-        tempPolicy.pruneRemovedOwners(publicationLock, removed, ::liveSlots)
-        onMutation()
-        return complete
+        return checkedScan.clearAccount(publicationLock, onMutation) { slot, removed ->
+            checkedRemoveStoredEntry(slot, onlyIfOwnedByOrUnmapped = account, removedOwners = removed)
+        }
     }
 
     /** Returns the currently tracked account-owner entry count when account fencing is enabled. */
@@ -1207,7 +1208,5 @@ internal class DiskByteCache(
     }
 
     /** Throttle recency touches so repeated reads don't dirty flash inodes every time. */
-    private fun touchEntryIfStale(entry: Entry) {
-        touchFileIfStale(entry.file, entry.lastTouchedMs) { entry.lastTouchedMs = it }
-    }
+    private fun touchEntryIfStale(hit: Entry) = touchFileIfStale(hit.file, hit.lastTouchedMs) { hit.lastTouchedMs = it }
 }

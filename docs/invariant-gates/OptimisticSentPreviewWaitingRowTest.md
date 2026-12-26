@@ -4,8 +4,8 @@
 
 ## Invariant
 
-While a sent message still waits, every other field of a newer chat row such as its unread mark shows at once from an action, a subscription update or a snapshot, the preview keeps the waiting text, and Mark as read targets the native chat tail rather than the temporary preview id. A failed send keeps its failed preview and unread change, and discarding it restores the previous last message without undoing those fields.
+Mark as read targets the latest accepted message or eligible group activity. An incomplete read-target lookup leaves the read marker, manual unread and notifications intact. Unread updates from actions, subscriptions or snapshots appear while a waiting send preview remains visible. A failed send keeps its failed preview until discarded. Discarding restores the previous preview and preserves the unread changes.
 
 ## Owning primitive or boundary
 
-`state/ChatsControllerOptimisticPreview.kt`, `state/OptimisticChatListPreviewState.kt` `keepingLastMessageOf`
+`state/ChatListReadTarget.kt`, `state/ChatsControllerOptimisticPreview.kt`, `state/OptimisticChatListPreviewState.kt` `keepingLastMessageOf`

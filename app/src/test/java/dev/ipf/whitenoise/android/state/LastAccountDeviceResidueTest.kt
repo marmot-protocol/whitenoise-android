@@ -19,6 +19,8 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticRecorder
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -108,6 +110,26 @@ class LastAccountDeviceResidueTest {
             assertFalse(dirs.performance.exists())
             assertFalse(dirs.startupFiles.exists())
             assertFalse(dirs.notificationEmoji.exists())
+        }
+
+    /** Keeps shared diagnostics and the wipe obligation while the native catalog is inconclusive. */
+    @Test
+    fun anUnconfirmedLastProfileWipeKeepsDeviceResidueAcrossInventoryChanges() =
+        runMainLooperTest {
+            val dirs = seedAllDeviceDiagnostics()
+            val state = appStateWithEmptyPostWipeRuntime(cachedAccounts = listOf(account("only-account")))
+            assertTrue(state.prepareAccountWipeCleanup("only-account", shareAccount = null, retireSession = true))
+
+            val root = state.mutationsScope.coroutineContext.job
+            for (listed in listOf(emptyList(), listOf(account("new-account")))) {
+                val earlier = root.children.toSet()
+                state.scheduleAccountResidueReconciliation(listed, state.accountListLifetime.advance())
+                (root.children.toSet() - earlier).joinAll()
+                assertEqualsTrue(state.readAccountWipeCleanup { pendingFor("only-account")?.deviceResiduePending })
+                assertTrue(dirs.dictation.exists())
+                assertTrue(dirs.startupFiles.exists())
+                assertTrue(dirs.notificationEmoji.exists())
+            }
         }
 
     /**

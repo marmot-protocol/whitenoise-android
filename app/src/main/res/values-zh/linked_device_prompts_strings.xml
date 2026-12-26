@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">为什么这里没有全部聊天？</string>
     <string name="linked_chat_sync_title_not_syncing">未同步的聊天</string>
-    <string name="linked_chat_sync_how">多设备聊天如何运作</string>
+    <string name="linked_chat_sync_how">已关联设备如何获取你的聊天</string>
     <string name="linked_chat_sync_update_title">所有人都需要更新</string>
     <string name="linked_chat_sync_update_detail">较早的聊天中所有人都更新 White Noise 后，这些聊天即可包含已关联设备。</string>
     <string name="linked_chat_sync_admin_title">随后会自动开启</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">新聊天允许已关联设备</string>
     <string name="linked_chat_sync_new_detail">开启“添加到我的所有聊天”后，与已更新的联系人开始的新聊天会包含你的已关联设备。</string>
     <string name="linked_chats_adding_keep_open">聊天同步期间请保持 White Noise 打开。</string>
-    <string name="linked_chats_missing_title">缺少旧聊天？</string>
-    <string name="linked_chats_missing_detail">你较早的聊天中可能仍有人需要更新 White Noise。管理员也可以允许已关联设备加入。</string>
-    <string name="linked_chats_why">为什么？</string>
+    <string name="linked_chats_missing_title">部分较早的聊天可能不在这里</string>
+    <string name="linked_chats_missing_detail">这些聊天中可能有人需要先更新 White Noise。</string>
+    <string name="linked_chats_why">了解更多</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="other">此设备上有 %1$d 个聊天暂时无法添加已关联设备。</item>
     </plurals>

@@ -132,6 +132,26 @@ class RemovedChatDraftReadTest {
     @Test
     fun anUnknownAccountLosesNothingWhenNoAccountCouldBeListed() = assertUnknownAccountKept(emptySet())
 
+    /** Preserves a protected profile’s editor session while a different profile is readable. */
+    @Test
+    fun anUnconfirmedWipeKeepsItsEditorStateBesideAnotherAccount() =
+        runTest {
+            val left = LeftoverSession(WIPED)
+            val sessionsBefore = left.sessions.attachmentKeys()
+
+            val result =
+                repositoryFor(left.native, left.sessions).reconcileEditorState(
+                    left.sources,
+                    setOf(ACCOUNT),
+                    retainedAccounts = setOf(WIPED),
+                )
+
+            assertEquals(0, result.getOrThrow())
+            assertEquals(sessionsBefore, left.sessions.attachmentKeys())
+            assertNotNull(left.sources.bytes(left.keptLease))
+            assertNotNull(left.sources.bytes(left.leftoverLease))
+        }
+
     /** Asserts that an unknown-account error under [presentAccounts] preserves all sessions and originals. */
     private fun assertUnknownAccountKept(presentAccounts: Set<String>) =
         runTest {

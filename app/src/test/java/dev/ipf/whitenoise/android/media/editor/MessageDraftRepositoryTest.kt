@@ -881,9 +881,9 @@ class MessageDraftRepositoryTest {
             assertNull(sources.bytes(staleLease.id))
         }
 
-    /** Startup reconciliation sweeps an unrecorded original once no lease remains, and keeps it while a draft lives. */
+    /** Startup reconciliation sweeps an unrecorded original while keeping a surviving draft readable. */
     @Test
-    fun reconcileEditorStateSweepsUnrecordedOriginalsWhenUnusedAndKeepsLiveOnes() =
+    fun reconcileEditorStateSweepsUnrecordedOriginalsAndKeepsLiveOnes() =
         runTest {
             val payloads = InMemoryEditorPayloads()
             val records = InMemoryEditorStrings()
@@ -897,7 +897,7 @@ class MessageDraftRepositoryTest {
             val withLiveDraft = repository(FakeDraftGateway(draft(attachments = arrayOf(keep))), sessions)
             assertEquals(0, withLiveDraft.reconcileEditorState(sources, setOf(ACCOUNT)).getOrThrow())
             assertNotNull(sources.bytes(liveLease.id))
-            assertNotNull(payloads.values["orphan-payload"])
+            assertNull(payloads.values["orphan-payload"])
 
             val withoutLiveDraft = repository(FakeDraftGateway(null), sessions)
             assertEquals(1, withoutLiveDraft.reconcileEditorState(sources, setOf(ACCOUNT)).getOrThrow())

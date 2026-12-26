@@ -54,6 +54,12 @@ internal class EnvelopeEditorPayloadStore(
         return legacy.checkedRemove(key) && removed
     }
 
+    /** Sweeps obsolete payloads from both the original and legacy cache layouts. */
+    override fun retainOnly(keys: Set<String>): Boolean {
+        val retainedCurrent = current.checkedRetainKeys(keys)
+        return legacy.checkedRetainKeys(keys) && retainedCurrent
+    }
+
     /**
      * Deletes every entry in both stores, then retires the wrapped software key and its Keystore key, so nothing
      * written before can be decrypted again, and tries to delete the old per-entry key. Throws when an entry or the

@@ -47,7 +47,12 @@ internal fun deviceLinkRequestStep(
     val title = R.string.link_request_title
     return when (state) {
         DeviceLinkPromptStateFfi.Preparing ->
-            DeviceLinkStep(title, R.string.link_request_preparing, secondary = DeviceLinkAction.Close)
+            DeviceLinkStep(
+                title,
+                R.string.link_request_preparing,
+                secondary = DeviceLinkAction.Close,
+                inProgress = true,
+            )
         is DeviceLinkPromptStateFfi.Comparing ->
             DeviceLinkStep(
                 title = R.string.link_device_compare_title,
@@ -74,7 +79,7 @@ internal fun deviceLinkRequestStep(
         DeviceLinkPromptStateFfi.TooManyDevices ->
             DeviceLinkStep(title, R.string.link_request_too_many, secondary = DeviceLinkAction.Close)
         DeviceLinkPromptStateFfi.Linking ->
-            DeviceLinkStep(title, R.string.link_request_linking, secondary = DeviceLinkAction.Close)
+            DeviceLinkStep(title, R.string.link_request_linking, secondary = DeviceLinkAction.Close, inProgress = true)
         DeviceLinkPromptStateFfi.Linked ->
             DeviceLinkStep(title, R.string.link_request_linked, primary = DeviceLinkAction.Done)
         is DeviceLinkPromptStateFfi.AddedElsewhere -> addedElsewhereStep(state)
@@ -176,6 +181,7 @@ internal fun DeviceLinkRequestContent(
         primaryEnabled = step.primary != DeviceLinkAction.Link || (nameFits && armed),
         failureMessage = failureMessage,
         onCodeVisible = { codeVisible = true },
+        closeNavigation = true,
         onAction = { action ->
             when (action) {
                 DeviceLinkAction.Link -> {
@@ -188,24 +194,28 @@ internal fun DeviceLinkRequestContent(
                 else -> onClose()
             }
         },
-    ) {
-        if (warning == null && state is DeviceLinkPromptStateFfi.Comparing) {
-            DeviceLinkSignerNote(shown = externalSigner)
-            DeviceLinkNameField(
-                label = label,
-                placeholder = placeholder,
-                tooLong = stringResource(R.string.link_request_label_too_long).takeUnless { nameFits },
-                enabled = running == null,
-            )
-            DeviceLinkSharingChoices(
-                addToAllChats = draft.addToAllChats,
-                bringHistory = draft.bringHistory,
-                enabled = running == null,
-                onAddToAllChats = { draft.addToAllChats = it },
-                onBringHistory = { draft.bringHistory = it },
-            )
-        }
-    }
+        content =
+            if (warning == null && state is DeviceLinkPromptStateFfi.Comparing) {
+                {
+                    DeviceLinkSignerNote(shown = externalSigner)
+                    DeviceLinkNameField(
+                        label = label,
+                        placeholder = placeholder,
+                        tooLong = stringResource(R.string.link_request_label_too_long).takeUnless { nameFits },
+                        enabled = running == null,
+                    )
+                    DeviceLinkSharingChoices(
+                        addToAllChats = draft.addToAllChats,
+                        bringHistory = draft.bringHistory,
+                        enabled = running == null,
+                        onAddToAllChats = { draft.addToAllChats = it },
+                        onBringHistory = { draft.bringHistory = it },
+                    )
+                }
+            } else {
+                null
+            },
+    )
 }
 
 /**
@@ -284,6 +294,7 @@ internal fun LinkThisDeviceContent(
     onAction: (DeviceLinkAction) -> Unit,
     failureMessage: Int? = null,
     externalSigner: Boolean = false,
+    closeNavigation: Boolean = false,
 ) {
     DeviceLinkStepLayout(
         screenTitle = stringResource(R.string.link_device_this_title),
@@ -292,9 +303,14 @@ internal fun LinkThisDeviceContent(
         onBack = onBack,
         onAction = onAction,
         failureMessage = failureMessage,
-    ) {
-        DeviceLinkSignerNote(shown = externalSigner && step.primary == DeviceLinkAction.ConfirmMatch)
-    }
+        closeNavigation = closeNavigation,
+        content =
+            if (externalSigner && step.primary == DeviceLinkAction.ConfirmMatch) {
+                { DeviceLinkSignerNote(shown = true) }
+            } else {
+                null
+            },
+    )
 }
 
 /**

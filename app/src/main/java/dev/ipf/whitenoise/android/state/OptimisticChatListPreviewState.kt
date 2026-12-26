@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 
@@ -42,6 +43,25 @@ internal data class OptimisticChatListPreviewState(
     internal fun hasOptimisticSendPreview(): Boolean {
         val preparedPreviewExists = entries.isNotEmpty() || failedFallbackEntry != null
         return awaitingSendPreview() || preparedPreviewExists
+    }
+
+    /** Parks an echo until publish settles, preserving the newer row when the waiting echo is stale. */
+    internal fun parkWaitingEcho(
+        row: ChatListRowFfi,
+        match: OptimisticChatListPreviewMatch,
+    ): ChatListRowFfi? {
+        val entryKey = match.entryKey
+        val entry = entryKey?.let(entries::get)
+        return when {
+            entryKey == null || entry == null || entry.confirmedMessageIdHex != null -> null
+            entry.preview.deliveryState == ChatListMessageDeliveryStateFfi.FAILED -> null
+            match.activitySequence < baselineActivitySequence -> baselineRow
+            else -> {
+                baselineRow = row.keepingLastMessageOf(baselineRow)
+                entries[entryKey] = entry.copy(pendingAuthoritativeRow = row)
+                row
+            }
+        }
     }
 
     /** Returns true only after reservations, pending entries, failures, and confirmations are drained. */

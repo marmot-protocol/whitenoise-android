@@ -252,7 +252,12 @@ internal fun ChatsController.replaceChatRow(
     optimisticState: OptimisticChatListPreviewState?,
 ): ChatListRowFfi {
     if (optimisticState != null) {
-        return foldOptimisticChatListBaseline(optimisticState, row, acceptBackwardActivity = true).also {
+        return foldOptimisticChatListBaseline(
+            optimisticState,
+            row,
+            acceptBackwardActivity = true,
+            fromWindowSnapshot = true,
+        ).also {
             materializeOptimisticChatListPreview(key, optimisticState)
         }
     }

@@ -247,30 +247,14 @@ internal fun ChatsController.foldOptimisticChatListBaseline(
     row: ChatListRowFfi,
     acceptBackwardActivity: Boolean = false,
     observesNewActivity: Boolean = false,
+    fromWindowSnapshot: Boolean = false,
 ): ChatListRowFfi {
     val activityCompare = compareChatListActivity(state.baselineRow, row)
-    val match =
-        authoritativeOptimisticPreviewMatch(state, row)
-            ?.takeUnless { acceptBackwardActivity && activityCompare < 0 }
+    val observedMatch = authoritativeOptimisticPreviewMatch(state, row)
+    val match = observedMatch?.takeUnless { acceptBackwardActivity && activityCompare < 0 }
+    val pendingMatch = if (fromWindowSnapshot) observedMatch else match
     acceptDeliveredOptimisticPreview(state, row)
-    // A failed send has no confirmation callback. Fold its native updates instead of parking them.
-    val pendingEntryKey =
-        match?.entryKey?.takeIf {
-            val entry = state.entries[it]
-            entry != null &&
-                entry.confirmedMessageIdHex == null &&
-                entry.preview.deliveryState != ChatListMessageDeliveryStateFfi.FAILED
-        }
-    if (match != null && pendingEntryKey != null) {
-        return if (match.activitySequence < state.baselineActivitySequence) {
-            state.baselineRow
-        } else {
-            // Park the preview before publish settles. Other fields can update immediately.
-            state.baselineRow = row.keepingLastMessageOf(state.baselineRow)
-            state.entries[pendingEntryKey] = state.entries.getValue(pendingEntryKey).copy(pendingAuthoritativeRow = row)
-            row
-        }
-    }
+    if (pendingMatch != null) state.parkWaitingEcho(row, pendingMatch)?.let { return it }
     var acceptRow = true
     if (match != null) {
         // A coalesced snapshot can skip every earlier successful send.

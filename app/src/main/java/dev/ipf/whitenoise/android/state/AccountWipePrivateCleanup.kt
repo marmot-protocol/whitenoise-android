@@ -499,7 +499,7 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
                 when {
                     shareFiles == null -> false
                     cleanup.voiceOnly -> finishAccountWipeCleanup(cleanup, shareFiles, stillCurrent = current)
-                    missingFromList && hasNativeWipeEvidence(cleanup, present.isNotEmpty()) ->
+                    missingFromList && cleanup.hasNativeWipeEvidence() ->
                         finishAccountWipeCleanup(
                             cleanup.copy(removed = true),
                             shareFiles,

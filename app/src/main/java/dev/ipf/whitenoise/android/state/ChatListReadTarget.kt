@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.ChatConversationKindFfi.GROUP
 import dev.ipf.marmotkit.ChatListMessageDeliveryStateFfi.NOT_APPLICABLE
 import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -7,6 +8,11 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.THREAD_MESSAGE_KIND
 import kotlinx.coroutines.withTimeoutOrNull
+
+/** The result of a complete lookup, including history with no accepted message. */
+internal data class ChatListReadTarget(
+    val messageId: String?,
+)
 
 /**
  * Selects an accepted read target for the explicit chat-list command. Native unpublished sends sort after
@@ -16,7 +22,7 @@ internal suspend fun ChatsController.nativeLastMessageIdForRead(
     item: ChatListItem,
     owner: ChatListActionOwner,
     fromAuthoritativeRow: Boolean,
-): String? {
+): ChatListReadTarget? {
     val group = item.group.groupIdHex
     val optimistic = optimisticChatListPreviewByGroup[chatRowKey(group)].takeUnless { fromAuthoritativeRow }
     val baseline = (optimistic?.baselineRow ?: item.projection)?.lastMessage
@@ -33,11 +39,14 @@ internal suspend fun ChatsController.nativeLastMessageIdForRead(
     // The optimistic commit can be a locally stored send, and a peer receipt can make an unpublished
     // native row look delivered. Verify timeline ordering whenever an outgoing row could be the tail.
     if (newestEntry?.confirmedMessageIdHex == null && (newest == null || newest.acceptedIncomingId() != null)) {
-        return knownAcceptedId
+        return ChatListReadTarget(knownAcceptedId)
     }
+    val includeGroupActivity = item.projection?.conversationKind == GROUP
     return runCatchingCancellable {
-        withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) { findAcceptedReadTarget(owner, group, knownAcceptedId) }
-    }.getOrNull() ?: knownAcceptedId
+        withTimeoutOrNull(CHAT_LIST_BATCH_STEP_TIMEOUT_MS) {
+            findAcceptedReadTarget(owner, group, knownAcceptedId, includeGroupActivity)
+        }
+    }.getOrNull()
 }
 
 /** A native chat-list preview already made the eligibility decision for a received or system row. */
@@ -49,9 +58,10 @@ private suspend fun ChatsController.findAcceptedReadTarget(
     owner: ChatListActionOwner,
     group: String,
     knownAcceptedId: String?,
-): String? {
+    includeGroupActivity: Boolean,
+): ChatListReadTarget? {
     var before: TimelineMessageRecordFfi? = null
-    while (chatListActionIsCurrent(owner)) {
+    do {
         val page =
             appState.marmotIo(MarmotTraceSection.TIMELINE_READ) {
                 if (!chatListActionIsCurrent(owner)) return@marmotIo null
@@ -67,22 +77,21 @@ private suspend fun ChatsController.findAcceptedReadTarget(
                         limit = ConversationTimelinePageLimit,
                     ),
                 )
-            }
+            } ?: break
         val target =
-            page?.messages?.lastOrNull { row ->
+            page.messages.lastOrNull { row ->
                 row.invalidationStatus == null &&
                     row.hasCanonicalReadOrder() &&
-                    (row.messageIdHex == knownAcceptedId || row.isChatMessage())
+                    (row.messageIdHex == knownAcceptedId || row.isChatListReadActivity(includeGroupActivity))
             }
-        if (target != null) return target.messageIdHex
+        if (target != null || !page.hasMoreBefore) {
+            return ChatListReadTarget(target?.messageIdHex ?: knownAcceptedId)
+        }
         before =
-            page
-                ?.takeIf { it.hasMoreBefore }
-                ?.messages
-                ?.firstOrNull()
+            page.messages
+                .firstOrNull()
                 ?.takeUnless { it.messageIdHex == before?.messageIdHex }
-                ?: break
-    }
+    } while (before != null && chatListActionIsCurrent(owner))
     return null
 }
 
@@ -91,8 +100,17 @@ private fun TimelineMessageRecordFfi.hasCanonicalReadOrder(): Boolean =
     messageIdHex.isNotBlank() &&
         (sourceMessageIdHex != null || sourceEpoch != null)
 
-/** Ordinary chat activity accepted by the native read marker, excluding unparented custom comments. */
-private fun TimelineMessageRecordFfi.isChatMessage(): Boolean =
+/** Mirrors MDK chat_list_activity_filter_sql for the accepted timeline rows a read marker can use. */
+private fun TimelineMessageRecordFfi.isChatListReadActivity(includeGroupActivity: Boolean): Boolean =
     kind == MARMOT_CHAT_EVENT_KIND ||
         kind == MessageProjector.KindPoll ||
-        (kind == THREAD_MESSAGE_KIND && replyToMessageIdHex != null)
+        (kind == THREAD_MESSAGE_KIND && replyToMessageIdHex != null) ||
+        (
+            includeGroupActivity &&
+                MessageProjector.isGroupSystemKind(kind) &&
+                tags.singleOrNull()?.values?.let(groupActivityTags::contains) == true
+        )
+
+private val groupActivityTags =
+    setOf("member_added", "member_removed", "member_left", "admin_added", "admin_removed")
+        .mapTo(hashSetOf()) { listOf("system", it) }

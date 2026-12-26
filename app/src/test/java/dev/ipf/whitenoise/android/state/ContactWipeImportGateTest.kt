@@ -7,7 +7,12 @@ import dev.ipf.whitenoise.android.amber.AMBER_CERT
 import dev.ipf.whitenoise.android.amber.AmberPublicKeyResult
 import dev.ipf.whitenoise.android.amber.Nip55
 import dev.ipf.whitenoise.android.amber.installSigner
+import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
+import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.joinAll
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,7 +32,7 @@ import javax.crypto.SecretKey
 @Config(sdk = [36])
 internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
     /**
-     * The process stopped after native removal committed but before the journal recorded it. With no account-list
+     * The process stopped after recording native removal but before cleaning local contact data. With no account-list
      * retry run, importing the same key settles that wipe before the engine can restore the label.
      */
     @Test
@@ -38,7 +43,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             seed(wiping, staying)
             val leavingPictures = pictureDirectory(wiping, leaving)
             recordUnconfirmedWipe(wiping)
-            wiped = true
+            assertTrue(wiping.wipeAccountAndPurgeVoiceDrafts(leaving).localCleanup.completed)
 
             val (restarted, detailsAtImport, picturesAtImport) = importAfterWipe(leavingPictures)
 
@@ -61,10 +66,20 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             val engine = RecordingIdentityLoginCalls(loginFails = { error("Login must wait for wipe confirmation") })
             val restarted = appState(identityLoginCalls = engine)
 
-            restarted.identityImport.importIdentity(nsec)
+            restarted.refreshAccounts()
+            checkNotNull(restarted.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+            assertTrue(restarted.accounts.isEmpty())
+            assertKept(restarted, leaving)
+            assertKept(restarted, staying)
 
+            for (key in listOf(nsec, anotherNsec)) {
+                assertEquals(IdentityImportOutcome.Failed, restarted.identityImport.importIdentity(key))
+            }
+
+            assertEquals(IdentityImportOutcome.Failed, restarted.recoverIncompleteIdentitySetup(nsec))
             assertTrue(engine.setupBegins.isEmpty())
             assertTrue(engine.logins.isEmpty())
+            assertTrue(engine.recoveries.isEmpty())
             assertEquals(false, restarted.accountWipeCleanupJournal().pendingFor(leaving)?.removed)
             assertTrue(pictures.isDirectory)
             assertKept(restarted, leaving)
@@ -150,15 +165,15 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             assertEquals(listOf(nsec), engine.logins.map { it.nsec })
         }
 
-    /** An unreadable wipe receipt and unreadable encrypted details block Amber with the cleanup-specific notice. */
+    /** A corrupt record for an omitted account blocks Amber before inspecting or removing its contact details. */
     @Test
     fun unreadableWipeAndContactDetailsBlockAmberAndKeepTheCleanupNotice() =
         runMainLooperTest {
             val wiping = appState(active = leaving)
             seed(wiping, leaving)
+            val pictures = pictureDirectory(wiping, leaving)
             corruptWipeJournal(wiping)
             wiped = true
-            val keyRead = failContactDetailsKeyReads()
             val restarted = appState()
             val requested = AtomicBoolean()
             restarted.amberPublicKeyRequest = {
@@ -168,7 +183,13 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
 
             restarted.loginWithAmber()
 
-            assertTrue(keyRead.get())
+            assertKept(restarted, leaving)
+            assertTrue(pictures.isDirectory)
+            assertFalse(requested.get())
+            val keyRead = failContactDetailsKeyReads()
+            restarted.loginWithAmber()
+
+            assertFalse(keyRead.get())
             assertFalse(requested.get())
             assertEquals(AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete), restarted.toast?.detail)
             assertNull(restarted.amberSignInStage)
@@ -203,7 +224,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             seed(wiping, staying)
             val pictures = pictureDirectory(wiping, leaving)
             recordUnconfirmedWipe(wiping)
-            wiped = true
+            assertTrue(wiping.wipeAccountAndPurgeVoiceDrafts(leaving).localCleanup.completed)
             val restarted = appState()
             val signer = Nip55.AMBER_PACKAGE
             application.installSigner(signer, AMBER_CERT)
@@ -218,6 +239,108 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
 
             assertEquals(false, residueAtBegin)
             assertKept(restarted, staying)
+        }
+
+    /** Opens staged setup for the different Amber identity while the prior profile remains protected. */
+    @Test
+    fun lastProfileAmbiguityAllowsOnlyDifferentAmberIdentityAndKeepsTheOldObligations() =
+        runMainLooperTest {
+            val wiping = appState(active = leaving)
+            seed(wiping, leaving)
+            seed(wiping, staying)
+            val pictures = pictureDirectory(wiping, leaving)
+            recordUnconfirmedWipe(wiping, lastProfile = true)
+            inventoryUnavailable = true
+            val restarted = appState()
+            val signer = Nip55.AMBER_PACKAGE
+            application.installSigner(signer, AMBER_CERT)
+            val targetIds = mutableListOf<String>()
+            var target = account(leaving).accountIdHex.uppercase()
+            restarted.amberPublicKeyRequest = { AmberPublicKeyResult(target, signer) }
+            amberOnboarding = { requested ->
+                targetIds += requested
+                assertTrue(hasContactResidue(restarted, pictures))
+                inventoryUnavailable = false
+                wiped = true
+                setupSnapshot().copy(accountIdHex = requested)
+            }
+
+            restarted.loginWithAmber()
+            assertTrue(targetIds.isEmpty())
+            assertEquals(AppText.Resource(R.string.wipe_outcome_local_wipe_incomplete), restarted.toast?.detail)
+
+            target = account(staying).accountIdHex
+            restarted.loginWithAmber()
+            assertEquals(listOf(target), targetIds)
+
+            assertEquals(target, restarted.accountSetup.controller?.account)
+            restarted.accountSetup.close()
+            restarted.refreshAccounts()
+            checkNotNull(restarted.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+            assertEquals(listOf(staying), restarted.accounts.map { it.label })
+            val pending = restarted.readAccountWipeCleanup { pendingFor(leaving) }
+            assertEquals(false, pending?.removed)
+            assertEquals(true, pending?.editorPending)
+            assertEquals(true, pending?.contactPending)
+            assertEquals(true, pending?.deviceResiduePending)
+            assertKept(restarted, leaving)
+            assertKept(restarted, staying)
+            assertTrue(pictures.isDirectory)
+        }
+
+    /** Creates and activates a profile through stock signup while the prior wipe lacks proof. */
+    @Test
+    fun freshSignupKeepsTheUnconfirmedWipeOwed() =
+        runMainLooperTest {
+            val wiping = appState(active = leaving)
+            seed(wiping, leaving)
+            recordUnconfirmedWipe(wiping, lastProfile = true)
+            inventoryUnavailable = true
+            val restarted = appState(active = null)
+
+            restarted.beginProfileSignUp()
+            val signup = checkNotNull(restarted.pendingProfileSignUp)
+            signup.submit(SignUpProfileDraft(name = "New Profile", about = ""))
+            while (restarted.activeAccountRef == null) delay(1)
+            val created = checkNotNull(createdAccount)
+            assertEquals(created.label, restarted.activeAccountRef)
+            restarted.refreshAccounts()
+            checkNotNull(restarted.mutationsScope.coroutineContext[Job]).children.toList().joinAll()
+
+            assertEquals(listOf(created.label), restarted.accounts.map { it.label })
+            val pending = restarted.readAccountWipeCleanup { pendingFor(leaving) }
+            assertEquals(false, pending?.removed)
+            assertEquals(true, pending?.editorPending)
+            assertEquals(true, pending?.contactPending)
+            assertEquals(true, pending?.deviceResiduePending)
+            assertKept(restarted, leaving)
+        }
+
+    /** Replays a user wipe after the prior profile becomes readable again. */
+    @Test
+    fun returningNativeProfileCanFinishItsWipe() =
+        runMainLooperTest {
+            val wiping = appState(active = leaving)
+            seed(wiping, leaving)
+            recordUnconfirmedWipe(wiping, lastProfile = true)
+            inventoryUnavailable = true
+            val restarted = appState(active = null)
+            restarted.refreshAccounts()
+            assertKept(restarted, leaving)
+            assertEquals(false, restarted.readAccountWipeCleanup { pendingFor(leaving) }?.removed)
+
+            inventoryUnavailable = false
+            restarted.refreshAccounts()
+            assertTrue(restarted.accounts.any { it.label == leaving })
+            restarted.setActiveAccount(leaving)
+            assertEquals(leaving, restarted.activeAccountRef)
+            assertKept(restarted, leaving)
+            val completion = checkNotNull(restarted.signOutAndWipeActiveAccount())
+            assertTrue(completion.native.localCleanup.completed)
+
+            assertRemoved(restarted, leaving)
+            val record = restarted.readAccountWipeCleanup { pendingFor(leaving) }
+            assertTrue(record == null || record.removed && !record.contactPending)
         }
 
     /** A selection accepted while wipe settlement is waiting retires the older Amber request. */
@@ -248,7 +371,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             seed(wiping, staying)
             val pictures = pictureDirectory(wiping, leaving)
             recordUnconfirmedWipe(wiping)
-            wiped = true
+            assertTrue(wiping.wipeAccountAndPurgeVoiceDrafts(leaving).localCleanup.completed)
             lateinit var restarted: WhiteNoiseAppState
             var residueAtRecovery: Boolean? = null
             val engine =
@@ -268,6 +391,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             assertKept(restarted, staying)
         }
 
+    /** Checks the departing profile’s encrypted contact stores at the native entry boundary. */
     private fun hasContactResidue(
         state: WhiteNoiseAppState,
         pictures: File,
@@ -278,6 +402,7 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             pictures.exists()
     }
 
+    /** Simulates an unreadable journal after the wipe prepared its record. */
     private fun corruptWipeJournal(state: WhiteNoiseAppState) {
         recordUnconfirmedWipe(state)
         File(application.noBackupFilesDir, "account-wipe-cleanup/${accountWipeJournalFileName(leaving)}").writeText("{")
@@ -297,4 +422,5 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
     }
 
     private val nsec = "nsec1" + "q".repeat(58)
+    private val anotherNsec = "nsec1" + "p".repeat(58)
 }

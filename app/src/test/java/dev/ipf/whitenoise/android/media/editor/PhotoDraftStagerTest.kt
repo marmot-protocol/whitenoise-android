@@ -205,6 +205,7 @@ class PhotoDraftStagerTest {
             assertNull(fixture.sessions.committed(ACCOUNT, GROUP, "stable-id", first.photo.attachmentDigest))
         }
 
+    /** Removes the final draft reference before its staged pick releases the original lease. */
     @Test
     fun removingTheLastAttachmentInTheStagingCallbackDeletesItsEncryptedOriginal() =
         runTest {

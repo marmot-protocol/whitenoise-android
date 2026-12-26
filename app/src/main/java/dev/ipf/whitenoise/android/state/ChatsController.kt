@@ -1370,7 +1370,8 @@ class ChatsController private constructor(
     ): Boolean {
         if (owner == null || !chatListActionIsCurrent(owner)) return false
         val account = owner.accountRef
-        val lastId = nativeLastMessageIdForRead(item, owner, fromAuthoritativeRow)
+        val target = nativeLastMessageIdForRead(item, owner, fromAuthoritativeRow) ?: return false
+        val lastId = target.messageId
         val hasReadTarget = lastId != null || item.projection?.manuallyMarkedUnread == true
         val gid = item.group.groupIdHex
         return hasReadTarget &&
@@ -1386,7 +1387,7 @@ class ChatsController private constructor(
                 },
             ) { row ->
                 applyChatListActionRow(row)
-                appState.dismissConversationNotifications(account, gid)
+                if (row?.unreadCount == 0uL) appState.dismissConversationNotifications(account, gid)
             }
     }
 

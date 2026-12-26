@@ -4,11 +4,11 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Ambiguous native account inventory keeps a pending wipe and stops identity import",
+        "surface": "Interrupted wipe keeps its journal and gates sign-in by the requested profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeImportGate.kt",
-        "anchor": "internal suspend fun WhiteNoiseAppState.settleInterruptedWipes()",
+        "anchor": "internal suspend fun WhiteNoiseAppState.settleInterruptedWipes(",
         "test_ids": [],
-        "coverage_exception": "A normal release install cannot inject an unreadable native account inventory. ContactWipeImportGateTest verifies import stays closed and contact data remains. AccountWipeEditorCrashTest verifies the encrypted originals and wipe record remain."
+        "coverage_exception": "Stock release covers the normal wipe path in ACC-028. ContactWipeImportGateTest uses an ambiguous native inventory to verify private-key and same-profile Amber sign-in are blocked and a different Amber profile reaches native onboarding. AccountWipeEditorCrashTest verifies the originals and journal remain."
       }
     ]
   },

@@ -433,7 +433,7 @@ internal fun GroupDetailsScreen(
                         if (appState.startProfileGroupInvites(dmPeerAccountIdHex, targetTitle, groups)) {
                             showDmAddToGroups = false
                             onProfileGroupInvitesStarted()
-                        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+                        } else if (appState.profileGroupInvites.isRunning) {
                             appState.present(R.string.profile_group_invite_already_running)
                         }
                     },

@@ -27,6 +27,10 @@ internal interface EditorEncryptedPayloadStore {
     /** Deletes [key], or returns false while a file of it is left. */
     fun remove(key: String): Boolean
 
+    /** Removes payloads with no session or active pick reference, including payloads missing a lease record. */
+    fun retainOnly(keys: Set<String>): Boolean
+
+    /** Deletes every encrypted original and retires the disk keys when no session may use them. */
     fun clear()
 }
 
@@ -77,10 +81,8 @@ internal class EditorSourceStore(
     private val staging = linkedMapOf<EditorSourceStaging, String?>()
 
     /** Opens the pick before provider I/O so an account wipe can see it even before the lease exists. */
-    fun beginStaging(accountRef: String): EditorSourceStaging {
-        val pick = EditorSourceStaging(accountRef)
+    fun beginStaging(pick: EditorSourceStaging) {
         synchronized(lock) { staging[pick] = null }
-        return pick
     }
 
     fun prepare() {
@@ -264,7 +266,7 @@ internal class EditorSourceStore(
         sessions: EditorSessionStore,
     ): Boolean =
         synchronized(lock) {
-            reconcile(sessions) != null && staging.keys.none { it.accountRef == accountRef } && clearIfUnused()
+            reconcile(sessions) != null && staging.keys.none { it.accountRef == accountRef }
         }
 
     /** Reconciles both ownership and deduplicated reference counts, preserving leases pinned by in-flight picks. */
@@ -283,9 +285,9 @@ internal class EditorSourceStore(
             leases
                 .filterKeys { it in validReferences }
                 .mapValues { (id, lease) -> lease.copy(references = requireNotNull(validReferences[id])) }
-        if (stale.isEmpty() && updated == leases) return 0
-        if (!retireLocked(updated, stale)) return null
-        return stale.size
+        if ((stale.isNotEmpty() || updated != leases) && !retireLocked(updated, stale)) return null
+        val swept = if (validReferences.isEmpty()) clearIfUnused() else payloads.retainOnly(validReferences.keys)
+        return stale.size.takeIf { swept }
     }
 
     /**

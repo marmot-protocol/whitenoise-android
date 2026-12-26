@@ -166,6 +166,11 @@ private class ClearCountingPayloads : EditorEncryptedPayloadStore {
         return true
     }
 
+    override fun retainOnly(keys: Set<String>): Boolean {
+        entries.keys.retainAll(keys)
+        return true
+    }
+
     /** Counts a clear, or fails one while [failClear] is set. */
     override fun clear() {
         check(!failClear) { "clear failed" }

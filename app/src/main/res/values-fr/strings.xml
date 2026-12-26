@@ -973,6 +973,7 @@
     <string name="toast_group_roster_changed">Les membres du groupe ont changé. Vérifiez le groupe et réessayez.</string>
     <string name="toast_group_member_changes_busy">Attendez la fin d’une modification des membres.</string>
     <string name="toast_group_member_change_unconfirmed">Modification non confirmée. Actualisez la liste des membres avant de réessayer.</string>
+    <string name="toast_member_change_check_group">Vérifiez %1$s dans le compte %2$s avant de réessayer.</string>
     <string name="toast_keep_one_admin">Gardez un administrateur</string>
     <string name="toast_promote_before_removing_admin">Promouvez un autre membre avant de supprimer cet administrateur.</string>
     <string name="toast_admin_added">Administrateur ajouté</string>

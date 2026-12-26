@@ -240,14 +240,16 @@ internal class ContactDetailsResidueTest : ContactDetailsResidueFixture() {
         }
 
     /** How many registry stores failed one retention pass, which is what makes a later account list retry them. */
-    private fun failedStores(
+    private suspend fun failedStores(
         state: WhiteNoiseAppState,
         accounts: List<AccountSummaryFfi>,
     ): Int {
         val absent = AccountResidueMatch.absentFrom(accounts)
-        return state
-            .accountResidueStores()
-            .count { store -> !attemptResidueCleanup("test") { store.removeAccounts(absent) } }
+        val failed =
+            state
+                .accountResidueStores()
+                .count { store -> !attemptResidueCleanup("test") { store.removeAccounts(absent) } }
+        return failed + if (state.attemptContactResidueReconciliation(accounts) { true }) 0 else 1
     }
 
     /** Preferences whose legacy removal can update memory without reaching the simulated disk. */

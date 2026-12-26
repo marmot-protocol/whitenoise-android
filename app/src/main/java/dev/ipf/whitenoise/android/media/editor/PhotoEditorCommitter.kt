@@ -45,8 +45,8 @@ internal class PhotoEditorCommitter(
     private val drafts: MessageDraftRepository,
     private val sourceDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
+    /** Keeps cancellation checks, native draft mutation, and lease handoff in one commit transaction. */
     @Suppress("CyclomaticComplexMethod", "LongMethod", "ReturnCount")
-    // The commit transaction keeps cancellation checks, MDK mutation, and lease handoff together.
     suspend fun commit(
         accountRef: String,
         groupIdHex: String,

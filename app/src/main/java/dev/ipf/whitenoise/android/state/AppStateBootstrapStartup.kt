@@ -98,10 +98,18 @@ internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedA
             async {
                 startupPerformance.stage(PerformancePhase.DRAFT_RECONCILIATION) {
                     val present = refreshedAccounts.mapTo(hashSetOf()) { it.label }
-                    messageDraftRepository.reconcileEditorState(editorSourceStore, present).onFailure {
-                        val message = it.readableMessage()
-                        appStateDebug(it) { "photo editor reconciliation deferred: $message" }
-                    }
+                    val scan = readAccountWipeCleanup { scan() }
+                    if (scan == null || scan.hasUnreadable) return@stage
+                    val retained =
+                        scan.entries
+                            .filter { it.account !in present && !it.voiceOnly && !it.hasNativeWipeEvidence() }
+                            .mapTo(hashSetOf(), AccountWipeCleanup::account)
+                    messageDraftRepository
+                        .reconcileEditorState(editorSourceStore, present, retained)
+                        .onFailure {
+                            val message = it.readableMessage()
+                            appStateDebug(it) { "photo editor reconciliation deferred: $message" }
+                        }
                 }
             }
         val externalSignerRegistration =

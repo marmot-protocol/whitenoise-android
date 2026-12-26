@@ -146,8 +146,9 @@ internal class PhotoDraftStager(
             }?.let { return it }
 
         if (!canCommit()) return PhotoDraftStageResult.SourceUnavailable
-        val pick = sources.beginStaging(accountRef)
+        val pick = EditorSourceStaging(accountRef)
         try {
+            withContext(ioDispatcher) { sources.beginStaging(pick) }
             val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, pick, readGate)
             val staged =
                 when (read) {
@@ -204,11 +205,15 @@ internal class PhotoDraftStager(
     ): PhotoDraftStageResult {
         val domain = outgoingDomain(pick)
         findExisting(attachmentId, accountRef, groupIdHex, domain)?.let { return it }
-        val source = sources.beginStaging(accountRef)
+        val source = EditorSourceStaging(accountRef)
         try {
             val staged =
-                runCatchingException { withContext(ioDispatcher) { sources.stageBytes(sourceBytes, source) } }
-                    .getOrNull() as? EditorSourceStageResult.Success
+                runCatchingException {
+                    withContext(ioDispatcher) {
+                        sources.beginStaging(source)
+                        sources.stageBytes(sourceBytes, source)
+                    }
+                }.getOrNull() as? EditorSourceStageResult.Success
                     ?: return PhotoDraftStageResult.SourceUnavailable
             return stageLease(
                 leaseId = staged.lease.id,

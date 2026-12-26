@@ -236,6 +236,59 @@ class EditorSourceStoreTest {
         assertArrayEquals(picked, store(upgradedPayloads(), records).bytes(fresh.id))
     }
 
+    /** Keeps the live original and leaves the wipe pending until both orphan layouts can be swept. */
+    @Test
+    fun wipeReplaySweepsUnindexedOriginalsInBothLayoutsAndWaitsForDeletion() {
+        var failCurrentUnlink = false
+        val currentDir = editorSourceDir(fixture)
+
+        /** Builds the encrypted current-layout backing store with a controllable delete boundary. */
+        fun currentCache() =
+            DiskByteCache(
+                currentDir,
+                maxBytes = BUDGET,
+                keyProvider = legacyKey,
+                deleteFile = { file -> !(failCurrentUnlink && file.extension == "enc") && file.delete() },
+            )
+
+        val records = InMemoryEditorStrings()
+        val legacyWriter = store(LegacyDiskPayloads(legacyCache()), records)
+        val oldOrphan = (legacyWriter.stageBytes(byteArrayOf(1)) as Success).lease
+        val writer = store(EnvelopeEditorPayloadStore(currentCache(), legacyCache()) {}, records)
+        val newOrphan = (writer.stageBytes(byteArrayOf(2)) as Success).lease
+        val survivor = (writer.stageBytes(byteArrayOf(3)) as Success).lease
+        // Previous builds could stop after dropping these lease records and before unlinking the originals.
+        records.values.keys.removeAll(setOf(oldOrphan.id, newOrphan.id))
+        val sessions = EditorSessionStore(InMemoryEditorStrings())
+        assertTrue(
+            sessions.savePending(
+                EditorAttachmentSession(
+                    accountRef = "surviving-account",
+                    groupIdHex = "group",
+                    attachmentId = "surviving-photo",
+                    attachmentDigest = "digest",
+                    sourceLeaseId = survivor.id,
+                    qualityPreference = "standard",
+                    recipe = PhotoEditRecipe(quarterTurnsClockwise = 1),
+                    phase = EditorSessionPhase.Pending,
+                    updatedAtMs = 0,
+                ),
+            ),
+        )
+        val reopened = store(EnvelopeEditorPayloadStore(currentCache(), legacyCache()) {}, records)
+
+        failCurrentUnlink = true
+        assertFalse(reopened.reconcileAfterAccountWipe("wiped-account", sessions))
+        assertEquals(0, entryFiles(LEGACY_EDITOR_SOURCE_DIRECTORY))
+        assertEquals(2, entryFiles(EDITOR_SOURCE_DIRECTORY))
+        assertArrayEquals(byteArrayOf(3), reopened.bytes(survivor.id))
+
+        failCurrentUnlink = false
+        assertTrue(reopened.reconcileAfterAccountWipe("wiped-account", sessions))
+        assertEquals(1, entryFiles(EDITOR_SOURCE_DIRECTORY))
+        assertArrayEquals(byteArrayOf(3), reopened.bytes(survivor.id))
+    }
+
     /** Picking a photo again after the upgrade still shares the copy stored before it. */
     @Test
     fun aRepeatedPickSharesTheSourceStoredBeforeTheUpgrade() {
@@ -358,6 +411,7 @@ class EditorSourceStoreTest {
         assertArrayEquals(byteArrayOf(2), store(upgradedPayloads(), records).bytes(next.id))
     }
 
+    /** Keeps the failed write represented until the encrypted temporary file can be removed. */
     @Test
     fun failedEncryptedPublishKeepsItsLeaseUntilTheTemporaryCanBeDeleted() {
         val directory = editorSourceDir(fixture)
@@ -478,6 +532,9 @@ private class LegacyDiskPayloads(
 
     /** Deletes [key]. */
     override fun remove(key: String): Boolean = cache.checkedRemove(key)
+
+    /** Checks every stored test key before claiming the sweep is complete. */
+    override fun retainOnly(keys: Set<String>): Boolean = cache.checkedRetainKeys(keys)
 
     /** Deletes every entry. */
     override fun clear() = cache.clear()

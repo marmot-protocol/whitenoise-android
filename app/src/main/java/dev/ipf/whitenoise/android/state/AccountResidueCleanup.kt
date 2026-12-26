@@ -5,7 +5,6 @@ package dev.ipf.whitenoise.android.state
 import android.content.Context
 import androidx.work.WorkManager
 import dev.ipf.marmotkit.AccountSummaryFfi
-import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.GroupAvatarImageLoader
@@ -19,7 +18,6 @@ import dev.ipf.whitenoise.android.notifications.clearNotificationEmojiArtwork
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.removeAccount
 import dev.ipf.whitenoise.android.ui.common.clearOwnedSensitiveClipboard
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -151,8 +149,10 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
     scheduleDisplayAvatarAccountReconciliation(accounts, accountListToken)
     retryAccountWipeCleanup(accounts, accountListToken)
     scheduleScopedSettingsMigration(accounts, accountListToken)
-    val absent = AccountResidueMatch.absentFrom(accounts)
     mutationsScope.launch(Dispatchers.IO) {
+        val scan = readAccountWipeCleanup { scan() }
+        val retained = scan?.entries.orEmpty().filter { !it.voiceOnly && !it.hasNativeWipeEvidence() }
+        val absent = AccountResidueMatch.absentFrom(accounts, retained)
         attemptResidueCleanup("signed-out attachment cursor") {
             clearSignedOutAttachmentRemovalCursors(accounts, accountListToken)
         }
@@ -166,12 +166,13 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
                 }
             }
         }
+        attemptContactResidueReconciliation(accounts) { accountListLifetime.isCurrent(accountListToken) }
         // Outside runIfCurrent: holding its monitor while waiting for the commit lock could deadlock Main.
         attemptResidueCleanup("scoped settings retention") {
             removeScopedSettings(absent) { accountListLifetime.isCurrent(accountListToken) }.getOrThrow()
         }
         // Routing keys are one-way digests of account and chat, so only an empty device can clear them wholesale.
-        if (accounts.isEmpty()) {
+        if (absent.emptyInventory) {
             attemptResidueCleanup("notification routing retention") {
                 accountListLifetime.runIfCurrent(accountListToken) { conversationNotificationRouting.forgetAll() }
             }
@@ -182,6 +183,21 @@ internal fun WhiteNoiseAppState.scheduleAccountResidueReconciliation(
         attemptResidueCleanup("last-account device residue retention") {
             reconcilePendingLastAccountDeviceResidue(accounts) { accountListLifetime.isCurrent(accountListToken) }
         }
+    }
+}
+
+/** Keeps contacts when an empty inventory could be a native read failure. */
+internal suspend fun WhiteNoiseAppState.attemptContactResidueReconciliation(
+    accounts: List<AccountSummaryFfi>,
+    isCurrent: () -> Boolean,
+): Boolean {
+    if (accounts.isEmpty() || !isCurrent()) return true
+    val scan = readAccountWipeCleanup { scan() } ?: return false
+    if (scan.hasUnreadable) return false
+    val retained = scan.entries.filter { !it.voiceOnly && !it.hasNativeWipeEvidence() }
+    val absent = AccountResidueMatch.absentFrom(accounts, retained)
+    return attemptResidueCleanup("contact retention") {
+        contactPictureStore.removeAccounts(absent, isCurrent = isCurrent)
     }
 }
 
@@ -244,21 +260,3 @@ internal inline fun attemptResidueCleanup(
     runCatching(cleanup)
         .onFailure { appStateDebug { "$area cleanup failed: ${it.javaClass.simpleName}" } }
         .isSuccess
-
-/**
- * Confirms with MDK that [account] is genuinely absent rather than skipped by an unreadable account record.
- * Only an explicit [MarmotKitException.UnknownAccount] confirms removal; any missing runtime, read error,
- * or storage error keeps the record pending so a surviving profile's files are never deleted.
- */
-@Suppress("TooGenericExceptionCaught") // Non-UnknownAccount native failures must leave unconfirmed records pending.
-internal suspend fun WhiteNoiseAppState.confirmNativeAccountRemoved(account: String): Boolean {
-    if (marmotOrNull() == null) return false
-    return try {
-        marmotIo { accountNip65Relays(account) }
-        false
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (error: Exception) {
-        generateSequence<Throwable>(error) { it.cause }.any { it is MarmotKitException.UnknownAccount }
-    }
-}

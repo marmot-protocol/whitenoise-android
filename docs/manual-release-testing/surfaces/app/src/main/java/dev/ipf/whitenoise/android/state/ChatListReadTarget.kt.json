@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Single-row and multi-select Mark as read use the chat’s accepted timeline while a message is waiting",
+        "surface": "Single-row and multi-select Mark as read use the latest accepted message or group activity while a send is waiting",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatListReadTarget.kt",
         "anchor": "internal suspend fun ChatsController.nativeLastMessageIdForRead(",
         "test_ids": [

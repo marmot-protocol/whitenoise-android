@@ -53,7 +53,9 @@ internal fun SignInAlertChatListNotice(appState: WhiteNoiseAppState) {
         tier = snapshot.tier,
         warning = snapshot.warning,
         hiding = hiding,
-        onReview = { appState.signInAlerts.requestDevices(accountRef) },
+        onReview = {
+            appState.signInAlerts.requestDevices(accountRef, openReview = snapshot.tier == SignInAlertTier.Review)
+        },
         onHide = {
             hiding = true
             // The app owns the hide, so leaving the chat list cannot cancel it or lose its failure message.

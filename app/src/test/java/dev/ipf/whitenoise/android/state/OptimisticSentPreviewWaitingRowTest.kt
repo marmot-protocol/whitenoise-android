@@ -10,6 +10,8 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardScope
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.applySubscriptionChatListRow
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.controllerWithRows
 import dev.ipf.whitenoise.android.state.OptimisticSentPreviewFixtures.preview
@@ -254,6 +256,69 @@ class OptimisticSentPreviewWaitingRowTest {
             assertEquals(listOf(false), manualClears)
             assertFalse(controller.projection().manuallyMarkedUnread)
             assertFalse(controller.projection().hasUnread)
+        }
+
+    /** Keeps notifications when clearing the manual marker leaves authoritative incoming unread messages. */
+    @Test
+    fun aManualOnlyClearKeepsNotificationsForUnreadMessages() =
+        runBlocking {
+            val unread =
+                waitingRow()
+                    .copy(manuallyMarkedUnread = true, hasUnread = true, unreadCount = 2uL)
+            val controller =
+                controllerWithFakeMarmot(
+                    initialRow = unread,
+                    onMarkRead = { error("The timeline returned no accepted messages") },
+                    onSetManualUnread = { manual -> unread.copy(manuallyMarkedUnread = manual) },
+                    readTimeline = { _, _ -> wholeHistory() },
+                )
+            val cardScope = ConversationCardScope(OptimisticSentPreviewFixtures.ACCOUNT_REF, CHAT)
+
+            ConversationCardPostSynchronizer.withRegisteredShow("manual-clear-card", 1, cardScope) { card ->
+                assertTrue(controller.markAllRead(controller.items.single()))
+                assertTrue(ConversationCardPostSynchronizer.isShowNotDismissed(card))
+            }
+            assertFalse(controller.projection().manuallyMarkedUnread)
+            assertEquals(2uL, controller.projection().unreadCount)
+            controller.onCleared()
+        }
+
+    /** A failed timeline lookup preserves incoming unread activity and the manual marker. */
+    @Test
+    fun failedReadLookupKeepsUnreadAndManualReminderWithOrWithoutAnOlderIncomingId() =
+        runBlocking {
+            for (knownIncoming in listOf(false, true)) {
+                val unread =
+                    waitingRow()
+                        .withLast("outgoing", "hello", DELIVERED)
+                        .copy(hasUnread = true, unreadCount = 2uL, manuallyMarkedUnread = true)
+                val previous =
+                    row(CHAT, "Beta", 10uL).copy(
+                        hasUnread = true,
+                        unreadCount = 2uL,
+                        manuallyMarkedUnread = true,
+                    )
+                val controller =
+                    controllerWithFakeMarmot(
+                        initialRow = if (knownIncoming) previous else unread,
+                        onMarkRead = { error("A partial read must not use the older ID") },
+                        onSetManualUnread = { error("A failed read must keep the reminder") },
+                        readTimeline = { _, _ -> error("Native timeline unavailable") },
+                    )
+                if (knownIncoming) {
+                    controller.applyOptimisticSentPreview(CHAT, preview("temp", "hello", 20uL))
+                    controller.commitOptimisticSentPreview(CHAT, "temp", "outgoing")
+                }
+                val cardScope = ConversationCardScope(OptimisticSentPreviewFixtures.ACCOUNT_REF, CHAT)
+                ConversationCardPostSynchronizer.withRegisteredShow("unread-card", 1, cardScope) { card ->
+                    assertFalse(controller.markAllRead(controller.items.single()))
+                    assertTrue(ConversationCardPostSynchronizer.isShowNotDismissed(card))
+                }
+                assertTrue(controller.projection().hasUnread)
+                assertEquals(2uL, controller.projection().unreadCount)
+                assertTrue(controller.projection().manuallyMarkedUnread)
+                controller.onCleared()
+            }
         }
 
     @Test

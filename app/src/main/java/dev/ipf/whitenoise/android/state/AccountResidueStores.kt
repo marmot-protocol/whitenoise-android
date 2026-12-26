@@ -84,13 +84,24 @@ internal class AccountResidueMatch private constructor(
         ) = AccountResidueMatch(setOf(label), setOfNotNull(accountId?.takeIf(String::isNotBlank)), departed = true)
 
         /** Every account missing from an accepted native account list, signed-out accounts included as present. */
-        fun absentFrom(accounts: List<AccountSummaryFfi>) =
-            AccountResidueMatch(
-                accounts.mapTo(mutableSetOf(), AccountSummaryFfi::label),
-                accounts.mapTo(mutableSetOf(), AccountSummaryFfi::accountIdHex),
+        fun absentFrom(
+            accounts: List<AccountSummaryFfi>,
+            retained: List<AccountWipeCleanup> = emptyList(),
+        ): AccountResidueMatch {
+            val owners = accounts.mapTo(mutableSetOf()) { it.label to it.accountIdHex.trim().lowercase() }
+            retained.mapNotNullTo(owners) { record ->
+                val accountId = record.shareAccount ?: return@mapNotNullTo null
+                record.account to accountId.trim().lowercase()
+            }
+            val labels = retained.mapTo(mutableSetOf(), AccountWipeCleanup::account)
+            val accountIds = retained.mapNotNullTo(mutableSetOf(), AccountWipeCleanup::shareAccount)
+            return AccountResidueMatch(
+                accounts.mapTo(labels, AccountSummaryFfi::label),
+                accounts.mapTo(accountIds, AccountSummaryFfi::accountIdHex),
                 departed = false,
-                accounts.mapTo(mutableSetOf()) { it.label to it.accountIdHex.trim().lowercase(java.util.Locale.ROOT) },
+                owners = owners,
             )
+        }
     }
 }
 
@@ -135,14 +146,10 @@ internal fun WhiteNoiseAppState.accountResidueStores(): List<AccountResidueStore
         AccountResidueStore { removeHiddenMessagesForAccounts(it) },
         AccountResidueStore { knownAgentAccountsStore.removeAccounts(it) },
         AccountResidueStore { removeRemoteSignerAccounts(it) },
-        // Sign Out & Wipe clears these inline; this finishes a wipe cut short by a process stop or failed save.
-        // Signed-out accounts still listed are kept.
-        AccountResidueStore(
-            removeAccounts = { contactPictureStore.removeAccounts(it) },
-            removeAccountsIfCurrent = { match, isCurrent ->
-                contactPictureStore.removeAccounts(match, isCurrent = isCurrent)
-            },
-        ),
+        // Native wipe already succeeded on this path. Retention uses its separate account evidence check.
+        AccountResidueStore { match ->
+            if (match.departed) contactPictureStore.removeAccounts(match)
+        },
         AccountResidueStore { ConversationWidgetConfiguration(appContext).removeAccounts(it::label) },
         AccountResidueStore { forgetAttachmentAccounts(appContext, it) },
         AccountResidueStore { match ->

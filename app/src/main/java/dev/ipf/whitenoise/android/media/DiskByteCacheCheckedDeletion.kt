@@ -165,13 +165,32 @@ internal class DiskByteCacheCheckedScan(
         return complete
     }
 
-    /** Clears entries matched by [removeForAccount] while leaving other accounts' attributed entries untouched. */
-    fun clearAccount(removeForAccount: (String) -> Boolean): Boolean {
+    /** Sweeps obsolete slots without opening their payloads. */
+    fun retainSlots(
+        retained: Set<String>,
+        remove: (String) -> Boolean,
+    ): Boolean = forEachSlot { slot -> slot in retained || remove(slot) }
+
+    /** Sweeps account slots and publishes the resulting owner index after the full pass. */
+    fun clearAccount(
+        publicationLock: Any,
+        onMutation: () -> Unit,
+        remove: (String, MutableList<String>) -> Boolean,
+    ): Boolean {
+        val removed = mutableListOf<String>()
+        val complete = forEachSlot { slot -> remove(slot, removed) }
+        policy.pruneRemovedOwners(publicationLock, removed, trackedSnapshot)
+        onMutation()
+        return complete
+    }
+
+    /** Visits entries by opaque slot, including files absent from the in-memory index. */
+    private fun forEachSlot(visit: (String) -> Boolean): Boolean {
         val tracked = trackedSnapshot()
         val files = checkedDiskCacheFiles(policy.cacheDir) ?: return false
         var complete = sweepTempFiles()
         val diskEntries = files.filter { it.name.endsWith(policy.suffix) }.mapTo(LinkedHashSet()) { it.name }
-        (tracked + diskEntries).forEach { hashed -> if (!removeForAccount(hashed)) complete = false }
+        (tracked + diskEntries).forEach { hashed -> if (!visit(hashed)) complete = false }
         return complete
     }
 }

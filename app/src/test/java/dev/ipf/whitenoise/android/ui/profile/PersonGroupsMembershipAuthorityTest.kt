@@ -21,6 +21,9 @@ import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.profileMembershipController
+import dev.ipf.whitenoise.android.state.replaceAccounts
+import dev.ipf.whitenoise.android.state.switchTo
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.common.captureClickCallbackForReplay
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
@@ -254,6 +257,78 @@ class PersonGroupsMembershipAuthorityTest {
             rule.onNodeWithTag("groups_in_common.group.${fixture.fast.id}").assertDoesNotExist()
             rule.onNodeWithTag("groups_in_common.group.${fixture.slow.id}").assertIsDisplayed()
             rule.runOnIdle { assertEquals(AppText.Resource(R.string.toast_member_removed), feedback?.title) }
+        } finally {
+            fixture.close()
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+        }
+    }
+
+    /** Switching accounts while the pre-commit management read is held still completes the confirmed removal. */
+    @Test fun confirmedRemovalSurvivesAccountSwitchDuringHeldAuthorityRead() {
+        val fixture = MembershipAuthorityFixture()
+        val otherAccount = "membership-authority-other"
+        fixture.state.replaceAccounts(
+            fixture.state.accounts + UiOtherFixtures.account(otherAccount, "ee".repeat(32)),
+        )
+        val mounted = mutableStateOf(true)
+        try {
+            mount(fixture, mutableStateOf(listOf(fixture.fast, fixture.slow)), mounted)
+            awaitMenu(fixture, fixture.fast.id)
+            openConfirmation(fixture)
+            fixture.hold(fixture.fast.id)
+            rule.onNodeWithTag("confirmation.confirm").performClick()
+            awaitAuthority { fixture.entered.getValue(fixture.fast.id).count == 0L }
+            rule.runOnIdle {
+                fixture.state.switchTo(otherAccount)
+                mounted.value = false
+            }
+            rule.waitForIdle()
+            fixture.releases.getValue(fixture.fast.id).countDown()
+            awaitAuthority { fixture.commits.isNotEmpty() }
+            assertEquals(listOf(fixture.fast.id to listOf(fixture.person)), fixture.commits.toList())
+        } finally {
+            fixture.close()
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+        }
+    }
+
+    /** Profile removal keeps its specific failure reason when another chat is open and a toast is already up. */
+    @Test fun removalFailureWithAnotherChatOpenAndExistingToastStillReportsSpecificReason() =
+        assertRemovalFailureReportsSpecificReason(openGroup = "other-open-group")
+
+    /** Profile removal keeps its specific failure reason when no chat is open and a toast is already up. */
+    @Test fun removalFailureWithNoChatOpenAndExistingToastStillReportsSpecificReason() {
+        assertRemovalFailureReportsSpecificReason(openGroup = null)
+    }
+
+    /** Verifies profile removal delivers its own failure reason regardless of route ownership or active toasts. */
+    private fun assertRemovalFailureReportsSpecificReason(openGroup: String?) {
+        val fixture = MembershipAuthorityFixture()
+        val mounted = mutableStateOf(true)
+        var feedback: ToastMessage? = null
+        try {
+            fixture.state.conversationControllers.setOpenConversationRoute(
+                fixture.state.activeAccountRef,
+                openGroup,
+            )
+            fixture.state.present(R.string.toast_couldnt_add_members, R.string.error_try_again)
+            mount(
+                fixture,
+                mutableStateOf(listOf(fixture.fast, fixture.slow)),
+                mounted,
+                onFeedback = { feedback = it },
+            )
+            awaitMenu(fixture, fixture.fast.id)
+            openConfirmation(fixture)
+            fixture.failures += fixture.fast.id
+            rule.onNodeWithTag("confirmation.confirm").performClick()
+            awaitAuthority { feedback != null }
+            rule.runOnIdle {
+                assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), feedback?.title)
+                assertEquals(AppText.Resource(R.string.person_group_memberships_unavailable), feedback?.detail)
+            }
         } finally {
             fixture.close()
             rule.runOnIdle { mounted.value = false }

@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">Perché non ci sono tutte le chat?</string>
     <string name="linked_chat_sync_title_not_syncing">Chat non sincronizzate</string>
-    <string name="linked_chat_sync_how">Come funzionano le chat su più dispositivi</string>
+    <string name="linked_chat_sync_how">Come i dispositivi collegati ricevono le tue chat</string>
     <string name="linked_chat_sync_update_title">Tutti devono aggiornare l’app</string>
     <string name="linked_chat_sync_update_detail">Le chat meno recenti possono includere i dispositivi collegati quando tutti i membri hanno aggiornato White Noise.</string>
     <string name="linked_chat_sync_admin_title">Poi si attiva automaticamente</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">Le nuove chat consentono i dispositivi collegati</string>
     <string name="linked_chat_sync_new_detail">Le nuove chat con contatti aggiornati includono i tuoi dispositivi collegati quando «Aggiungi a tutte le mie chat» è attivo.</string>
     <string name="linked_chats_adding_keep_open">Tieni aperto White Noise mentre le tue chat si sincronizzano.</string>
-    <string name="linked_chats_missing_title">Mancano chat meno recenti?</string>
-    <string name="linked_chats_missing_detail">Qualcuno nelle tue chat meno recenti potrebbe dover ancora aggiornare White Noise. Un amministratore può anche consentire i dispositivi collegati.</string>
-    <string name="linked_chats_why">Perché?</string>
+    <string name="linked_chats_missing_title">Alcune chat precedenti potrebbero non essere qui</string>
+    <string name="linked_chats_missing_detail">Qualcuno in quelle chat potrebbe dover prima aggiornare White Noise.</string>
+    <string name="linked_chats_why">Scopri di più</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d chat su questo dispositivo non può ancora aggiungere dispositivi collegati.</item>
         <item quantity="other">%1$d chat su questo dispositivo non possono ancora aggiungere dispositivi collegati.</item>

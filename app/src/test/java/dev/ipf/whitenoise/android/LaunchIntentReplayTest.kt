@@ -228,6 +228,18 @@ class LaunchIntentReplayTest {
         assertFalse("sign-in alert must dismiss pending profile tile chooser", tileRoute.pending)
         assertEquals("account-a", appState.signInAlerts.devicesRequest?.accountRef)
         assertEquals("account-a", inbound.pendingSignInAlertAccount)
+
+        // Superseding via an inbound chat route must clear both devicesRequest and any queued signInReviewRequest.
+        appState.signInAlerts.requestSignInReview("account-a", appState.runtimeGeneration)
+        clearCompetingInternalRoutesForInbound(appState, updateState, tileRoute, inbound)
+        assertNull(appState.signInAlerts.devicesRequest)
+        assertNull(appState.signInAlerts.signInReviewRequest)
+        assertNull(inbound.pendingSignInAlertAccount)
+
+        // Superseding via a non-sign-in internal route must also clear a queued signInReviewRequest.
+        appState.signInAlerts.requestSignInReview("account-a", appState.runtimeGeneration)
+        assertTrue(consume(NotificationProfileTileRoute.intent(context)))
+        assertNull(appState.signInAlerts.signInReviewRequest)
     }
 
     /** Saved warm update, summary, and sign-in alert taps survive process-death SavedStateHandle restoration. */

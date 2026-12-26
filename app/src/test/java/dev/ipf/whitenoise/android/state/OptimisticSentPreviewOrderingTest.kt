@@ -175,6 +175,35 @@ class OptimisticSentPreviewOrderingTest {
         )
     }
 
+    /** Checks a waiting snapshot captured before a newer unread action with either same-second sort order. */
+    @Test
+    fun lateWaitingWindowPreservesAllUnreadStateInBothSameSecondIdOrders() {
+        for (incomingId in listOf("aa-incoming", "zz-incoming")) {
+            val controller = controllerWithRows(row("chat-b", "Zulu", 10uL))
+            controller.setChatListVisible(false)
+            controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "pending B", 20uL))
+            val waiting = row("chat-b", "Zulu", 20uL).withLast("mm-waiting", "pending B", PENDING)
+            val incoming =
+                row("chat-b", "Zulu", 20uL).withLast(incomingId, "newer B", NOT_APPLICABLE).copy(
+                    unreadCount = 1uL,
+                    hasUnread = true,
+                    firstUnreadMessageIdHex = incomingId,
+                    manuallyMarkedUnread = true,
+                )
+            applySubscriptionChatListRow(controller, incoming, ChatListUpdateTriggerFfi.NEW_LAST_MESSAGE)
+            replaceRows(controller, listOf(waiting))
+            controller.setChatListVisible(true)
+
+            val projection = requireNotNull(controller.items.single().projection)
+            assertEquals(incomingId, projection.lastMessage?.messageIdHex)
+            assertEquals(1uL, projection.unreadCount)
+            assertTrue(projection.hasUnread)
+            assertEquals(incomingId, projection.firstUnreadMessageIdHex)
+            assertTrue(projection.manuallyMarkedUnread)
+            controller.onCleared()
+        }
+    }
+
     @Test
     fun lateAcceptedPendingSettlementCannotRestoreOverNewerUnreadActivity() {
         val controller = controllerWithRows(row("chat-b", "Zulu", 10uL))
