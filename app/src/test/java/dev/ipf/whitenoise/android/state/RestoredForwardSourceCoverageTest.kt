@@ -8,7 +8,9 @@ import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.LocalSendAcceptanceFfi
 import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepReportFfi
+import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
@@ -284,36 +286,45 @@ class RestoredForwardSourceCoverageTest {
         }
     }
 
-    /** The retention sweep clears the account's saved forward once its saved deadline passes, and not before. */
+    /**
+     * The retention sweep clears the account's saved forward once its saved deadline passes, and not before. It does
+     * so after fencing the prune's notifications, so that fence never waits on the forward store.
+     */
     @Test
     fun retentionSweepClearsASavedForwardPastItsDeadline() =
         runBlocking {
             val store = ForwardTestPendingStore()
+            val pruned =
+                RetentionSweepGroupOutcomeFfi("group", RetentionSweepStatusFfi.PRUNED, 1uL, 0uL, emptyList(), null)
             val appState =
                 proxyAppState { name, _ ->
                     if (!name.startsWith("sweepExpiredRetention")) unexpected(name)
-                    RetentionSweepReportFfi(groups = emptyList())
+                    RetentionSweepReportFfi(groups = listOf(pruned))
                 }
+            val account = ConversationTimelineTestIds.ACCOUNT_REF
+            val fenceSeenByCleanup = CopyOnWriteArrayList<Long>()
             // A slow store lane, so a cleanup the sweep did not wait for would still be pending when it returns.
             val slowLane =
                 Executor { task ->
                     lane.execute {
                         Thread.sleep(300)
+                        fenceSeenByCleanup += appState.notificationContentInvalidations.removalVersion(account)
                         task.run()
                     }
                 }
             appState.forwardRequestPersistence.override(
                 SerializedPendingForwardRequestStore(store, ioDispatcher = slowLane.asCoroutineDispatcher()),
             )
-            val account = ConversationTimelineTestIds.ACCOUNT_REF
             val payload = ForwardMessagePayload.Text("group", SOURCE_ID, TEXT, expiresAtSeconds = 100uL)
             val saved = PendingForwardRequest("swept", account, "group", listOf(payload), null, emptyList())
             store.save(saved)
-            appState.runRetentionSweep(account, nowMillis = 99_999L)
-            appState.runRetentionSweep("another-account", nowMillis = 100_000L)
+            appState.runRetentionSweep(account, nowMillis = 99_999L, handledGroupIdHex = "group")
+            appState.runRetentionSweep("another-account", nowMillis = 100_000L, handledGroupIdHex = "group")
             assertEquals("a live or other account's forward stays", saved, store.current)
-            appState.runRetentionSweep(account, nowMillis = 100_000L)
+            appState.runRetentionSweep(account, nowMillis = 100_000L, handledGroupIdHex = "group")
             assertNull("the forward must be cleared before the sweep returns", store.current)
+            val fence = appState.notificationContentInvalidations.removalVersion(account)
+            assertEquals("the notification fence must come before the cleanup", fence, fenceSeenByCleanup.last())
         }
 
     /** A message MDK already owns counts as sent on Retry, even past its deadline, and is never admitted again. */

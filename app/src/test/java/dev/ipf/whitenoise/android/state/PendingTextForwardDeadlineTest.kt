@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardAvailability
@@ -72,7 +71,8 @@ class PendingTextForwardDeadlineTest {
                 )
         }
         composeRule.waitForIdle()
-        val fromBubble = (requireNotNull(availability).eligibility.value as ForwardEligibility.Eligible).payload
+        // Tapping Forward takes the payload the bubble resolves at that moment.
+        val fromBubble = requireNotNull(requireNotNull(availability).resolvePayload())
         val fromBatch = projectSelectableMessages(listOf(pending), conversation, sentAt).getValue(TEMP_ID)
         assertEquals("the bubble forward must carry the row's deadline", deadline, fromBubble.expiresAtSeconds)
         val batchDeadline = fromBatch.action.forwardPayload?.expiresAtSeconds

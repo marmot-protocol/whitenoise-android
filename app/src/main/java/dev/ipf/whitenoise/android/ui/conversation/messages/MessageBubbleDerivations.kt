@@ -18,14 +18,12 @@ import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.RemoteGiphyMedia
 import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.core.pollCopyText
-import dev.ipf.whitenoise.android.core.withTextDeadline
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
 import dev.ipf.whitenoise.android.state.isLoadedTextSourceGone
-import dev.ipf.whitenoise.android.state.localExpirySeconds
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
@@ -213,7 +211,7 @@ internal fun rememberMessageBubbleForwardAvailability(
                 cachedAttachmentIndices = cached,
                 retainedLocalOnlyIndices = cached.intersect(nativeOnlyIndices),
                 nowSeconds = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong(),
-            ).withTextDeadline { controller.localExpirySeconds(item) }
+            )
         MessageBubbleForwardAvailability(
             eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
             isReprobing = cacheState.isProbing,

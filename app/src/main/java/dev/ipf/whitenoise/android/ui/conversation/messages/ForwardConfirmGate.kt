@@ -16,12 +16,14 @@ import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
 import dev.ipf.whitenoise.android.core.isSourceExpiredAt
 import dev.ipf.whitenoise.android.core.usesPersistedFailurePresentation
+import dev.ipf.whitenoise.android.core.withTextDeadline
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentSetFor
 import dev.ipf.whitenoise.android.state.isForwardOwnerSignedIn
+import dev.ipf.whitenoise.android.state.localExpirySeconds
 import dev.ipf.whitenoise.android.state.matchesForwardMediaPayload
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.ui.share.DestinationPickerConfirmButton
@@ -201,7 +203,10 @@ private fun MessageBubbleForwardAvailability.matchesLiveBubblePayload(
             live is ForwardMessagePayload.Media && matchesForwardMediaPayload(live, snapshot)
     }
 
-/** Recomputes bubble forward eligibility from live controller state so pre-recomposition edits cannot confirm. */
+/**
+ * Recomputes bubble forward eligibility from live controller state so pre-recomposition edits cannot confirm. A text
+ * whose record has no deadline from MDK yet, such as a pending send's, takes the deadline its row hides at (#6383).
+ */
 @Suppress("LongParameterList")
 internal fun resolveLiveBubbleForwardPayload(
     controller: ConversationController,
@@ -239,7 +244,7 @@ internal fun resolveLiveBubbleForwardPayload(
             cachedAttachmentIndices = cachedAttachmentIndices,
             retainedLocalOnlyIndices = retainedLocalOnlyIndices,
             nowSeconds = (System.currentTimeMillis() / BUBBLE_FORWARD_MILLIS_PER_SECOND).toULong(),
-        )
+        ).withTextDeadline { controller.localExpirySeconds(liveItem) }
     return (eligibility as? ForwardEligibility.Eligible)?.payload
 }
 

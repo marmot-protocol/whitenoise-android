@@ -58,8 +58,9 @@ internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
  * open conversation's controller can process its own group against the
  * loaded timeline's precise cache keys. Returns null when the sweep
  * failed or no group matched [handledGroupIdHex]. After the engine
- * sweep, even a failed one, it also clears the account's saved forward
- * once a source deadline has passed (#6383).
+ * sweep, even a failed one, and after its outcomes are applied, it also
+ * clears the account's saved forward once a source deadline has passed
+ * (#6383).
  */
 internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     accountRef: String,
@@ -77,11 +78,15 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
             retentionWakes.pruneFailed(accountRef)
             appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
         }.getOrNull()
-    retireExpiredPendingForward(accountRef, nowMillis)
-    if (report == null) return null
+    // The forward cleanup waits on the store lane, so it runs after the prune's notification fence, never before it.
+    if (report == null) {
+        retireExpiredPendingForward(accountRef, nowMillis)
+        return null
+    }
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()
     return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)
+        .also { retireExpiredPendingForward(accountRef, nowMillis) }
 }
 
 /** Clears [accountRef]'s saved forward once a saved source deadline passes, and logs a failure for the next sweep. */
