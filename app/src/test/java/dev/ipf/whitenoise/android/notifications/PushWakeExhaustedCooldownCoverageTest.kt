@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.notifications
 
 import android.app.Application
+import androidx.work.ListenableWorker
 import androidx.work.WorkInfo
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CompletableDeferred
@@ -388,4 +389,74 @@ class PushWakeExhaustedCooldownCoverageTest : PushWakeCooldownTestHarness() {
             assertEquals(1, nativeCatchUps.get())
             assertFalse(store.pushWakeCatchUpPending())
         }
+
+    /**
+     * Interleaving: workers spend all hand-offs while native attempts still remain, so recovery stalls until an unlock
+     * or network return. That lifecycle edge must refill the hand-off counter in `admitPushWakeEpisode`; otherwise the
+     * fresh request it schedules inherits all spent hand-offs and gives up at the run cap if its runs fail before any
+     * native attempt settles (#6391).
+     */
+    @Test
+    fun lifecycleEdgeRefillsSpentHandOffsWhileNativeAttemptsRemain() =
+        runBlocking {
+            assertTrue(store.recordPendingPushWakeCatchUp())
+            assertTrue(store.claimPushWakeAttempt(clock.get()) != null)
+            assertTrue(store.deferPushWakeRetry(clock.get()))
+            assertTrue("backoff keeps the inline drain from settling", store.pushWakeRetryDelay(clock.get()) > 0L)
+            repeat(PUSH_WAKE_MAX_HANDOFFS) {
+                assertEquals(PushWakeHandOff.Rejected, store.handOffPushWake { false })
+            }
+            assertEquals(PUSH_WAKE_MAX_HANDOFFS, store.pushWakeHandOffs())
+            assertEquals(1, store.pushWakeAttempts())
+
+            controller.resumePushWakeEpisodeFromLifecycle()
+            awaitCondition { runtimeStarts.get() == 1 && !controller.isDrainActive() }
+            assertEquals("lifecycle admission must refill spent hand-offs", 0, store.pushWakeHandOffs())
+            assertEquals("lifecycle admission must preserve spent attempts", 1, store.pushWakeAttempts())
+            assertEquals("lifecycle edge must queue durable work", 1, unfinished().size)
+
+            // Simulate the freshly queued request reaching the run cap after transient bootstrap failures without
+            // settling any native attempt: with refilled hand-offs it still hands off cleanly instead of giving up.
+            val handedOff = AtomicInteger()
+            val atCap =
+                executePushWakeWork(
+                    runAttemptCount = PUSH_WAKE_MAX_ATTEMPTS,
+                    loadStore = { store },
+                    recoveryAllowed = { true },
+                    recover = { error("run past cap must not run native work") },
+                    schedule = {
+                        handedOff.incrementAndGet()
+                        true
+                    },
+                    nowMs = clock::get,
+                )
+            assertEquals(ListenableWorker.Result.success(), atCap)
+            assertEquals("fresh request at run cap must still hand off", 1, handedOff.get())
+            assertEquals(1, store.pushWakeHandOffs())
+
+            clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+            runDueWorkAndSettle()
+            assertEquals(1, nativeCatchUps.get())
+            assertFalse(store.pushWakeCatchUpPending())
+        }
+
+    /**
+     * A successor appended behind a request at the run cap drops any stored retry delay even when native attempts
+     * still remain, so WorkManager does not restart the backoff after the capped request exits (#6391).
+     */
+    @Test
+    fun behindCappedSuccessorDropsRedundantBackoffDelayWhileAttemptsRemain() {
+        assertTrue(store.recordPendingPushWakeCatchUp())
+        repeat(PUSH_WAKE_MAX_ATTEMPTS - 1) { attempt ->
+            if (attempt > 0) clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+            assertTrue(store.claimPushWakeAttempt(clock.get()) != null)
+            assertTrue(store.deferPushWakeRetry(clock.get()))
+        }
+        assertEquals(PUSH_WAKE_MAX_ATTEMPTS - 1, store.pushWakeAttempts())
+        val remainingBackoff = store.pushWakeRetryDelay(clock.get())
+        assertTrue("backoff must still be pending", remainingBackoff > 0L)
+
+        assertEquals(0L, pushWakeSuccessorDelayMs(store, emptyList(), clock.get(), behindCapped = true))
+        assertEquals(remainingBackoff, pushWakeSuccessorDelayMs(store, emptyList(), clock.get(), behindCapped = false))
+    }
 }

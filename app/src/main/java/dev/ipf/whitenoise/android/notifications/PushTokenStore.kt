@@ -332,13 +332,14 @@ class PushTokenStore(
         }
 
     /**
-     * Only an external wake/lifecycle edge may reopen a spent episode: after its cooldown at once, during it by
-     * recording the one reopen that cooldown owes (#6391). Internal scheduling never calls this.
+     * Only an external wake/lifecycle edge may reopen a spent episode or refill the workers' hand-off budget: after a
+     * spent episode's cooldown at once, during it by recording the one reopen that cooldown owes (#6391). Internal
+     * scheduling never calls this.
      */
     @SuppressLint("ApplySharedPref")
     internal fun admitPushWakeEpisode(nowMs: Long): Boolean =
         synchronized(LOCK) {
-            if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS) return@synchronized true
+            if (pushWakeAttempts() < PUSH_WAKE_MAX_ATTEMPTS && pushWakeHandOffs() == 0) return@synchronized true
             preferences.edit().also { admitSpentPushWakeEpisodeLocked(it, nowMs) }.commit()
         }
 

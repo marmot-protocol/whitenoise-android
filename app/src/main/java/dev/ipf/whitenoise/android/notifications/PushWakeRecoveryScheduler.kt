@@ -98,12 +98,12 @@ internal object PushWakeRecoveryScheduler {
 }
 
 /**
- * A successor appended while the budget is spent starts as soon as the work ahead of it ends. A running attempt's
- * outcome alone decides whether a cooldown follows, and a success must not leave a newer wake waiting out the cooldown
- * the final attempt pre-set. A request [behindCapped] at the run cap exits whenever WorkManager next runs it, and
- * WorkManager counts an appended delay from that exit, so a stored delay would push the catch-up past the cooldown.
- * A successor that starts during the cooldown queues its own for the time left. Any other successor waits out the
- * stored backoff or cooldown.
+ * A successor appended behind a running spent attempt or a request [behindCapped] at the run cap starts as soon as the
+ * work ahead of it ends. A running final attempt's outcome alone decides whether a cooldown follows, and a success
+ * must not leave a newer wake waiting out the cooldown it pre-set. A request [behindCapped] at the run cap exits
+ * whenever WorkManager next runs it, and WorkManager counts an appended delay from that exit, so a stored delay would
+ * restart the backoff or push the catch-up past the cooldown. A successor that starts before the delay ends queues or
+ * retries for the time left. Any other successor waits out the stored backoff or cooldown.
  */
 internal fun pushWakeSuccessorDelayMs(
     store: PushTokenStore,
@@ -111,7 +111,7 @@ internal fun pushWakeSuccessorDelayMs(
     nowMs: Long,
     behindCapped: Boolean = false,
 ): Long =
-    if ((WorkInfo.State.RUNNING in states || behindCapped) && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS) {
+    if (behindCapped || (WorkInfo.State.RUNNING in states && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS)) {
         0L
     } else {
         store.pushWakeRetryDelay(nowMs)
