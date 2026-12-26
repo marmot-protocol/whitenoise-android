@@ -58,7 +58,6 @@ internal fun ConversationController.retryAttachmentTransfer(
             if (current && canDeliver()) onAccepted()
         },
         onFailure = { failure ->
-            attachmentTransfers.clearPendingCancellation(transferKey)
             val current = appState.attachmentOpens.isCurrentUserAction(token)
             if (current && canDeliver()) {
                 deliverAttachmentRetryFailure(

@@ -126,9 +126,10 @@ internal class AttachmentTransferCoordinator(
     }
 
     /**
-     * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. The retry
-     * superseded any pending Cancel, whose acknowledgement will not arrive, so its claim is dropped. A body verified
-     * while the retry was being admitted stays Available.
+     * Publishes an immediate explicit retry-admission failure when no transfer for [key] can be joined. A pending
+     * Cancel is dropped because the retry superseded it, while an already unconfirmed Cancel stays visible so stale
+     * native progress does not override the explicit failure. A verified local copy (or an in-flight cache hit)
+     * still wins over the refusal.
      */
     fun recordExplicitRetryFailure(
         key: String,
@@ -137,9 +138,11 @@ internal class AttachmentTransferCoordinator(
         synchronized(lock) {
             if (active[key]?.isJoinable() == true) return
             states[key]?.takeUnless { it.value == AttachmentTransferState.Available }?.let { state ->
-                cancellations.remove(key)
-                cancellationFlow(key).value = AttachmentCancellationState.None
-                publishTerminalState(key, state, failureState)
+                if (cancellationFlow(key).value != AttachmentCancellationState.Unconfirmed) {
+                    cancellations.remove(key)
+                    cancellationFlow(key).value = AttachmentCancellationState.None
+                }
+                publishCancelOrRetryState(key, state, failureState)
                 retireStateIfUnused(key)
             }
         }
@@ -374,7 +377,11 @@ internal class AttachmentTransferCoordinator(
                             } else {
                                 AttachmentCancellationState.Unconfirmed
                             }
-                        publishCancelAcknowledgement(key, state, confirmed)
+                        publishCancelOrRetryState(
+                            key,
+                            state,
+                            if (confirmed) AttachmentTransferState.Cancelled else AttachmentTransferState.Failed,
+                        )
                     }
                     if (confirmed) cancellations.remove(key)
                 }
@@ -480,13 +487,12 @@ internal class AttachmentTransferCoordinator(
         return states[key]?.takeUnless { active[key]?.isJoinable() == true || superseded || staleMiss }
     }
 
-    /** Publishes a Cancel answer without advancing the terminal fence, so an in-flight cache hit can still land. */
-    private fun publishCancelAcknowledgement(
+    /** Publishes a Cancel or retry-refusal state without advancing the terminal fence, so verified cache hits land. */
+    private fun publishCancelOrRetryState(
         key: String,
         state: MutableStateFlow<AttachmentTransferState>,
-        confirmed: Boolean,
+        value: AttachmentTransferState,
     ) {
-        val value = if (confirmed) AttachmentTransferState.Cancelled else AttachmentTransferState.Failed
         state.value = value
         policyBlocks.updateForTerminalState(key, value, null, "")
         ackLifetime(key).advance()

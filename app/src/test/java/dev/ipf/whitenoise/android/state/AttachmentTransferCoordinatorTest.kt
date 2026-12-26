@@ -624,7 +624,7 @@ class AttachmentTransferCoordinatorTest {
             }
         }
 
-    /** Leaving and returning after a settled Cancel rejection retires the stale Unconfirmed claim. */
+    /** Leaving and returning after an unconfirmed Cancel retires it even while the cancelled transfer unwinds. */
     @Test
     fun settledCancelFailureRetiresWhenTheCardLeaves() =
         withCoordinator { coordinator ->
@@ -632,12 +632,58 @@ class AttachmentTransferCoordinatorTest {
             val unwinding = unwindingTransfer(coordinator)
             val acknowledge = coordinator.cancel("file")
             acknowledge(false)
-            unwinding.finish()
             coordinator.releaseState("file")
 
             val state = coordinator.acquireState("file", initiallyAvailable = false)
             assertEquals(AttachmentCancellationState.None, coordinator.cancellationState("file").value)
             assertEquals(AttachmentTransferState.Resolving, state.value)
+            unwinding.finish()
+        }
+
+    /** Refusing Retry after an unconfirmed Cancel keeps Unconfirmed so stale native progress cannot hide Retry. */
+    @Test
+    fun refusedRetryAfterUnconfirmedCancelKeepsUnconfirmedOverStaleNativeProgress() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            acknowledge(false)
+            coordinator.recordExplicitRetryFailure("file", AttachmentTransferState.Failed)
+
+            assertEquals(AttachmentCancellationState.Unconfirmed, coordinator.cancellationState("file").value)
+            val staleNative =
+                NativeAttachmentProgress(
+                    phase = dev.ipf.marmotkit.AttachmentTransferStateFfi.DOWNLOADING,
+                    attempt = 1u,
+                    received = 10u,
+                    total = 100u,
+                    retryAt = null,
+                    reference = null,
+                )
+            assertEquals(
+                AttachmentTransferState.Failed,
+                attachmentFilePresentationState(state.value, staleNative, coordinator.cancellationState("file").value),
+            )
+            unwinding.finish()
+        }
+
+    /** A verified cache hit started before a refused Retry still promotes to Available after unwind. */
+    @Test
+    fun verifiedCacheHitSurvivesExplicitRetryRefusalWhileUnwinding() =
+        withCoordinator { coordinator ->
+            val state = coordinator.acquireState("file", initiallyAvailable = false)
+            val unwinding = unwindingTransfer(coordinator)
+            val acknowledge = coordinator.cancel("file")
+            acknowledge(true)
+
+            val probe = CompletableDeferred<Boolean>()
+            val refresh = async(start = CoroutineStart.UNDISPATCHED) { coordinator.refresh("file") { probe.await() } }
+            coordinator.recordExplicitRetryFailure("file", AttachmentTransferState.Failed)
+            unwinding.finish()
+
+            probe.complete(true)
+            refresh.await()
+            assertEquals(AttachmentTransferState.Available, state.value)
         }
 
     /** A verified cache hit started before Cancel still promotes to Available while a miss stays fenced. */
