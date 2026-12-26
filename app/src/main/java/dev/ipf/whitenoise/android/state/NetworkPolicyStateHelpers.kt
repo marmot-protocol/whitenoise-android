@@ -3,6 +3,26 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.NetworkModeFfi
 import dev.ipf.marmotkit.NetworkPolicyFfi
 import dev.ipf.marmotkit.NetworkStatusFfi
+import dev.ipf.whitenoise.android.core.parseNumericProxyEndpoint
+
+/** Canonicalizes a numeric proxy endpoint so equivalent spellings like `127.0.0.1:01080` match `127.0.0.1:1080`. */
+private fun canonicalNumericEndpoint(endpoint: String?): String? =
+    parseNumericProxyEndpoint(endpoint)?.let { (host, port) ->
+        if (':' in host) "[$host]:$port" else "$host:$port"
+    }
+
+/** Returns true when two endpoint strings denote the same numeric proxy address and port. */
+private fun sameProxyEndpoint(
+    first: String?,
+    second: String?,
+): Boolean {
+    val a = first?.trim().orEmpty()
+    val b = second?.trim().orEmpty()
+    if (a.isEmpty() || b.isEmpty()) return a == b
+    val canonA = canonicalNumericEndpoint(a)
+    val canonB = canonicalNumericEndpoint(b)
+    return if (canonA != null && canonB != null) canonA == canonB else a == b
+}
 
 /** Returns true when [status] matches the unauthenticated Tor (Orbot) preset on 127.0.0.1:9050. */
 internal fun isOrbotPresetStatus(status: NetworkStatusFfi): Boolean =
@@ -19,7 +39,7 @@ internal fun hasCustomSocks5Changes(
     hasNewCredentials: Boolean,
 ): Boolean {
     val endpointOrModeChanged =
-        baseline.mode != NetworkModeFfi.REQUIRED || baseline.proxyEndpoint != trimmedEndpoint
+        baseline.mode != NetworkModeFfi.REQUIRED || !sameProxyEndpoint(baseline.proxyEndpoint, trimmedEndpoint)
     return endpointOrModeChanged || baseline.torEgress != customTorEgress || hasNewCredentials
 }
 
@@ -56,7 +76,7 @@ internal fun NetworkProxyUiState.needsSavedCredentialReentry(
         savedAuthenticated &&
         !removeSavedCredentials &&
         !savedEndpoint.isNullOrBlank() &&
-        customEndpoint.trim() == savedEndpoint &&
+        sameProxyEndpoint(customEndpoint, savedEndpoint) &&
         username.isEmpty() &&
         password.isEmpty()
 }

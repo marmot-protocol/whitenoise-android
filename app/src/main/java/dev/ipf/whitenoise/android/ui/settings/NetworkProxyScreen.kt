@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.state.NetworkProxyUiState
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hasUnsavedChanges
 import dev.ipf.whitenoise.android.state.networkPolicyGateway
+import dev.ipf.whitenoise.android.ui.common.SecureSecretSurface
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.clearSecretText
 import kotlinx.coroutines.launch
@@ -100,6 +101,10 @@ internal fun NetworkProxyScreenContent(
         scope.launch {
             val saved = controller.save(endpointText, usernameText, passwordText)
             if (saved) {
+                val canonical = controller.uiState.savedStatus?.proxyEndpoint
+                if (!canonical.isNullOrBlank() && endpointField.text.toString() != canonical) {
+                    endpointField.setTextAndPlaceCursorAtEnd(canonical)
+                }
                 lastObservedInputs = Triple(endpointField.text.toString(), "", "")
                 usernameField.clearSecretText()
                 passwordField.clearSecretText()
@@ -172,6 +177,7 @@ private fun NetworkProxyScreenEffects(
     onInputsObserved: (Triple<String, String, String>) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    if (state.selectedOption == NetworkProxyOption.CustomSocks5) SecureSecretSurface()
     if (handleSystemBack) {
         BackHandler { if (!state.restarting) onBack() }
     } else {

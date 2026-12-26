@@ -174,7 +174,7 @@ class NetworkPolicyFfiIntegrationTest {
         }
     }
 
-    /** Verifies MDK negotiates RFC 1929 SOCKS5 auth on Android ART and Android fails closed on saved auth status. */
+    /** Verifies MDK negotiates RFC 1929 SOCKS5 auth, rejects wrong credentials, and fails Android closed. */
     @Test
     fun packagedMdkAuthenticatesAgainstLoopbackSocks5AndRejectsWrongCredentials() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -185,45 +185,30 @@ class NetworkPolicyFfiIntegrationTest {
         val executor = Executors.newSingleThreadExecutor()
         val observedUser = AtomicReference<String?>(null)
         val observedPass = AtomicReference<String?>(null)
-        val connectReachedAfterAuth = AtomicBoolean(false)
+        val validConnectReached = AtomicBoolean(false)
+        val wrongConnectReached = AtomicBoolean(false)
         val serverTask =
             executor.submit {
-                serveAuthenticatedSocks5(
-                    server = server,
-                    expectedUser = "proxyuser",
-                    expectedPass = "proxypassword",
-                    observedUser = observedUser,
-                    observedPass = observedPass,
-                    connectReachedAfterAuth = connectReachedAfterAuth,
-                )
+                serveAuthenticatedSocks5(server, observedUser, observedPass, validConnectReached)
+                serveAuthenticatedSocks5(server, AtomicReference(), AtomicReference(), wrongConnectReached)
             }
         try {
-            val validPolicy =
-                NetworkPolicyFfi(
-                    mode = NetworkModeFfi.REQUIRED,
-                    proxyEndpoint = "127.0.0.1:${server.localPort}",
-                    username = "proxyuser",
-                    password = "proxypassword",
-                    torEgress = false,
-                )
+            val endpoint = "127.0.0.1:${server.localPort}"
+            val validPolicy = NetworkPolicyFfi(NetworkModeFfi.REQUIRED, endpoint, "proxyuser", "proxypassword", false)
             checkNetworkPolicy(validPolicy)
+            val wrongOutcome = checkNetworkPolicy(validPolicy.copy(password = "wrongpass"))
             serverTask.get(10, TimeUnit.SECONDS)
             assertEquals("proxyuser", observedUser.get())
             assertEquals("proxypassword", observedPass.get())
-            assertTrue(connectReachedAfterAuth.get())
-
+            assertTrue(validConnectReached.get())
+            assertFalse(wrongConnectReached.get())
+            assertTrue(wrongOutcome != NetworkCheckOutcomeFfi.TOR && wrongOutcome != NetworkCheckOutcomeFfi.NOT_TOR)
             setNetworkPolicy(rootDir.absolutePath, keychainService, validPolicy)
-            val saved = checkNotNull(loadNetworkPolicy(rootDir.absolutePath))
-            val route = saved.toAppNetworkRoute()
+            val route = checkNotNull(loadNetworkPolicy(rootDir.absolutePath)).toAppNetworkRoute()
             assertTrue(route is AppNetworkRoute.FailClosed && route.allowsMdkRelayTraffic)
         } finally {
-            runCatching {
-                setNetworkPolicy(
-                    rootDir.absolutePath,
-                    keychainService,
-                    NetworkPolicyFfi(NetworkModeFfi.OFF, "", "", "", false),
-                )
-            }
+            val off = NetworkPolicyFfi(NetworkModeFfi.OFF, "", "", "", false)
+            runCatching { setNetworkPolicy(rootDir.absolutePath, keychainService, off) }
             runCatching { server.close() }
             executor.shutdownNow()
             rootDir.deleteRecursively()
@@ -233,11 +218,11 @@ class NetworkPolicyFfiIntegrationTest {
     /** Accepts one RFC 1929 SOCKS5 client handshake, records credentials, and verifies CONNECT arrives after auth. */
     private fun serveAuthenticatedSocks5(
         server: ServerSocket,
-        expectedUser: String,
-        expectedPass: String,
         observedUser: AtomicReference<String?>,
         observedPass: AtomicReference<String?>,
         connectReachedAfterAuth: AtomicBoolean,
+        expectedUser: String = "proxyuser",
+        expectedPass: String = "proxypassword",
     ) {
         server.accept().use { client ->
             client.soTimeout = 5_000

@@ -347,6 +347,24 @@ class NetworkPolicyControllerTest {
             assertTrue(controller.uiState.restartRequired)
         }
 
+    /** Treats equivalent endpoint spellings as the same saved proxy so a second save cannot erase credentials. */
+    @Test fun equivalentEndpointSpellingDoesNotBypassCredentialReentry() =
+        runBlocking {
+            val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+            val gateway = FakeNetworkPolicyGateway(installed = direct, saved = direct)
+            val controller = NetworkPolicyController(gateway)
+            controller.load()
+            controller.selectOption(NetworkProxyOption.CustomSocks5)
+
+            assertTrue(controller.save("127.0.0.1:01080", "alice", "secret"))
+            assertEquals("127.0.0.1:1080", controller.uiState.savedStatus?.proxyEndpoint)
+            assertFalse(controller.uiState.hasUnsavedChanges("127.0.0.1:01080", "", ""))
+
+            assertFalse(controller.save("127.0.0.1:01080", "", ""))
+            assertEquals(R.string.network_proxy_error_reenter_credentials, controller.uiState.saveErrorRes)
+            assertEquals("alice", gateway.lastSavedPolicy?.username)
+        }
+
     /** Allows probing a new unauthenticated proxy endpoint even when the saved proxy uses credentials. */
     @Test fun testConnectionOnDifferentUnauthenticatedEndpointSucceedsWhenSavedIsAuthenticated() =
         runBlocking {

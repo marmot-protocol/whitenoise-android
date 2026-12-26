@@ -1,11 +1,15 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.Manifest
+import android.app.Activity
 import android.app.Application
+import android.view.WindowManager
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -54,6 +58,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 
@@ -462,6 +467,78 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
             "Expected proxy button right (${proxyBounds.right}) <= maxRight ($maxRightPx)",
             proxyBounds.right <= maxRightPx + 0.5f,
         )
+    }
+
+    /** Verifies Custom SOCKS5 enables FLAG_SECURE to prevent screen capture during credential entry. */
+    @Test fun customSocks5EnablesWindowFlagSecureDuringCredentialEntry() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = direct, saved = direct, orbotInstalled = false),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = direct,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                    ),
+            )
+        var hostActivity: Activity? = null
+        composeRule.setContent {
+            hostActivity = LocalContext.current as? Activity
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        val flags = checkNotNull(hostActivity).window.attributes.flags
+        org.junit.Assert.assertTrue(
+            "Expected FLAG_SECURE while Custom SOCKS5 credentials form is shown",
+            (flags and WindowManager.LayoutParams.FLAG_SECURE) != 0,
+        )
+    }
+
+    /** Verifies Push notifications remains selectable when notification permission is granted and proxy is active. */
+    @Test fun pushDeliveryRemainsEnabledWithProxyHintWhenNotificationPermissionGranted() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val pushSettings = NotificationSettingsFfi("account", "11".repeat(32), true, nativePushEnabled = true)
+        val fakeMarmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "notificationSettings" -> pushSettings
+                    "toString" -> "PushEnabledFakeMarmot"
+                    else -> null
+                }
+            } as MarmotInterface
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { "11".repeat(32) },
+                accounts = emptyList(),
+                activeAccountRef = "account",
+                initialMarmotRuntime = AppMarmotRuntime("/tmp/push-enabled", fakeMarmot),
+                nativePushCapabilityResolver = { NativePushCapability.Available },
+            )
+        state.notificationDelivery.nativePushCapabilityCache.capability = NativePushCapability.Available
+        state.notificationDelivery.backgroundConnectionEnabled = false
+        state.notificationDelivery.localNotificationSettings = pushSettings
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NotificationDeliveryScreen(
+                    appState = state,
+                    onBack = {},
+                    proxyActiveOverride = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notification-delivery.fcm").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("notification-delivery.proxy-hint").performScrollTo().assertIsDisplayed()
     }
 
     /** Verifies a disappearing-timer write captured for one profile does not overwrite another after a switch. */
