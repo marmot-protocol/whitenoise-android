@@ -48,12 +48,15 @@ internal suspend fun ConversationController.runForegroundDisappearingMessageSwee
                 val dismissal =
                     appState.localNotificationPresenter.retirement
                         .captureConversationDismissal(account, group.groupIdHex, endsWaits = false)
-                val outcome = appState.runRetentionSweep(account, nowMillis, handledGroupIdHex = group.groupIdHex)
-                if (outcome != null) {
-                    evictExpiredMediaCaches(account, outcome.mediaCiphertextSha256.toSet())
-                    if (outcome.prunedMessages > 0uL && dismissal != null) {
-                        appState.removePrunedNotificationContent(dismissal, clockMillis)
-                    }
+                val outcome =
+                    appState.runRetentionSweep(
+                        account,
+                        nowMillis,
+                        handledGroupIdHex = group.groupIdHex,
+                        onHandledMediaEviction = { evictExpiredMediaCaches(account, it.mediaCiphertextSha256.toSet()) },
+                    )
+                if (outcome != null && outcome.prunedMessages > 0uL && dismissal != null) {
+                    appState.removePrunedNotificationContent(dismissal, clockMillis)
                 }
             }
             // A chat closed while its sweep finished is not republished.

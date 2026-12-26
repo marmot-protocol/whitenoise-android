@@ -50,8 +50,7 @@ internal fun MarmotInterface.lookupTimelineRowById(
         return TimelineRowLookup.Absent
     }
     return try {
-        val row = steppedTimelineRow(account, groupIdHex, messageIdHex)
-        if (row != null) TimelineRowLookup.Found(row) else TimelineRowLookup.Absent
+        steppedTimelineRow(account, groupIdHex, messageIdHex)
     } catch (_: MarmotKitException.Runtime) {
         TimelineRowLookup.Ambiguous
     }
@@ -79,7 +78,7 @@ private fun MarmotInterface.steppedTimelineRow(
     account: String,
     groupIdHex: String,
     messageIdHex: String,
-): TimelineMessageRecordFfi? {
+): TimelineRowLookup {
     /** The single row next to [cursor] in this group, or the newest row when [cursor] is null. */
     fun adjacent(cursor: TimelineCursor?): TimelineMessageRecordFfi? {
         val query =
@@ -105,7 +104,11 @@ private fun MarmotInterface.steppedTimelineRow(
             val next = adjacent(TimelineCursor.After(messageIdHex))
             adjacent(next?.let { TimelineCursor.Before(it.messageIdHex) })
         }
-    return row?.takeIf { it.messageIdHex.equals(messageIdHex, ignoreCase = true) }
+    return when {
+        row == null -> TimelineRowLookup.Absent
+        row.messageIdHex.equals(messageIdHex, ignoreCase = true) -> TimelineRowLookup.Found(row)
+        else -> TimelineRowLookup.Ambiguous
+    }
 }
 
 private sealed interface TimelineCursor {

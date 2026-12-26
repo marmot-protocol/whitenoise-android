@@ -14,7 +14,7 @@
       {
         "surface": "Pruned groups drop removed messages from their notifications and evict expired decrypted media",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateRetentionSweep.kt",
-        "anchor": "private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(",
+        "anchor": "internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(",
         "test_ids": [
           "GRP-017"
         ]

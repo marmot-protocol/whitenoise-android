@@ -48,6 +48,7 @@ internal data class ConversationDismissalRequest(
     val groupIdHex: String,
     val cutoffMs: Long,
     val sparesMessageCards: Boolean = false,
+    val onlyKeys: Set<NotificationDismissalKey>? = null,
 )
 
 /**
@@ -156,15 +157,20 @@ internal class ConversationNotificationRetirement(
         val outcomes = linkedMapOf<NotificationDismissalKey, ConversationCardDismissalOutcome>()
         val deterministicKeys =
             conversationDismissalKeys(accountRef, groupIdHex)
-                .filterNot { request.sparesMessageCards && it.listsMessages }
+                .filter { key ->
+                    val targeted = request.onlyKeys
+                    if (targeted != null) key in targeted else !(request.sparesMessageCards && key.listsMessages)
+                }
         deterministicKeys.forEach { key -> outcomes[key] = dismissDeterministicCard(compat, key, initial, cutoffMs) }
-        initial
-            ?.asSequence()
-            ?.filter { dismissalTime(it) <= cutoffMs && it.matchesInvite(accountRef, groupIdHex) }
-            ?.forEach { invite ->
-                val key = NotificationDismissalKey(invite.tag.orEmpty(), invite.id)
-                outcomes[key] = dismissInviteCard(platform, compat, invite, accountRef, groupIdHex, cutoffMs)
-            }
+        if (request.onlyKeys == null) {
+            initial
+                ?.asSequence()
+                ?.filter { dismissalTime(it) <= cutoffMs && it.matchesInvite(accountRef, groupIdHex) }
+                ?.forEach { invite ->
+                    val key = NotificationDismissalKey(invite.tag.orEmpty(), invite.id)
+                    outcomes[key] = dismissInviteCard(platform, compat, invite, accountRef, groupIdHex, cutoffMs)
+                }
+        }
         val remaining = platform?.let(publisher::readActiveNotifications)
         if (remaining == null) {
             inspectionFailed = true
@@ -174,7 +180,7 @@ internal class ConversationNotificationRetirement(
                 .filter { sbn ->
                     val matchesCard =
                         deterministicKeys.any { it.tag == sbn.tag && it.id == sbn.id } ||
-                            sbn.matchesInvite(accountRef, groupIdHex)
+                            (request.onlyKeys == null && sbn.matchesInvite(accountRef, groupIdHex))
                     dismissalTime(sbn) <= cutoffMs && matchesCard
                 }.forEach {
                     val key = NotificationDismissalKey(it.tag.orEmpty(), it.id)

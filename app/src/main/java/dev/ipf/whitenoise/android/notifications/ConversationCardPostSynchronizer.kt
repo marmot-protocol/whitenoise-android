@@ -298,15 +298,16 @@ internal object ConversationCardPostedRegistry {
     /** Opaque identity for one accepted Android payload, independent of dismissal generation and age. */
     fun newPayloadRevision(): String = processRevisionPrefix + UUID.randomUUID()
 
-    /** A copied payload may rewrite only the exact accepted revision, including after a silent cleanup. */
+    /** A copied payload may rewrite only the exact accepted revision, or a shed rewrite's superseded tray revision. */
     fun isCurrentPayload(
         tag: String,
         id: Int,
         revision: String?,
+        allowSuperseded: Boolean = false,
     ): Boolean =
         synchronized(lock) {
             val snapshot = postedCards[NotificationCardKey(tag, id)]?.payload
-            snapshot?.let { it.revision == revision }
+            snapshot?.let { it.revision == revision || (allowSuperseded && it.supersedesRevision == revision) }
                 ?: allowsUntrackedCardRevision(untrackedPreviousProcessAllowed, processRevisionPrefix, revision)
         }
 
@@ -342,26 +343,6 @@ internal object ConversationCardPostedRegistry {
                 postedCards.size < CAPACITY ||
                 postedCards.values.any { !it.cancellationPending }
         }
-
-    /** Runs [block] for [tag]/[id] and restores the prior payload snapshot when it returns false. */
-    fun runRewritingPayload(
-        tag: String,
-        id: Int,
-        block: () -> Boolean,
-    ): Boolean {
-        val key = NotificationCardKey(tag, id)
-        val previous = synchronized(lock) { postedCards[key]?.payload }
-        if (block()) return true
-        synchronized(lock) {
-            val current = postedCards[key] ?: return false
-            if (previous == null) {
-                postedCards.remove(key)
-            } else {
-                postedCards[key] = current.copy(payload = previous)
-            }
-        }
-        return false
-    }
 
     /** Records an app-side write at its dismissal age so an immediate cleanup can still find it. */
     fun markPosted(
@@ -454,6 +435,7 @@ internal object ConversationCardPostedRegistry {
     data class PayloadSnapshot(
         val revision: String,
         val entryIds: Set<String>,
+        val supersedesRevision: String? = null,
     )
 }
 

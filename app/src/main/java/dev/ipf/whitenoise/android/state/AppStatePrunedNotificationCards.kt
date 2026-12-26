@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.notifications.ConversationDismissalRequest
+import dev.ipf.whitenoise.android.notifications.PrunedCardsCheckResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -21,8 +22,10 @@ internal suspend fun WhiteNoiseAppState.removePrunedNotificationContent(
     clockMillis: () -> Long = System::currentTimeMillis,
 ) {
     dismissCardsAfterSweep(request.copy(sparesMessageCards = true))
-    val checked = runCatchingCancellable { removePrunedMessages(request, clockMillis) }.getOrDefault(false)
-    if (checked) return
+    val result =
+        runCatchingCancellable { removePrunedMessages(request, clockMillis) }
+            .getOrDefault(PrunedCardsCheckResult(trayUnreadable = true))
+    if (result.succeeded) return
     // A card written while the sweep ran can be newer than the boundary and still show pruned text, so take a new one.
     val now =
         localNotificationPresenter.retirement
@@ -32,7 +35,13 @@ internal suspend fun WhiteNoiseAppState.removePrunedNotificationContent(
                 endsWaits = false,
                 checkedBySweep = false,
             )
-    dismissCardsAfterSweep(now ?: request)
+    val fallback =
+        if (!result.trayUnreadable && result.failedKeys.isNotEmpty()) {
+            (now ?: request).copy(onlyKeys = result.failedKeys)
+        } else {
+            now ?: request
+        }
+    dismissCardsAfterSweep(fallback)
 }
 
 /** Cancels the cards [request] covers, logging a failure instead of stopping the sweep's remaining cleanup. */
@@ -53,30 +62,30 @@ private suspend fun WhiteNoiseAppState.dismissCardsAfterSweep(request: Conversat
 private suspend fun WhiteNoiseAppState.removePrunedMessages(
     request: ConversationDismissalRequest,
     clockMillis: () -> Long,
-): Boolean =
+): PrunedCardsCheckResult =
     withContext(notificationCardCancellationDispatcher) {
         val shownUntilSeconds = HashMap<String, ULong>()
         val rowReads = HashMap<String, Int>()
         val unlistedPasses = HashMap<String, Int>()
         var failedReconcilePasses = 0
         var pass = 0
-        var checked = false
+        var lastResult = PrunedCardsCheckResult(trayUnreadable = true)
         var waits = false
         while (pass < MAX_PRUNED_CARD_TOTAL_PASSES) {
             if (pass++ > 0) delay(PRUNED_CARD_RETRY_MILLIS)
             readPendingCardMessages(request, shownUntilSeconds, rowReads)
             val nowSeconds = (clockMillis() / MILLIS_PER_SECOND).toULong()
             val outcome = reconcilePrunedCardsPass(request, nowSeconds, shownUntilSeconds, rowReads, unlistedPasses)
-            checked = outcome.checked
+            lastResult = outcome.result
             waits = outcome.waits
-            if (!waits && !checked) failedReconcilePasses += 1
-            if (!waits && (checked || failedReconcilePasses >= PRUNED_CARD_PASSES)) break
+            if (!waits && !lastResult.succeeded) failedReconcilePasses += 1
+            if (!waits && (lastResult.succeeded || failedReconcilePasses >= PRUNED_CARD_PASSES)) break
         }
-        !waits && checked
+        if (waits) PrunedCardsCheckResult(trayUnreadable = true) else lastResult
     }
 
 private data class PrunedCardPassOutcome(
-    val checked: Boolean,
+    val result: PrunedCardsCheckResult,
     val waits: Boolean,
 )
 
@@ -89,7 +98,7 @@ private suspend fun WhiteNoiseAppState.reconcilePrunedCardsPass(
     unlistedPasses: MutableMap<String, Int>,
 ): PrunedCardPassOutcome {
     var waits = false
-    val checked =
+    val result =
         localNotificationPresenter.reconciler.removePrunedMessages(
             request,
             cancelsUnlistedCard = { generation ->
@@ -104,7 +113,7 @@ private suspend fun WhiteNoiseAppState.reconcilePrunedCardsPass(
                 isReadAgain
             }
         }
-    return PrunedCardPassOutcome(checked, waits)
+    return PrunedCardPassOutcome(result, waits)
 }
 
 /** Reads every unresolved message id on the conversation's message cards that still has read attempts left. */

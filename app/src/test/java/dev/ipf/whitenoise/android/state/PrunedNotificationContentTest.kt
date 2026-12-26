@@ -323,11 +323,17 @@ internal class PrunedNotificationContentTest : NotificationCandidateRetryTestBas
             val request = ConversationDismissalRequest(ACCOUNT_REF, GROUP_ID, System.currentTimeMillis())
             val unreadable =
                 LocalNotificationPresenter(context, activeNotificationsProvider = { error("no tray") })
-            assertFalse(unreadable.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { true }) { true })
+            assertFalse(
+                unreadable.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { true }) { true }.succeeded,
+            )
             val unlisted = LocalNotificationPresenter(context, activeNotificationsProvider = { emptyArray() })
-            assertFalse(unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { false }) { true })
+            assertFalse(
+                unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { false }) { true }.succeeded,
+            )
             assertTrue("the first pass must not cancel it", cardActive())
-            assertTrue(unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { true }) { true })
+            assertTrue(
+                unlisted.reconciler.removePrunedMessages(request, cancelsUnlistedCard = { true }) { true }.succeeded,
+            )
             assertFalse(cardActive())
         }
 
