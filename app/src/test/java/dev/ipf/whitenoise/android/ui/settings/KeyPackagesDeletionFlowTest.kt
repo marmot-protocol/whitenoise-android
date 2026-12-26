@@ -221,6 +221,70 @@ class KeyPackagesDeletionFlowTest {
         composeRule.runOnIdle { assertEquals(target.eventIdHex, deletedEventId) }
     }
 
+    /** Replacing a slot's published event during refresh closes an open overflow menu instead of retargeting it. */
+    @Test fun refreshRotatingSlotEventClosesOpenDeleteMenu() {
+        val initial = relayPackage()
+        val replacement = initial.copy(eventIdHex = "cd".repeat(32), keyPackageRefHex = "56".repeat(32))
+        var inventory = listOf(initial)
+        var status = slotStatusFor(initial)
+        val refreshGate = CompletableDeferred<Unit>()
+        val loads = AtomicInteger()
+        val statusLoads = AtomicInteger()
+        var deletedEventId: String? = null
+        render(
+            load = {
+                if (loads.incrementAndGet() == 2) refreshGate.await()
+                inventory
+            },
+            delete = { _, eventId, _ ->
+                deletedEventId = eventId
+                true
+            },
+            loadDeviceSecurityStatus = {
+                if (statusLoads.incrementAndGet() == 2) refreshGate.await()
+                status
+            },
+        )
+        waitForLoads(1, loads)
+        waitForLoads(1, statusLoads)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.refresh)).performClick()
+        waitForLoads(2, loads)
+
+        composeRule.onNodeWithTag("key_packages.slot.0020.more").performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.delete_key_package)).assertIsDisplayed()
+
+        inventory = listOf(replacement)
+        status = slotStatusFor(replacement)
+        refreshGate.complete(Unit)
+        val deleteDescription = context.getString(R.string.delete_key_package)
+        awaitOnMain {
+            composeRule.onAllNodesWithContentDescription(deleteDescription).fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithTag("key_packages.slot.0020.more").assertExists()
+        composeRule.onNodeWithText(IdentityFormatter.short(replacement.eventIdHex)).assertExists()
+        composeRule.onNodeWithContentDescription(deleteDescription).assertDoesNotExist()
+        assertEquals(null, deletedEventId)
+    }
+
+    private fun slotStatusFor(record: AccountKeyPackageFfi) =
+        DeviceSecurityStatusFfi(
+            deviceGroup = null,
+            accountPqKeyHashHex = "ee".repeat(32),
+            keyPackageSlots =
+                listOf(
+                    KeyPackageSlotStatusFfi(
+                        ciphersuite = 0x0020u,
+                        primary = false,
+                        slotIdHex = record.keyPackageId,
+                        published = true,
+                        eventIdHex = record.eventIdHex,
+                        publishedAt = record.publishedAt,
+                        replacementPending = false,
+                        accountPqKeyHashHex = "ee".repeat(32),
+                    ),
+                ),
+        )
+
     /** A failed security-status refresh clears stale slot cards and surfaces the partial-refresh notice. */
     @Test fun failedSecurityStatusRefreshClearsStaleSlotsAndShowsPartialRefreshError() {
         val initial = relayPackage()

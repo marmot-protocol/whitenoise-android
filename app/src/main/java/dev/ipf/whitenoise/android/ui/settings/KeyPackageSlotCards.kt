@@ -220,6 +220,7 @@ internal fun CurrentKeyPackageSlotCard(
                             if (deletableRecord != null) {
                                 KeyPackageSlotOverflowMenu(
                                     moreTag = "$slotTag.more",
+                                    targetEventId = deletableRecord.eventIdHex,
                                     deleteLabel = deleteLabel,
                                     actionsEnabled = actionsEnabled,
                                     onDelete = { onDelete(deletableRecord) },
@@ -239,11 +240,12 @@ internal fun CurrentKeyPackageSlotCard(
 @Composable
 private fun KeyPackageSlotOverflowMenu(
     moreTag: String,
+    targetEventId: String,
     deleteLabel: String,
     actionsEnabled: Boolean,
     onDelete: () -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember(targetEventId) { mutableStateOf(false) }
     Box {
         IconButton(
             onClick = { expanded = true },
