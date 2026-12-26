@@ -1,0 +1,50 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
+
+/**
+ * Whether [accountRef]'s [folderId] folder must read every chat rather than the bounded recent windows. A sort other
+ * than Recent orders every chat it holds. A folder MarmotKit cannot query natively — it tests people or an advanced
+ * title, or exceeds the query limits — can only filter the rows the app holds, and the bounded windows hold at most
+ * 200 of them and move on only from a visible row, so its older chats would never load (#6387). MarmotKit's own
+ * people query (marmot-protocol/mdk#2983) removes the need for People folders.
+ *
+ * A folder that waits only for pending sends to hydrate is judged as hydrated, so selecting it does not switch the
+ * list's source twice while an account binds.
+ */
+internal fun ChatFolderPreferences.folderNeedsCompleteChatList(
+    accountRef: String,
+    folderId: String,
+    accountFacts: SmartFolderAccountFacts = SmartFolderAccountFacts.UNKNOWN,
+): Boolean {
+    val folder = foldersFor(accountRef).firstOrNull { it.id == folderId } ?: return false
+    if (folder.sort != ChatFolderSort.RECENT) return true
+    val facts = accountFacts.takeIf { it.pendingSendGroupIds != null } ?: SmartFolderAccountFacts.of(emptyList())
+    return folderQuery(accountRef, folderId, facts) == null
+}
+
+/**
+ * [accountRef]'s folders that can only filter the rows the app holds, because MarmotKit has no native query for them:
+ * their loaded-row matches are every match only while [ChatsController.heldRowsPartial] is false.
+ */
+internal fun ChatFolderPreferences.loadedRowFolderIds(
+    accountRef: String,
+    accountFacts: SmartFolderAccountFacts,
+): Set<String> =
+    foldersFor(accountRef).mapNotNullTo(HashSet()) { folder ->
+        folder.id.takeIf { folderQuery(accountRef, folder.id, accountFacts) == null }
+    }
+
+/**
+ * Whether the rows this controller last presented may be missing chats: a window of the set they came from stops short
+ * of either end. Read from [ChatsController.presentedChatListFrame], snapshot state published with the rows, so a
+ * reader recomposes when a different window set's rows reach the list, and a loaded-row folder keeps waiting through
+ * a source switch until the complete list's rows are shown. Nothing is partial before the first presentation, when
+ * the list shows its own startup loading state.
+ */
+internal fun ChatsController.heldRowsPartial(): Boolean {
+    val windows = presentedChatListFrame?.windows ?: return false
+    return CHAT_LIST_WINDOW_VIEWS
+        .mapNotNull { view -> windows.installed(view) }
+        .any { snapshot -> snapshot.hasMoreBefore || snapshot.hasMoreAfter }
+}

@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.share.activeAccountInvite
 import dev.ipf.whitenoise.android.share.shareAppInvite
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.heldRowsPartial
 import dev.ipf.whitenoise.android.state.isJoiningChats
 import dev.ipf.whitenoise.android.ui.common.StateAction
 import dev.ipf.whitenoise.android.ui.common.StatePage
@@ -27,6 +28,17 @@ import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 import dev.ipf.whitenoise.android.ui.devices.linkChatProgressText
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+/**
+ * Whether the selected folder, which only filters the rows [controller] holds, shows loading rather than "no chats":
+ * those rows may still be missing its chats while the complete list it asked for loads (#6387). Unread-only and
+ * search answer from their own reads ([ownRead]), and a load failure keeps its own error and Retry.
+ */
+internal fun loadedRowFolderPending(
+    ownRead: Boolean,
+    loadFailed: Boolean,
+    controller: ChatsController,
+): Boolean = !ownRead && !loadFailed && controller.heldRowsPartial()
 
 /** Empty filtering remains specific to query, unread folder, or the selected folder's contents. */
 @Composable

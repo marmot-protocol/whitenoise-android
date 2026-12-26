@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
@@ -10,11 +11,18 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatFolderSource
+import dev.ipf.whitenoise.android.state.heldRowsPartial
+import dev.ipf.whitenoise.android.state.loadedRowFolderIds
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
+import kotlinx.coroutines.flow.update
 import java.util.Locale
 
-/** Computes memoized folder management rows using a single precomputed muted-chat set instead of nested scans. */
+/**
+ * Computes memoized folder management rows using a single precomputed muted-chat set instead of nested scans. While
+ * shown, an account with a folder that only filters loaded rows asks the chat list to read every chat, and that
+ * folder is marked partial until those chats are held.
+ */
 @Composable
 internal fun rememberChatFolderManageItems(
     appState: WhiteNoiseAppState,
@@ -30,6 +38,20 @@ internal fun rememberChatFolderManageItems(
     val nativeFolders = appState.chatFolderMembership?.folders
     val smartFolderFacts = appState.smartFolderAccountFacts(accountRef)
     val mutedIds = remember(activeChats, archivedChats) { precomputeMutedChatIds(activeChats, archivedChats) }
+    // A folder that only filters loaded rows can count only the chats the list holds, so the list reads every chat
+    // while these counts are shown, and each such count is a lower bound until it does (#6387).
+    val loadedRowIds =
+        remember(storeState, accountRef, smartFolderFacts) {
+            accountRef?.let { appState.chatFolderPreferences.loadedRowFolderIds(it, smartFolderFacts) }.orEmpty()
+        }
+    val controller = appState.chatsController
+    val needsEveryChat = loadedRowIds.isNotEmpty()
+    DisposableEffect(controller, needsEveryChat) {
+        val demand = controller?.folderSource?.countDemand?.takeIf { needsEveryChat }
+        demand?.update { it + 1 }
+        onDispose { demand?.update { it - 1 } }
+    }
+    val partialIds = if (controller?.heldRowsPartial() == true) loadedRowIds else emptySet()
     return remember(
         folders,
         storeState,
@@ -42,6 +64,7 @@ internal fun rememberChatFolderManageItems(
         nativeFolders,
         smartFolderFacts,
         mutedIds,
+        partialIds,
     ) {
         folders.map { folder ->
             ChatFolderManageItem(
@@ -60,6 +83,7 @@ internal fun rememberChatFolderManageItems(
                 canMoveUp = folders.firstOrNull()?.id != folder.id,
                 canMoveDown = folders.lastOrNull()?.id != folder.id,
                 description = folder.description,
+                countPartial = folder.id in partialIds,
             )
         }
     }
