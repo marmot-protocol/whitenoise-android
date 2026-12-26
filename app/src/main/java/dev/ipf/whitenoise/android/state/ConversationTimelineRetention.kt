@@ -194,13 +194,17 @@ internal fun keepsRowsBefore(
  * size when a window returns to the newest message, while the timeline keeps the rows it has shown. Reading from
  * [ConversationController.authoritativeTimelineOrderByMessageId] stays aligned with [keepsRowsBefore],
  * [pruneRetainedTimelineRows], and `progressPageLoad`, even when locally hidden or expired rows sit at the older edge.
+ * Rows in [goneIds] are passed over.
  */
-internal fun ConversationController.oldestShownRowOutsideWindow(handle: PagingHandle): String? {
+internal fun ConversationController.oldestShownRowOutsideWindow(
+    handle: PagingHandle,
+    goneIds: Set<String> = emptySet(),
+): String? {
     val windowRows = handle.latestInstalledPage?.messages ?: return null
     val oldestRetained =
         authoritativeTimelineOrderByMessageId.entries
             .asSequence()
-            .filter { (id, _) -> retainsTimelineRecord(id) }
+            .filter { (id, _) -> id !in goneIds && retainsTimelineRecord(id) }
             .minByOrNull { (_, ordinal) -> ordinal }
             ?.key
     return oldestRetained?.takeIf { id -> windowRows.none { it.messageIdHex == id } }
@@ -208,12 +212,12 @@ internal fun ConversationController.oldestShownRowOutsideWindow(handle: PagingHa
 
 /**
  * Moves the window to the oldest retained row; callers hold the active-call guard. Null when it reaches that row
- * already or cannot jump, or once [handle] has retired. Rows MDK dropped while its window was elsewhere are pruned
- * directly from the retained indexes and published once on exit, without the 200-row trimming of live changes. The
- * screen is told which rows went, so that it drops a selected one.
+ * already or cannot jump, or once [handle] has retired. Rows MDK dropped while its window was elsewhere stay until
+ * the search is over, because live windows are published meanwhile. They then go in one step, without the 200-row
+ * trimming of live changes, and are named to the screen, which drops a selected one.
  */
 internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingHandle): TimelinePageOutcome? {
-    val removedIds = linkedSetOf<String>()
+    val goneIds = linkedSetOf<String>()
     var outcome: TimelinePageOutcome? = null
     var target = if (ownsTimelineHandle(handle)) oldestShownRowOutsideWindow(handle) else null
     try {
@@ -227,24 +231,27 @@ internal suspend fun ConversationController.moveToOldestShownRow(handle: PagingH
                         null
                     }
                     jump == ConversationJumpOutcome.Missing && ownsTimelineHandle(handle) -> {
-                        removeProjectedRecord(currentTarget)
-                        messageById.remove(currentTarget)
-                        optimisticMessages.remove("msg:$currentTarget")
-                        removedIds += currentTarget
-                        oldestShownRowOutsideWindow(handle)
+                        goneIds += currentTarget
+                        oldestShownRowOutsideWindow(handle, goneIds)
                     }
                     else -> null
                 }
         }
     } finally {
-        pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + removedIds
-        if (removedIds.isNotEmpty() && ownsTimelineHandle(handle)) {
-            timelineWindowGeneration.advance()
+        if (goneIds.isNotEmpty() && ownsTimelineHandle(handle)) {
+            // A window still being prepared stays valid: its commit checks the rows again (see [planCommit]), and
+            // nothing else would show the messages it brings.
+            pendingTimelineRemovedMessageIds = pendingTimelineRemovedMessageIds + goneIds
+            goneIds.forEach { id ->
+                removeProjectedRecord(id)
+                messageById.remove(id)
+                optimisticMessages.remove("msg:$id")
+            }
             cachedWindowIndexSnapshot = null
-            protectedTimelineMessageIds.removeAll(removedIds)
+            protectedTimelineMessageIds.removeAll(goneIds)
             pruneConfirmedOptimisticMessages()
             reactionState.pruneConfirmedOptimisticReactions()
-            reactionState.recomputeReactions(removedIds)
+            reactionState.recomputeReactions(goneIds)
             messageById.retainTimelineWindow()
             optimisticEdits.retainTimelineWindow()
             pruneMessageOverlaysToWindow()

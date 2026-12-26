@@ -28,6 +28,8 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.loadOlderPageInternal
 import dev.ipf.whitenoise.android.state.returnToLatestWindow
 import dev.ipf.whitenoise.android.state.timelineRecord
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -42,6 +44,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.ConcurrentLinkedQueue
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Older history after a return to the newest messages. MDK shrinks its window to the opening size then, while the
@@ -52,6 +56,7 @@ import java.time.Duration
 class ReturnedWindowPagingTest {
     @get:Rule
     val composeRule = createComposeRule()
+    private val preparation = HoldablePreparation()
 
     /** A chat whose visible rows nearly fit on screen loads its history once and then leaves MDK alone. */
     @Test
@@ -119,6 +124,40 @@ class ReturnedWindowPagingTest {
         }
 
     /**
+     * Messages go on arriving while a page looks for the oldest row MDK still has, here until that times out. Each
+     * one is shown, and a row found gone leaves the timeline only together with its notice to the screen.
+     */
+    @Test
+    fun messagesThatArriveDuringTheSearchForTheOldestRowAreShown() =
+        withWindow(rowCount = 200) { window, controller ->
+            repeat(2) { controller.assertOlderPageAdvances(window) }
+            assertTrue(onMain { controller.returnToLatestWindow() })
+            val dropped = window.rows.removeAt(window.rows.size - controller.timeline.size).messageIdHex
+            val timeout = CompletableDeferred<Unit>().also { window.jumpTimeout = it }
+            val page = CoroutineScope(Dispatchers.Main.immediate).async { controller.loadOlderPageInternal() }
+            awaitCondition { window.commands.takeLast(2) == listOf("JUMP", "JUMP") }
+
+            window.receive(message(201))
+            awaitCondition { controller.newestShown() == message(201).messageIdHex }
+            assertTrue(
+                "the gone row left without a notice",
+                controller.oldestShown() == dropped || dropped in controller.pendingTimelineRemovedMessageIds,
+            )
+
+            preparation.holding = true
+            window.receive(message(202))
+            awaitCondition { preparation.held.isNotEmpty() }
+            timeout.complete(Unit)
+            awaitCondition { page.isCompleted }
+            assertEquals(ConversationPageLoad.TIMED_OUT, runBlocking { page.await() })
+            preparation.release()
+            settle()
+            assertEquals("the newest message is missing", message(202).messageIdHex, controller.newestShown())
+            assertFalse("the gone row came back", controller.timeline.any { it.record.messageIdHex == dropped })
+            assertEquals(setOf(dropped), controller.pendingTimelineRemovedMessageIds)
+        }
+
+    /**
      * When 25+ locally expired/hidden rows sit at the oldest retained edge, recentering must anchor on the oldest
      * retained authoritative row rather than the oldest visible row so MDK loads unretained history.
      */
@@ -163,6 +202,12 @@ class ReturnedWindowPagingTest {
     /** Id of the oldest message on the timeline. */
     private fun ConversationController.oldestShown(): String = timeline.first().record.messageIdHex
 
+    /** Id of the newest message on the timeline. */
+    private fun ConversationController.newestShown(): String = timeline.last().record.messageIdHex
+
+    /** The message at [position] in the chat, counted from one. */
+    private fun message(position: Int) = timelineRecord(position.toString(16).padStart(64, '0'), position.toULong())
+
     /** Pages as the prefetch does for a reader a few rows below the oldest one. */
     private fun ConversationController.pageOlderFromTheTop(): ConversationPageLoad =
         onMain {
@@ -202,7 +247,7 @@ class ReturnedWindowPagingTest {
     ) {
         val rows =
             MutableList(rowCount) { index ->
-                val base = timelineRecord((index + 1).toString(16).padStart(64, '0'), (index + 1).toULong())
+                val base = message(index + 1)
                 when {
                     index in expiredIndices -> base.copy(direction = "sent", retentionExpiresAt = 1uL)
                     index % hiddenEvery == 1 -> base.copy(kind = MESSAGE_EDIT_EVENT_KIND)
@@ -223,6 +268,7 @@ class ReturnedWindowPagingTest {
                 initialMemberSnapshot = conversationTimelineMemberSnapshot(),
                 groupRosterReader = { _, _ -> conversationTimelineGroupRoster() },
                 startOnConstruction = true,
+                windowPreparationDispatcher = preparation,
             )
         try {
             awaitCondition { controller.hasMoreBefore && controller.window.readySubscription != null }
@@ -256,6 +302,27 @@ class ReturnedWindowPagingTest {
     private fun advance() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
         Snapshot.sendApplyNotifications()
+    }
+
+    /** Prepares windows where production does, or keeps them back while a test is [holding] them. */
+    private class HoldablePreparation : CoroutineDispatcher() {
+        val held = ConcurrentLinkedQueue<Runnable>()
+
+        @Volatile var holding = false
+
+        /** Runs [block] on the default pool, or keeps it in [held]. */
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            if (holding) held += block else Dispatchers.Default.dispatch(context, block)
+        }
+
+        /** Runs what was kept back, and everything after it at once. */
+        fun release() {
+            holding = false
+            generateSequence(held::poll).forEach(Runnable::run)
+        }
     }
 
     private companion object {

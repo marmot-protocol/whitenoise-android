@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.ConversationWindowSubscriptionInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -22,7 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal class BoundedConversationWindow(
     val rows: MutableList<TimelineMessageRecordFfi>,
 ) : ConversationWindowSubscriptionInterface {
-    private val closed = CompletableDeferred<Unit>()
+    private val replacements = Channel<ConversationWindowSnapshotFfi>(Channel.UNLIMITED)
     private var limit = OPENING_ROWS
     private var slice = IntRange.EMPTY
 
@@ -33,17 +34,23 @@ internal class BoundedConversationWindow(
     /** The commands that ran, in order. */
     val commands = CopyOnWriteArrayList<String>()
 
+    /** While set, a jump to a message that is still there waits for it and then times out. */
+    @Volatile var jumpTimeout: CompletableDeferred<Unit>? = null
+
     @Volatile private var current = place(anchor = null, before = 0)
 
     override fun snapshot(): ConversationWindowSnapshotFfi = current
 
-    override suspend fun next(): ConversationWindowSnapshotFfi? {
-        closed.await()
-        return null
-    }
+    override suspend fun next(): ConversationWindowSnapshotFfi? = replacements.receiveCatching().getOrNull()
 
     override suspend fun cancel() {
-        closed.complete(Unit)
+        replacements.close()
+    }
+
+    /** Stores a newer message, which moves a window that follows the latest. */
+    fun receive(row: TimelineMessageRecordFfi) {
+        rows += row
+        if (anchor == null) replacements.trySend(place(anchor = null, before = 0).also { current = it })
     }
 
     /** Grows the window by [count] rows from its anchor, up to the 200 that MDK keeps. */
@@ -86,6 +93,10 @@ internal class BoundedConversationWindow(
         command(revision, "JUMP") {
             val index = rows.indexOfFirst { it.messageIdHex == messageIdHex }
             if (index < 0) throw MarmotKitException.ConversationWindowMessageNotRetained()
+            jumpTimeout?.let { timeout ->
+                timeout.await()
+                throw MarmotKitException.ConversationWindowTimedOut()
+            }
             place(index, (limit - 1) / 2)
         }
 
@@ -100,7 +111,7 @@ internal class BoundedConversationWindow(
         }
 
     /** Runs one command on the current window. A caller that still has an older one is refused. */
-    private fun command(
+    private inline fun command(
         revision: ConversationWindowRevisionFfi,
         name: String,
         move: () -> ConversationWindowSnapshotFfi,
