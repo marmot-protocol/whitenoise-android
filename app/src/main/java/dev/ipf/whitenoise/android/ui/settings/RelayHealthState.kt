@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayListsFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.RelayHealthRowFfi
 import dev.ipf.marmotkit.RelayLivenessFfi
@@ -24,6 +25,7 @@ import dev.ipf.marmotkit.RelayLivenessSubscription
 import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.canonicalRelayForHealth
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.devices.followEventsWhileStarted
 import kotlinx.coroutines.CompletableDeferred
@@ -37,7 +39,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.WeakHashMap
-import java.util.concurrent.atomic.AtomicLong
 
 /** How often Relays re-reads health while a check it did not start is running; that check may end without an event. */
 private const val BACKGROUND_CHECK_POLL_MS = 2_000L
@@ -45,27 +46,21 @@ private const val BACKGROUND_CHECK_POLL_MS = 2_000L
 /** How long Relays waits before reopening a liveness stream that ended or failed to open. */
 private const val LIVENESS_RETRY_MS = 2_000L
 
-/**
- * Serializes warning dismissals and restores for one account across Relays remounts, and tracks restores so a queued
- * dismissal from before a restore cannot re-dismiss warnings after the restore clears them.
- */
-internal class RelayWarningMutations {
-    val lock = Mutex()
-    val restoreGeneration = AtomicLong(0L)
-}
-
 private val sharedRelayWarningMutations =
-    WeakHashMap<WhiteNoiseAppState, MutableMap<String, RelayWarningMutations>>()
+    WeakHashMap<WhiteNoiseAppState, MutableMap<String, Mutex>>()
 
-/** Returns the shared warning-mutation queue for [account] across Relays remounts in [appState]. */
+/**
+ * Returns the queue that runs one account label's warning dismissals and restores in tap order, shared across Relays
+ * remounts in [appState].
+ */
 private fun relayWarningMutations(
     appState: WhiteNoiseAppState,
     account: String,
-): RelayWarningMutations =
+): Mutex =
     synchronized(sharedRelayWarningMutations) {
         sharedRelayWarningMutations
             .getOrPut(appState) { mutableMapOf() }
-            .getOrPut(account) { RelayWarningMutations() }
+            .getOrPut(account) { Mutex() }
     }
 
 /**
@@ -80,7 +75,7 @@ internal class AccountRelayHealthState(
     private val inboxCheck: suspend () -> AccountRelayHealthFfi,
     private val dismissWarning: suspend (AccountRelayWarningFfi) -> AccountRelayHealthFfi = { read() },
     private val restoreWarnings: suspend () -> AccountRelayHealthFfi = { read() },
-    private val warningMutations: RelayWarningMutations = RelayWarningMutations(),
+    private val warningMutations: Mutex = Mutex(),
 ) {
     var health by mutableStateOf<AccountRelayHealthFfi?>(null)
         private set
@@ -123,32 +118,19 @@ internal class AccountRelayHealthState(
 
     /**
      * Dismisses [warning] in MDK, which keeps it dismissed until its snooze ends, its severity rises or its relays
-     * change. A refused or stale dismissal re-reads, so the screen shows what MDK reports now. A dismissal queued
-     * before a later restore does not apply after that restore.
+     * change. A refused or stale dismissal re-reads, so the screen shows what MDK reports now.
      */
-    suspend fun dismiss(warning: AccountRelayWarningFfi) {
-        val generationAtTap = warningMutations.restoreGeneration.get()
-        answerWith {
-            if (warningMutations.restoreGeneration.get() != generationAtTap) {
-                read()
-            } else {
-                dismissWarning(warning)
-            }
-        }
-    }
+    suspend fun dismiss(warning: AccountRelayWarningFfi) = answerWith { dismissWarning(warning) }
 
     /** Brings back every warning dismissed for this account; a failure re-reads what MDK reports now. */
-    suspend fun restoreDismissed() {
-        warningMutations.restoreGeneration.incrementAndGet()
-        answerWith { restoreWarnings() }
-    }
+    suspend fun restoreDismissed() = answerWith { restoreWarnings() }
 
     /**
      * Shows the health [call] returns over any read still in flight; a failed call re-reads instead. Calls run one at a
      * time per account across Relays remounts, so a slow earlier answer cannot replace a newer one.
      */
     private suspend fun answerWith(call: suspend () -> AccountRelayHealthFfi) =
-        warningMutations.lock.withLock {
+        warningMutations.withLock {
             runCatchingCancellable { call() }
                 .onSuccess {
                     answer++
@@ -238,6 +220,31 @@ internal fun AccountRelayHealthState.view(
         )
     }
 
+/** Who asked for a warning change. Labels can be reused after sign-out, so the identity and runtime count too. */
+private data class RelayWarningOwner(
+    val label: String,
+    val accountIdHex: String?,
+    val runtime: MarmotInterface?,
+)
+
+/**
+ * Runs a queued warning change only while [owner]'s identity is still signed in under its label on its runtime.
+ * Wiping another account does not stop it. A refusal fails like a refused write, so the screen re-reads.
+ */
+private suspend fun <T> WhiteNoiseAppState.relayWarningWrite(
+    owner: RelayWarningOwner,
+    write: suspend MarmotInterface.() -> T,
+): T =
+    marmotIo {
+        val stillOwns =
+            this === owner.runtime &&
+                accounts.any {
+                    it.label == owner.label && it.accountIdHex == owner.accountIdHex && it.isSignedInSigningAccount()
+                }
+        check(stillOwns) { "Relay warning owner changed" }
+        write()
+    }
+
 /**
  * The active account's relay health, made anew for each account or runtime. Reads native state and follows its
  * change events while started. This observer never checks relays over the network.
@@ -247,19 +254,22 @@ internal fun rememberRelayHealthEvents(
     appState: WhiteNoiseAppState,
     account: String?,
 ): AccountRelayHealthState? {
+    val runtime = appState.marmotOrNull()
+    val identity = appState.accounts.firstOrNull { it.label == account }?.accountIdHex
     val holder =
-        remember(appState, account, appState.runtimeGeneration) {
+        remember(appState, account, appState.runtimeGeneration, identity, runtime) {
             account?.let { ref ->
+                val owner = RelayWarningOwner(ref, identity, runtime)
                 AccountRelayHealthState(
                     account = ref,
                     read = { appState.marmotIo { accountRelayHealth(ref) } },
                     inboxCheck = { appState.marmotIo { checkAccountRelays(ref) } },
                     dismissWarning = { warning ->
-                        appState.marmotIo {
+                        appState.relayWarningWrite(owner) {
                             dismissRelayWarning(ref, warning.kind, warning.affectedRelaysFingerprint)
                         }
                     },
-                    restoreWarnings = { appState.marmotIo { clearDismissedRelayWarnings(ref) } },
+                    restoreWarnings = { appState.relayWarningWrite(owner) { clearDismissedRelayWarnings(ref) } },
                     warningMutations = relayWarningMutations(appState, ref),
                 )
             }

@@ -150,11 +150,43 @@ class HiddenForwardFreshnessTest {
     /** A restored forward whose original message MDK cannot return yet. */
     @Test
     fun aHiddenRestoredForwardDoesNotLookForItsMessage() {
+        showForwardOfAnUnreadableMessage()
+        // A failed look is tried again, so one check makes several reads.
+        assertChecksOnlyWhileShown(readsPerCheck = 1 + FORWARD_INDETERMINATE_RETRY_LIMIT)
+    }
+
+    /** A screen that stops between two tries of one check makes the remaining tries only once it is back. */
+    @Test
+    fun aForwardHiddenBetweenTriesWaitsForTheScreen() {
+        val readsPerCheck = 1 + FORWARD_INDETERMINATE_RETRY_LIMIT
+        var hideAfterRead = false
+        showForwardOfAnUnreadableMessage {
+            if (hideAfterRead) {
+                hideAfterRead = false
+                screen.move(Lifecycle.State.CREATED)
+            }
+        }
+        assertEquals("the first look", readsPerCheck, readsOfOneCheck(readsPerCheck) {})
+        lastMinuteAt = composeRule.mainClock.currentTime
+
+        hideAfterRead = true
+        assertEquals("the try that was on screen", 1, readsOfOneCheck(1) { passMinute() })
+        val hidden = readsDuring { repeat(HOUR_MINUTES) { passMinute() } }
+        assertEquals("no retry starts off screen", 0, hidden)
+
+        val remaining = readsPerCheck - 1
+        val returned = readsOfOneCheck(remaining) { screen.move(Lifecycle.State.STARTED) }
+        assertEquals("the overdue tries run once on return", remaining, returned)
+    }
+
+    /** Shows a restored forward whose message read always fails, running [onRead] during each read. */
+    private fun showForwardOfAnUnreadableMessage(onRead: () -> Unit = {}) {
         val conversation =
             createForwardLocalProbeController(
                 controllers = controllers,
                 onOpenMessageWindow = {
                     reads.incrementAndGet()
+                    onRead()
                     throw IOException("busy")
                 },
             ) { emptyList() }
@@ -168,8 +200,6 @@ class HiddenForwardFreshnessTest {
             ),
         )
         show { RestoredForwardRequestHost(conversation.appState, conversation) }
-        // A failed look is tried again, so one check makes several reads.
-        assertChecksOnlyWhileShown(readsPerCheck = 1 + FORWARD_INDETERMINATE_RETRY_LIMIT)
     }
 
     /** Counts the reads of an hour on screen, an hour off screen and the return. */

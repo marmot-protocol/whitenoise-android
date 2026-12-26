@@ -61,12 +61,9 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
     do {
         val cacheEpoch = memberCacheEpoch
         val needingFetch = distinct.filter { memberSnapshotNeedsFetch(it.row.groupIdHex) }
-        val alreadyInFlight =
-            if (awaitInFlight) {
-                needingFetch.map { it.row.groupIdHex }.filter(memberFetches::isInFlight)
-            } else {
-                emptyList()
-            }
+        // Claims are taken now: one that ends while this call reads its own chats is gone by the time it is awaited.
+        val joined =
+            if (awaitInFlight) memberFetches.claimsOf(needingFetch.map { it.row.groupIdHex }) else emptyMap()
         val left = { id: String -> leaveSelfOnly && memberFetches.isSelfOnlyDirectGraceElapsed(id) }
         val pending = needingFetch.filterNot { memberFetches.isInFlight(it.row.groupIdHex) || left(it.row.groupIdHex) }
         val ids = pending.map { it.row.groupIdHex }
@@ -79,11 +76,15 @@ internal suspend fun ChatsController.resolveForwardTargetMembers(
                 memberFetches.finishInFlight(ids, read = readCounts(reader, cacheEpoch))
             }
         }
-        if (alreadyInFlight.isNotEmpty() && isActiveBindEpoch(epoch)) {
-            memberFetches.awaitInFlight(alreadyInFlight)
-        }
+        val read = if (isActiveBindEpoch(epoch)) joined.filterValues { it.await() }.keys else emptySet()
         // A read discarded after another chat's list changed may already be running again, so that one is awaited too.
-        val retryUnresolved = alreadyInFlight.any { memberSnapshotNeedsFetch(it) && !left(it) }
+        // A joined read that completed and failed is settled here, so it is not repeated at once.
+        val retryUnresolved =
+            joined.keys.any {
+                memberSnapshotNeedsFetch(it) &&
+                    !left(it) &&
+                    (it !in read || memberFetches.isSelfOnlyDirectGraceElapsed(it))
+            }
         // A live roster invalidation or cancelled sibling fetch supersedes this read; retry under this coroutine.
     } while (isActiveBindEpoch(epoch) && (!memberCacheLifetime.isCurrent(cacheEpoch) || retryUnresolved))
 }

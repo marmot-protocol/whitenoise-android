@@ -159,7 +159,7 @@ class ActionFinishesAfterLeavingTest {
         assertEquals(listOf(RESTORE_RELAYS), finished)
     }
 
-    /** A queued dismissal from before reopening Relays cannot undo a later Show dismissed warnings tap. */
+    /** Dismissals queued before reopening Relays run before a later Show dismissed warnings tap, which wins. */
     @Test fun queuedDismissalDoesNotUndoLaterRestoreAfterReopen() {
         val kinds = listOf(RelayWarningKindFfi.INBOX_RELAY_FAILING, RelayWarningKindFfi.NIP65_RELAY_UNREACHABLE)
         val initialWarnings = kinds.map { warning(kind = it, relays = listOf(RELAY)) }
@@ -180,7 +180,7 @@ class ActionFinishesAfterLeavingTest {
         answer.complete(Unit)
 
         await { RESTORE_RELAYS in finished }
-        assertEquals(listOf(DISMISS_RELAY, RESTORE_RELAYS), finished)
+        assertEquals(listOf(DISMISS_RELAY, DISMISS_RELAY, RESTORE_RELAYS), finished)
     }
 
     /** Saying that a chat's upgrade will not arrive finishes after the chat closes. */

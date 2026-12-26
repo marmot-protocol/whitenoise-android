@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.state.AuditDeliveryState
 import dev.ipf.whitenoise.android.state.AuditDeliverySummary
 import dev.ipf.whitenoise.android.state.AuditDiagnosticsSettings
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.auditDiagnosticsSettings
 import dev.ipf.whitenoise.android.state.auditRetentionChoices
 import dev.ipf.whitenoise.android.ui.common.ChoiceDialog
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog

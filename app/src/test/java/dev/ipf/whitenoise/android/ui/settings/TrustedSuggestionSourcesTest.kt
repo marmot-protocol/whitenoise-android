@@ -377,6 +377,35 @@ class TrustedSuggestionSourcesTest {
         assertFalse(sawFailure)
     }
 
+    /** A repeat of a discarded read that fails is an answer, so the waiting screen does not read the list again. */
+    @Test
+    fun aFailedRepeatOfADiscardedReadIsNotReadAgain() {
+        rosters[LOADED] = roster()
+        val state = suggestionState(loadedMembersCached = false)
+        controllers.single().applyChatListRow(directRow(OLDER).row)
+        val fetches = controllers.single().memberFetches
+        composeRule.runOnUiThread { controllers.single().requestMemberSnapshots(listOf(LOADED)) }
+        composeRule.waitUntil(WAIT_MS) { fetches.hasActiveRetry(LOADED) }
+        val older = holdNextRead(OLDER)
+        render(state)
+        awaitHeldRead(OLDER)
+        val second = holdNextRead(LOADED)
+        passChatListRetryDelay()
+        awaitHeldRead(LOADED)
+        composeRule.runOnUiThread { older.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { controllers.single().hasMemberSnapshot(OLDER) }
+        composeRule.waitForIdle()
+        val repeated = discardRead(LOADED, second)
+        val readsWithRepeat = rosterReads.count { it == LOADED }
+
+        rosters.remove(LOADED)
+        composeRule.runOnUiThread { repeated.complete(Unit) }
+        composeRule.waitUntil(WAIT_MS) { sawFailure }
+        composeRule.waitForIdle()
+
+        assertEquals(readsWithRepeat, rosterReads.count { it == LOADED })
+    }
+
     /** A screen that opens after the change, while the outdated first read still runs, waits for its repeat as well. */
     @Test
     fun aDiscardedFirstReadIsNotAFailureForAScreenOpenedLater() {

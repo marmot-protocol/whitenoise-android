@@ -141,7 +141,8 @@ internal suspend fun findRetainedThreadParent(
 
 /**
  * Opens a one-message window on `id` to read its record from this group, always cancelling and closing the native
- * window, even when cancelled.
+ * window, even when cancelled. A null result means the window has no such row. An open window whose snapshot cannot be
+ * read throws [IllegalStateException] instead, so callers keep what they already show rather than treat it as gone.
  */
 internal suspend fun MarmotInterface.retainedThreadParent(
     account: String,
@@ -161,7 +162,8 @@ internal suspend fun MarmotInterface.retainedThreadParent(
         }
     val window = FfiConversationWindowHandle(native, release = native::close)
     return try {
-        window.snapshot()?.messages?.firstOrNull { it.messageIdHex == id && it.groupIdHex == group }
+        val page = checkNotNull(window.snapshot()) { "Conversation window snapshot unavailable" }
+        page.messages.firstOrNull { it.messageIdHex == id && it.groupIdHex == group }
     } finally {
         withContext(NonCancellable) {
             try {

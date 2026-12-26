@@ -72,8 +72,7 @@
         "anchor": "R.string.compromise_warning_hide_failed",
         "test_ids": [
           "SET-077",
-          "SET-078",
-          "SET-138"
+          "SET-078"
         ]
       },
       {

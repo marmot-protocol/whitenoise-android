@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.AuditDeliveryStatusV5Ffi
 import dev.ipf.marmotkit.AuditLogRetentionFfi
 import dev.ipf.marmotkit.UsageDiagnosticsDecisionFfi
 import dev.ipf.whitenoise.android.state.AuditDeliveryState
+import dev.ipf.whitenoise.android.state.auditDiagnosticsSettings
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeTest
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme

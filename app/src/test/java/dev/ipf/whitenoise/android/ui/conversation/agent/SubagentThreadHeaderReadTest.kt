@@ -12,6 +12,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.agent.AgentItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ForwardTestMessageWindow
 import dev.ipf.whitenoise.android.state.cleanupForwardProbeTempDirs
 import dev.ipf.whitenoise.android.state.createForwardLocalProbeController
 import org.junit.After
@@ -41,6 +42,9 @@ class SubagentThreadHeaderReadTest {
     /** What the next read of the task's row does. */
     @Volatile private var read: () -> TimelineMessageRecordFfi? = { null }
 
+    /** What happens to each window the next read opens. */
+    @Volatile private var onWindow: (ForwardTestMessageWindow) -> Unit = {}
+
     /** Stops the controller scopes. */
     @After fun release() {
         controllers.forEach { it.onCleared() }
@@ -59,6 +63,31 @@ class SubagentThreadHeaderReadTest {
         read = { task.copy(agentItem = task.agentItem?.copy(state = AgentItemStateFfi.DONE)) }
         pageChanges()
         await { shown.last()?.state?.isOpen == false }
+    }
+
+    /** A window that opens without a snapshot is a failed read, so the task and its Stop stay. */
+    @Test fun aMissingSnapshotKeepsTheTask() = keepsTheTaskWhen { it.scriptedSnapshot = null }
+
+    /** A window that opens but is not ready to be read is a failed read too. */
+    @Test
+    fun anUnreadySnapshotKeepsTheTask() {
+        keepsTheTaskWhen { it.snapshotFailure = MarmotKitException.ConversationWindowNotReady() }
+    }
+
+    /** Rereads an open thread through a window changed by [breakWindow] and expects the header to stay. */
+    private fun keepsTheTaskWhen(breakWindow: (ForwardTestMessageWindow) -> Unit) {
+        val task = openThread()
+        val opened = AtomicInteger()
+
+        onWindow = {
+            opened.incrementAndGet()
+            breakWindow(it)
+        }
+        pageChanges()
+
+        assertEquals("the reread must open its window", 1, opened.get())
+        assertEquals(task.messageIdHex, shown.last()?.rowId)
+        assertEquals("the task must never have left", 0, shown.dropWhile { it == null }.count { it == null })
     }
 
     /** A task deleted since the last read leaves. */
@@ -100,6 +129,7 @@ class SubagentThreadHeaderReadTest {
             createForwardLocalProbeController(
                 controllers = controllers,
                 onOpenMessageWindow = { read() },
+                onWindowAllocated = { onWindow(it) },
             ) { emptyList() }
         val task = subagentTask(controller.group.groupIdHex)
         read = { task }
