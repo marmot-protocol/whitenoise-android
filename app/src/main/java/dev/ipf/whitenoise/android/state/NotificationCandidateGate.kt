@@ -225,7 +225,7 @@ internal class NotificationCandidateGate(
                 host.timelinePage(update.accountRef, update.groupIdHex, NOTIFICATION_RECONCILIATION_PAGE_LIMIT)
             }
         val turn =
-            agentTurnState(update, messageIdHex, page, row?.lastReadMessageIdHex) { id ->
+            agentTurnState(update, messageIdHex, page, row) { id ->
                 host.timelineRow(update.accountRef, update.groupIdHex, id)
             }
         val state = turn ?: notificationCandidateState(messageIdHex, row, page)

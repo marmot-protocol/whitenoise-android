@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.core.app.NotificationCompat
+import androidx.work.ListenableWorker.Result
+import androidx.work.testing.TestListenableWorkerBuilder
 import dev.ipf.marmotkit.AgentItemFfi
 import dev.ipf.marmotkit.AgentItemStateFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
@@ -15,9 +18,16 @@ import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
+import dev.ipf.whitenoise.android.notifications.NotificationAction
+import dev.ipf.whitenoise.android.notifications.NotificationActions
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationMarkReadWorker
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewMode
 import dev.ipf.whitenoise.android.notifications.NotificationPreviewPreferences
+import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
+import dev.ipf.whitenoise.android.notifications.NotificationWorkerTestApplication
+import dev.ipf.whitenoise.android.notifications.isValidAction
+import dev.ipf.whitenoise.android.notifications.markReadAfterNotificationSend
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +38,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -165,6 +176,38 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertCardShowsOnlyFixedSentence()
         }
 
+    /**
+     * The card's actions mark read everything the chat held when the card was posted, although the turn sits far above
+     * it, and nothing that arrived later. Reply still answers the turn itself. The card outlives this process's memory.
+     */
+    @Test
+    fun cardActionsMarkReadWhatTheChatHeldWhenPosted() =
+        withFixture { fixture ->
+            marker.set(readRow(REQUEST_ID, unread = 251uL).copy(lastMessage = StateRecords.chatListPreview(NEWEST_ID)))
+            deliver(fixture, failure(fixture))
+            marker.set(readRow(REQUEST_ID, unread = 252uL).copy(lastMessage = StateRecords.chatListPreview(LATER_ID)))
+            AgentFailureRegistry.clearForTest()
+
+            val markRead = cardAction(NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ)
+            val reply = cardAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY)
+            val worker =
+                TestListenableWorkerBuilder
+                    .from<NotificationMarkReadWorker>(
+                        NotificationWorkerTestApplication(context, fixture.appState),
+                        NotificationMarkReadWorker::class.java,
+                    ).setInputData(NotificationMarkReadWorker.notificationMarkReadRequest(markRead).workSpec.input)
+                    .build()
+            assertEquals(Result.success(), fixture.runWithMainLooperPumping { worker.doWork() })
+            assertEquals(NEWEST_ID, fixture.markReadRequests.last().third)
+
+            fixture.markReadRequests.clear()
+            assertEquals(MESSAGE_ID, reply.target.messageIdHex)
+            assertTrue(
+                fixture.runWithMainLooperPumping { markReadAfterNotificationSend(context, fixture.appState, reply) },
+            )
+            assertEquals(NEWEST_ID, fixture.markReadRequests.last().third)
+        }
+
     /** Two local accounts in one chat are decided by their own requests and remembered separately. */
     @Test
     fun eachLocalAccountHasItsOwnAlert() =
@@ -180,9 +223,10 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertEquals(NotificationCandidateState.AgentFailure(null), stateFor(ME))
             assertEquals(NotificationCandidateState.Removed, stateFor(OTHER_MEMBER))
 
-            assertTrue(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID, null))
-            assertFalse(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID.uppercase(), null))
-            assertTrue(AgentFailureRegistry.claim("account-b", GROUP_ID, MESSAGE_ID, null))
+            val emptyReceipt = AgentFailureRegistry.Receipt(null)
+            assertTrue(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID, emptyReceipt))
+            assertFalse(AgentFailureRegistry.claim(ACCOUNT_REF, GROUP_ID, MESSAGE_ID.uppercase(), emptyReceipt))
+            assertTrue(AgentFailureRegistry.claim("account-b", GROUP_ID, MESSAGE_ID, emptyReceipt))
         }
 
     /** A turn that a retry finished, or that was cancelled or removed after delivery, posts nothing. */
@@ -388,6 +432,17 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
         Unit
     }
 
+    /** The verified action behind the card's button for [semantic]. */
+    private fun cardAction(semantic: Int): NotificationAction {
+        val card = manager().activeNotifications.single { it.tag == cardKey.tag && it.id == cardKey.id }.notification
+        val button =
+            (0 until NotificationCompat.getActionCount(card))
+                .mapNotNull { NotificationCompat.getAction(card, it) }
+                .single { it.semanticAction == semantic }
+        val intent = shadowOf(button.actionIntent).savedIntent
+        return requireNotNull(NotificationActions.parse(intent, NotificationTapTokens.create(context)::isValidAction))
+    }
+
     /** Whether the chat's mention card is in the tray. */
     private fun mentionCardActive(): Boolean {
         val key = LocalNotificationFormatter.mentionDismissalKey(ACCOUNT_REF, GROUP_ID)
@@ -410,5 +465,6 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
         val REQUEST_ID = "44".repeat(32)
         val OTHER_TURN_ID = "55".repeat(32)
         val NEWEST_ID = "dd".repeat(32)
+        val LATER_ID = "66".repeat(32)
     }
 }

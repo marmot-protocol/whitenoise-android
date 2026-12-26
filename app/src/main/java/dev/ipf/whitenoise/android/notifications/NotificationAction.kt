@@ -7,18 +7,28 @@ import dev.ipf.marmotkit.NotificationUpdateFfi
 
 enum class NotificationActionKind { REPLY, REACT, MARK_READ }
 
+/** What a card's actions act on. [readThroughMessageIdHex] is explained at [NotificationAction]. */
 data class NotificationActionTarget(
     val target: NotificationTarget,
     val notificationTag: String,
     val notificationId: Int,
+    val readThroughMessageIdHex: String? = null,
 )
 
+/**
+ * One tapped card action on [target]. [readThroughMessageIdHex] is the newest message the chat held when the card was
+ * posted, set only when the card is about a message above it, which would leave the ones between them unread.
+ */
 data class NotificationAction(
     val kind: NotificationActionKind,
     val target: NotificationTarget,
     val notificationTag: String,
     val notificationId: Int,
-)
+    val readThroughMessageIdHex: String? = null,
+) {
+    /** The message this action marks the chat read through. */
+    val markReadMessageIdHex: String get() = readThroughMessageIdHex ?: target.messageIdHex.orEmpty()
+}
 
 object NotificationActions {
     const val ACTION_REPLY = "dev.ipf.whitenoise.android.action.REPLY_NOTIFICATION"
@@ -29,11 +39,16 @@ object NotificationActions {
 
     private const val EXTRA_NOTIFICATION_TAG = "dev.ipf.whitenoise.android.extra.NOTIFICATION_TAG"
     private const val EXTRA_NOTIFICATION_ID = "dev.ipf.whitenoise.android.extra.NOTIFICATION_ID"
+    private const val EXTRA_READ_THROUGH_MESSAGE_ID = "dev.ipf.whitenoise.android.extra.READ_THROUGH_MESSAGE_ID"
     private const val EXTRA_INLINE_REACTION_CHOICES = "dev.ipf.whitenoise.android.extra.INLINE_REACTION_CHOICES"
     internal const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
     private const val LEGACY_EXTRA_REACTION = "dev.ipf.whitenoise.android.extra.REACTION"
     internal const val URI_SCHEME = "whitenoise-notify"
 
+    /**
+     * What the actions of [update]'s card act on, or null when it is not about one message. A failed agent run also
+     * carries the chat's newest message from its alert's receipt, because the run's own message is an old one.
+     */
     fun targetFromUpdate(
         update: NotificationUpdateFfi,
         notificationTag: String,
@@ -43,7 +58,8 @@ object NotificationActions {
         if (target.kind != NotificationTargetKind.MESSAGE) return null
         if (target.messageIdHex.isNullOrBlank()) return null
         val tag = notificationTag.takeIf { it.isNotBlank() } ?: return null
-        return NotificationActionTarget(target, tag, notificationId)
+        val failure = AgentFailureRegistry.receipt(target.accountRef, target.groupIdHex, target.messageIdHex)
+        return NotificationActionTarget(target, tag, notificationId, failure?.newestMessageIdHex)
     }
 
     fun actionUriString(
@@ -71,6 +87,7 @@ object NotificationActions {
         NotificationNavigation.applyTargetExtras(intent, actionTarget.target)
         intent.putExtra(EXTRA_NOTIFICATION_TAG, actionTarget.notificationTag)
         intent.putExtra(EXTRA_NOTIFICATION_ID, actionTarget.notificationId)
+        actionTarget.readThroughMessageIdHex?.let { intent.putExtra(EXTRA_READ_THROUGH_MESSAGE_ID, it) }
         if (acceptsInlineReactionChoices) intent.putExtra(EXTRA_INLINE_REACTION_CHOICES, true)
         if (directReaction != null) {
             intent.putExtra(LEGACY_EXTRA_REACTION, directReaction)
@@ -115,6 +132,7 @@ object NotificationActions {
                 target = baseAction.target,
                 notificationTag = baseAction.notificationTag,
                 notificationId = baseAction.notificationId,
+                readThroughMessageIdHex = intent.getStringExtra(EXTRA_READ_THROUGH_MESSAGE_ID),
             )
         val acceptsInlineReactionChoices = intent.getBooleanExtra(EXTRA_INLINE_REACTION_CHOICES, false)
         val directReaction = intent.getStringExtra(LEGACY_EXTRA_REACTION)
@@ -137,7 +155,7 @@ object NotificationActions {
             } else {
                 parsedKind
             }
-        return baseAction.copy(kind = effectiveKind)
+        return baseAction.copy(kind = effectiveKind, readThroughMessageIdHex = actionTarget.readThroughMessageIdHex)
     }
 
     /**

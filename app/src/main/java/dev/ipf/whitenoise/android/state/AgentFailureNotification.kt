@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AgentItemStateFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.R
@@ -24,16 +25,17 @@ private fun TimelineMessageRecordFfi.isFailedTurn(): Boolean =
 
 /**
  * Decides an agent turn's update from its stored row, or returns null when [messageIdHex] is not a turn and the read
- * state governs it as usual. A failed turn alerts even when [readMarker] already covers it, because MDK updates the
- * row in place where the run began. In a group only the member whose request started the turn is alerted; a turn that
- * names no request alerts everyone. A turn that no longer counts as failed, such as one that a retry finished, is
- * withheld. Rows outside [page] are read one at a time through [olderRow], whose failures propagate.
+ * state governs it as usual. A failed turn alerts even when the read marker of the chat's [row] already covers it,
+ * because MDK updates the turn in place where the run began, above messages that came later. In a group only the
+ * member whose request started the turn is alerted; a turn that names no request alerts everyone. A turn that no
+ * longer counts as failed, such as one that a retry finished, is withheld. Rows outside [page] are read one at a time
+ * through [olderRow], whose failures propagate.
  */
 internal suspend fun agentTurnState(
     update: NotificationUpdateFfi,
     messageIdHex: String,
     page: List<TimelineMessageRecordFfi>,
-    readMarker: String?,
+    row: ChatListRowFfi?,
     olderRow: suspend (String) -> TimelineMessageRecordFfi?,
 ): NotificationCandidateState? {
     /** The stored row [id], from the page when it holds it. */
@@ -48,7 +50,10 @@ internal suspend fun agentTurnState(
     val turn = find(messageIdHex)?.takeIf { it.isAgentTurn() }
     return when {
         turn == null -> null
-        turn.isFailedTurn() && isMine(turn) -> NotificationCandidateState.AgentFailure(readMarker)
+        turn.isFailedTurn() && isMine(turn) -> {
+            val newest = row?.lastMessage?.takeIf { it.messageIdHex.isNotBlank() && it.timelineAt >= turn.timelineAt }
+            NotificationCandidateState.AgentFailure(row?.lastReadMessageIdHex, newest?.messageIdHex)
+        }
         else -> NotificationCandidateState.Removed
     }
 }
@@ -65,7 +70,8 @@ internal suspend fun WhiteNoiseAppState.postAgentFailure(
     failure: NotificationCandidateState.AgentFailure,
 ): Boolean {
     val messageIdHex = update.messageIdHex.orEmpty()
-    if (!AgentFailureRegistry.claim(update.accountRef, update.groupIdHex, messageIdHex, failure.readMarker)) {
+    val receipt = AgentFailureRegistry.Receipt(failure.readMarker, failure.newestMessageIdHex)
+    if (!AgentFailureRegistry.claim(update.accountRef, update.groupIdHex, messageIdHex, receipt)) {
         PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
         return true
     }
@@ -121,6 +127,6 @@ internal fun isAgentFailureEntryShowable(
     if (receipt != null) return shownDuringRead || receipt.readMarker.equals(marker, ignoreCase = true)
     val lastReadAtMs = (state.row?.lastReadTimelineAt ?: 0uL) * MILLIS_PER_SECOND
     val unseen = lastReadAtMs <= shownAtMs.coerceAtLeast(0L).toULong()
-    if (unseen) AgentFailureRegistry.claim(accountRef, groupIdHex, messageIdHex, marker)
+    if (unseen) AgentFailureRegistry.claim(accountRef, groupIdHex, messageIdHex, AgentFailureRegistry.Receipt(marker))
     return unseen
 }
