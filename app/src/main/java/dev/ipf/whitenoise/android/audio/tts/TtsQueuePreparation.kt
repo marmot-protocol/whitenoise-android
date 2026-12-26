@@ -1,7 +1,11 @@
 package dev.ipf.whitenoise.android.audio.tts
 
+import android.util.Log
 import dev.ipf.whitenoise.android.audio.tts.speech.SpeechContext
+import kotlinx.coroutines.CancellationException
 import java.util.Locale
+
+private const val LOG_TAG = "TtsQueuePreparation"
 
 /** Pure projections created for the current request, with no retained protocol data. */
 internal class TtsQueuePreparation(
@@ -21,7 +25,10 @@ internal class TtsQueuePreparation(
             }
         }
 
-    /** Preserves rendered mappings and entry kind while budgeting only audible sender prefixes. */
+    /**
+     * Preserves rendered mappings and entry kind while budgeting only audible sender prefixes. A failure inside the
+     * speech pipeline reads the plain text, and cancellation returns null.
+     */
     fun TtsSpeakableEntry.toQueuedMessage(
         locale: Locale,
         isCancelled: () -> Boolean = { false },
@@ -31,29 +38,44 @@ internal class TtsQueuePreparation(
             spokenTextSpans.isEmpty() && speechRoles.isEmpty() -> legacyQueuedMessage(locale)
             senderAnnouncementReserve() >= maxChunkLength -> null
             else ->
-                prepareSpeech(SpeechContext(voiceLocale = locale, mode = speechMode), isCancelled)?.let { prepared ->
-                    preparedQueuedMessage(
-                        prepared = prepared,
-                        senderKey = senderKey,
-                        senderDisplayName = senderDisplayName.trim(),
-                        maxChunkLength =
-                            (
-                                maxChunkLength -
-                                    senderAnnouncementReserve()
-                            ).coerceAtLeast(1),
-                        timelineAt = timelineAt,
-                    )?.let { queued ->
-                        queued.copy(
-                            preview = queued.preview.take(TTS_PREVIEW_MAX_LENGTH),
-                            announcementsPrepared = false,
-                            attachmentDisplayName = attachmentDisplayName,
-                            presentationEntry = this,
-                            conversationMemberCount = conversationMemberCount,
-                        )
-                    }
+                runCatching { renderedQueuedMessage(locale, isCancelled) }.getOrElse { failure ->
+                    if (failure is CancellationException) throw failure
+                    // An unexpected failure in the speech pipeline, an Error such as a stack overflow included, reads
+                    // the plain text instead of escaping to the calling thread and ending the app. The log names the
+                    // class only, because an exception message can quote the text being read.
+                    val failureName = failure.javaClass.simpleName
+                    Log.w(LOG_TAG, "speech_preparation_failed error=$failureName fallback=plain_text")
+                    legacyQueuedMessage(locale)
                 }
         }
     }
+
+    /** Verbalizes the rendered projection and maps it to chunks, or returns null once [isCancelled] reports true. */
+    private fun TtsSpeakableEntry.renderedQueuedMessage(
+        locale: Locale,
+        isCancelled: () -> Boolean,
+    ): TtsQueuedMessage? =
+        prepareSpeech(SpeechContext(voiceLocale = locale, mode = speechMode), isCancelled)?.let { prepared ->
+            preparedQueuedMessage(
+                prepared = prepared,
+                senderKey = senderKey,
+                senderDisplayName = senderDisplayName.trim(),
+                maxChunkLength =
+                    (
+                        maxChunkLength -
+                            senderAnnouncementReserve()
+                    ).coerceAtLeast(1),
+                timelineAt = timelineAt,
+            )?.let { queued ->
+                queued.copy(
+                    preview = queued.preview.take(TTS_PREVIEW_MAX_LENGTH),
+                    announcementsPrepared = false,
+                    attachmentDisplayName = attachmentDisplayName,
+                    presentationEntry = this,
+                    conversationMemberCount = conversationMemberCount,
+                )
+            }
+        }
 
     /** Maps ad-hoc text into chunks without introducing document metadata into spoken content. */
     private fun TtsSpeakableEntry.legacyQueuedMessage(locale: Locale): TtsQueuedMessage? {

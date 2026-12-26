@@ -15,8 +15,8 @@ data class DiagramNarration(
 
 object DiagramSpeech {
     private const val MIN_BOX_LINE_COUNT = 3
-    private const val LABEL = "[\\p{L}\\p{N}_]+(?: +[\\p{L}\\p{N}_]+)*"
-    private val arrowGrammar = Regex(" *$LABEL(?: *(?:->|→) *$LABEL)+ *")
+    private const val LABEL = "[\\p{L}\\p{N}_]+(?: +[\\p{L}\\p{N}_]+)*+"
+    private val arrowGrammar = Regex(" *$LABEL(?: *(?:->|→) *$LABEL)++ *")
     private val treeRootGrammar = Regex(" *$LABEL *")
     private val treeBranchGrammar = Regex("[ │]*(?:├──|└──) $LABEL *")
     private val boxBorderGrammar = Regex("\\+[-─]{3,}\\+")
@@ -59,7 +59,7 @@ object DiagramSpeech {
         val relations = mutableListOf<DiagramRelation>()
         val labels =
             arrowLabelPattern
-                .findAll(source)
+                .scanAll(source)
                 .mapNotNull { match ->
                     val leading = match.value.length - match.value.trimStart().length
                     val label = match.value.trim()
@@ -127,7 +127,7 @@ object DiagramSpeech {
         val builder = NarrationBuilder()
         builder.add("Diagram, reading line by line. ")
         var cursor = 0
-        for (match in dashRunPattern.findAll(source)) {
+        for (match in dashRunPattern.scanAll(source)) {
             if (cursor <
                 match.range.first
             ) {

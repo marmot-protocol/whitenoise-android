@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui
 
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import java.net.URI
 import java.util.Locale
 
@@ -20,7 +21,7 @@ internal fun legacyTextToSpeakableText(text: String): String = legacyTextToSpeak
 
 internal fun speakableUrlOmissions(text: String): List<SpeakableUrlOmission> =
     speakableUrl
-        .findAll(text)
+        .scanAll(text)
         .map { match ->
             val end = match.range.last + 1
             val suffixLength = match.value.unmatchedClosingParenthesisSuffix().length

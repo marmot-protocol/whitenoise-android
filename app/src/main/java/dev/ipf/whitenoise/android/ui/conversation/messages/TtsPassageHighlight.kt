@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.audio.tts.TtsPassage
 import dev.ipf.whitenoise.android.audio.tts.TtsVisibleTextSpan
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSentence
 import dev.ipf.whitenoise.android.audio.tts.speech.PreparedSpeechMessage
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjection
 import dev.ipf.whitenoise.android.ui.SpeakableTextProjectionSpan
 import dev.ipf.whitenoise.android.ui.TtsActiveLeaves
@@ -563,7 +564,7 @@ private fun isOmittedHit(
         }
     val character = hit.renderedText.getOrNull(hit.renderedOffset)
     val content = character != null && !character.isWhitespace() && character !in ".!?,;:"
-    val link = OMITTED_LINK_PATTERN.findAll(hit.renderedText).any { hit.renderedOffset in it.range }
+    val link = OMITTED_LINK_PATTERN.scanAll(hit.renderedText).any { hit.renderedOffset in it.range }
     return !mapped && (content || link)
 }
 

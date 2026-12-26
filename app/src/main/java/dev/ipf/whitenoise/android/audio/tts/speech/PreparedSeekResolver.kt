@@ -37,7 +37,7 @@ object PreparedSeekResolver {
         val validHit = leaf.text == hit.renderedText && hit.renderedOffset in 0..leaf.text.length
         val omittedLink =
             leaf.role == SpeechRole.Prose &&
-                URL_PATTERN.findAll(leaf.text).any { hit.renderedOffset in it.range }
+                URL_PATTERN.scanAll(leaf.text).any { hit.renderedOffset in it.range }
         return validHit && !omittedLink
     }
 
