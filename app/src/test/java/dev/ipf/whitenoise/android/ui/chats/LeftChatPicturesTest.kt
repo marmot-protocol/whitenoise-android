@@ -140,6 +140,7 @@ class LeftChatPicturesTest {
     @Test
     fun aLeftChatAsksMdkForNoPicture() {
         val chat = stage.open(direct = false) { left() }
+        stage.storeInMdk(chat.group)
         val chats = stage.attachChatList(chat.group)
         var joined by mutableStateOf(false)
         stage.show(chat) {
@@ -152,6 +153,7 @@ class LeftChatPicturesTest {
         checks.assertNone()
 
         composeRule.runOnIdle {
+            stage.storeInMdk(fixture.accepted())
             chats.applyChatListRow(fixture.chatListRow(fixture.accepted()))
             chats.applyLocalGroupUpdate(fixture.accepted())
             joined = true

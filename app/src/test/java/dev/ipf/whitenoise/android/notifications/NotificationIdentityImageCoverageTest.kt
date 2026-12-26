@@ -83,13 +83,14 @@ class NotificationIdentityImageCoverageTest {
         )
         val loader = appState.functionBody("encryptedGroupIdentityLoader")
         assertTrue("through the group avatar cache", "GroupAvatarImageLoader" in loader)
-        assertTrue("and MDK's encrypted download", "downloadGroupBlossomImage(" in loader)
+        val download = stateSource("GroupPictureDownload.kt").functionBody("downloadGroupPicture")
+        assertTrue("and MDK's encrypted download", "downloadGroupPicture(" in loader && "downloadGroupBlossomImage(" in download)
         assertTrue("nothing decrypts behind the lock screen", "appLock.coversApp" in loader)
         assertTrue(
             "remote downloads obey device and app lock and the chat's own rule",
             "val mayRequest = notificationPicturePermission(update, checkUrl = false)" in loader &&
                 "allowRemoteFetch = mayRequest" in loader &&
-                "if (mayStart())" in loader,
+                "if (mayStart())" in download,
         )
         val ready = appState.functionBody("readyNotificationAvatars")
         assertTrue("the first post reads the row", ".withChatRow(item, update.accountRef)" in ready)

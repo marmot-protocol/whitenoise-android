@@ -30,6 +30,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.adoptableSelectedAvatarAsset
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.currentGroupAvatarItem
+import dev.ipf.whitenoise.android.state.downloadGroupPicture
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
 import dev.ipf.whitenoise.android.state.isPeerSourced
 import dev.ipf.whitenoise.android.state.privateContactAvatarSource
@@ -257,9 +258,7 @@ private fun rememberLegacyGroupAvatarBytes(
                                         as? AvatarByteFetchResult.Success
                                 )?.bytes
                         } else {
-                            appState.marmotTransfer {
-                                if (mayStart()) downloadGroupBlossomImage(accountRef, group.groupIdHex) else null
-                            }
+                            appState.downloadGroupPicture(accountRef, group.groupIdHex, mayStart)
                         }
                     },
                 )
@@ -405,9 +404,7 @@ internal fun rememberEncryptedGroupAvatar(
         ) {
             loadWhenAllowed(pictures.forOwner(null)) {
                 GroupAvatarImageLoader.load(checkNotNull(cacheKey), allowRemoteFetch = it) { mayStart ->
-                    appState.marmotTransfer {
-                        if (mayStart()) downloadGroupBlossomImage(checkNotNull(accountRef), group.groupIdHex) else null
-                    }
+                    appState.downloadGroupPicture(checkNotNull(accountRef), group.groupIdHex, mayStart)
                 }
             }
         }

@@ -21,9 +21,11 @@ import dev.ipf.whitenoise.android.state.ContactPictureChange
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.state.contactPicturePng
+import dev.ipf.whitenoise.android.state.encryptedGroupIdentityLoader
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.installGroupRecordSnapshot
 import dev.ipf.whitenoise.android.state.leaveGroup
+import dev.ipf.whitenoise.android.state.stateBNotificationUpdate
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOUNT_REF
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.GROUP
@@ -32,9 +34,12 @@ import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVIT
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
 import dev.ipf.whitenoise.android.ui.chats.PictureRequestRuntime.Companion.GROUP_IMAGE_REQUEST
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
+import dev.ipf.whitenoise.android.ui.common.rememberEncryptedGroupAvatar
 import dev.ipf.whitenoise.android.ui.conversation.messages.openSenderProfile
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -296,11 +301,37 @@ class QueuedChatPicturesTest {
         assertEquals(NONE, asked)
     }
 
+    /** A card joins the screen's queued download. Only MDK learns of the removal after the screen closes. */
+    @Test
+    fun aCardJoiningAScreensEncryptedDownloadRechecksMembership() {
+        val chat = open { accepted().copy(imageHashHex = "77".repeat(32)) }
+        stage.storeInMdk(chat.group)
+        val key = checkNotNull(encryptedGroupAvatarCacheKey(ACCOUNT_REF, chat.group))
+        val update = stateBNotificationUpdate().copy(accountRef = ACCOUNT_REF, groupIdHex = GROUP, isDm = false)
+        val card = checkNotNull(runBlocking { fixture.state.encryptedGroupIdentityLoader(update) })
+        val asked =
+            waitingRequests(
+                { rememberEncryptedGroupAvatar(fixture.state, chat.group, ACCOUNT_REF) },
+                closes = false,
+                alsoWaits = { GroupAvatarImageLoader.isInFlightForTest(key) },
+            ) {
+                composeRule.runOnIdle {
+                    val joined = stage.scope.launch(start = CoroutineStart.UNDISPATCHED) { card() }
+                    assertTrue("the card waits on the queued image", joined.isActive)
+                    place = null
+                }
+                checks.settle()
+                native.row = { fixture.chatListRow(fixture.removed()) }
+            }
+        assertEquals(NONE, asked)
+    }
+
     /** One group image downloads at a time, so the image MDK would decrypt for the header waits longest. */
     @Test
     fun aGroupsOwnImageFollowsItsChat() {
         val withImage: AppGroupRecordFfi.() -> AppGroupRecordFfi = { copy(imageHashHex = "77".repeat(32)) }
         val chat = open { accepted().withImage() }
+        stage.storeInMdk(chat.group)
         val key = checkNotNull(encryptedGroupAvatarCacheKey(ACCOUNT_REF, chat.group))
         val waits = { GroupAvatarImageLoader.isInFlightForTest(key) }
         assertEquals(

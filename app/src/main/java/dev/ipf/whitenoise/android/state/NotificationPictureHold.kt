@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.state
 
 import android.os.Looper
 import dev.ipf.marmotkit.AppGroupRecordFfi
-import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.core.withholdsPictures
 
@@ -12,7 +11,7 @@ import dev.ipf.whitenoise.android.core.withholdsPictures
  * leave waits a member, and a last admin whose leave is held back someone who left.
  */
 internal suspend fun WhiteNoiseAppState.notificationPictureGroup(update: NotificationUpdateFfi): AppGroupRecordFfi? {
-    val row = pictureRow(update) ?: return null
+    val row = pictureRow(update.accountRef, update.groupIdHex) ?: return null
     val details = runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) } }.getOrNull()
     return details?.group?.withLeaveOf(row)
 }
@@ -28,20 +27,11 @@ internal suspend fun WhiteNoiseAppState.preWarmNotificationPictures(
     engineMuted: Boolean,
     senderStored: Boolean,
 ): PreWarmedNotificationAvatars =
-    if (pictureRow(update) != null) {
+    if (pictureRow(update.accountRef, update.groupIdHex) != null) {
         notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored, notificationPicturePermission(update))
     } else {
         PreWarmedNotificationAvatars(null, null)
     }
-
-/** MDK's current row for [update]'s chat, or null unless it lets the chat's pictures be requested. */
-internal suspend fun WhiteNoiseAppState.pictureRow(update: NotificationUpdateFfi): ChatListRowFfi? {
-    val row =
-        runCatchingCancellable {
-            marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(update.accountRef, update.groupIdHex) }
-        }.getOrNull()
-    return row?.takeUnless { it.withholdsPictures }
-}
 
 /**
  * Captures the page at registration so a departure it heard before closing still vetoes the download. A newer

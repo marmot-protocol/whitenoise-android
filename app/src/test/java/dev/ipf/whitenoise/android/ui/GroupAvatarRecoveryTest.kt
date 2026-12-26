@@ -280,6 +280,7 @@ class GroupAvatarRecoveryTest {
                 arrayOf(MarmotInterface::class.java),
             ) { proxy, method, arguments ->
                 when (method.name.substringBefore('-')) {
+                    "chatListRow" -> UiOtherFixtures.chatListRow("group", "Group Avatar")
                     "downloadGroupBlossomImage" -> {
                         val operation: suspend () -> ByteArray = { download(arguments!![0] as String) }
                         @Suppress("UNCHECKED_CAST")

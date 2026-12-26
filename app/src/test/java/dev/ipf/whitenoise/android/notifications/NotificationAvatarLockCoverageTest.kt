@@ -166,7 +166,6 @@ class NotificationAvatarLockCoverageTest {
 
         val content = mainSource("state/AppStateNotificationContent.kt")
         val lateLoader = content.functionBody("latePictureLoader")
-        val gate = "notificationPicturePermission(update"
         val hold = mainSource("state/NotificationPictureHold.kt")
         assertTrue(
             "the gate holds a picture for a lock and for a chat that withholds it",
@@ -179,17 +178,17 @@ class NotificationAvatarLockCoverageTest {
         val encrypted = content.functionBody("encryptedGroupIdentityLoader")
         assertTrue("peeks cached group URL bitmap", "::cachedGroupUrlNotificationBitmap" in encrypted)
         listOf(lateLoader, encrypted).forEach { loader ->
-            assertTrue("captures the chat gate", "val mayRequest = $gate" in loader)
+            assertTrue("captures the chat gate", "val mayRequest = notificationPicturePermission(update" in loader)
             assertTrue("passes it into the loader", "allowRemoteFetch = mayRequest" in loader)
         }
-        val downloadBlock = encrypted.substringAfter("GroupAvatarImageLoader")
-        val marmotIndex = downloadBlock.indexOf("marmotTransfer")
-        val recheckIndex = downloadBlock.indexOf("if (mayStart())", marmotIndex)
-        val downloadIndex = downloadBlock.indexOf("downloadGroupBlossomImage(")
+        val screen = mainSource("ui/common/GroupAvatar.kt").functionBody("rememberEncryptedGroupAvatar")
+        assertTrue("screen and card share the final gate", listOf(screen, encrypted).all { "downloadGroupPicture(" in it })
+        val transfer = mainSource("state/GroupPictureDownload.kt").substringAfter("marmotTransfer {", "")
+        val recheck = transfer.indexOf("if (mayStart())")
         assertTrue(
             "asks again inside marmotTransfer immediately before downloadGroupBlossomImage",
-            downloadBlock.indexOf("pictureRow(update)") in marmotIndex until recheckIndex &&
-                recheckIndex in 0 until downloadIndex,
+            transfer.indexOf("pictureRow(account, groupId)") in 0 until recheck &&
+                recheck in 0 until transfer.indexOf("downloadGroupBlossomImage("),
         )
     }
 

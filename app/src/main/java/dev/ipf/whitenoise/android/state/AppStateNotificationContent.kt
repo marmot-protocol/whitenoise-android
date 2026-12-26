@@ -579,10 +579,7 @@ internal suspend fun WhiteNoiseAppState.encryptedGroupIdentityLoader(update: Not
                         runCatchingCancellable {
                             GroupAvatarImageLoader
                                 .load(key, allowRemoteFetch = mayRequest) { mayStart ->
-                                    marmotTransfer {
-                                        if (pictureRow(update) == null) return@marmotTransfer null
-                                        if (mayStart()) downloadGroupBlossomImage(update.accountRef, groupId) else null
-                                    }
+                                    downloadGroupPicture(update.accountRef, groupId, mayStart)
                                 }?.asAndroidBitmap()
                                 ?.takeUnless { !notificationRemoteAvatarFetchAllowed() }
                         }.getOrNull()
