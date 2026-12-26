@@ -58,12 +58,15 @@ internal suspend fun WhiteNoiseAppState.signsWithoutNativeStart(stored: List<Acc
         stored.filterNot { it.unlinked }.all {
             if (it.externalSigning) {
                 !isRememberedRemoteSignerAccount(it.accountIdHex) &&
-                    Nip55.hasOwnSignerBinding(appContext, it.accountIdHex)
+                    Nip55.hasOwnSignerBinding(appContext, it.accountIdHex) &&
+                    Nip55.savedSignerPackage(appContext, it.accountIdHex) in AMBER_PACKAGES
             } else {
                 it.localSigning
             }
         }
     }
+
+private val AMBER_PACKAGES = setOf(Nip55.AMBER_PACKAGE, Nip55.AMBER_DEBUG_PACKAGE)
 
 /**
  * Hands MDK the callback of every Amber account. One that fails is logged and does not stop the others. [onTaken]

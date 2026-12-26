@@ -16,6 +16,9 @@ import dev.ipf.whitenoise.android.state.NotificationBootstrapTestFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.navigation.NotificationRouteHarness
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -31,6 +34,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAppWidgetManager
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A widget row tapped before the app is running waits for it to start, then checks the account, the chat and the
@@ -135,6 +140,61 @@ class ConversationWidgetTapTest {
                     fixture.allowRuntimeStart()
                 }
                 // The tap only stopped waiting; the bootstrap it joined still finishes.
+                fixture.bootstrap()
+                assertTrue(fixture.appState.bootstrapCompleted)
+            }
+        }
+
+    /** A cold tap keeps its full chat-check budget when native start still holds the account worker. */
+    @Test fun aColdTapWhileNativeStartHoldsTheWorkerStillOpensItsChat() =
+        runBlocking {
+            val workerEntered = CountDownLatch(1)
+            val workerReady = CountDownLatch(1)
+            val readTimeoutMs = 500L
+            NotificationBootstrapTestFixture(
+                context = context,
+                initiallyBlockRuntimeStartSynchronously = true,
+                accounts = listOf(testAccount(ACCOUNT, "11".repeat(32))),
+                emitStartupNotification = false,
+                localDisplayName = null,
+                onUserProfile = { null },
+                onPresentedChatList = { emptyList() },
+                onGroupDetails = { _, _ ->
+                    workerEntered.countDown()
+                    assertTrue(workerReady.await(TAP_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    NotificationRouteHarness.groupDetails()
+                },
+            ).use { fixture ->
+                val releaser =
+                    launch(Dispatchers.Default) {
+                        assertTrue(workerEntered.await(TAP_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                        delay(readTimeoutMs + 120L)
+                        workerReady.countDown()
+                        fixture.allowRuntimeStart()
+                    }
+                try {
+                    val row =
+                        Intent(context, ConversationWidgetTapActivity::class.java)
+                            .putExtra("account", ACCOUNT)
+                            .putExtra("group", GROUP)
+                            .putExtra("widget", WIDGET)
+                    val keyguard = context.getSystemService(KeyguardManager::class.java)
+                    val root =
+                        widgetTapIntent(context, row, keyguard, readTimeoutMs = readTimeoutMs) {
+                            withTimeout(TAP_TIMEOUT_MS) {
+                                fixture.onMain { fixture.appState.awaitWidgetTapReadiness() }
+                            }
+                            fixture.appState
+                        }
+                    assertEquals(
+                        NotificationTarget(ACCOUNT, GROUP, null, NotificationTargetKind.MESSAGE),
+                        handedOff(root),
+                    )
+                } finally {
+                    workerReady.countDown()
+                    fixture.allowRuntimeStart()
+                    releaser.join()
+                }
                 fixture.bootstrap()
                 assertTrue(fixture.appState.bootstrapCompleted)
             }

@@ -637,6 +637,26 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertEquals("no Amber replaces the remote signer", 0, fixture.signerRegistrationCalls.get())
         }
 
+    /** A non-Amber NIP-55 package bound to an external account stays on the post-start path. */
+    @Test
+    fun aNonAmberNip55SignerBindingWaitsForNativeStart() =
+        withHeldStart(
+            listOf(account(external = true)),
+            prepare = {
+                context
+                    .getSharedPreferences(Nip55.PREFS_FILE, Context.MODE_PRIVATE)
+                    .edit()
+                    .putString("${Nip55.PREFS_KEY_PACKAGE_PREFIX}$SELF", "com.example.other.signer")
+                    .commit()
+            },
+        ) { fixture, bootstrap ->
+            assertStaysLoading(fixture)
+            assertEquals(0, fixture.signerRegistrationCalls.get())
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+        }
+
     /** An account that cannot sign here may still have a remote pairing that only native start restores. */
     @Test
     fun aSecondaryReadOnlyAccountWaitsForNativeStart() =
@@ -910,11 +930,12 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
         withHeldStart(
             listOf(account(SETUP_TEST_ACCOUNT)),
             onboarding = ::unfinishedSetup,
-            prepare = { it.bootstrapActionableTimeoutMillis = 1L },
         ) { fixture, bootstrap ->
-            bootstrap.await()
+            fixture.bootstrapActionableTimeoutMillis = 1L
+            fixture.bootstrap()
             assertTrue("startup timed out while native start was held", fixture.appState.phase is AppPhase.Failed)
             fixture.allowRuntimeStart()
+            bootstrap.await()
             withTimeout(TIMEOUT_MS) {
                 while (
                     !fixture.onMain {

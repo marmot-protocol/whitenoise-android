@@ -23,6 +23,7 @@ internal suspend fun widgetTapIntent(
     context: Context,
     row: Intent,
     keyguard: KeyguardManager?,
+    readTimeoutMs: Long = WIDGET_READ_TIMEOUT_MS,
     runningState: suspend () -> WhiteNoiseAppState?,
 ): Intent {
     val root =
@@ -32,7 +33,7 @@ internal suspend fun widgetTapIntent(
     val request = state?.let { tapRequest(context, row) }
     if (state != null && request != null && canOpenWidget(request, state, keyguard)) {
         val generation = state.runtimeGeneration
-        val resolvedGroupId = resolveNativeTargetGroupId(request, state)
+        val resolvedGroupId = resolveNativeTargetGroupId(request, state, readTimeoutMs)
         if (resolvedGroupId != null && targetStillCurrent(context, request, state, keyguard, generation)) {
             val key = "widget:${request.widget}:${request.account}:$resolvedGroupId"
             NotificationNavigation.applyToIntent(
@@ -69,14 +70,20 @@ private fun canOpenWidget(
     return widgetUnlocked(state, keyguard) && configuredAccount
 }
 
-/** Returns the verified group id (including an authenticated ReInit successor) when account and chat still exist. */
+/**
+ * Returns the verified group id (including an authenticated ReInit successor) when account and chat still exist.
+ * While native start is still opening account workers, [groupDetails] waits for that lock, so the check keeps the
+ * combined startup-plus-read budget instead of dropping to a single [readTimeoutMs].
+ */
 private suspend fun resolveNativeTargetGroupId(
     request: WidgetTapRequest,
     state: WhiteNoiseAppState,
+    readTimeoutMs: Long = WIDGET_READ_TIMEOUT_MS,
 ): String? =
     try {
         // The check's own deadline yields null, an enclosing deadline or cancellation still propagates.
-        withTimeoutOrNull(WIDGET_READ_TIMEOUT_MS) {
+        val timeoutMs = if (state.nativeStart.isFinished()) readTimeoutMs else readTimeoutMs * 2
+        withTimeoutOrNull(timeoutMs) {
             state.marmotIo {
                 if (listAccounts().none { it.label == request.account && !it.signedOut }) {
                     null
