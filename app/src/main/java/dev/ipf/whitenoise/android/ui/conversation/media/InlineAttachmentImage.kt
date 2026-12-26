@@ -134,6 +134,11 @@ internal class InlineAnimationSource(
         file.started = true
         file.arrived = true
     }
+
+    /** Tells the row that its inline drawable stopped playing and the static picture is shown again. */
+    fun reportStopped() {
+        file.started = false
+    }
 }
 
 /** Captures the row's original account/runtime, so a retained row cannot restart in a replacement session. */
@@ -334,6 +339,7 @@ private suspend fun attemptInlineAnimation(
         // The worker may fail, and the admitted still remains usable.
         InlineAttempt.Stopped
     } finally {
+        if (owned != null) source.reportStopped()
         drawableState.value = null
         (owned as? java.io.Closeable)?.close()
     }

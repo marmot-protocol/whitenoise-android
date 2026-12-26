@@ -294,6 +294,78 @@ class HeldGifRetryTest {
         retryButtons().assertCountEquals(1)
     }
 
+    /** Resizing a failed attachment GIF tile must not restart loading without a tap on Retry. */
+    @Test
+    fun resizingAFailedAttachmentGifDoesNotRestartLoadWithoutATap() {
+        fixture.enableAutomaticImages()
+        var tileSize by mutableStateOf(160.dp)
+        rememberAttachment(moves = true)
+        mount {
+            MediaImageGridTile(
+                messageIdHex = MESSAGE,
+                attachmentIndex = 0,
+                reference = GIF,
+                controller = controller,
+                appState = fixture.state,
+                mine = false,
+                onTap = {},
+                overflowCount = 0,
+                modifier = Modifier.size(tileSize),
+            )
+        }
+        awaitCondition { fixture.calls.size == 1 }
+        composeRule.runOnIdle { fixture.calls.single().fail(java.io.IOException("offline")) }
+        awaitRetry()
+
+        composeRule.runOnIdle { tileSize = 320.dp }
+        idleFrames()
+        composeRule.runOnIdle { assertEquals("Resize must not retry a failed GIF", 1, fixture.calls.size) }
+        retryButtons().assertCountEquals(1)
+    }
+
+    /** A previously playing GIPHY card evicted while unfocused offers Retry when queued behind another GIF. */
+    @Test
+    fun aPreviouslyPlayingGiphyEvictedWhileUnfocusedOffersRetryWhenQueued() {
+        fixture.enableAutomaticImages()
+        val accountId =
+            fixture.state.accounts
+                .single()
+                .accountIdHex
+        runBlocking { assertTrue(fixture.state.remoteGiphyAutoLoadPreferences.setEnabled(accountId, true)) }
+        playingShown = false
+        heldShown = true
+        giphyStills.put(PLAYING.url, still(moves = true), giphyStills.generation)
+        giphyByteCache.put(PLAYING.url, twoFrameGif())
+        mount {
+            Column {
+                if (playingShown) GiphyMessage(PLAYING)
+                if (heldShown) GiphyMessage()
+            }
+        }
+        awaitCondition { giphyFetches.size == 1 }
+        composeRule.runOnIdle { giphyFetches.single().complete(twoFrameGif()) }
+        awaitPlaying(started = 1)
+
+        // First eviction while playing triggers one auto-reload.
+        loseGiphyFile()
+        awaitCondition { giphyFetches.size == 2 }
+        composeRule.runOnIdle { giphyFetches.last().complete(twoFrameGif()) }
+        awaitPlaying(started = 2)
+
+        // Lose focus, evict bytes, and let another GIF take the slot before focus returns.
+        composeRule.runOnIdle { focused = false }
+        idleFrames()
+        giphyByteCache.trimToSize(0L)
+        giphyByteCache.put(PLAYING.url, twoFrameGif())
+        composeRule.runOnIdle {
+            playingShown = true
+            focused = true
+        }
+        awaitPlaying(started = 3)
+        awaitRetry()
+        composeRule.runOnIdle { assertEquals("Queued repeat eviction must wait for a tap", 2, giphyFetches.size) }
+    }
+
     /** Regaining automatic permission while a twice-evicted GIPHY card stays mounted must not fetch without a tap. */
     @Test
     fun aGiphyFileLostAgainDoesNotAutoFetchWhenAutomaticPermissionReturns() {

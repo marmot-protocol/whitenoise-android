@@ -448,6 +448,43 @@ class CustomEmojiLazyRenderTest {
         }
     }
 
+    /** Cancelling the retry collector during a suspended timed decode must not spend the emoji's timed retry. */
+    @Test
+    fun cancellingRetryOwnerDuringSuspendedDecodePreservesTimedRetryForReplacementOwner() {
+        val directory = folder.newFolder("emoji")
+        val waveBytes = samplePng(Color.RED)
+        directory.resolve("wave.png").writeBytes(waveBytes)
+        val decodes = AtomicInteger()
+        val retryEntered = java.util.concurrent.CountDownLatch(1)
+        val releaseRetry = java.util.concurrent.CountDownLatch(1)
+        val store =
+            CustomEmojiStore(directory, decodeImage = { _, _ ->
+                when (decodes.incrementAndGet()) {
+                    1 -> null
+                    2 -> {
+                        retryEntered.countDown()
+                        check(releaseRetry.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                        null
+                    }
+                    else -> solidBitmap()
+                }
+            }).also { runBlocking { it.load() } }
+        var ownerEpoch by mutableStateOf(0)
+        composeRule.setContent {
+            LaunchedEffect(store, ownerEpoch) { store.retryFailedDecodes() }
+            store.emoji[WAVE]?.let { LoneCustomEmojiImage(LoneCustomEmoji(WAVE, it.art)) } ?: Text(WAVE)
+        }
+        awaitFailure(store)
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        awaitRendered({ "waiting for suspended retry decode" }) { retryEntered.count == 0L }
+        composeRule.runOnIdle { ownerEpoch = 1 }
+        composeRule.waitForIdle()
+        releaseRetry.countDown()
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(CustomEmojiStore.FAILED_DECODE_RETRY_MS)
+        awaitArtwork(store)
+    }
+
     /** A later failure on another emoji must not postpone the first emoji's already scheduled retry deadline. */
     @Test
     fun aLaterEmojiFailureDoesNotPostponeAnEarlierRetryDeadline() {

@@ -108,7 +108,7 @@ internal fun skipGifAutoReload(
     failed: Boolean,
     source: InlineAnimationSource,
     freshReaderTap: Boolean,
-): Boolean = (autoReloadTriggered && (failed || source.lostAgain)) || (source.lostAgain && !freshReaderTap)
+): Boolean = (autoReloadTriggered || !freshReaderTap) && (failed || source.lostAgain)
 
 /** Forwards [target] to [persistedAttachmentDownloadEffect] without repeating target fields. */
 @Composable

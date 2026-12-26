@@ -17,7 +17,9 @@ import dev.ipf.whitenoise.android.media.sandbox.MediaDecodePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -281,12 +283,19 @@ internal class CustomEmojiStore(
                                                 null
                                             }
                                         } ?: return@launch
+                                    var decodeCompleted = false
                                     try {
                                         decodeAndCache(key, entry.file)
+                                        currentCoroutineContext().ensureActive()
+                                        decodeCompleted = true
                                     } finally {
                                         synchronized(cacheLock) {
                                             inFlightRetries.remove(key)
-                                            if (key in undrawableKeys) retriedKeys.add(key)
+                                            if (decodeCompleted) {
+                                                if (key in undrawableKeys) retriedKeys.add(key)
+                                            } else {
+                                                retryAllowedKeys.remove(key)
+                                            }
                                             timedRetries.value = undrawableKeys - retriedKeys
                                         }
                                     }
