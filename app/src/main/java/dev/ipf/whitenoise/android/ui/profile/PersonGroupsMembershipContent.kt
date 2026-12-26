@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetired
+import dev.ipf.whitenoise.android.state.presentGroupChangeStillSendingOutsideChat
 import dev.ipf.whitenoise.android.state.profileMembershipController
 import dev.ipf.whitenoise.android.state.removeProfileMember
 import dev.ipf.whitenoise.android.state.rosterAdmissionOwner
@@ -92,7 +93,10 @@ internal data class MembershipRemovalContext(
     val person: String,
 )
 
-/** Transient presentation owners only: authoritative group state and all commits stay in the existing controller. */
+/**
+ * Transient presentation owners only: authoritative group state and all commits stay in the existing controller.
+ * [announcedGroupId] is the chat whose own notices the profile already shows, so this page does not repeat them.
+ */
 @Suppress("FunctionNaming", "LongParameterList")
 @Composable
 internal fun PersonGroupsMembershipContent(
@@ -112,6 +116,7 @@ internal fun PersonGroupsMembershipContent(
     onRetry: () -> Unit,
     avatar: @Composable (String) -> ImageBitmap?,
     groupAnimation: @Composable (String) -> GroupAvatarAnimation? = { null },
+    announcedGroupId: String? = null,
 ) {
     val state = rememberMembershipVisit(account, personHex, ownerIsCurrent)
     MembershipControllersEffect(state, appState, account, personHex, groups)
@@ -143,7 +148,17 @@ internal fun PersonGroupsMembershipContent(
     )
     membershipRemovalContext(state, rows, account, personHex)?.let { context ->
         MembershipRemovalConfirmation(appState, state, context, personName, labelTemplate) {
-            launchMembershipRemoval(appState, state, context, groups, onMembershipChanged, onFeedback, onRetry)
+            val announced = context.row.id == announcedGroupId
+            launchMembershipRemoval(
+                appState,
+                state,
+                context,
+                groups,
+                announced,
+                onMembershipChanged,
+                onFeedback,
+                onRetry,
+            )
         }
     }
 }
@@ -325,6 +340,7 @@ private fun launchMembershipRemoval(
     state: MembershipVisitState,
     context: MembershipRemovalContext,
     groups: List<ChatListItem>,
+    announced: Boolean,
     onMembershipChanged: suspend () -> Unit,
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
@@ -347,12 +363,18 @@ private fun launchMembershipRemoval(
     }
     appState.launchMutation {
         var removed = false
+        var stillSending = false
         var failureFeedback: ToastMessage? = null
         try {
             removed =
-                performMembershipRemoval(state.owner, controller, rosterOwner, context) { failureFeedback = it }
+                performMembershipRemoval(state.owner, controller, rosterOwner, context, { stillSending = true }) {
+                    failureFeedback = it
+                }
         } finally {
             controller?.onCleared()
+            if (removed && announced && state.owner.canAct()) {
+                appState.presentConversationTransient(context.account, context.row.id, R.string.toast_member_removed)
+            }
             if (!removed && state.owner.canAct()) state.retryGroup(context.row.id)
             completeMembershipRemoval(
                 appState,
@@ -362,6 +384,8 @@ private fun launchMembershipRemoval(
                 onMembershipChanged,
                 onFeedback,
                 onRetry,
+                stillSending,
+                announced,
                 failureFeedback,
             )
         }
@@ -375,6 +399,7 @@ private suspend fun performMembershipRemoval(
     controller: ConversationController?,
     rosterOwner: GroupRosterQueueOwner?,
     context: MembershipRemovalContext,
+    onStillSending: () -> Unit,
     onFailure: (ToastMessage) -> Unit,
 ): Boolean {
     if (controller == null || rosterOwner == null) {
@@ -397,11 +422,16 @@ private suspend fun performMembershipRemoval(
             dev.ipf.whitenoise.android.state.ProfileRemovalFeedback(
                 isVisitActive = owner::canAct,
                 onFailure = onFailure,
+                onStillSending = onStillSending,
             ),
     )
 }
 
-/** Refreshes authoritative parent state after success while feedback remains owned by the active visit. */
+/**
+ * Refreshes authoritative parent state after success while feedback remains owned by the active visit. A removal that
+ * is [stillSending] has left this device's roster too, so the parent reads it again. The group's own notice says how
+ * either one ended, and this page repeats it unless the profile around it has [announced] that notice already.
+ */
 @Suppress("LongParameterList")
 internal suspend fun completeMembershipRemoval(
     appState: WhiteNoiseAppState,
@@ -411,22 +441,27 @@ internal suspend fun completeMembershipRemoval(
     onMembershipChanged: suspend () -> Unit,
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
+    stillSending: Boolean = false,
+    announced: Boolean = false,
     failureFeedback: ToastMessage? = null,
 ) {
+    val changed = removed || stillSending
+    val failure = (failureFeedback ?: personProfileFeedback(previousToast, appState.toast)).takeUnless { changed }
     // The parent profile owns its account-wide refresh even after this child visit has retired.
     try {
-        if (removed) onMembershipChanged()
+        if (changed) onMembershipChanged()
     } finally {
         if (state.owner.canAct()) state.removingGroupId = null
     }
     if (state.owner.canAct()) {
         val feedback =
-            if (removed) {
+            if (removed && !announced) {
                 ToastMessage(AppText.Resource(R.string.toast_member_removed), tier = NoticeTier.Confirmation)
             } else {
-                failureFeedback ?: personProfileFeedback(previousToast, appState.toast)
+                failure
             }
         onFeedback(feedback)
+        if (stillSending && !announced) appState.presentGroupChangeStillSendingOutsideChat()
         state.retry++
         onRetry()
     }

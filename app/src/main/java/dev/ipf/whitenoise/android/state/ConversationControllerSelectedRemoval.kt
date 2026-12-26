@@ -66,7 +66,7 @@ private data class SelectedRemovalCall(
      * anything, and a roster that changed during the device question stops the call before it is made again.
      */
     val replyLost: Boolean
-        get() = !nothingSent && failure != null && failure !is MarmotKitException.MemberNotInGroup
+        get() = !nothingSent && failure != null && failure.groupChangeRefusal() == null
 
     /** Whether MDK certainly has no change: it was never asked, or the group question stopped the call it had held. */
     val nothingSent: Boolean

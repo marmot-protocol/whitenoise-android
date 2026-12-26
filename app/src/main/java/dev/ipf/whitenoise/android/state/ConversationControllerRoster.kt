@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 internal fun ConversationController.currentRosterChangeOwner(): GroupRosterQueueOwner? {
     val account = conversationAccountRef ?: return null
     return GroupRosterQueueOwner(account, group.groupIdHex, appState.captureMemberChanges(account))
+        .forVisit(appState.accountSwitchHandoff.capture())
         .takeIf(this::ownsRosterChange)
 }
 
@@ -43,6 +44,7 @@ internal fun ConversationController.mayStartRosterChange(owner: GroupRosterQueue
 internal fun ConversationController.ownsRosterChange(owner: GroupRosterQueueOwner): Boolean =
     maySendRosterChange(owner) &&
         appState.runtimeGeneration == conversationRuntimeGeneration &&
+        owner.feedbackVisit?.let(appState.accountSwitchHandoff::isCurrent) != false &&
         appState.mayAskAboutMemberChange(owner.accountRef)
 
 /** The [memberChangeQuestionCheck] of one attempt at [owner]'s change. */
@@ -492,11 +494,15 @@ private fun ConversationController.resolveGroupDetails(details: GroupDetailsFfi)
     }
 }
 
-/** Returns whether committed details were applied, invalidating any roster refresh launched earlier. */
+/**
+ * Returns whether committed details were applied, invalidating any roster refresh launched earlier. The chat list shows
+ * them as well unless [list] is false.
+ */
 internal fun ConversationController.applyMutationDetails(
     account: String,
     details: GroupDetailsFfi,
     freshLeaveReadback: Boolean = false,
+    list: Boolean = true,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
     val resolution = resolveGroupDetails(details)
@@ -509,6 +515,6 @@ internal fun ConversationController.applyMutationDetails(
             settledDeparture = details.group.hasSettledDeparture(),
             freshLeaveReadback = freshLeaveReadback,
         ) ?: return false
-    publishAppliedGroupDetailsToChatList(account, applied)
+    if (list) publishAppliedGroupDetailsToChatList(account, applied)
     return true
 }

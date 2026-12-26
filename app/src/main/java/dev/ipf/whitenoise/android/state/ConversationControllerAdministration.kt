@@ -85,30 +85,32 @@ internal suspend fun ConversationController.resolveCanonicalInviteRefs(
         null
     }
 
+/**
+ * Says how a change of an admin role ended, unless the screen no longer belongs to [owner]. Returns whether the change
+ * is done, which one still being sent is not.
+ */
 internal fun ConversationController.presentAdminCommitOutcome(
+    owner: GroupRosterQueueOwner,
     outcome: GroupAdministrationCommitOutcome,
     adminAdded: Boolean,
-): Boolean =
-    when (outcome) {
-        GroupAdministrationCommitOutcome.COMMITTED -> {
-            presentConversationTransient(
-                if (adminAdded) R.string.toast_admin_added else R.string.toast_admin_removed,
-            )
-            true
+): Boolean {
+    if (ownsRosterChange(owner)) {
+        when (outcome) {
+            GroupAdministrationCommitOutcome.COMMITTED ->
+                presentConversationTransient(
+                    if (adminAdded) R.string.toast_admin_added else R.string.toast_admin_removed,
+                )
+            GroupAdministrationCommitOutcome.STILL_SENDING ->
+                appState.presentGroupChangeStillSending(owner.accountRef, owner.groupIdHex)
+            GroupAdministrationCommitOutcome.ROSTER_CHANGED ->
+                presentRosterChanged(R.string.toast_couldnt_update_admin)
+            GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN ->
+                appState.present(R.string.toast_keep_one_admin, R.string.toast_promote_before_removing_admin)
+            GroupAdministrationCommitOutcome.NO_CHANGE -> Unit
         }
-        GroupAdministrationCommitOutcome.ROSTER_CHANGED -> {
-            presentRosterChanged(R.string.toast_couldnt_update_admin)
-            false
-        }
-        GroupAdministrationCommitOutcome.KEEP_ONE_ADMIN -> {
-            appState.present(
-                R.string.toast_keep_one_admin,
-                R.string.toast_promote_before_removing_admin,
-            )
-            false
-        }
-        GroupAdministrationCommitOutcome.NO_CHANGE -> false
     }
+    return outcome == GroupAdministrationCommitOutcome.COMMITTED
+}
 
 /** Keep error copy independent of native invitation and reconciliation ownership. */
 internal fun ConversationController.presentInviteFailure(
@@ -173,22 +175,17 @@ internal fun ConversationController.presentInviteAccepted(
     }
 }
 
-/** These typed key, routing, lookup and admission rejections happen before the native membership commit. */
-private fun ConversationController.inviteReplyNeedsReconciliation(throwable: Throwable): Boolean =
-    when (throwable) {
-        is MarmotKitException.MissingKeyPackage,
-        is MarmotKitException.MissingMemberInboxRoute,
-        is MarmotKitException.InvalidKeyPackageEvent,
-        is MarmotKitException.DirectoryLookupIncomplete,
-        is MarmotKitException.GroupCatchingUp,
-        is MarmotKitException.GroupCommitUndelivered,
-        is MarmotKitException.GroupCommitPending,
-        -> false
-        else -> true
-    }
+/**
+ * Whether the roster has to be read again after an invite failed. MDK may have taken it, or refused it over rights or
+ * members that this screen still showed differently.
+ */
+private fun inviteReplyNeedsReconciliation(throwable: Throwable): Boolean {
+    val refusal = throwable.groupChangeRefusal()
+    return refusal == null || refusal == GroupChangeRefusal.NOT_ALLOWED
+}
 
 /** A definite all-skipped result cannot be reconciled against membership changed by another invitation. */
-internal fun ConversationController.canReconcileInviteReply(
+internal fun canReconcileInviteReply(
     nativeInvoked: Boolean,
     absentBefore: Boolean,
     failure: Throwable,
@@ -222,14 +219,18 @@ internal suspend fun ConversationController.reconcileInitialAdminInvite(
     return absent.takeIf { it.size < refs.size && rolesMatch }
 }
 
-/** Native capabilities stay unknown when local terminal reconciliation changes their returned group. */
+/**
+ * Native capabilities stay unknown when local terminal reconciliation changes their returned group. The chat list shows
+ * the same details unless it already knows newer ones, as [list] false says.
+ */
 internal fun ConversationController.applyManagementSnapshot(
     account: String,
     details: GroupDetailsFfi,
     management: GroupManagementStateFfi,
+    list: Boolean = true,
 ): Boolean =
     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-        val applied = applyMutationDetails(account, details, freshLeaveReadback = true)
+        val applied = applyMutationDetails(account, details, freshLeaveReadback = true, list = list)
         if (applied) {
             // Local edits affect presentation only. Any other divergence still invalidates capabilities.
             val native = details.group
@@ -284,11 +285,11 @@ internal fun ConversationController.ownsBlockedLeaveAction(
         appState.activeAccountRef == account &&
         appState.runtimeGeneration == conversationRuntimeGeneration
 
-/** Finish the already-granted transfer even if its caller is cancelled. */
+/** Finish the already-granted transfer even if its caller is cancelled, and say whether a relay has the step-down. */
 internal suspend fun ConversationController.completeAdminTransfer(
     account: String,
     target: String,
-) {
+): GroupAdministrationCommitOutcome =
     withContext(NonCancellable) {
         val demoteResult =
             try {
@@ -307,5 +308,5 @@ internal suspend fun ConversationController.completeAdminTransfer(
                 throw declined.refusal
             }
         applyMutationDetails(account, demoteResult.details)
+        demoteResult.adminOutcome()
     }
-}

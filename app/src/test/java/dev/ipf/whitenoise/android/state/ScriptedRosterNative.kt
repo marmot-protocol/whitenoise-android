@@ -2,16 +2,18 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.MutableState
 import dev.ipf.marmotkit.GroupConversationSnapshotFfi
+import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.PeerPqKeyAlertFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * A native group whose roster, rights and removal reply each test sets. Every removal call is recorded. [self] is the
- * account's member id and [accountRef] its account.
+ * A native group whose roster, rights and replies each test sets. Every removal and every change of an admin role is
+ * recorded. [self] is the account's member id and [accountRef] its account.
  */
 internal class ScriptedRosterNative(
     @Volatile var roster: List<String>,
@@ -26,13 +28,24 @@ internal class ScriptedRosterNative(
     val calls = CopyOnWriteArrayList<List<String>>()
     val invited = CopyOnWriteArrayList<List<String>>()
 
+    /** The role changes that reached native, as the member and whether they were to be an admin. */
+    val roleCalls = CopyOnWriteArrayList<Pair<String, Boolean>>()
+
     /** People this device no longer lists although no relay has confirmed the change, so everyone else still does. */
     val unpublished = CopyOnWriteArrayList<String>()
 
     /** Real public keys by member id, for a test that shows or copies one. Everyone else gets a placeholder. */
     @Volatile var npubs = emptyMap<String, String>()
 
+    /**
+     * Runs whenever the group is read again, after the answer is settled and before it arrives. So a test can change
+     * the app or the group while that answer is still on its way.
+     */
+    @Volatile var onRead: () -> Unit = {}
+
     @Volatile var onRemove: suspend (List<String>) -> GroupMutationResultFfi = { remove(it) }
+
+    @Volatile var onRole: suspend (String, Boolean) -> GroupMutationResultFfi = { id, admin -> setRole(id, admin) }
 
     /**
      * Replies as MDK does: it takes [ids] off this device's roster as soon as it accepts the change, also when
@@ -46,6 +59,30 @@ internal class ScriptedRosterNative(
         roster = roster - (ids - stillListed.toSet()).toSet()
         if (disposition != SendAcceptDispositionFfi.PUBLISHED) unpublished += ids
         return state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
+    }
+
+    /**
+     * Replies as MDK does: unlike [remove] for people, it gives [id] the role on this device only once a relay has the
+     * change. [shown] says otherwise.
+     */
+    fun setRole(
+        id: String,
+        admin: Boolean,
+        disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
+        shown: Boolean = disposition == SendAcceptDispositionFfi.PUBLISHED,
+    ): GroupMutationResultFfi {
+        if (shown) admins = if (admin) admins + id else admins - id
+        if (disposition != SendAcceptDispositionFfi.PUBLISHED) unpublished += id
+        return state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
+    }
+
+    /** Records one role change, then replies as the test scripted. */
+    private suspend fun changeRole(
+        id: String,
+        admin: Boolean,
+    ): GroupMutationResultFfi {
+        roleCalls += id to admin
+        return onRole(id, admin)
     }
 
     /** The current roster and rights as one native reply. */
@@ -73,14 +110,47 @@ internal class ScriptedRosterNative(
                     return onRemove(memberRefs)
                 }
 
+                /** Makes someone an admin as the test scripted. */
+                override suspend fun promoteAdminDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRef: String,
+                ) = changeRole(memberRef, admin = true)
+
+                /** Takes the role from someone else as the test scripted. */
+                override suspend fun demoteAdminDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                    memberRef: String,
+                ) = changeRole(memberRef, admin = false)
+
+                /** Takes the role from the account itself as the test scripted. */
+                override suspend fun selfDemoteAdminDetailed(
+                    accountRef: String,
+                    groupIdHex: String,
+                ) = changeRole(self, admin = false)
+
+                /** The members and rights on this device, or an error while the list is unreadable. */
+                override suspend fun groupDetails(
+                    accountRef: String,
+                    groupIdHex: String,
+                ): GroupDetailsFfi {
+                    val answer = state().details
+                    onRead()
+                    if (!readable) throw MarmotKitException.Runtime("unreadable")
+                    return answer
+                }
+
                 /** The fresh read of members and rights, counted, or an error while the list is unreadable. */
                 override suspend fun groupConversationSnapshot(
                     accountRef: String,
                     groupIdHex: String,
                 ): GroupConversationSnapshotFfi {
                     reads += 1
+                    val answer = state()
+                    onRead()
                     if (!readable) throw MarmotKitException.Runtime("unreadable")
-                    return state().let { GroupConversationSnapshotFfi(it.details, it.managementState) }
+                    return GroupConversationSnapshotFfi(answer.details, answer.managementState)
                 }
 
                 /** Records the invited people and adds them at once. */
@@ -101,6 +171,15 @@ internal class ScriptedRosterNative(
                     groupIdHex: String,
                 ) = true
 
+                /** Continue on the undelivered warning always succeeds. */
+                override suspend fun acknowledgeGroupCommitUndelivered(
+                    accountRef: String,
+                    groupIdHex: String,
+                ) = true
+
+                /** Nobody's keys have changed. */
+                override suspend fun peerPqKeyAlerts(accountRef: String) = emptyList<PeerPqKeyAlertFfi>()
+
                 /** No delivery is tracked for this group. */
                 override suspend fun groupCommitDelivery(
                     accountRef: String,
@@ -117,4 +196,13 @@ internal fun WhiteNoiseAppState.switchActiveAccountForTest(accountRef: String) {
     val field = WhiteNoiseAppState::class.java.getDeclaredField("activeAccountRef\$delegate")
     field.isAccessible = true
     (field.get(this) as MutableState<String?>).value = accountRef
+}
+
+/** Goes to bob's account and back, each as its own request. The label is alice's again, in a later activation. */
+internal fun WhiteNoiseAppState.visitAnotherAccountForTest() {
+    for (account in listOf("bob", "alice")) {
+        val request = accountSwitchHandoff.beginRequest(account)
+        switchActiveAccountForTest(account)
+        accountSwitchHandoff.finishRequest(request)
+    }
 }

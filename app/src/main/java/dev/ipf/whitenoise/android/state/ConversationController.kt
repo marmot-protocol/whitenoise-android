@@ -146,13 +146,6 @@ internal fun conversationIdentityProjection(
     )
 }
 
-internal enum class GroupAdministrationCommitOutcome {
-    COMMITTED,
-    ROSTER_CHANGED,
-    KEEP_ONE_ADMIN,
-    NO_CHANGE,
-}
-
 internal fun conversationStartsLoading(
     startOnConstruction: Boolean,
     accountRefOverride: String?,

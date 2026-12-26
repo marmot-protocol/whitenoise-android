@@ -9,8 +9,14 @@ internal enum class ManagementSnapshotRead {
     UNAVAILABLE,
 }
 
-/** Distinguishes a superseded successful read from a failed read or a changed owner. */
-internal suspend fun ConversationController.readManagementSnapshot(): ManagementSnapshotRead {
+/**
+ * Distinguishes a superseded successful read from a failed read or a changed owner. [stillOwned] narrows that owner for
+ * a caller who knows more about it than the account's name, and [mayList] says whether the chat list takes the answer.
+ */
+internal suspend fun ConversationController.readManagementSnapshot(
+    stillOwned: () -> Boolean = { true },
+    mayList: () -> Boolean = { true },
+): ManagementSnapshotRead {
     val account = conversationAccountRef ?: return ManagementSnapshotRead.UNAVAILABLE
     val requestToken = managementStateLifetime.advance()
     val authorityEpoch = mutationPresentation.groupAuthorityEpoch
@@ -34,11 +40,11 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
         val superseded = mutationPresentation.groupAuthorityEpoch != authorityEpoch || group != startingGroup
         result =
             when {
-                !ownsManagementRead(account, groupId, runtimeGeneration) ->
+                !stillOwned() || !ownsManagementRead(account, groupId, runtimeGeneration) ->
                     ManagementSnapshotRead.UNAVAILABLE
                 superseded || !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ->
                     ManagementSnapshotRead.SUPERSEDED
-                applyManagementSnapshot(account, refreshed.details, refreshed.managementState) ->
+                applyManagementSnapshot(account, refreshed.details, refreshed.managementState, mayList()) ->
                     ManagementSnapshotRead.APPLIED
                 else -> ManagementSnapshotRead.UNAVAILABLE
             }
@@ -69,12 +75,32 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
     var reads = 0
     while (read == ManagementSnapshotRead.SUPERSEDED && reads < MAX_ROSTER_AUTHORITY_READS && stillWanted()) {
         epoch = mutationPresentation.groupAuthorityEpoch
-        read = readManagementSnapshot()
+        read = readRosterAuthority(stillWanted)
         reads += 1
     }
     return read == ManagementSnapshotRead.APPLIED &&
         mutationPresentation.groupAuthorityEpoch != epoch &&
         stillWanted()
+}
+
+/**
+ * One read for a change of members or roles, which can outlast its chat. An answer is dropped once [stillWanted] is no
+ * longer true, also when the account came back meanwhile. No chat may be left to correct the chat list later, so the
+ * list keeps whatever it learned while the answer was on its way.
+ */
+private suspend fun ConversationController.readRosterAuthority(stillWanted: () -> Boolean): ManagementSnapshotRead {
+    val visit = appState.accountSwitchHandoff.capture()
+    val chats = conversationAccountRef?.let(appState.attachedChatList::forAccount)
+
+    suspend fun read(listing: ListedGroupRead?): ManagementSnapshotRead =
+        readManagementSnapshot(stillWanted) {
+            appState.accountSwitchHandoff.isCurrent(visit) &&
+                chats === conversationAccountRef?.let(appState.attachedChatList::forAccount) &&
+                listing?.accepts() != false
+        }
+
+    if (chats == null) return read(null)
+    return ListedGroupRead(chats, group.groupIdHex).use { read(it) }
 }
 
 /** Allows a fresh read only while the same controller, account and group still own the result. */

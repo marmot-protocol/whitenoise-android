@@ -95,6 +95,16 @@
           "GRP-034"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Role change that no relay has confirmed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerMemberRoles.kt",
+        "anchor": "settleKeptRosterChange(",
+        "test_ids": [
+          "GRP-007"
+        ]
+      }
     ]
   }
 }

@@ -3,15 +3,16 @@ package dev.ipf.whitenoise.android.state
 import androidx.annotation.StringRes
 import dev.ipf.whitenoise.android.R
 
-/** Runs one admitted action while the app-owned roster queue retains its intent. */
+/** Runs one admitted action while the app-owned queue retains its intent. MDK may keep it, see [onStillSending]. */
 internal suspend fun ConversationController.submitRosterChange(
     owner: GroupRosterQueueOwner,
     mutation: OptimisticGroupRosterMutation,
     onAdmitted: () -> Unit = {},
+    onStillSending: () -> Unit = {},
     execute: suspend (GroupRosterChangeTurn, refreshAuthority: Boolean) -> GroupRosterChangeResult,
 ): Boolean =
     try {
-        appState.groupRosterChanges.submit(owner, mutation, onAdmitted, execute)
+        appState.groupRosterChanges.submit(owner, mutation, onAdmitted, onStillSending, execute)
     } finally {
         mutationPresentation.actionSettled()
     }

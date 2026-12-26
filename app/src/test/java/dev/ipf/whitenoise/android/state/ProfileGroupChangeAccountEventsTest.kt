@@ -384,10 +384,10 @@ class ProfileGroupChangeAccountEventsTest {
         withWaiting(Change.Promote, failure = null) {
             disposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
             finish()
-            assertNull(state.transientNotice)
-            assertNull(checkNotNull(promotion).await())
-            assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), state.toast?.title)
-            assertEquals(AppText.Resource(R.string.toast_group_member_change_unconfirmed), state.toast?.detail)
+            val notice = checkNotNull(promotion).await()
+            assertEquals(AppText.Resource(R.string.group_pending_commit_sending_title), notice?.title)
+            assertEquals(notice, state.transientNotice)
+            assertNull(state.toast)
             assertEquals(allSent, sent.toList())
         }
 
