@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
+import dev.ipf.whitenoise.android.audio.holdsDictationFor
 import dev.ipf.whitenoise.android.media.writeAtomically
 import dev.ipf.whitenoise.android.ui.conversation.composer.voiceReviewRecoveryOwner
 import kotlinx.coroutines.CoroutineDispatcher
@@ -315,7 +316,7 @@ internal suspend fun WhiteNoiseAppState.reconcileCaptureEviction(
 ) {
     val (account, group) = key
     if (!voiceNotes.hasCaptureOrDraft(key) &&
-        !conversationDictation.isOwnedBy(account, group) &&
+        !conversationDictation.holdsDictationFor(account, group) &&
         !voiceDraftEvictions.contains(key)
     ) {
         return

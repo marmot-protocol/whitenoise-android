@@ -152,6 +152,11 @@ is refused and the waiting one is shown. Only a finished Retry, Discard, or the 
 of its account or chat removes a recording from a running app. Recordings that were set aside hold no
 foreground lease, so Android may still end the process and lose them.
 
+The end of a chat removes its audio at once, whether the recording waits, is being
+retried, is queued or was set aside. Words that are already in the draft go with the
+chat. Words that never reached a draft are the only copy left, so the failure keeps
+showing them until it is dismissed, without Retry.
+
 App Lock never destroys a recording. When the lock screen appears during a
 dictation that still records or that silence completed, the dictation ends as an
 answered call ends it: the microphone closes, nothing is sent, and the recording

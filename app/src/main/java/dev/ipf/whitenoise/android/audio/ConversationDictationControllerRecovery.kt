@@ -74,6 +74,13 @@ internal fun ConversationDictationController.makeWayForFollowUp(failed: Conversa
     }
 }
 
+/** Whether these words reached no draft, so that ending the session would destroy their only copy. */
+internal fun ConversationDictationController.holdsOnlyCopy(
+    sessionId: Long,
+    target: ConversationDictationTarget,
+    transcript: String,
+): Boolean = transcript.isNotBlank() && !completion.draftRecovery.hasSavedTranscript(sessionId, target, transcript)
+
 /** Mentions the latest failed recording once, as soon as someone in front of the app can read it. */
 internal fun ConversationDictationController.mentionUnseenRecovery() {
     val failed = (state as? ConversationDictationState.Failed)?.takeIf { it.sessionId == unseenRecoverySessionId }

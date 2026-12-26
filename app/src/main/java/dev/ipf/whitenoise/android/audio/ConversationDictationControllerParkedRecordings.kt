@@ -8,7 +8,16 @@ internal fun ConversationDictationController.hasParkedComposerAudio(
     groupIdHex: String,
 ): Boolean = parkedRecoveries.any { it.belongsTo(accountRef, groupIdHex) }
 
-/** The receipt of this chat's newest set-aside recording; the ones before it follow once that one is settled. */
+/** Whether a dictation for this chat is running or queued, or left a recording that waits. */
+internal fun ConversationDictationController.holdsDictationFor(
+    accountRef: String,
+    groupIdHex: String,
+): Boolean =
+    isOwnedBy(accountRef, groupIdHex) ||
+        hasParkedComposerAudio(accountRef, groupIdHex) ||
+        followUp.queue.any { it.target.matchesConversation(accountRef, groupIdHex) }
+
+/** The receipt of this chat's newest set-aside recording, the ones before it follow once that one is settled. */
 internal fun ConversationDictationController.parkedComposerAccess(
     accountRef: String,
     groupIdHex: String,

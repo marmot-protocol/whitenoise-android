@@ -781,6 +781,7 @@ internal class ConversationDictationController internal constructor(
         conversationDictationDiagnostic("event=retry path=fresh_start accepted=$accepted")
     }
 
+    /** Ends a chat's dictation with the chat. Only words that reached no draft outlive it, as text without audio. */
     fun onTargetRemoved(
         accountRef: String,
         groupIdHex: String,
@@ -796,9 +797,11 @@ internal class ConversationDictationController internal constructor(
                 ?.retainedTranscript
                 .orEmpty()
                 .ifBlank { accumulatedTranscript.trim().ifBlank { completion.transcript.trim() } }
-        if (transcript.isNotBlank() && sessionId != null && target != null) {
+        if (sessionId != null && target != null && holdsOnlyCopy(sessionId, target, transcript)) {
             conversationDictationDiagnostic("event=target_removed outcome=transcript_retained")
-            if (current !is ConversationDictationState.Failed) {
+            if (current !is ConversationDictationState.Failed || callerAudioHasPendingOr(true)) {
+                // The recording belongs to the chat that is gone, only the words stay readable.
+                retainedAudioFailure = null
                 fail(
                     sessionId,
                     target,
