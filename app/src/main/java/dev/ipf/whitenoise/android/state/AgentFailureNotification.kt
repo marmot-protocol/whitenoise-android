@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AgentItemStateFfi
+import dev.ipf.marmotkit.ChatListMessagePreviewFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
@@ -51,15 +52,26 @@ internal suspend fun agentTurnState(
     return when {
         turn == null -> null
         turn.isFailedTurn() && isMine(turn) -> {
-            val newest =
-                row?.lastMessage?.takeIf {
-                    it.messageIdHex.isNotBlank() &&
-                        !it.messageIdHex.equals(turn.messageIdHex, ignoreCase = true) &&
-                        it.timelineAt >= turn.timelineAt
-                }
+            val newest = row?.lastMessage?.takeIf { isHeadNewerThanTurn(it, turn, page) }
             NotificationCandidateState.AgentFailure(row?.lastReadMessageIdHex, newest?.messageIdHex)
         }
         else -> NotificationCandidateState.Removed
+    }
+}
+
+/** Whether [head] sits after [turn] in [page]'s authoritative timeline order, falling back to timestamp off-page. */
+private fun isHeadNewerThanTurn(
+    head: ChatListMessagePreviewFfi,
+    turn: TimelineMessageRecordFfi,
+    page: List<TimelineMessageRecordFfi>,
+): Boolean {
+    if (head.messageIdHex.isBlank() || head.messageIdHex.equals(turn.messageIdHex, ignoreCase = true)) return false
+    val headIndex = page.indexOfFirst { it.messageIdHex.equals(head.messageIdHex, ignoreCase = true) }
+    val turnIndex = page.indexOfFirst { it.messageIdHex.equals(turn.messageIdHex, ignoreCase = true) }
+    return when {
+        headIndex >= 0 && turnIndex >= 0 -> headIndex > turnIndex
+        headIndex >= 0 -> true
+        else -> head.timelineAt >= turn.timelineAt
     }
 }
 

@@ -229,6 +229,22 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
                     error("not on the page")
                 }
             assertEquals(NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = null), sameRunState)
+
+            val laterEpochRow =
+                chatMessage(NEWEST_ID, OTHER_MEMBER).copy(timelineAt = failedTurn.timelineAt - 5uL)
+            val laterEpochPreview =
+                StateRecords.chatListPreview(NEWEST_ID).copy(timelineAt = laterEpochRow.timelineAt)
+            val laterEpochState =
+                agentTurnState(
+                    update,
+                    MESSAGE_ID,
+                    rows + laterEpochRow,
+                    readRow(REQUEST_ID).copy(lastMessage = laterEpochPreview),
+                ) { error("not on the page") }
+            assertEquals(
+                NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = NEWEST_ID),
+                laterEpochState,
+            )
         }
 
     /** Two local accounts in one chat are decided by their own requests and remembered separately. */
