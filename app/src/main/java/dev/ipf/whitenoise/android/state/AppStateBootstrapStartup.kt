@@ -97,7 +97,8 @@ internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedA
         val draftReconciliation =
             async {
                 startupPerformance.stage(PerformancePhase.DRAFT_RECONCILIATION) {
-                    messageDraftRepository.reconcileEditorState(editorSourceStore).onFailure {
+                    val present = refreshedAccounts.mapTo(hashSetOf()) { it.label }
+                    messageDraftRepository.reconcileEditorState(editorSourceStore, present).onFailure {
                         val message = it.readableMessage()
                         appStateDebug(it) { "photo editor reconciliation deferred: $message" }
                     }

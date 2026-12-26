@@ -21,7 +21,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
-import java.util.concurrent.atomic.AtomicReference
 
 internal data class DraftBackedPhoto(
     val attachment: MessageDraftAttachmentFfi,
@@ -146,10 +145,10 @@ internal class PhotoDraftStager(
                 findExisting(attachmentId, accountRef, groupIdHex, domain, candidateIds)
             }?.let { return it }
 
-        val owned = AtomicReference<String?>(null)
-        var handedOff = false
+        if (!canCommit()) return PhotoDraftStageResult.SourceUnavailable
+        val pick = sources.beginStaging(accountRef)
         try {
-            val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, owned, readGate)
+            val read = acquirePermittedUriSource(contentResolver, sources, uri, readLimits, pick, readGate)
             val staged =
                 when (read) {
                     ProviderReadResult.TimedOut,
@@ -166,12 +165,10 @@ internal class PhotoDraftStager(
                         legacyOccurrenceIndex?.let {
                             findLegacyExisting(staged.lease.id, it, accountRef, groupIdHex, domain)
                         }
-                    // The restored draft keeps its own lease; this pick's reference is released below.
                     val outcome =
                         if (restored != null) {
                             PhotoDraftStageResult.Success(restored)
                         } else {
-                            handedOff = true
                             stageLease(
                                 leaseId = staged.lease.id,
                                 sourceBytes = staged.sourceBytes,
@@ -187,7 +184,7 @@ internal class PhotoDraftStager(
                 }
             }
         } finally {
-            if (!handedOff) releaseOwned(owned)
+            withContext(NonCancellable) { finishSource(pick) }
         }
     }
 
@@ -207,13 +204,12 @@ internal class PhotoDraftStager(
     ): PhotoDraftStageResult {
         val domain = outgoingDomain(pick)
         findExisting(attachmentId, accountRef, groupIdHex, domain)?.let { return it }
-        val owned = AtomicReference<String?>(null)
-        var handedOff = false
+        val source = sources.beginStaging(accountRef)
         try {
             val staged =
-                acquireSource(owned) { sources.stageBytes(sourceBytes) }
+                runCatchingException { withContext(ioDispatcher) { sources.stageBytes(sourceBytes, source) } }
+                    .getOrNull() as? EditorSourceStageResult.Success
                     ?: return PhotoDraftStageResult.SourceUnavailable
-            handedOff = true
             return stageLease(
                 leaseId = staged.lease.id,
                 sourceBytes = staged.sourceBytes,
@@ -224,37 +220,20 @@ internal class PhotoDraftStager(
                 domain = domain,
             )
         } finally {
-            if (!handedOff) releaseOwned(owned)
+            withContext(NonCancellable) { finishSource(source) }
+        }
+    }
+
+    /** Retires the pick and any original it owns even when the caller cancels or abandons a provider read. */
+    private suspend fun finishSource(pick: EditorSourceStaging) {
+        withContext(ioDispatcher) {
+            runCatching { sources.finishStaging(pick, sessions) }
         }
     }
 
     /**
-     * Stages a source on the IO dispatcher and records its lease in [owned] before the dispatcher hands back. A
-     * cancellation that lands after the store took its reference still leaves the lease where the caller's cleanup
-     * finds it, so an abandoned pick never keeps its source.
-     */
-    private suspend fun acquireSource(
-        owned: AtomicReference<String?>,
-        stage: () -> EditorSourceStageResult,
-    ): EditorSourceStageResult.Success? =
-        runCatchingException {
-            withContext(ioDispatcher) {
-                (stage() as? EditorSourceStageResult.Success)?.also { owned.set(it.lease.id) }
-            }
-        }.getOrNull()
-
-    /** Releases a lease [acquireSource] recorded but never handed to [stageLease], even while cancelled. */
-    private suspend fun releaseOwned(owned: AtomicReference<String?>) {
-        val leaseId = owned.getAndSet(null) ?: return
-        withContext(NonCancellable + ioDispatcher) {
-            runCatching { sources.release(leaseId) }
-        }
-    }
-
-    /**
-     * One transaction owns inspection, Original fallback, MDK commit and lease cleanup, decoding in [domain]. It
-     * prepares [sourceBytes], the plaintext [leaseId] just stored, so a pick never decrypts its own source again, and
-     * renders them from the one inspection made here.
+     * Inspects and commits [sourceBytes] from [leaseId], with Original-quality fallback and decoding in [domain].
+     * A pick never decrypts its own source again and renders from the one inspection made here.
      */
     @Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList")
     private suspend fun stageLease(
@@ -266,74 +245,63 @@ internal class PhotoDraftStager(
         quality: MediaQuality,
         domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
     ): PhotoDraftStageResult {
-        var committed = false
-        try {
-            val inspected = renderer.inspect(sourceBytes, domain)
-            if (inspected is PhotoEditorInspectResult.Failure) {
-                return PhotoDraftStageResult.NotEditable(inspected.reason)
-            }
-            val source = inspected as PhotoEditorInspectResult.Success
-            val attachment =
-                originalAttachment(sourceBytes, attachmentId, quality, domain)
-                    ?: run {
-                        val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
-                        if (rendered !is PhotoEditorRenderResult.Success) {
-                            return PhotoDraftStageResult.SourceUnavailable
-                        }
-                        MessageDraftAttachmentFfi(
-                            id = attachmentId,
-                            fileName = OutgoingMediaNames.randomFileName(rendered.image.fileExtension),
-                            mediaType = rendered.image.mediaType,
-                            plaintext = rendered.image.bytes,
-                            dim = "${rendered.image.width}x${rendered.image.height}",
-                            thumbhash = rendered.image.thumbhash,
-                            durationSeconds = null,
-                            waveformSamples = emptyList(),
-                        )
-                    }
-            val digest = attachment.editorDigest()
-            val pending =
-                EditorAttachmentSession(
-                    accountRef = accountRef,
-                    groupIdHex = groupIdHex,
-                    attachmentId = attachment.id,
-                    attachmentDigest = digest,
-                    sourceLeaseId = leaseId,
-                    qualityPreference = quality.preferenceValue,
-                    recipe = PhotoEditRecipe.Original,
-                    phase = EditorSessionPhase.Pending,
-                    updatedAtMs = 0L,
-                )
-            currentCoroutineContext().ensureActive()
-            return commitStagedAttachment(
-                drafts,
-                accountRef,
-                groupIdHex,
-                attachment,
-                pending,
-                onSuccess = {
-                    committed = true
-                    PhotoDraftStageResult.Success(
-                        DraftBackedPhoto(
-                            attachment = attachment,
-                            attachmentDigest = digest,
-                            sourceLeaseId = leaseId,
-                            sourceInfo = source.source,
-                            recipe = PhotoEditRecipe.Original,
-                            quality = quality,
-                        ),
-                    )
-                },
-                onRecoverDuplicate = { reread -> recover(reread, accountRef, groupIdHex, domain) },
-            )
-        } finally {
-            // Cancellation and every pre-commit failure must relinquish the
-            // new reference. Once MDK + the session record commit, the draft
-            // owns that reference until removal or successful supersession.
-            if (!committed) {
-                withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(leaseId) } }
-            }
+        val inspected = renderer.inspect(sourceBytes, domain)
+        if (inspected is PhotoEditorInspectResult.Failure) {
+            return PhotoDraftStageResult.NotEditable(inspected.reason)
         }
+        val source = inspected as PhotoEditorInspectResult.Success
+        val attachment =
+            originalAttachment(sourceBytes, attachmentId, quality, domain)
+                ?: run {
+                    val rendered = renderer.render(sourceBytes, PhotoEditRecipe.Original, quality, domain, source)
+                    if (rendered !is PhotoEditorRenderResult.Success) {
+                        return PhotoDraftStageResult.SourceUnavailable
+                    }
+                    MessageDraftAttachmentFfi(
+                        id = attachmentId,
+                        fileName = OutgoingMediaNames.randomFileName(rendered.image.fileExtension),
+                        mediaType = rendered.image.mediaType,
+                        plaintext = rendered.image.bytes,
+                        dim = "${rendered.image.width}x${rendered.image.height}",
+                        thumbhash = rendered.image.thumbhash,
+                        durationSeconds = null,
+                        waveformSamples = emptyList(),
+                    )
+                }
+        val digest = attachment.editorDigest()
+        val pending =
+            EditorAttachmentSession(
+                accountRef = accountRef,
+                groupIdHex = groupIdHex,
+                attachmentId = attachment.id,
+                attachmentDigest = digest,
+                sourceLeaseId = leaseId,
+                qualityPreference = quality.preferenceValue,
+                recipe = PhotoEditRecipe.Original,
+                phase = EditorSessionPhase.Pending,
+                updatedAtMs = 0L,
+            )
+        currentCoroutineContext().ensureActive()
+        return commitStagedAttachment(
+            drafts,
+            accountRef,
+            groupIdHex,
+            attachment,
+            pending,
+            onSuccess = {
+                PhotoDraftStageResult.Success(
+                    DraftBackedPhoto(
+                        attachment = attachment,
+                        attachmentDigest = digest,
+                        sourceLeaseId = leaseId,
+                        sourceInfo = source.source,
+                        recipe = PhotoEditRecipe.Original,
+                        quality = quality,
+                    ),
+                )
+            },
+            onRecoverDuplicate = { reread -> recover(reread, accountRef, groupIdHex, domain) },
+        )
     }
 
     /** The Original-quality attachment for the user's own pick, inspected in its draft's outgoing [domain]. */
@@ -368,18 +336,25 @@ internal class PhotoDraftStager(
         removeAttachment(accountRef, groupIdHex, photo.attachment.id, photo.attachmentDigest, photo.sourceLeaseId)
     }
 
-    /** Removes the exact native attachment and releases the editor lease only after the native commit. */
+    /** Removes the exact native attachment and reconciles its editor lease against remaining sessions after commit. */
+    @Suppress("LongParameterList") // Draft identity, expected digest, fallback lease, and optional test hook.
     suspend fun removeAttachment(
         accountRef: String,
         groupIdHex: String,
         attachmentId: String,
         expectedDigest: String? = null,
         fallbackLeaseId: String? = null,
+        afterRemove: suspend () -> Unit = {},
     ): MessageDraftMutationResult {
         val result = drafts.removeAttachment(accountRef, groupIdHex, attachmentId, expectedDigest)
         if (result is MessageDraftMutationResult.Success) {
+            afterRemove()
             val lease = result.previousEditorSession?.sourceLeaseId ?: fallbackLeaseId
-            if (lease != null) withContext(NonCancellable + ioDispatcher) { runCatching { sources.release(lease) } }
+            if (lease != null) {
+                withContext(NonCancellable + ioDispatcher) {
+                    runCatching { sources.releaseForRemovedSession(lease, sessions) }
+                }
+            }
         }
         return result
     }

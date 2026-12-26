@@ -140,11 +140,39 @@ class OptimisticSentPreviewOrderingTest {
         val controller = controllerWithRows(row("chat-b", "Zulu", 10uL))
         controller.setChatListVisible(false)
         controller.applyOptimisticSentPreview("chat-b", preview("temp-b", "pending B", 20uL))
-        controller.applyChatListRow(row("chat-b", "Zulu", 20uL).withLast("z-newer-b", "newer B", NOT_APPLICABLE))
+        controller.applyChatListRow(
+            row("chat-b", "Zulu", 20uL).withLast("z-newer-b", "newer B", NOT_APPLICABLE).copy(
+                unreadCount = 1uL,
+                hasUnread = true,
+                firstUnreadMessageIdHex = "z-newer-b",
+                manuallyMarkedUnread = true,
+            ),
+        )
         controller.applyChatListRow(row("chat-b", "Zulu", 20uL).withLast("zz-echo-b", "pending B", NOT_APPLICABLE))
         controller.setChatListVisible(true)
         assertEquals("z-newer-b", controller.singlePreview()?.messageIdHex)
         assertEquals("newer B", controller.singlePreview()?.plaintext)
+        assertEquals(
+            1uL,
+            controller.items
+                .single()
+                .projection
+                ?.unreadCount,
+        )
+        assertEquals(
+            "z-newer-b",
+            controller.items
+                .single()
+                .projection
+                ?.firstUnreadMessageIdHex,
+        )
+        assertEquals(
+            true,
+            controller.items
+                .single()
+                .projection
+                ?.manuallyMarkedUnread,
+        )
     }
 
     @Test

@@ -1,0 +1,16 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeImportGate.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Ambiguous native account inventory keeps a pending wipe and stops identity import",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AccountWipeImportGate.kt",
+        "anchor": "internal suspend fun WhiteNoiseAppState.settleInterruptedWipes()",
+        "test_ids": [],
+        "coverage_exception": "A normal release install cannot inject an unreadable native account inventory. ContactWipeImportGateTest verifies import stays closed and contact data remains. AccountWipeEditorCrashTest verifies the encrypted originals and wipe record remain."
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

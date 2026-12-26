@@ -1357,7 +1357,7 @@ class ChatsController private constructor(
 
     /**
      * Mark the chat's unread count to zero by advancing the read pointer to
-     * its latest projected message. Without a known message id, the explicit
+     * its latest accepted message. Without a known message id, the explicit
      * action can still ask MDK to clear a manual reminder; MDK preserves any
      * actual unread count and watermark. Called from the long-press "Mark as read"
      * action — the per-conversation scroll-driven path remains the
@@ -1366,14 +1366,11 @@ class ChatsController private constructor(
     internal suspend fun markAllRead(
         item: ChatListItem,
         owner: ChatListActionOwner? = captureChatListActionOwner(),
+        fromAuthoritativeRow: Boolean = false,
     ): Boolean {
         if (owner == null || !chatListActionIsCurrent(owner)) return false
         val account = owner.accountRef
-        val lastId =
-            item.projection
-                ?.lastMessage
-                ?.messageIdHex
-                ?.takeIf { it.isNotBlank() }
+        val lastId = nativeLastMessageIdForRead(item, owner, fromAuthoritativeRow)
         val hasReadTarget = lastId != null || item.projection?.manuallyMarkedUnread == true
         val gid = item.group.groupIdHex
         return hasReadTarget &&

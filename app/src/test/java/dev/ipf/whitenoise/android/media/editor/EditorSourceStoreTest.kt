@@ -358,6 +358,39 @@ class EditorSourceStoreTest {
         assertArrayEquals(byteArrayOf(2), store(upgradedPayloads(), records).bytes(next.id))
     }
 
+    @Test
+    fun failedEncryptedPublishKeepsItsLeaseUntilTheTemporaryCanBeDeleted() {
+        val directory = editorSourceDir(fixture)
+        var failPublish = false
+        var failUnlink = true
+        val current =
+            DiskByteCache(
+                directory,
+                maxBytes = BUDGET,
+                keyProvider = legacyKey,
+                renameFile = { source, target -> !failPublish && source.renameTo(target) },
+                deleteFile = { file -> !(failUnlink && file.extension == "tmp") && file.delete() },
+            )
+        val payloads = EnvelopeEditorPayloadStore(current, legacyCache()) {}
+        val records = InMemoryEditorStrings()
+        val sources = store(payloads, records)
+        val survivor = (sources.stageBytes(byteArrayOf(1)) as Success).lease
+        failPublish = true
+
+        assertEquals(EditorSourceStageResult.Unavailable, sources.stageBytes(byteArrayOf(2)))
+        val temporary = directory.listFiles().orEmpty().single { it.extension == "tmp" }
+        assertTrue(temporary.length() > 1)
+        assertEquals(setOf(survivor.id, "lease-1"), records.values.keys)
+        assertNull(sources.reconcile(setOf(survivor.id)))
+
+        failUnlink = false
+        val reopened = store(payloads, records)
+        assertEquals(1, reopened.reconcile(setOf(survivor.id)))
+        assertFalse(temporary.exists())
+        assertEquals(setOf(survivor.id), records.values.keys)
+        assertArrayEquals(byteArrayOf(1), reopened.bytes(survivor.id))
+    }
+
     /** Stores originals, fails the next open of the key file once with [failure], then checks a reopen reads them. */
     private fun assertOneReadFailureKeepsEveryOriginal(failure: IOException) {
         val records = InMemoryEditorStrings()
@@ -444,7 +477,7 @@ private class LegacyDiskPayloads(
     }
 
     /** Deletes [key]. */
-    override fun remove(key: String) = cache.remove(key)
+    override fun remove(key: String): Boolean = cache.checkedRemove(key)
 
     /** Deletes every entry. */
     override fun clear() = cache.clear()

@@ -18,6 +18,9 @@ import org.junit.Test
  * Pins how the draft layer reads a chat MarmotKit no longer knows. A local removal deletes the chat's draft with
  * the chat, and the selected read then answers `UnknownGroup`. A plain read reports that as no draft, so one removed
  * chat cannot fail work that spans every chat. Writes and other native failures keep their error.
+ *
+ * A wiped account answers `UnknownAccount` instead. Startup reconciliation takes that for no draft only when the
+ * confirmed account list lacks the account too.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class RemovedChatDraftReadTest {
@@ -94,7 +97,7 @@ class RemovedChatDraftReadTest {
             assertTrue(sessions.savePending(session(LIVE, "kept", keptDigest, keptLease.id)))
             assertTrue(sessions.savePending(session(REMOVED, "orphan", "digest", orphanLease.id)))
 
-            val result = repositoryFor(native, sessions).reconcileEditorState(sources)
+            val result = repositoryFor(native, sessions).reconcileEditorState(sources, setOf(ACCOUNT))
 
             assertEquals(1, result.getOrThrow())
             assertNotNull(sessions.committed(ACCOUNT, LIVE, "kept", keptDigest))
@@ -102,6 +105,90 @@ class RemovedChatDraftReadTest {
             assertNotNull(sources.bytes(keptLease.id))
             assertNull(sources.bytes(orphanLease.id))
         }
+
+    /**
+     * Startup reconciliation with an editor session left by a wiped account still settles the live chat's session,
+     * drops the wiped account's session and reclaims its source.
+     */
+    @Test
+    fun startupReconciliationSurvivesAWipedAccount() =
+        runTest {
+            val left = LeftoverSession(WIPED)
+
+            val result = repositoryFor(left.native, left.sessions).reconcileEditorState(left.sources, setOf(ACCOUNT))
+
+            assertEquals(1, result.getOrThrow())
+            assertNotNull(left.sessions.committed(ACCOUNT, LIVE, "kept", left.keptDigest))
+            assertFalse(left.sessions.attachmentKeys()!!.any { it.first == WIPED })
+            assertNotNull(left.sources.bytes(left.keptLease))
+            assertNull(left.sources.bytes(left.leftoverLease))
+        }
+
+    /** An account MarmotKit cannot find while the account list still has it was not wiped, so nothing is deleted. */
+    @Test
+    fun anUnknownAccountThatIsStillListedLosesNothing() = assertUnknownAccountKept(setOf(ACCOUNT, WIPED))
+
+    /** MarmotKit lists no account when its account folder cannot be opened, so an empty list deletes nothing. */
+    @Test
+    fun anUnknownAccountLosesNothingWhenNoAccountCouldBeListed() = assertUnknownAccountKept(emptySet())
+
+    /** Asserts that an unknown-account error under [presentAccounts] preserves all sessions and originals. */
+    private fun assertUnknownAccountKept(presentAccounts: Set<String>) =
+        runTest {
+            val left = LeftoverSession(WIPED)
+            val sessionsBefore = left.sessions.attachmentKeys()
+
+            val result = repositoryFor(left.native, left.sessions).reconcileEditorState(left.sources, presentAccounts)
+
+            assertTrue(result.exceptionOrNull() is MarmotKitException.UnknownAccount)
+            assertEquals(sessionsBefore, left.sessions.attachmentKeys())
+            assertNotNull(left.sources.bytes(left.keptLease))
+            assertNotNull(left.sources.bytes(left.leftoverLease))
+        }
+
+    /** An account whose record or draft cannot be read yet keeps everything, even when the list left it out. */
+    @Test
+    fun anotherFailureForAnAbsentAccountLosesNothing() =
+        runTest {
+            val left = LeftoverSession(WIPED)
+            left.native.selectedReadFailure = MarmotKitException.TransportClosed()
+
+            val result = repositoryFor(left.native, left.sessions).reconcileEditorState(left.sources, setOf(ACCOUNT))
+
+            assertTrue(result.exceptionOrNull() is MarmotKitException.TransportClosed)
+            assertNotNull(left.sources.bytes(left.keptLease))
+            assertNotNull(left.sources.bytes(left.leftoverLease))
+        }
+
+    /** A live chat's saved photo edit beside one left by [leftoverAccount], which the native store does not know. */
+    private inner class LeftoverSession(
+        leftoverAccount: String,
+    ) {
+        val native = FileBackedDraftNative().apply { holdInline("kept", byteArrayOf(1)) }
+        val sources: EditorSourceStore
+        val sessions = EditorSessionStore(InMemoryEditorStrings())
+        val keptLease: String
+        val leftoverLease: String
+        val keptDigest: String
+
+        init {
+            native.wipedAccounts += leftoverAccount
+            var leases = 0
+            sources =
+                EditorSourceStore(InMemoryEditorPayloads(), InMemoryEditorStrings(), newId = { "lease-${leases++}" })
+            keptLease = (sources.stageBytes(byteArrayOf(1)) as EditorSourceStageResult.Success).lease.id
+            leftoverLease = (sources.stageBytes(byteArrayOf(2)) as EditorSourceStageResult.Success).lease.id
+            keptDigest =
+                MarmotMessageDraftGateway { native.marmot }
+                    .read(ACCOUNT, LIVE)!!
+                    .mediaAttachments
+                    .single()
+                    .editorDigest()
+            assertTrue(sessions.savePending(session(LIVE, "kept", keptDigest, keptLease)))
+            val leftover = session(LIVE, "leftover", "digest", leftoverLease).copy(accountRef = leftoverAccount)
+            assertTrue(sessions.savePending(leftover))
+        }
+    }
 
     /** A repository over [native] and [sessions] whose I/O runs on the test scheduler. */
     private fun TestScope.repositoryFor(
@@ -135,5 +222,6 @@ class RemovedChatDraftReadTest {
         const val ACCOUNT = "acct"
         const val LIVE = "live"
         const val REMOVED = "removed"
+        const val WIPED = "wiped"
     }
 }

@@ -48,10 +48,10 @@ internal class EnvelopeEditorPayloadStore(
         return current.containsAfterHydration(key)
     }
 
-    /** Removes [key] from whichever store holds it. */
-    override fun remove(key: String) {
-        current.remove(key)
-        legacy.remove(key)
+    /** Removes [key] from whichever store holds it, or returns false while a file of it is left. */
+    override fun remove(key: String): Boolean {
+        val removed = current.checkedRemove(key)
+        return legacy.checkedRemove(key) && removed
     }
 
     /**

@@ -12,6 +12,7 @@ import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
+import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.MediaQuality
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -26,7 +27,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -35,13 +38,18 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.CRC32
+import javax.crypto.spec.SecretKeySpec
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36])
 class PhotoDraftStagerTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
     fun duplicateUriOccurrencesProduceDifferentDraftAttachmentIds() {
         assertNotEquals(
@@ -195,6 +203,47 @@ class PhotoDraftStagerTest {
             assertNull(fixture.gateway.current)
             assertNull(fixture.sources.bytes(first.photo.sourceLeaseId))
             assertNull(fixture.sessions.committed(ACCOUNT, GROUP, "stable-id", first.photo.attachmentDigest))
+        }
+
+    @Test
+    fun removingTheLastAttachmentInTheStagingCallbackDeletesItsEncryptedOriginal() =
+        runTest {
+            val originals = temporaryFolder.newFolder("originals")
+            val legacy = temporaryFolder.newFolder("legacy")
+            val key = SecretKeySpec(ByteArray(32) { 1 }, "AES")
+            val payloads =
+                EnvelopeEditorPayloadStore(
+                    current = DiskByteCache(originals, maxBytes = 1_048_576, keyProvider = { key }),
+                    legacy = DiskByteCache(legacy, maxBytes = 1_048_576, keyProvider = { key }),
+                    retireKeys = {},
+                )
+            val fixture = fixture(payloads = payloads)
+            val uri = Uri.parse("content://photo-editor/removed-in-staging-callback")
+            val bytes = pngBytes()
+            ShadowContentResolver.reset()
+            shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { ByteArrayInputStream(bytes) }
+            lateinit var encryptedOriginal: File
+
+            val result =
+                fixture.stager.stage(
+                    uri = uri,
+                    attachmentSlotId = "stale-slot",
+                    accountRef = ACCOUNT,
+                    groupIdHex = GROUP,
+                    quality = MediaQuality.Standard,
+                    onLockedResult = { staged ->
+                        val photo = (staged as PhotoDraftStageResult.Success).photo
+                        encryptedOriginal = originals.listFiles().orEmpty().single { it.extension == "enc" }
+                        fixture.stager.remove(ACCOUNT, GROUP, photo)
+                        assertNull(fixture.gateway.current)
+                        assertNull(
+                            fixture.sessions.committed(ACCOUNT, GROUP, photo.attachment.id, photo.attachmentDigest),
+                        )
+                    },
+                ) as PhotoDraftStageResult.Success
+
+            assertFalse(encryptedOriginal.exists())
+            assertNull(fixture.sources.lease(result.photo.sourceLeaseId))
         }
 
     @Test
@@ -528,13 +577,14 @@ class PhotoDraftStagerTest {
         onEncode: () -> Unit = {},
         outgoingDomain: (String) -> MediaTrustDomain = { MediaTrustDomain.Unique },
         draftGateway: MessageDraftGateway? = null,
+        payloads: EditorEncryptedPayloadStore = InMemoryEditorPayloads(),
     ): Fixture {
-        val payloads = InMemoryEditorPayloads()
+        var nextLease = 0
         val sources =
             EditorSourceStore(
                 payloads = payloads,
                 records = InMemoryEditorStrings(),
-                newId = { "lease-${payloads.values.size}" },
+                newId = { "lease-${nextLease++}" },
             )
         val sessions = EditorSessionStore(InMemoryEditorStrings())
         val gateway = InMemoryMessageDraftGateway()

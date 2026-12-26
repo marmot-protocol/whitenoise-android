@@ -46,6 +46,9 @@ class AccountResidueCoverageTest {
         data object SessionPlaintext : Decision
     }
 
+    private val photoEditorSourceWipe =
+        Decision.Own("editorSourceStore.reconcileAfterAccountWipe(wipedRef, editorSessionStore)")
+
     /** Resolved preference or encrypted-store file name -> decision. */
     internal val preferenceFiles: Map<String, Decision> =
         mapOf(
@@ -105,7 +108,7 @@ class AccountResidueCoverageTest {
             "whitenoise.notification_replies" to
                 Decision.Registry("NotificationReplyCompletionStore.create(appContext).removeAccounts("),
             "whitenoise.photo_editor_sessions" to Decision.Own("editorSessionStore.removeAccount(wipedRef)"),
-            "whitenoise.photo_editor_source_records" to Decision.Own("editorSourceStore::reconcile"),
+            "whitenoise.photo_editor_source_records" to photoEditorSourceWipe,
             "whitenoise.profile_notification_overrides" to Decision.Own("profileNotificationOverrides.clearAccount("),
             PUBLIC_JPEG_PREVIEWS_PREFERENCES_NAME to Decision.Own("publicJpegPreviewPreferences.removeAccount(id)"),
             REMOTE_GIPHY_AUTO_LOAD_PREFERENCES_NAME to Decision.Own("remoteGiphyAutoLoadPreferences.removeAccount(id)"),
@@ -236,9 +239,9 @@ class AccountResidueCoverageTest {
             "noBackupFilesDir/pending-forward-requests" to
                 Decision.Own("forwardRequestPersistence.removeForAccount(wipedAccountRef)"),
             "noBackupFilesDir/pending-share-requests" to Decision.Device("one inbound share awaiting a destination"),
-            "noBackupFilesDir/photo-editor-sources" to Decision.Own("editorSourceStore::reconcile"),
-            "noBackupFilesDir/photo-editor-sources-v2" to Decision.Own("editorSourceStore::reconcile"),
-            "noBackupFilesDir/photo_editor_sources_dek_v1.bin" to Decision.Own("editorSourceStore.clearIfUnused()"),
+            "noBackupFilesDir/photo-editor-sources" to photoEditorSourceWipe,
+            "noBackupFilesDir/photo-editor-sources-v2" to photoEditorSourceWipe,
+            "noBackupFilesDir/photo_editor_sources_dek_v1.bin" to photoEditorSourceWipe,
             "noBackupFilesDir/voice-draft-evictions" to Decision.Own("voiceDraftEvictions.completeAccount(account)"),
             "noBackupFilesDir/voice-drafts" to Decision.Own("voiceNotes.purgeAccountDrafts(account)"),
         )

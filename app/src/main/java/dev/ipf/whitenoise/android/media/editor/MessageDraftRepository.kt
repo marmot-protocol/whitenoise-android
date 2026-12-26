@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.media.editor
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.marmotkit.MessageDraftSummaryFfi
@@ -16,6 +17,7 @@ import kotlinx.coroutines.withContext
  * does not own. Image replacement additionally guards the stable attachment id
  * with a digest, so an editor opened against stale bytes fails closed.
  */
+@Suppress("TooManyFunctions") // Cohesive serialized mutation boundary for hydrated MDK message drafts.
 internal class MessageDraftRepository(
     private val gateway: MessageDraftGateway,
     private val editorSessions: EditorSessionStore,
@@ -248,10 +250,16 @@ internal class MessageDraftRepository(
     /**
      * Repairs pending adjunct records against authoritative MDK attachment
      * bytes, then makes encrypted source ownership exactly match live sessions.
-     * Any MDK read failure leaves both stores untouched and retries next start.
+     * Any MDK read failure leaves both stores untouched and retries next start, except for an account MDK does not
+     * know that is also missing from [presentAccounts], the confirmed account labels: that one was wiped, so its
+     * sessions hold no draft and must not stop the other profiles' repair. An empty list proves nothing, because MDK
+     * also reports one when it cannot open its account folder.
      */
     @Suppress("TooGenericExceptionCaught") // Reconciliation is retryable for all non-cancellation gateway failures.
-    suspend fun reconcileEditorState(sources: EditorSourceStore): Result<Int> =
+    suspend fun reconcileEditorState(
+        sources: EditorSourceStore,
+        presentAccounts: Set<String>,
+    ): Result<Int> =
         withContext(ioDispatcher) {
             try {
                 val sessionKeys =
@@ -261,7 +269,7 @@ internal class MessageDraftRepository(
                 sessionKeys
                     .groupBy { it.first to it.second }
                     .forEach { (accountGroup, keys) ->
-                        val draft = gateway.read(accountGroup.first, accountGroup.second)
+                        val draft = gateway.readUnlessWiped(accountGroup.first, accountGroup.second, presentAccounts)
                         val requestedIds = keys.mapTo(hashSetOf()) { it.third }
                         draft
                             ?.mediaAttachments
@@ -276,12 +284,10 @@ internal class MessageDraftRepository(
                 if (editorSessions.reconcile(committedDigests) == null) {
                     return@withContext Result.failure(editorSessionStoreUnavailable())
                 }
-                val sourceLeaseReferences =
-                    editorSessions.sourceLeaseReferenceCounts()
-                        ?: return@withContext Result.failure(editorSessionStoreUnavailable())
                 val reconciledSources =
-                    sources.reconcile(sourceLeaseReferences)
+                    sources.reconcile(editorSessions)
                         ?: return@withContext Result.failure(editorSourceStoreUnavailable())
+                sources.clearIfUnused()
                 Result.success(reconciledSources)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -289,6 +295,12 @@ internal class MessageDraftRepository(
                 Result.failure(cause)
             }
         }
+
+    /** Releases or updates [leaseId] against the current editor sessions after a session removal or replacement. */
+    fun releaseRemovedLease(
+        sources: EditorSourceStore,
+        leaseId: String,
+    ): Boolean = sources.releaseForRemovedSession(leaseId, editorSessions)
 
     /**
      * Runs one mutation under the draft's lock, re-running it once after a lost revision race. An [attachmentOnly]
@@ -527,3 +539,16 @@ private fun saveDraftText(
         }
     }
 }
+
+/** Reads one draft, reporting none when MDK does not know [accountRef] and only other [presentAccounts] exist. */
+private suspend fun MessageDraftGateway.readUnlessWiped(
+    accountRef: String,
+    groupIdHex: String,
+    presentAccounts: Set<String>,
+): MessageDraftFfi? =
+    try {
+        read(accountRef, groupIdHex)
+    } catch (unknown: MarmotKitException.UnknownAccount) {
+        if (presentAccounts.isEmpty() || accountRef in presentAccounts) throw unknown
+        null
+    }

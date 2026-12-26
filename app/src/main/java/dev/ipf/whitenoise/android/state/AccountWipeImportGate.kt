@@ -6,8 +6,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Settles wipes that a process stop cut short before an import or signer login can restore their label. A record
- * still awaiting its removal confirmation is checked against the native inventory: an absent account was removed, so
- * its cleanup runs, and the confirmation it leaves behind keeps the session closed until that cleanup succeeds.
+ * still awaiting removal confirmation is checked against the native inventory and the account lookup. An ambiguous
+ * absence keeps the journal and private data intact and the session closed until removal is confirmed.
  * Absent accounts whose journal predates contact tracking, already finished, or cannot be read also have their
  * contact details removed here before import runs. Accounts still listed are never touched. Throws
  * [AccountWipeCleanupPending] when known cleanup cannot finish safely. If every journal can be read, an
@@ -22,6 +22,10 @@ internal suspend fun WhiteNoiseAppState.settleInterruptedWipes() {
     val listed = marmotIo { listAccounts() }
     val present = listed.mapTo(mutableSetOf()) { it.label }
     val absent = unconfirmed.filterNot { it.account in present }
+    if (absent.any { !hasNativeWipeEvidence(it, present.isNotEmpty()) }) {
+        presentAccountWipeCleanupFailure()
+        throw AccountWipeCleanupPending()
+    }
     var settled = true
     if (absent.isNotEmpty()) {
         val shareFiles = PrivateShareFiles(appContext)

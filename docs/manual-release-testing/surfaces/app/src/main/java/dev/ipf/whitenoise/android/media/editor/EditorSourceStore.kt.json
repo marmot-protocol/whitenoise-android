@@ -10,6 +10,14 @@
         "test_ids": [
           "MED-006"
         ]
+      },
+      {
+        "surface": "An interrupted delete keeps the records of photos that are still stored",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/media/editor/EditorSourceStore.kt",
+        "anchor": "private fun retireLocked(",
+        "test_ids": [
+          "ACC-028"
+        ]
       }
     ]
   },

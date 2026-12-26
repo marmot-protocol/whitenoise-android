@@ -48,6 +48,29 @@ internal class ContactWipeImportGateTest : ContactDetailsResidueFixture() {
             assertKept(restarted, staying)
         }
 
+    /** An unreadable native inventory keeps both accounts' private data and stops a premature import. */
+    @Test
+    fun anEmptyInventoryKeepsUnconfirmedCleanupOwedAndBlocksImport() =
+        runMainLooperTest {
+            val wiping = appState(active = leaving)
+            seed(wiping, leaving)
+            seed(wiping, staying)
+            val pictures = pictureDirectory(wiping, leaving)
+            recordUnconfirmedWipe(wiping)
+            inventoryUnavailable = true
+            val engine = RecordingIdentityLoginCalls(loginFails = { error("Login must wait for wipe confirmation") })
+            val restarted = appState(identityLoginCalls = engine)
+
+            restarted.identityImport.importIdentity(nsec)
+
+            assertTrue(engine.setupBegins.isEmpty())
+            assertTrue(engine.logins.isEmpty())
+            assertEquals(false, restarted.accountWipeCleanupJournal().pendingFor(leaving)?.removed)
+            assertTrue(pictures.isDirectory)
+            assertKept(restarted, leaving)
+            assertKept(restarted, staying)
+        }
+
     /**
      * Leftover contact details from a wipe whose journal already finished (or predates contactPending) are still
      * removed before same-key import can restore the label, while a listed account keeps its details.

@@ -185,7 +185,7 @@ internal suspend fun WhiteNoiseAppState.removeNativeAttachments(
         val lease = (result as? MessageDraftMutationResult.Success)?.previousEditorSession?.sourceLeaseId
         if (lease != null) {
             withContext(NonCancellable + Dispatchers.IO) {
-                runCatching { editorSourceStore.release(lease) }
+                runCatching { editorSourceStore.releaseForRemovedSession(lease, editorSessionStore) }
             }
         }
     }

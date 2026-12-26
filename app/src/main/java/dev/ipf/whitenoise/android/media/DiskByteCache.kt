@@ -764,7 +764,7 @@ internal class DiskByteCache(
     }
 
     /** Best-effort removal of a `.tmp` envelope that will not be published. */
-    private fun abortPut(tmp: File) = runCatching { tmp.delete() }
+    private fun abortPut(tmp: File) = runCatching { deleteFile(tmp) }
 
     /** Deletes stale startup artifacts only while the observed cache generation remains current. */
     private fun deleteHydrationArtifactsIfGenerationMatches(

@@ -130,8 +130,7 @@ internal fun WhiteNoiseAppState.purgeWipedAccountEditorState(wipedRef: String): 
     runCatching {
         sessionsRemoved = editorSessionStore.removeAccount(wipedRef)
         if (sessionsRemoved) {
-            val reconciled = editorSessionStore.sourceLeaseReferenceCounts()?.let(editorSourceStore::reconcile)
-            sourcesReconciled = reconciled != null && editorSourceStore.clearIfUnused()
+            sourcesReconciled = editorSourceStore.reconcileAfterAccountWipe(wipedRef, editorSessionStore)
         }
     }.onFailure {
         appStateDebug(it) { "editor purge failed after wipe: ${it.readableMessage()}" }

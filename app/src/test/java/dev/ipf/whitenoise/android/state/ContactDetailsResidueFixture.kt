@@ -9,6 +9,7 @@ import android.os.Looper
 import dev.ipf.marmotkit.AttachmentDownloadPolicyFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import kotlinx.coroutines.CoroutineScope
@@ -45,6 +46,7 @@ internal abstract class ContactDetailsResidueFixture {
     protected var wiped = false
     protected var amberOnboardingFailure: (() -> Throwable)? = null
     protected var onAccountInventory: (() -> Unit)? = null
+    protected var inventoryUnavailable = false
     protected val application: Application = RuntimeEnvironment.getApplication()
     protected var failDetailCommits = false
     private val context: Context =
@@ -174,8 +176,18 @@ internal abstract class ContactDetailsResidueFixture {
                 }
                 "listAccounts" -> {
                     onAccountInventory?.invoke()
-                    if (wiped) listOf(account(staying)) else listOf(account(leaving), account(staying))
+                    when {
+                        inventoryUnavailable -> emptyList()
+                        wiped -> listOf(account(staying))
+                        else -> listOf(account(leaving), account(staying))
+                    }
                 }
+                "accountNip65Relays" ->
+                    if (inventoryUnavailable || wiped && arguments?.firstOrNull() == leaving) {
+                        failSuspendedCall(arguments, MarmotKitException.UnknownAccount(leaving))
+                    } else {
+                        emptyList<String>()
+                    }
                 "accountIdHex" -> arguments?.first()
                 "beginExternalSignerOnboarding" ->
                     failSuspendedCall(arguments, checkNotNull(amberOnboardingFailure).invoke())

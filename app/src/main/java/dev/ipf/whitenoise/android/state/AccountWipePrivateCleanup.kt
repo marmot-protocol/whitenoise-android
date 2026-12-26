@@ -494,17 +494,19 @@ internal fun WhiteNoiseAppState.retryAccountWipeCleanup(
         val current = { accountListLifetime.isCurrent(accountListToken) }
         eligible.forEach { cleanup ->
             if (!current()) return@launch
-            // A current list without the account confirms its removal; record that before deleting anything.
+            val missingFromList = cleanup.account !in present
             val settled =
                 when {
                     shareFiles == null -> false
-                    cleanup.voiceOnly || cleanup.account !in present ->
+                    cleanup.voiceOnly -> finishAccountWipeCleanup(cleanup, shareFiles, stillCurrent = current)
+                    missingFromList && hasNativeWipeEvidence(cleanup, present.isNotEmpty()) ->
                         finishAccountWipeCleanup(
                             cleanup.copy(removed = true),
                             shareFiles,
                             deviceEmpty = accounts.isEmpty(),
                             stillCurrent = current,
                         )
+                    missingFromList -> false
                     else ->
                         finishAccountWipeCleanup(
                             cleanup.copy(voiceOnly = true),
