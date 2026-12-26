@@ -10,6 +10,25 @@ internal suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     item: ChatListItem,
 ): TransientNotice? = promoteProfileInGroup(targetRef, item.group.groupIdHex, chatRowTitle(item))
 
+/** Resolves a member title using this conversation's own account nicknames rather than the active account's. */
+internal fun ConversationController.conversationMemberTitle(id: String): String =
+    appState.chatMemberTitleForAccount(
+        conversationAccountRef,
+        id,
+    )
+
+/** Resolves a member title using [accountRef]'s own private contact nicknames rather than the active account's. */
+internal fun WhiteNoiseAppState.chatMemberTitleForAccount(
+    accountRef: String?,
+    accountIdHex: String,
+): String =
+    contactNicknameFor(accountRef, accountIdHex)
+        ?: profiles.profileDisplayName(accountIdHex)
+        ?: run {
+            requestProfile(accountIdHex)
+            profiles.cachedUnnamedTitle(accountIdHex)
+        }
+
 /**
  * Makes [targetRef] an admin of [groupIdHex] and returns the confirmation for the committed change. Switching accounts
  * while this waits for the group leaves the change to be sent for the account that confirmed it. A failure then names

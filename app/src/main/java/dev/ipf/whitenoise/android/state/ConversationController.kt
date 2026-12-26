@@ -1040,7 +1040,7 @@ class ConversationController(
             group = group,
             otherMemberAccount = identity.otherMemberAccount,
             memberCount = identity.memberCount,
-            memberTitle = if (includePrivateNicknames) appState::chatMemberTitle else appState::chatMemberTitleCached,
+            memberTitle = if (includePrivateNicknames) ::conversationMemberTitle else appState::chatMemberTitleCached,
             copy = copy,
             conversationKind = latestConversationKind,
             soleSelfMember = GroupProjector.isSelfSoleMember(members, conversationAccountIdHex),

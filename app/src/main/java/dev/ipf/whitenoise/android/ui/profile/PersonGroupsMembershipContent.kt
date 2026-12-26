@@ -18,12 +18,14 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.GroupRosterQueueOwner
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.isRetired
 import dev.ipf.whitenoise.android.state.profileMembershipController
-import dev.ipf.whitenoise.android.state.removeMember
+import dev.ipf.whitenoise.android.state.removeProfileMember
+import dev.ipf.whitenoise.android.state.rosterAdmissionOwner
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation
@@ -327,51 +329,54 @@ private fun launchMembershipRemoval(
     onFeedback: (ToastMessage?) -> Unit,
     onRetry: () -> Unit,
 ) {
+    if (!state.owner.canAct() || appState.activeAccountRef != context.account) return
+    val previousToast = appState.toast
+    val item = groups.singleOrNull { it.group.groupIdHex == context.row.id }?.takeUnless { it.isDm() }
+    val controller =
+        item?.let {
+            ConversationController(appState = appState, initialGroup = it.group, accountRefOverride = context.account)
+        }
+    val rosterOwner = controller?.rosterAdmissionOwner(R.string.toast_couldnt_remove_member)
+    if (controller != null && rosterOwner == null) {
+        controller.onCleared()
+        if (state.owner.canAct()) {
+            state.removingGroupId = null
+            onFeedback(personProfileFeedback(previousToast, appState.toast))
+        }
+        return
+    }
     appState.launchMutation {
-        val previousToast = appState.toast
         var removed = false
         try {
-            removed = performMembershipRemoval(appState, state.owner, context, groups)
+            removed = performMembershipRemoval(appState, state.owner, controller, rosterOwner, context)
         } finally {
+            controller?.onCleared()
             if (!removed && state.owner.canAct()) state.retryGroup(context.row.id)
             completeMembershipRemoval(appState, state, removed, previousToast, onMembershipChanged, onFeedback, onRetry)
         }
     }
 }
 
-/** Re-reads authority before commit and distinguishes unavailable evidence from a changed roster. */
+/** Re-reads authority under the group lock after admission and distinguishes unavailable evidence from roster drift. */
 private suspend fun performMembershipRemoval(
     appState: WhiteNoiseAppState,
     owner: PersonProfileOwner,
+    controller: ConversationController?,
+    rosterOwner: GroupRosterQueueOwner?,
     context: MembershipRemovalContext,
-    groups: List<ChatListItem>,
 ): Boolean {
-    if (!owner.canAct() || appState.activeAccountRef != context.account) return false
-    val item = groups.singleOrNull { it.group.groupIdHex == context.row.id }
-    val fresh =
-        runCatchingCancellable {
-            item?.let { appState.profileMembershipController(context.account, it) }
-        }.getOrNull()
-    return try {
-        if (owner.canAct() && fresh?.canRemoveProfile(context.person) == true) {
-            val member = fresh.members.single { it.memberIdHex.equals(context.person, ignoreCase = true) }
-            fresh.removeMember(member, refreshAuthorityBeforeCommit = true)
-        } else {
-            if (owner.canAct()) {
-                appState.present(
-                    R.string.toast_couldnt_remove_member,
-                    if (fresh == null) {
-                        R.string.person_group_memberships_unavailable
-                    } else {
-                        R.string.toast_group_roster_changed
-                    },
-                )
-            }
-            false
+    if (controller == null || rosterOwner == null) {
+        if (owner.canAct()) {
+            appState.present(R.string.toast_couldnt_remove_member, R.string.person_group_memberships_unavailable)
         }
-    } finally {
-        fresh?.onCleared()
+        return false
     }
+    return controller.removeProfileMember(
+        owner = rosterOwner,
+        memberIdHex = context.person,
+        unavailableDetail = R.string.person_group_memberships_unavailable,
+        rosterChangedDetail = R.string.toast_group_roster_changed,
+    )
 }
 
 /** Refreshes authoritative parent state after success while feedback remains owned by the active visit. */

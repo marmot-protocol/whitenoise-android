@@ -31,6 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** What an account event does to a change confirmed from a profile while it waits for its group's commit lock. */
@@ -338,6 +339,59 @@ class ProfileGroupChangeAccountEventsTest {
             assertEquals(hiddenFailure(), state.toast)
         }
 
+    /** Dismissing via Wait or Back after a switch starts is stale and must not suppress the switch failure notice. */
+    @Test
+    fun dismissingWaitOrBackAfterSwitchStartStillReportsHiddenFailure() {
+        val actions: List<Waiting.() -> Unit> =
+            listOf(
+                {
+                    val wait = checkNotNull(questions.button(R.string.group_change_wait))
+                    state.accountSession.handoff.beginRequest(OTHER)
+                    wait()
+                },
+                {
+                    state.accountSession.handoff.beginRequest(OTHER)
+                    assertTrue(questions.pressBack())
+                },
+            )
+        for (dismiss in actions) {
+            withWaiting(Change.Promote, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+                openQuestion()
+                awaitIdle { questions.button(R.string.group_change_wait) != null }
+                dismiss()
+                finish()
+                assertEquals(allSent, sent.toList())
+                assertEquals(0, acknowledgements.size)
+                assertEquals(hiddenFailure(), state.toast)
+            }
+        }
+    }
+
+    /** A profile invite MDK already accepted during a failed sign-out is not sent a second time. */
+    @Test
+    fun acceptedProfileInviteDuringSignOutIsNotRetriedWhenSignOutFails() =
+        withWaiting(Change.Add, failure = null) {
+            val entered = CountDownLatch(1)
+            val releaseReply = CountDownLatch(1)
+            onSent = {
+                if (entered.count > 0L) {
+                    entered.countDown()
+                    assertTrue(releaseReply.await(TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                }
+            }
+            release.complete(Unit)
+            awaitIdle { entered.count == 0L }
+            val teardown = beginTeardown()
+            val flag = holdTeardownFlag { signOutInProgress = it }
+            releaseReply.countDown()
+            settle()
+            teardown.complete(Unit)
+            flag.complete(Unit)
+            finish()
+            assertEquals(allSent, sent.toList())
+            assertNull(state.toast)
+        }
+
     /** In view too, a promotion whose completion MDK does not know is not confirmed, and nothing sends it again. */
     @Test
     fun anUnknownPromotionInViewIsNotReportedAsMade() =
@@ -495,6 +549,73 @@ class ProfileGroupChangeAccountEventsTest {
                     assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), state.toast?.title)
                     state.clearToast()
                     assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), state.toast?.title)
+                    state.clearToast()
+                    assertNull(state.toast)
+                }
+            } finally {
+                waiting.release.complete(Unit)
+                waiting.close()
+            }
+        }
+
+    /** Two identical hidden failures followed by a distinct notice each advance the queue without stalling. */
+    @Test
+    fun identicalHiddenFailureNoticesEachAdvanceAndDoNotStallQueue() =
+        runBlocking {
+            val waiting = Waiting(Change.Promote, failure = null)
+            try {
+                withTimeout(BODY_TIMEOUT_MILLIS) {
+                    val state = waiting.state
+                    state.reportHiddenMemberChangeFailure(
+                        ACCOUNT,
+                        R.string.toast_couldnt_update_admin,
+                        listOf("Group A"),
+                    ) { true }
+                    state.reportHiddenMemberChangeFailure(
+                        ACCOUNT,
+                        R.string.toast_couldnt_update_admin,
+                        listOf("Group A"),
+                    ) { true }
+                    state.reportHiddenMemberChangeFailure(
+                        ACCOUNT,
+                        R.string.toast_couldnt_remove_member,
+                        listOf("Group B"),
+                    ) { true }
+                    val first = checkNotNull(state.toast)
+                    val firstCount = state.raisedToasts
+                    state.clearToast(first)
+                    val second = checkNotNull(state.toast)
+                    assertTrue("second identical notice must replace the first instance", second !== first)
+                    assertEquals(first, second)
+                    assertEquals(firstCount + 1, state.raisedToasts)
+                    state.clearToast(second)
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), state.toast?.title)
+                    assertEquals(firstCount + 2, state.raisedToasts)
+                    state.clearToast()
+                    assertNull(state.toast)
+                }
+            } finally {
+                waiting.release.complete(Unit)
+                waiting.close()
+            }
+        }
+
+    /** Completing an account wipe retires hidden failure notices queued behind another snackbar. */
+    @Test
+    fun wipingAccountRetiresItsQueuedHiddenFailureNotice() =
+        runBlocking {
+            val waiting = Waiting(Change.Promote, failure = null)
+            try {
+                withTimeout(BODY_TIMEOUT_MILLIS) {
+                    val state = waiting.state
+                    state.present(R.string.toast_couldnt_sign_out)
+                    state.reportHiddenMemberChangeFailure(
+                        ACCOUNT,
+                        R.string.toast_couldnt_update_admin,
+                        listOf("Group A"),
+                    ) { true }
+                    state.finishWipe(ACCOUNT)
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_sign_out), state.toast?.title)
                     state.clearToast()
                     assertNull(state.toast)
                 }

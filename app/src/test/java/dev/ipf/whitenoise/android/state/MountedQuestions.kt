@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inspector.WindowInspector
@@ -60,6 +61,14 @@ internal class MountedQuestions(
                 } ?: return null
         val press = checkNotNull(node.config[SemanticsActions.OnClick].action)
         return { press() }
+    }
+
+    /** Dispatches a Back press to the top attached dialog window, triggering its dismiss callback. */
+    fun pressBack(): Boolean {
+        val root = WindowInspector.getGlobalWindowViews().filter(View::isAttachedToWindow).lastOrNull() ?: return false
+        val down = root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        val up = root.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        return down || up
     }
 
     override fun close() {

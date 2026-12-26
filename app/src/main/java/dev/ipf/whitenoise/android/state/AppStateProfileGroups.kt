@@ -139,6 +139,7 @@ internal fun WhiteNoiseAppState.startProfileGroupInvites(
                     groupIdHex = group.groupIdHex,
                     ref = ref,
                     stillWanted = { stillWanted() && mayStartMemberChange(account, captured, runtime) },
+                    stillKept = stillOwned,
                     makeAdmin = group.makeAdmin,
                 )
             result?.fold(
@@ -167,6 +168,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
     groupIdHex: String,
     ref: String,
     stillWanted: () -> Boolean,
+    stillKept: () -> Boolean,
     makeAdmin: Boolean,
 ): Result<InviteAcceptance>? =
     try {
@@ -195,7 +197,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                                 inviteMembersDetailed(account, groupIdHex, members)
                             }
                         }?.requireAcceptedInvite() ?: return@runGroupChange null
-                    if (activeAccountRef == account && stillWanted()) {
+                    if (activeAccountRef == account && stillKept()) {
                         chatsController?.applyProfileGroupDetails(account, result.details)
                     }
                     result.inviteAcceptance()

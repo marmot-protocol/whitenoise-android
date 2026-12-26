@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui
 
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.NoticeTier
 import dev.ipf.whitenoise.android.state.ToastMessage
+import dev.ipf.whitenoise.android.state.reportHiddenMemberChangeFailure
 import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
 import dev.ipf.whitenoise.android.ui.share.emptyAppState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,5 +85,38 @@ class RootToastSnackbarTest {
         composeRule.runOnIdle { state.presentText(AppText.Plain("Saved")) }
         composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
         composeRule.runOnIdle { assertNull(state.toast) }
+    }
+
+    /** Two identical queued hidden failure notices each trigger a snackbar before a third distinct notice shows. */
+    @Test fun identicalQueuedHiddenFailureNoticesEachShowSnackbar() {
+        val state = emptyAppState()
+        val host = SnackbarHostState()
+        val account = requireNotNull(state.activeAccountRef)
+        composeRule.setContent {
+            RootToastSnackbarEffect(state, host, retryLabel = "Retry", onScreen = MutableStateFlow(true))
+        }
+        composeRule.runOnIdle {
+            state.reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_update_admin, listOf("Group A")) {
+                true
+            }
+            state.reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_update_admin, listOf("Group A")) {
+                true
+            }
+            state.reportHiddenMemberChangeFailure(account, R.string.toast_couldnt_remove_member, listOf("Group B")) {
+                true
+            }
+        }
+        val firstMessage = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).visuals.message }
+        composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        val secondMessage = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).visuals.message }
+        assertEquals(firstMessage, secondMessage)
+        composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        val thirdMessage = composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).visuals.message }
+        assertTrue(thirdMessage.contains("Group B"))
+        composeRule.runOnIdle { requireNotNull(host.currentSnackbarData).dismiss() }
+        composeRule.runOnIdle {
+            assertNull(host.currentSnackbarData)
+            assertNull(state.toast)
+        }
     }
 }

@@ -53,6 +53,9 @@ internal fun WhiteNoiseAppState.endAccountMemberChanges(accountRef: String) {
     accountSession.memberChangeLifetimes.copyRemoved(accountRef) {}
     groupRosterChanges.clear(accountRef)
     profileGroupInvites.clear(accountRef)
+    val activeOwned = toast?.takeIf { hiddenToastQueue.isOwnedBy(it, accountRef) }
+    hiddenToastQueue.clearAccount(accountRef)
+    activeOwned?.let(::clearToast)
 }
 
 /** Whether [accountRef] is in view and staying there, so the user may be asked about one of its member changes. */
@@ -111,22 +114,32 @@ internal fun WhiteNoiseAppState.reportHiddenMemberChangeFailure(
 
 private const val MAX_QUEUED_HIDDEN_TOASTS = 16
 
-/** Retains hidden member-change failure toasts in FIFO order so overlapping notices never drop an unseen failure. */
+/** Retains up to [MAX_QUEUED_HIDDEN_TOASTS] hidden member-change failure toasts in FIFO order. */
 internal class HiddenToastQueue {
-    private val queued = ArrayDeque<ToastMessage>()
-    private val retained =
-        java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ToastMessage, Boolean>())
+    private data class QueuedNotice(
+        val accountRef: String,
+        val notice: ToastMessage,
+    )
 
-    /** Marks [notice] as retained after it becomes the active toast. */
-    fun trackActive(notice: ToastMessage) {
-        retained.add(notice)
+    private val queued = ArrayDeque<QueuedNotice>()
+    private val ownerByNotice = java.util.IdentityHashMap<ToastMessage, String>()
+
+    /** Marks [notice] as retained for [accountRef] after it becomes the active toast. */
+    fun trackActive(
+        accountRef: String,
+        notice: ToastMessage,
+    ) {
+        ownerByNotice[notice] = accountRef
     }
 
-    /** Queues [notice] behind an active toast while retaining it until shown. */
-    fun enqueue(notice: ToastMessage) {
+    /** Queues [notice] for [accountRef] behind an active toast while retaining it until shown. */
+    fun enqueue(
+        accountRef: String,
+        notice: ToastMessage,
+    ) {
         if (queued.size < MAX_QUEUED_HIDDEN_TOASTS) {
-            retained.add(notice)
-            queued.addLast(notice)
+            ownerByNotice[notice] = accountRef
+            queued.addLast(QueuedNotice(accountRef, notice))
         }
     }
 
@@ -135,15 +148,28 @@ internal class HiddenToastQueue {
         displaced: ToastMessage?,
         incoming: ToastMessage,
     ) {
-        if (displaced != null && displaced in retained && displaced !== incoming) {
-            queued.addFirst(displaced)
+        val owner = displaced?.let(ownerByNotice::get)
+        if (displaced != null && owner != null && displaced !== incoming) {
+            queued.addFirst(QueuedNotice(owner, displaced))
         }
     }
 
     /** Retires [cleared] and returns the next retained notice to present, if any. */
     fun onCleared(cleared: ToastMessage?): ToastMessage? {
-        cleared?.let(retained::remove)
-        return queued.removeFirstOrNull()
+        cleared?.let(ownerByNotice::remove)
+        return queued.removeFirstOrNull()?.notice
+    }
+
+    /** Whether [notice] is a retained hidden failure owned by [accountRef]. */
+    fun isOwnedBy(
+        notice: ToastMessage?,
+        accountRef: String,
+    ): Boolean = notice != null && ownerByNotice[notice] == accountRef
+
+    /** Drops every queued and tracked hidden notice belonging to [accountRef]. */
+    fun clearAccount(accountRef: String) {
+        queued.removeAll { it.accountRef == accountRef }
+        ownerByNotice.entries.removeAll { it.value == accountRef }
     }
 }
 
@@ -163,8 +189,8 @@ private fun WhiteNoiseAppState.presentHiddenMemberChangeFailure(
         ).withSafeReport()
     if (toast == null) {
         presentText(notice)
-        toast?.let(hiddenToastQueue::trackActive)
+        toast?.let { hiddenToastQueue.trackActive(accountRef, it) }
     } else {
-        hiddenToastQueue.enqueue(notice)
+        hiddenToastQueue.enqueue(accountRef, notice)
     }
 }

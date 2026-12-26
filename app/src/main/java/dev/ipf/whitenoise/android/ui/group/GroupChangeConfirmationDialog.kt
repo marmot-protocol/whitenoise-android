@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.state.GroupChangeCaution
 import dev.ipf.whitenoise.android.state.GroupChangeConfirmation
 import dev.ipf.whitenoise.android.state.GroupChangeTarget
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.mayAskAbout
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.reviewMemberPublicName
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -51,13 +52,25 @@ internal fun GroupChangeConfirmationDialog(
                 question.answer(proceed = true)
             }
         },
-        onDismiss = { question.answer(proceed = false) },
-        onDismissStart = { question.answer(proceed = false) },
+        onDismiss = {
+            if (appState == null || appState.canDismissGroupChangeQuestion(question)) {
+                question.answer(proceed = false)
+            }
+        },
+        onDismissStart = {
+            if (appState == null || appState.canDismissGroupChangeQuestion(question)) {
+                question.answer(proceed = false)
+            }
+        },
         destructive = true,
         dismissLabel = stringResource(if (refused) R.string.cancel else R.string.group_change_wait),
         identity = { GroupChangeSummary(question.target, appState) },
     )
 }
+
+/** Whether [question] is still active and its account is staying in view, so a dismiss counts as choosing Wait. */
+private fun WhiteNoiseAppState.canDismissGroupChangeQuestion(question: GroupChangeConfirmation): Boolean =
+    groupChangeConfirmations.pending === question && mayAskAbout(question.target)
 
 /** One row naming the change: the chat beside its avatar, then the action and the people it affects. */
 @Composable

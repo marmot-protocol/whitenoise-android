@@ -55,6 +55,41 @@ class GroupRosterAccountEventsTest {
             assertNull(appState.transientNotice)
         }
 
+    /** A hidden failure for an unnamed two-member group uses the confirming account's nickname for the peer. */
+    @Test
+    fun hiddenFailureNoticeUsesConfirmingAccountsNicknameForUnnamedGroup() =
+        runBlocking {
+            val held = HeldRemoval(secondFailure = IllegalStateException("synthetic"))
+            val unnamed =
+                ConversationController(
+                    appState = held.appState,
+                    initialGroup = memberAdministrationTestGroup(listOf(ACCOUNT)).copy(name = ""),
+                    initialMemberSnapshot = GroupMemberSnapshot(held.controller.members.take(2)),
+                    accountRefOverride = ACCOUNT,
+                )
+            try {
+                held.appState.setContactNickname("bob", "Work Bob")
+                held.appState.switchTo(OTHER)
+                held.appState.setContactNickname("bob", "Personal Bob")
+                val captured = held.appState.captureMemberChanges(ACCOUNT)
+                val owner = GroupRosterQueueOwner(ACCOUNT, unnamed.group.groupIdHex, captured)
+                unnamed.reportHiddenRosterFailure(owner, R.string.toast_couldnt_remove_member)
+                val expected =
+                    ToastMessage(
+                        title = AppText.Resource(R.string.toast_couldnt_remove_member),
+                        detail =
+                            AppText.Resource(
+                                R.string.toast_member_change_check_group,
+                                listOf("Work Bob", held.appState.accountDisplayNameCached(ACCOUNT)),
+                            ),
+                    )
+                assertEquals(expected, held.appState.toast)
+            } finally {
+                unnamed.onCleared()
+                held.controller.onCleared()
+            }
+        }
+
     /** An invite and an admin change wait in the same queue, so a switch keeps them too. */
     @Test
     fun waitingInviteAndAdminChangeAreSentAfterASwitch() {

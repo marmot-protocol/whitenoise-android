@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.annotation.StringRes
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
@@ -30,12 +31,42 @@ suspend fun ConversationController.removeMember(
     return confirmed
 }
 
+/**
+ * Removes [memberIdHex] after an already-admitted profile confirmation, revalidating authority under the group lock
+ * even if the user switches accounts while the fresh management read is in flight.
+ */
+internal suspend fun ConversationController.removeProfileMember(
+    owner: GroupRosterQueueOwner,
+    memberIdHex: String,
+    @StringRes unavailableDetail: Int,
+    @StringRes rosterChangedDetail: Int,
+): Boolean {
+    if (isMemberMutationPending(memberIdHex)) return false
+    val target = OptimisticGroupRosterMutation.Remove(memberIdHex)
+    return submitRosterChange(owner, target) { turn, refreshAuthority ->
+        val changes = turn.mutations.filterIsInstance<OptimisticGroupRosterMutation.Remove>()
+        optimisticGroupRosterMutation.track(changes.first()) {
+            removeQueuedMembers(
+                owner = owner,
+                changes = changes,
+                refreshAuthorityBeforeCommit = true,
+                refreshAuthority = refreshAuthority,
+                unavailableDetail = unavailableDetail,
+                rosterChangedDetail = rosterChangedDetail,
+            )
+        }
+    }
+}
+
 /** Submits consecutive reviewed removals in one native call and settles each target independently. */
+@Suppress("LongParameterList")
 private suspend fun ConversationController.removeQueuedMembers(
     owner: GroupRosterQueueOwner,
     changes: List<OptimisticGroupRosterMutation.Remove>,
     refreshAuthorityBeforeCommit: Boolean,
     refreshAuthority: Boolean,
+    @StringRes unavailableDetail: Int? = null,
+    @StringRes rosterChangedDetail: Int? = null,
 ): GroupRosterChangeResult =
     appState.withMemberChangeLock(owner.accountRef, owner.groupIdHex) {
         val targets = changes.map(OptimisticGroupRosterMutation.Remove::memberIdHex)
@@ -50,7 +81,12 @@ private suspend fun ConversationController.removeQueuedMembers(
                     retrySuperseded = refreshAuthority,
                 ) {
                     val selected =
-                        targets.distinctBy(String::lowercase).filter { authoritativeAdministrationTarget(it) != null }
+                        targets
+                            .distinctBy(String::lowercase)
+                            .filter {
+                                !it.equals(conversationAccountIdHex, ignoreCase = true) &&
+                                    authoritativeAdministrationTarget(it) != null
+                            }
                     if (selected.isEmpty()) return@withStartingRosterAuthority rejectedRemovals(targets)
                     val result =
                         invokeQueuedRemovals(this@removeQueuedMembers, owner, selected) { attempted = selected }
@@ -64,9 +100,15 @@ private suspend fun ConversationController.removeQueuedMembers(
                 }?.also { result ->
                     // A removal MDK accepted did not fail when only a teardown kept its roster from being read.
                     val made = accepted && !maySendRosterChange(owner)
-                    if (!made && !result.confirmed.all { it }) presentRemovalFailure(owner, result.authorityUncertain)
+                    if (!made && !result.confirmed.all { it }) {
+                        presentRemovalFailure(
+                            owner = owner,
+                            authorityUncertain = result.authorityUncertain,
+                            rosterChangedDetail = rosterChangedDetail,
+                        )
+                    }
                 } ?: rejectedRemovals(targets, authorityUncertain = true).also {
-                    presentRemovalFailure(owner, authorityUncertain = false)
+                    presentRemovalFailure(owner, authorityUncertain = false, unavailableDetail = unavailableDetail)
                 }
             }.getOrElse { failure -> handleRemovalFailure(owner, targets, attempted, failure) }
         } catch (declined: GroupChangeDeclinedException) {
@@ -154,11 +196,15 @@ private suspend fun ConversationController.reconcileRemovalFailure(
 private fun ConversationController.presentRemovalFailure(
     owner: GroupRosterQueueOwner,
     authorityUncertain: Boolean,
+    @StringRes unavailableDetail: Int? = null,
+    @StringRes rosterChangedDetail: Int? = null,
 ) = reportRosterFailure(owner, R.string.toast_couldnt_remove_member) {
-    if (authorityUncertain) {
-        presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, "GROUP_REMOVE_MEMBER")
-    } else {
-        presentRosterChanged(R.string.toast_couldnt_remove_member)
+    when {
+        unavailableDetail != null -> appState.present(R.string.toast_couldnt_remove_member, unavailableDetail)
+        authorityUncertain ->
+            presentUnconfirmedRosterChange(R.string.toast_couldnt_remove_member, "GROUP_REMOVE_MEMBER")
+        rosterChangedDetail != null -> appState.present(R.string.toast_couldnt_remove_member, rosterChangedDetail)
+        else -> presentRosterChanged(R.string.toast_couldnt_remove_member)
     }
 }
 

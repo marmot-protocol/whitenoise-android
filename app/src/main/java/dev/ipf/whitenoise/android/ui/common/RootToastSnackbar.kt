@@ -35,8 +35,9 @@ internal fun RootToastSnackbarEffect(
     onScreen: Flow<Boolean> = rememberOnScreen(appState),
 ) {
     val toast = appState.toast
+    val raisedToasts = appState.raisedToasts
     val context = LocalContext.current
-    LaunchedEffect(toast, retryLabel) {
+    LaunchedEffect(toast, raisedToasts, retryLabel) {
         toast ?: return@LaunchedEffect
         // A plain confirmation shows as a transient notice instead, so the screen under it stays steady.
         if (toast.tier == NoticeTier.Confirmation && toast.localDeleteNotice == null && !toast.copyable) {

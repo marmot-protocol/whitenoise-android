@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.text.input.TextFieldValue
@@ -1013,11 +1014,11 @@ class WhiteNoiseAppState private constructor(
 
     val languageTag: String get() = settings.languageTag
 
-    var toast by mutableStateOf<ToastMessage?>(null)
+    var toast by mutableStateOf<ToastMessage?>(null, referentialEqualityPolicy())
         private set
 
     /** Grows with every notice raised, because raising the one already shown again leaves [toast] unchanged. */
-    internal var raisedToasts = 0
+    internal var raisedToasts by mutableIntStateOf(0)
         private set
 
     /** Group-change notices this process has seen and has on screen. Main thread only. */

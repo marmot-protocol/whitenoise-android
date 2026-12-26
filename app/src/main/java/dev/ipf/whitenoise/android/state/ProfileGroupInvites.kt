@@ -140,11 +140,12 @@ internal class ProfileGroupInvites(
     fun retry(expectedId: Long? = null): Boolean {
         val current = state.value?.takeIf { expectedId == null || it.id == expectedId }
         val lastRequest = request
-        if (current?.canRetry != true || !isVisible(current.id)) return false
+        if (current?.canRetry != true) return false
         if (lastRequest?.stillOwned() != true) {
             clear()
             return false
         }
+        if (!lastRequest.isShown()) return false
         val groups =
             current.groups.map { group ->
                 if (group.result is ProfileGroupInviteResult.Failed) {
