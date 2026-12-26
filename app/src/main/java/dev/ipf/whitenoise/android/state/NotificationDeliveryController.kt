@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.notifications.recordRotatedTokenAndPendingSync
 import dev.ipf.whitenoise.android.notifications.resetNativePushRegistrationSyncAttempts
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -340,7 +341,7 @@ internal class NotificationDeliveryController(
                 return false
             }
         refreshLocalNotificationPermission()
-        if (enabled && !localNotificationsShown) {
+        if (enabled && !modeCanRun(NotificationDeliveryMode.Local, explicit = true)) {
             host.present(R.string.toast_notification_permission_needed)
             return false
         }
@@ -514,7 +515,7 @@ internal class NotificationDeliveryController(
         refreshLocalNotificationPermission()
         val owner =
             nativePushFallback.acknowledge(generation) { candidate ->
-                localNotificationPermissionGranted && ownsNativePushFallback(candidate)
+                localNotificationsShown && ownsNativePushFallback(candidate)
             } ?: return null
         return notificationScope.launch {
             if (ownsNativePushFallback(owner) && !notificationDeliveryModeBusy) {
@@ -556,13 +557,16 @@ internal class NotificationDeliveryController(
 
     /** Keeps permission checks current while reading the app-level notification switch off the UI thread. */
     fun refreshLocalNotificationPermission() {
+        notificationScope.launch(start = CoroutineStart.UNDISPATCHED) { readLocalNotifications() }
+    }
+
+    /** Takes the permission at once, then returns after the switch read, recorded unless a newer one began (#6381). */
+    internal suspend fun readLocalNotifications() {
         val granted = localNotificationPresenter.canPostNotifications()
         val read = notificationAvailability.begin()
         localNotificationPermissionGranted = granted
-        notificationScope.launch {
-            val allowed = granted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
-            notificationAvailability.record(read, granted, allowed)?.let(host.onNotificationsRead)
-        }
+        val allowed = granted && withContext(Dispatchers.IO) { notificationsAllowed(appContext) }
+        notificationAvailability.record(read, granted, allowed)?.let(host.onNotificationsRead)
     }
 
     /** Stores the setting. A changed one is the person's own choice, so it ends the memory of replaced Push. */

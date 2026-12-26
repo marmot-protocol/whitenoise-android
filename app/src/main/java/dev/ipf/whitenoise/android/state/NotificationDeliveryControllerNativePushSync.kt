@@ -42,8 +42,8 @@ internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
 /**
  * Retains required sign-out cleanup while hidden notifications pause registration and fallback mutation: a lost
  * permission, or below Android 13 the app's switch off. A running Keep connected stops, since it may not run without
- * notifications, but the choice stays so it returns with them (#6381). Only delivery reconciliation reaches this,
- * which a background service start skips, so a push wake cannot stop itself.
+ * notifications, but the choice stays so it returns with them (#6381). Only delivery reconciliation and a switch read
+ * while the app is open reach this, and a background service start does neither, so a push wake cannot stop itself.
  */
 internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryReconciliation(): Boolean {
     nativePushFallback.invalidateAll()

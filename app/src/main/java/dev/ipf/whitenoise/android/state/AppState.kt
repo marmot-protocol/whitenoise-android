@@ -4030,7 +4030,7 @@ class WhiteNoiseAppState private constructor(
             appLock.scheduleTtsStopAtLockBoundary()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.resumeBackgroundConnectionService()
+            resumeBackgroundConnectionWhenShown()
         }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
     }

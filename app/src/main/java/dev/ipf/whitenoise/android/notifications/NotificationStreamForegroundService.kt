@@ -200,7 +200,8 @@ class NotificationStreamForegroundService : AppLanguageService() {
     ) {
         val keepConnectedAtStart = backgroundConnectionEnabledOffMain(applicationContext)
         val stickyRestartShouldStop =
-            shouldStopStickySystemWakeRestart(hasIntent, initialTrigger, canKeepConnected(keepConnectedAtStart))
+            !hasIntent &&
+                shouldStopStickySystemWakeRestart(hasIntent, initialTrigger, canKeepConnected(keepConnectedAtStart))
         val cancelledUserToggle = initialTrigger == ForegroundStartTrigger.UserToggle && !keepConnectedAtStart
         if ((stickyRestartShouldStop || cancelledUserToggle) && latestStartId == bootstrapStartId) {
             foreground.releaseConnection(bootstrapStartId)

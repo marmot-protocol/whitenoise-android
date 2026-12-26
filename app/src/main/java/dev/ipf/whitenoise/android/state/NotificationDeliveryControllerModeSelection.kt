@@ -26,11 +26,10 @@ internal suspend fun NotificationDeliveryController.applyMode(
     notificationDeliveryModeBusy = true
     return try {
         notificationDeliveryModeMutex.withLock {
-            if (!notificationDeliveryModeIntent.isCurrent(intentGeneration)) return@withLock false
             refreshLocalNotificationPermission()
-            // Local also needs the app's switch on, which below Android 13 is the only refusal (#6381).
-            val local = mode == NotificationDeliveryMode.Local
-            if (!localNotificationPermissionGranted || local && !localNotificationsShown) {
+            val canRun = modeCanRun(mode, explicit = enableRendering)
+            if (!notificationDeliveryModeIntent.isCurrent(intentGeneration)) return@withLock false
+            if (!canRun) {
                 host.present(R.string.toast_notification_permission_needed)
                 return@withLock false
             }
@@ -300,7 +299,10 @@ private suspend fun NotificationDeliveryController.selectPersistentTransport(
     }
 }
 
-/** Returns the exact acknowledged service owner or leaves both transports unchanged on rejection. */
+/**
+ * Returns the exact acknowledged service owner or leaves both transports unchanged on rejection. A switch-off read
+ * that lands meanwhile also rejects it, so a pause that ran first is never undone (#6381).
+ */
 @Suppress("MaxLineLength")
 internal suspend fun NotificationDeliveryController.establishPersistentMode(modeOwner: NotificationDeliveryModeOwner): NativePushFallbackOwner? {
     val owner = captureNativePushFallbackOwner() ?: return null
@@ -308,7 +310,7 @@ internal suspend fun NotificationDeliveryController.establishPersistentMode(mode
         nativePushFallback.establishPersistentDelivery(
             owner = owner,
             ownerIsCurrent = {
-                ownsNotificationDeliveryMode(modeOwner) && ownsNativePushFallback(owner)
+                localNotificationsShown && ownsNotificationDeliveryMode(modeOwner) && ownsNativePushFallback(owner)
             },
             publishEnabled = {
                 if (ownsNotificationDeliveryMode(modeOwner) && ownsNativePushFallback(owner)) {

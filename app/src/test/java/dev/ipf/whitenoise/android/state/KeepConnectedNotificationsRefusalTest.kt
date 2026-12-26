@@ -64,22 +64,32 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
             try {
                 fixture.bootstrap()
                 switchNotifications(on = false)
+                drainStartedServices()
+                val beforeReturn = platform.connectionEvents.size
                 fixture.appState.setAppInForeground(true)
                 fixture.awaitLastConnectionEvent(platform, CONNECTION_STOP, "switching notifications off stops it")
+                val firstReturn = platform.connectionEvents.drop(beforeReturn)
+                assertFalse("the first return while off starts nothing: $firstReturn", CONNECTION_START in firstReturn)
+                assertEquals("the first return while off starts no service", 0, drainStartedServices())
                 assertTrue("the choice stays for notifications to return", fixture.appState.backgroundConnectionEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
 
                 val whileOff = platform.connectionEvents.size
                 fixture.appState.setAppInForeground(false)
+                drainStartedServices()
                 fixture.appState.setAppInForeground(true)
                 fixture.runWithMainLooperPumping { delay(SETTLE_MS) }
                 val reopened = platform.connectionEvents.drop(whileOff)
                 assertFalse("opening the app while off starts nothing: $reopened", CONNECTION_START in reopened)
+                assertEquals("opening the app while off starts no service", 0, drainStartedServices())
 
                 switchNotifications(on = true)
-                fixture.appState.setAppInForeground(false)
-                fixture.appState.setAppInForeground(true)
-                fixture.awaitLastConnectionEvent(platform, CONNECTION_START, "switching them back on resumes it")
+                fixture.appState.refreshLocalNotificationPermission()
+                val app = shadowOf(RuntimeEnvironment.getApplication())
+                fixture.runWithMainLooperPumping {
+                    withTimeoutOrNull(2_000L) { while (app.peekNextStartedService() == null) yield() }
+                }
+                assertTrue("switching them back on resumes it", drainStartedServices() > 0)
                 assertTrue(fixture.appState.backgroundConnectionEnabled)
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
             } finally {
@@ -88,23 +98,55 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
             }
         }
 
-    /** Below Android 13, Local cannot be chosen while the app's notifications are switched off. */
+    /**
+     * A read of the app's switch while the app is open only stops or resumes the kept connection. It never takes over
+     * the delivery choice, which a Push choice still waiting for its token relies on.
+     */
     @Test
     @Config(sdk = [31])
-    fun localIsRefusedWhileTheAppsNotificationsAreOffBelowAndroid13() =
+    fun aSwitchReadNeverTakesOverTheDeliveryChoice() =
         runBlocking {
             BackgroundConnectionPreferences.setEnabledDurably(context, true)
             val platform = RecordingNativePushFallbackPlatform(context)
             val fixture = fixture(platform = platform, nativeEnabled = false)
             try {
                 fixture.bootstrap()
-                switchNotifications(on = false)
                 fixture.appState.setAppInForeground(true)
-                // The stop shows the app has read the switch. The choice below must hold without it too.
-                fixture.runWithMainLooperPumping {
-                    withTimeoutOrNull(2_000L) { while (platform.stops.get() == 0) yield() }
-                }
+                fixture.runWithMainLooperPumping { delay(SETTLE_MS) }
+                val deliveryIntent = fixture.appState.notificationDelivery.notificationDeliveryModeIntent
+                val choice = deliveryIntent.capture()
+                switchNotifications(on = false)
+                fixture.appState.refreshLocalNotificationPermission()
+                fixture.awaitLastConnectionEvent(platform, CONNECTION_STOP, "the switch read stops it")
+                switchNotifications(on = true)
+                fixture.appState.refreshLocalNotificationPermission()
+                fixture.runWithMainLooperPumping { delay(SETTLE_MS) }
+                assertTrue(
+                    "a switch read never takes over the delivery choice",
+                    deliveryIntent.isCurrent(choice),
+                )
+                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+            } finally {
+                fixture.appState.setAppInForeground(false)
+                fixture.close()
+            }
+        }
+
+    /**
+     * Below Android 13, Local cannot be chosen while the app's notifications are switched off, even before the app's
+     * own read of the switch has finished.
+     */
+    @Test
+    @Config(sdk = [31])
+    fun localIsRefusedWhileTheAppsNotificationsAreOffBelowAndroid13() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val fixture = fixture(platform = platform, nativeEnabled = false)
+            try {
+                fixture.bootstrap()
+                switchNotifications(on = false)
                 val startsBefore = platform.starts.size
+                val choiceBefore = BackgroundConnectionPreferences.isEnabled(context)
                 val chosen =
                     fixture.runWithMainLooperPumping {
                         withTimeoutOrNull(2_000L) {
@@ -113,9 +155,8 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                     }
                 assertEquals("Local must be refused while the app's notifications are off", false, chosen)
                 assertEquals("a refused Local starts nothing", startsBefore, platform.starts.size)
-                assertTrue("the earlier choice stays", BackgroundConnectionPreferences.isEnabled(context))
+                assertEquals("the choice stays", choiceBefore, BackgroundConnectionPreferences.isEnabled(context))
             } finally {
-                fixture.appState.setAppInForeground(false)
                 fixture.close()
             }
         }
@@ -127,6 +168,16 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
     /** Switches the app's notifications on or off in system settings, which below Android 13 is the only control. */
     private fun switchNotifications(on: Boolean) {
         shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(on)
+    }
+
+    /** Empties the application's queue of started services and returns how many Keep connected starts it held. */
+    private fun drainStartedServices(): Int {
+        val app = shadowOf(RuntimeEnvironment.getApplication())
+        var starts = 0
+        while (true) {
+            val intent = app.nextStartedService ?: return starts
+            if (intent.action?.endsWith("START_STREAM_FOREGROUND_SERVICE") == true) starts += 1
+        }
     }
 
     /** Waits until [platform]'s latest start or stop is [expected], failing with [why] after two seconds. */
