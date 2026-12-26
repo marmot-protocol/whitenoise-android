@@ -230,17 +230,25 @@ class RestoredForwardSourceCoverageTest {
         assertFalse("an invalidated source must close its picker", pickerStaysOpen(dropped))
     }
 
-    /** Confirm in an open message picker re-reads the source, so an invalidation before recomposition refuses it. */
+    /**
+     * Confirm in an open message picker reads the indexed source row, so an invalidation that a held timeline
+     * publication has not shown yet still refuses it.
+     */
     @Test
     fun anOpenMessagePickerRefusesConfirmOnceItsSourceIsInvalidated() {
-        val (conversation, overlay) = picker(timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT))
+        val source = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT)
+        val (conversation, overlay) = picker(source)
         assertTrue(overlay.pickerVisible && overlay.canConfirm())
-        conversation.timeline =
-            conversation.timeline.map { item ->
-                if (item.record.messageIdHex != SOURCE_ID) return@map item
-                item.copy(projected = requireNotNull(item.projected).copy(invalidationStatus = "BeyondAnchor"))
-            }
-        assertFalse("confirm must re-read the invalidated source", overlay.canConfirm())
+        val settlement = Job()
+        conversation.timelinePositionSettlementJob = settlement
+        try {
+            conversation.putTimelineRecord(SOURCE_ID, source.copy(invalidationStatus = "BeyondAnchor"))
+            conversation.publishTimelineFromIndexesInternal()
+            assertNull("publication is held", conversation.row(SOURCE_ID)?.projected?.invalidationStatus)
+            assertFalse("confirm must read the indexed invalidated source", overlay.canConfirm())
+        } finally {
+            settlement.cancel()
+        }
     }
 
     /** An open message picker keeps a text snapshot whose source only failed to send (#2794). */

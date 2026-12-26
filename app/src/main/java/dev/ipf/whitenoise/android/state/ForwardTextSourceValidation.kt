@@ -20,14 +20,15 @@ internal fun isTextForwardSourceGone(record: TimelineMessageRecordFfi?): Boolean
 }
 
 /**
- * True when the loaded row [messageIdHex] is gone for a text forward right now: removed, deleted, or invalidated other
- * than by a failed send. An id this controller no longer holds, such as a pending send's temporary id once MDK
- * confirms the message, is not gone, so a pending text stays forwardable (#2794).
+ * True when the row [messageIdHex] is gone for a text forward right now: removed, deleted, or invalidated other than by
+ * a failed send. It reads the controller's indexed record, which a held timeline publication may not show yet. An id
+ * the index does not hold, such as a pending send's temporary id, is not gone, so pending text stays forwardable
+ * (#2794).
  */
 internal fun ConversationController.isLoadedTextSourceGone(messageIdHex: String): Boolean =
     messageIdHex in deletedMessageIds ||
         messageIdHex in pendingTimelineRemovedMessageIds ||
-        isTextForwardSourceGone(timeline.firstOrNull { it.record.messageIdHex == messageIdHex }?.projected)
+        isTextForwardSourceGone(timelineRecords[messageIdHex])
 
 /**
  * Validates one forwarded text's source against live controller state (#6383). A text forward keeps the body it
@@ -46,7 +47,7 @@ internal fun ConversationController.validateLiveTextForwardPayload(
     val account = boundAccountRef
     val hiddenIds = account?.let { appState.hiddenMessageIdsInGroupOrNull(it, group.groupIdHex) }
     val hidden = hiddenIds != null && !isTimelineMessageVisible(id, hiddenIds)
-    val removed = id in deletedMessageIds || id in pendingTimelineRemovedMessageIds || isRetainedRowGone(id)
+    val removed = isLoadedTextSourceGone(id) || isRetainedRowGone(id)
     if (hidden || removed) return ForwardMediaSourceState.Invalid
     if (account != null && hiddenIds == null) return ForwardMediaSourceState.Pending
     if (!hasPublishedAuthoritativeTimeline || initialTimelineSeedActive) return ForwardMediaSourceState.Pending

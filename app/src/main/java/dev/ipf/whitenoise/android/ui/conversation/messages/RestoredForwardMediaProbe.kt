@@ -430,10 +430,11 @@ internal fun rememberRestoredForwardValidation(
         gate = gate.withTextSource(text.sourceState),
         payloads = text.payloads,
         canSubmit = { trackers.canSubmit(mediaPayloads) && text.canSubmit() },
+        // Text is checked last, so a text source deleted while the media probes run cannot pass on an older verdict.
         verifySubmit =
             combineRestoredSubmitChecks(
-                text.verifySubmit,
                 trackers.verifySubmit(mediaPayloads, pendingPayloads, account, generation),
+                text.verifySubmit,
             ),
     )
 }
