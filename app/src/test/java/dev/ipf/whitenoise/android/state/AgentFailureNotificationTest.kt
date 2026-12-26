@@ -269,6 +269,10 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             val secondAction = firstAction.copy(readThroughMessageIdHex = LATER_ID)
             assertEquals(notificationActionTargetDigest(firstAction), notificationActionTargetDigest(sameAction))
             assertFalse(notificationActionTargetDigest(firstAction) == notificationActionTargetDigest(secondAction))
+
+            val firstReaction = firstAction.copy(kind = NotificationActionKind.REACT)
+            val secondReaction = secondAction.copy(kind = NotificationActionKind.REACT)
+            assertEquals(notificationActionTargetDigest(firstReaction), notificationActionTargetDigest(secondReaction))
         }
 
     /**

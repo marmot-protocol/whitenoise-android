@@ -37,6 +37,7 @@ internal suspend fun agentTurnState(
     messageIdHex: String,
     page: List<TimelineMessageRecordFfi>,
     row: ChatListRowFfi?,
+    refreshPage: (suspend () -> List<TimelineMessageRecordFfi>)? = null,
     olderRow: suspend (String) -> TimelineMessageRecordFfi?,
 ): NotificationCandidateState? {
     /** The stored row [id], from the page when it holds it. */
@@ -52,12 +53,29 @@ internal suspend fun agentTurnState(
     return when {
         turn == null -> null
         turn.isFailedTurn() && isMine(turn) -> {
-            val newest = row?.lastMessage?.takeIf { isHeadNewerThanTurn(it, turn, page) }
+            val head = row?.lastMessage
+            val effectivePage =
+                if (head != null && refreshPage != null && needsHeadRefresh(head, turn, page)) {
+                    runCatchingCancellable { refreshPage() }.getOrElse { page }
+                } else {
+                    page
+                }
+            val newest = head?.takeIf { isHeadNewerThanTurn(it, turn, effectivePage) }
             NotificationCandidateState.AgentFailure(row?.lastReadMessageIdHex, newest?.messageIdHex)
         }
         else -> NotificationCandidateState.Removed
     }
 }
+
+/** Whether [head] is missing from [page] so a fresh timeline read can establish authoritative epoch order. */
+private fun needsHeadRefresh(
+    head: ChatListMessagePreviewFfi,
+    turn: TimelineMessageRecordFfi,
+    page: List<TimelineMessageRecordFfi>,
+): Boolean =
+    head.messageIdHex.isNotBlank() &&
+        !head.messageIdHex.equals(turn.messageIdHex, ignoreCase = true) &&
+        page.none { it.messageIdHex.equals(head.messageIdHex, ignoreCase = true) }
 
 /** Whether [head] sits after [turn] in [page]'s authoritative timeline order, falling back to timestamp off-page. */
 private fun isHeadNewerThanTurn(
