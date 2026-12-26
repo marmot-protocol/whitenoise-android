@@ -5,7 +5,7 @@ name: presentation-setup-relays-edit-failure
 - assertVisible: Account setup
 - tapOn:
     id: setup-step-RELAYS
-- assertVisible: Read and write relays
+- assertVisible: Profile relays
 - tapOn:
     id: setup-action-EDIT_RELAYS
 - assertVisible: The connection or operation stopped. Your saved progress is safe.

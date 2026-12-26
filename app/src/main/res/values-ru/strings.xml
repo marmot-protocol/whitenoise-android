@@ -815,8 +815,8 @@
     <string name="support_white_noise">Поддержка White Noise</string>
     <string name="support_white_noise_detail">White Noise бесплатен и имеет открытый код. Пожертвования помогают его улучшать и держать доступным для всех.</string>
     <string name="error_invalid_relay_url">Введите допустимый безопасный URL ретранслятора, начинающийся с wss://.</string>
-    <string name="nip_65">Куда я публикую</string>
-    <string name="inbox">Откуда я получаю</string>
+    <string name="nip_65">Реле профиля</string>
+    <string name="inbox">Реле входящих сообщений</string>
     <string name="no_relay_projection">Статус реле пока недоступен.</string>
     <string name="publishing">Публикация</string>
     <string name="republish">Обновить Пакеты Ключей</string>
@@ -2296,10 +2296,10 @@
     <string name="setup_status_signer_pending">Ожидание приложения для подписи</string>
     <string name="setup_reconnect_signer">Повторно подключить приложение для подписи</string>
     <string name="setup_cancellation_saved_pending">Отмена все еще ожидается.</string>
-    <string name="setup_profile_optional_title">Добавить профиль?</string>
+    <string name="setup_profile_optional_title">Добавить профиль</string>
     <string name="setup_relay_retired_title">Это реле выведено из эксплуатации</string>
-    <string name="setup_relay_review_title">Сохранить изменения реле?</string>
-    <string name="setup_profile_review_title">Сохранить профиль?</string>
+    <string name="setup_relay_review_title">Проверьте изменения реле</string>
+    <string name="setup_profile_review_title">Сохранить профиль</string>
     <string name="setup_checks">Проверки настройки</string>
     <string name="setup_relay_to_remove">Реле для удаления</string>
     <string name="setup_relay_to_add">Реле для добавления</string>
@@ -2348,7 +2348,7 @@
     <string name="setup_review_changes">Проверить изменения</string>
     <string name="setup_step_profile">Профиль</string>
     <string name="setup_step_follows">Список подписок</string>
-    <string name="setup_step_relays">Реле для чтения и записи</string>
+    <string name="setup_step_relays">Реле профиля</string>
     <string name="setup_step_inbox_relays">Реле входящих сообщений</string>
     <string name="setup_step_single_device">Ваши чаты останутся здесь</string>
     <string name="setup_step_key_package">Ключи для сообщений</string>
@@ -2924,21 +2924,6 @@
     <string name="font_size_sample_sent">Да, до встречи! Напишу, когда приеду.</string>
     <string name="font_size_save_failed">Не удалось сохранить размер текста. Сохранённый ранее размер не изменён.</string>
     <string name="setup_finding_inspection_completed">Проверка завершена. Само по себе это не подтверждает, что реле поддерживает запись.</string>
-    <string name="setup_finding_context_unknown">Источник не указан</string>
-    <string name="setup_finding_context_discovery">Обнаружение записей</string>
-    <string name="setup_finding_context_declaration">Опубликованная декларация</string>
-    <string name="setup_finding_context_route">Заявленное реле</string>
-    <string name="setup_finding_context_approval">Одобрение исправления</string>
-    <string name="setup_finding_context_publication">Публикация исправления</string>
-    <string name="setup_finding_purpose_unknown">Проверка не указана</string>
-    <string name="setup_finding_purpose_lookup">Поиск записей</string>
-    <string name="setup_finding_purpose_validation">Проверка декларации</string>
-    <string name="setup_finding_purpose_directory">Запрос к каталогу</string>
-    <string name="setup_finding_purpose_freshness">Актуальность источника</string>
-    <string name="setup_finding_purpose_publication">Публикация события</string>
-    <string name="setup_finding_outcome_unknown">Результат неизвестен</string>
-    <string name="setup_finding_outcome_success">Проверка успешна</string>
-    <string name="setup_finding_outcome_failure">Проверка не пройдена</string>
     <string name="public_jpeg_previews_title">Предпросмотр изображений в чате</string>
     <string name="public_jpeg_previews_privacy">По умолчанию выключено. JPEG-ссылки Blossom могут раскрыть ваш IP хосту. Используются безлимитный Wi-Fi и ваши правила загрузки фото. Ссылки работают и при выключении.</string>
     <string name="chat_batch_progress">Обработано чатов: %1$d из %2$d</string>
@@ -3267,5 +3252,18 @@
         <item quantity="many">%d человек</item>
         <item quantity="other">%d человека</item>
     </plurals>
+    <string name="setup_relay_other_entry">Дополнительные метаданные списка</string>
+    <string name="setup_finding_summary_succeeded">%1$s: успешно</string>
+    <string name="setup_finding_summary_failed">%1$s: ошибка</string>
+    <string name="setup_finding_summary_incomplete">%1$s: результат не подтверждён</string>
+    <string name="setup_check_relay_lookup">Поиск вашего списка реле</string>
+    <string name="setup_check_published_list">Проверка опубликованного списка реле</string>
+    <string name="setup_check_relay">Проверка реле</string>
+    <string name="setup_check_newer_changes">Проверка более новых изменений реле</string>
+    <string name="setup_check_validate_changes">Проверка изменений реле</string>
+    <string name="setup_check_publish_changes">Публикация изменений реле</string>
+    <string name="setup_check_account_lookup">Поиск вашего аккаунта</string>
+    <string name="setup_check_save_changes">Сохранение изменений реле</string>
+    <string name="setup_check_generic">Проверка настройки</string>
 </resources>
 

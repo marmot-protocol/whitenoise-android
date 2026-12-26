@@ -213,7 +213,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
                 ),
         )
 
-    /** A healthy relay only in Where I post shows just its connection, never an inbox verdict, in light. */
+    /** A healthy relay only in Profile relays shows just its connection, never an inbox verdict, in light. */
     @Test fun postingOnlyRelayLight() = capturePostingOnly("relay_health_posting_only_light.png", ShotsLook.Light)
 
     /** The same posting-only row in dark. */
@@ -297,7 +297,7 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/$name")
     }
 
-    /** Relays with a healthy inbox relay beside a relay MDK reports healthy that is only in Where I post. */
+    /** Relays with a healthy inbox relay beside a relay MDK reports healthy that is only in Profile relays. */
     private fun capturePostingOnly(
         name: String,
         look: ShotsLook,

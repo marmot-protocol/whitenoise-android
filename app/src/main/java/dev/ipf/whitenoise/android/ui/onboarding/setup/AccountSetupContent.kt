@@ -3,22 +3,27 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +46,8 @@ import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprova
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPromptBody
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.openRemoteSignerApproval
 import kotlinx.coroutines.flow.first
+
+private val DisclosureMinTouchHeight = 48.dp
 
 /** Lifecycle-aware route; the process-owned controller survives Activity recreation and signer handoff. */
 @Composable
@@ -157,25 +164,49 @@ internal fun AccountSetupContent(
         SetupErrors(state, onReconnect)
         if (signerApproval != null && snapshot?.ready != true) RemoteSignerApprovalPromptBody(signerApproval)
         SetupSurfaceBody(state, snapshot, step, fields, randomName)
-        if (snapshot != null && !state.busy && !snapshot.ready) {
-            val detailStateId =
-                if (state.detailsExpanded) {
-                    R.string.onboarding_details_expanded
-                } else {
-                    R.string.onboarding_details_collapsed
-                }
-            val detailState = stringResource(detailStateId)
-            TextButton(
-                onClick = onToggleDetails,
-                modifier = Modifier.testTag("setup-details").semantics { stateDescription = detailState },
-            ) {
-                Text(stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details))
-            }
-            if (state.detailsExpanded) {
-                SetupDetails(state, onAction, onEdit)
-                SetupAlternativeActions(state, onAction, onEdit)
-            }
-        }
+        SetupDetailsDisclosure(state, snapshot, step, onToggleDetails, onAction, onEdit)
+    }
+}
+
+/** Left-aligned Details toggle and expanded diagnostics; hidden on Stage 1 when no findings or options exist. */
+@Composable
+private fun SetupDetailsDisclosure(
+    state: AccountSetupState,
+    snapshot: OnboardingSnapshotFfi?,
+    step: OnboardingStepStateFfi?,
+    onToggleDetails: () -> Unit,
+    onAction: (SetupRequest) -> Unit,
+    onEdit: (OnboardingStepFfi, OnboardingActionFfi, ULong) -> Unit,
+) {
+    val isEmptyProfileStage =
+        step?.step == OnboardingStepFfi.PROFILE &&
+            snapshot?.proposal?.step != step.step &&
+            step.findings.isEmpty()
+    val hideStageOneEmptyDetails =
+        isEmptyProfileStage && !state.hasAlternativeActions && !state.detailsExpanded
+    val hideDetails = snapshot == null || state.busy || snapshot.ready
+    if (hideDetails || hideStageOneEmptyDetails) return
+    val detailStateId =
+        if (state.detailsExpanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed
+    val detailState = stringResource(detailStateId)
+    Row(
+        modifier =
+            Modifier
+                .defaultMinSize(minHeight = DisclosureMinTouchHeight)
+                .clickable(role = Role.Button, onClick = onToggleDetails)
+                .testTag("setup-details")
+                .semantics { stateDescription = detailState },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    if (state.detailsExpanded) {
+        SetupDetails(state, onAction, onEdit)
+        SetupAlternativeActions(state, onAction, onEdit)
     }
 }
 
@@ -247,7 +278,10 @@ private fun SetupDirectRelayRemoval(state: AccountSetupState) {
     val step = state.currentStep
     val endpoint = state.directRemovalEndpoint()
     if (state.snapshot == null || step == null || endpoint == null) return
-    Text(endpoint, style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr))
+    Text(
+        setupRelayDisplayName(endpoint),
+        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+    )
     step.findings
         .filter { it.issue == OnboardingIssueFfi.RETIRED_RELAY && it.endpoint == endpoint }
         .distinct()
@@ -327,6 +361,7 @@ private fun SetupStepFindings(
     val directRemovalEndpoint = state.directRemovalEndpoint()
     val deviceStep = step.step == OnboardingStepFfi.SINGLE_DEVICE
     val focusedTimeout = state.focusesRelayTimeout()
+    val retiredHeading = setupDecisionHeadingTitleRes(state) == R.string.setup_relay_retired_title
     if (focusedTimeout) SetupRelayTimeoutHosts(step.findings)
     step.findings
         .distinct()
@@ -339,7 +374,11 @@ private fun SetupStepFindings(
             val summarizedTimeout = focusedTimeout && finding.issue == OnboardingIssueFfi.TIMED_OUT
             routineDeviceNotice || directRemovalFinding || summarizedTimeout
         }.forEach { finding ->
-            SetupFindingContent(finding, showTitle = !snapshot.deviceNoticeCovers(step.step, finding))
+            val repeatedRetiredTitle = retiredHeading && finding.issue == OnboardingIssueFfi.RETIRED_RELAY
+            SetupFindingContent(
+                finding,
+                showTitle = !repeatedRetiredTitle && !snapshot.deviceNoticeCovers(step.step, finding),
+            )
         }
 }
 
@@ -394,10 +433,18 @@ private fun SetupProposalContent(
                 R.string.setup_read_list
             }
         Text(stringResource(listTitle), style = MaterialTheme.typography.labelLarge)
-        SetupNotice(proposal.readRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+        SetupNotice(
+            proposal.readRelays.joinToString("\n", transform = ::setupRelayDisplayName).ifEmpty {
+                stringResource(R.string.setup_empty_list)
+            },
+        )
         if (proposal.step == OnboardingStepFfi.RELAYS) {
             Text(stringResource(R.string.setup_write_list), style = MaterialTheme.typography.labelLarge)
-            SetupNotice(proposal.writeRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+            SetupNotice(
+                proposal.writeRelays.joinToString("\n", transform = ::setupRelayDisplayName).ifEmpty {
+                    stringResource(R.string.setup_empty_list)
+                },
+            )
         }
     }
 }

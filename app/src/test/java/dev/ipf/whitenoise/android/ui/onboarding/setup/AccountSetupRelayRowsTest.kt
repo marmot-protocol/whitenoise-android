@@ -8,7 +8,9 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
@@ -106,7 +108,7 @@ class AccountSetupRelayRowsTest {
             )
         val fields = SetupEditorFields(editor)
         rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
-        rule.onAllNodesWithText("wss://remove.example").assertCountEquals(1)
+        rule.onAllNodesWithText("remove.example").assertCountEquals(1)
         rule.onNodeWithTag("setup.relay.remove.1").performClick()
         rule.runOnIdle {
             assertEquals(listOf("wss://keep.example"), fields.current(editor).request().readRelays)
@@ -137,5 +139,47 @@ class AccountSetupRelayRowsTest {
         val fields = SetupEditorFields(editor)
         rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, true) } } }
         rule.onNodeWithTag("setup.relay.remove.1").assertIsNotEnabled()
+    }
+
+    /** ws://, wss://, and trailing-slash variants of one host stay distinct in rows and Remove labels. */
+    @Test fun schemeAndTrailingSlashVariantsStayDistinctInEditorRowsAndRemoveLabels() {
+        val variants =
+            listOf(
+                "ws://relay.example",
+                "wss://relay.example",
+                "wss://relay.example/path",
+                "wss://relay.example/path/",
+            ).joinToString("\n")
+        val editor =
+            editor().copy(
+                reads = variants,
+                writes = variants,
+                originalReads = variants,
+                originalWrites = variants,
+            )
+        val fields = SetupEditorFields(editor)
+        rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
+        listOf("ws://relay.example", "relay.example", "relay.example/path", "relay.example/path/").forEach { label ->
+            rule.onNodeWithText(label).assertExists()
+            rule.onNodeWithContentDescription("Remove $label").assertExists()
+        }
+    }
+
+    /** Colliding draft labels fall back to raw endpoints in both rows and Remove labels. */
+    @Test fun collidingDraftRelayLabelsFallBackToRawEndpoints() {
+        val raw = "relay.example\nwss://relay.example\nwss://unique.example"
+        val editor =
+            editor().copy(
+                reads = raw,
+                writes = raw,
+                originalReads = raw,
+                originalWrites = raw,
+            )
+        val fields = SetupEditorFields(editor)
+        rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
+        listOf("relay.example", "wss://relay.example", "unique.example").forEach { label ->
+            rule.onNodeWithText(label).assertExists()
+            rule.onNodeWithContentDescription("Remove $label").assertExists()
+        }
     }
 }

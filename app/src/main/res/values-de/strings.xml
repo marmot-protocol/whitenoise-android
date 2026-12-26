@@ -767,8 +767,8 @@
     <string name="support_white_noise">White Noise unterstützen</string>
     <string name="support_white_noise_detail">White Noise ist kostenlos und quelloffen. Spenden helfen, es zu verbessern und für alle verfügbar zu halten.</string>
     <string name="error_invalid_relay_url">Gib eine gültige sichere Relay-URL ein, die mit wss:// beginnt.</string>
-    <string name="nip_65">Wo ich poste</string>
-    <string name="inbox">Wo ich empfange</string>
+    <string name="nip_65">Profil-Relays</string>
+    <string name="inbox">Posteingangs-Relays</string>
     <string name="no_relay_projection">Der Relay-Status ist noch nicht verfügbar.</string>
     <string name="publishing">Veröffentlichung</string>
     <string name="republish">Schlüsselpakete aktualisieren</string>
@@ -2198,10 +2198,10 @@
     <string name="setup_status_signer_pending">Auf Signatur-App warten</string>
     <string name="setup_reconnect_signer">Signatur-App erneut verbinden</string>
     <string name="setup_cancellation_saved_pending">Die Stornierung steht noch aus.</string>
-    <string name="setup_profile_optional_title">Profil hinzufügen?</string>
+    <string name="setup_profile_optional_title">Profil hinzufügen</string>
     <string name="setup_relay_retired_title">Dieses Relay wurde stillgelegt</string>
-    <string name="setup_relay_review_title">Relay-Änderungen speichern?</string>
-    <string name="setup_profile_review_title">Profil speichern?</string>
+    <string name="setup_relay_review_title">Relay-Änderungen prüfen</string>
+    <string name="setup_profile_review_title">Profil speichern</string>
     <string name="setup_checks">Einrichtungsprüfungen</string>
     <string name="setup_relay_to_remove">Relay zum Entfernen</string>
     <string name="setup_relay_to_add">Relay zum Hinzufügen</string>
@@ -2250,7 +2250,7 @@
     <string name="setup_review_changes">Änderungen prüfen</string>
     <string name="setup_step_profile">Profil</string>
     <string name="setup_step_follows">Kontaktliste</string>
-    <string name="setup_step_relays">Lese- und Schreib-Relays</string>
+    <string name="setup_step_relays">Profil-Relays</string>
     <string name="setup_step_inbox_relays">Posteingangs-Relays</string>
     <string name="setup_step_single_device">Deine Chats bleiben hier</string>
     <string name="setup_step_key_package">Nachrichtenschlüssel</string>
@@ -2804,21 +2804,6 @@
     <string name="font_size_sample_sent">Ja, bis dann! Ich schreibe dir, wenn ich angekommen bin.</string>
     <string name="font_size_save_failed">Die Textgröße konnte nicht gespeichert werden. Die zuvor gespeicherte Größe bleibt erhalten.</string>
     <string name="setup_finding_inspection_completed">Prüfung abgeschlossen. Dies allein bestätigt nicht, dass das Relay Schreibzugriffe unterstützt.</string>
-    <string name="setup_finding_context_unknown">Quelle nicht angegeben</string>
-    <string name="setup_finding_context_discovery">Datensatzsuche</string>
-    <string name="setup_finding_context_declaration">Veröffentlichte Deklaration</string>
-    <string name="setup_finding_context_route">Deklariertes Relay</string>
-    <string name="setup_finding_context_approval">Freigabe der Reparatur</string>
-    <string name="setup_finding_context_publication">Veröffentlichung der Reparatur</string>
-    <string name="setup_finding_purpose_unknown">Prüfung nicht angegeben</string>
-    <string name="setup_finding_purpose_lookup">Datensatzabfrage</string>
-    <string name="setup_finding_purpose_validation">Prüfung der Deklaration</string>
-    <string name="setup_finding_purpose_directory">Verzeichnisabfrage</string>
-    <string name="setup_finding_purpose_freshness">Aktualität der Quelle</string>
-    <string name="setup_finding_purpose_publication">Veröffentlichung des Ereignisses</string>
-    <string name="setup_finding_outcome_unknown">Ergebnis unbekannt</string>
-    <string name="setup_finding_outcome_success">Prüfung erfolgreich</string>
-    <string name="setup_finding_outcome_failure">Prüfung fehlgeschlagen</string>
     <string name="public_jpeg_previews_title">Bildvorschauen im Chat</string>
     <string name="public_jpeg_previews_privacy">Standardmäßig aus. Blossom-JPEG-Links können dem Host deine IP-Adresse zeigen. Nutzt ungemessenes WLAN und deine Foto-Download-Regeln. Links funktionieren auch im ausgeschalteten Zustand.</string>
     <string name="chat_batch_progress">%1$d von %2$d Unterhaltungen verarbeitet</string>
@@ -3141,5 +3126,18 @@
         <item quantity="one">%d Person</item>
         <item quantity="other">%d Personen</item>
     </plurals>
+    <string name="setup_relay_other_entry">Zusätzliche Listen-Metadaten</string>
+    <string name="setup_finding_summary_succeeded">%1$s: erfolgreich</string>
+    <string name="setup_finding_summary_failed">%1$s: fehlgeschlagen</string>
+    <string name="setup_finding_summary_incomplete">%1$s: Ergebnis unbestätigt</string>
+    <string name="setup_check_relay_lookup">Relay-Liste wird gesucht</string>
+    <string name="setup_check_published_list">Veröffentlichte Relay-Liste wird geprüft</string>
+    <string name="setup_check_relay">Relay wird geprüft</string>
+    <string name="setup_check_newer_changes">Suche nach neueren Relay-Änderungen</string>
+    <string name="setup_check_validate_changes">Relay-Änderungen werden geprüft</string>
+    <string name="setup_check_publish_changes">Relay-Änderungen werden veröffentlicht</string>
+    <string name="setup_check_account_lookup">Konto wird gesucht</string>
+    <string name="setup_check_save_changes">Relay-Änderungen werden gespeichert</string>
+    <string name="setup_check_generic">Einrichtungsprüfung</string>
 </resources>
 

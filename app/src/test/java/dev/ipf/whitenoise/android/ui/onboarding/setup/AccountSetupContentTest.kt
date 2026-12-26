@@ -66,14 +66,17 @@ class AccountSetupContentTest {
         )
     }
 
-    /** The one Details control reveals native diagnostics after the Save decision. */
+    /** The one Details control reveals native diagnostics, keeping raw Technical details collapsed until opened. */
     @Test fun nativeReviewUsesOneDetailsDisclosure() {
         show(AccountSetupState(snapshot = relayPreviewSnapshot()))
         composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").assertIsDisplayed()
         composeRule.onNodeWithText("Technical details").assertDoesNotExist()
         composeRule.onNodeWithTag("setup.repair.technical").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
-        composeRule.onNodeWithText("Technical details").performScrollTo().assertExists()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().assertExists()
+        composeRule.onNodeWithText("Current declaration").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule.onNodeWithText("Current declaration").performScrollTo().assertExists()
         composeRule.onNodeWithText("Setup checks").performScrollTo().assertExists()
         composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").assertExists()
     }
@@ -120,9 +123,10 @@ class AccountSetupContentTest {
         assertTrue(actions.isEmpty())
     }
 
-    /** Missing profile metadata offers working edit and skip choices without expanding the checklist. */
+    /** Missing profile metadata offers working edit and skip choices and hides Details when there are no findings. */
     @Test fun missingProfileOffersEditAndSkip() {
         show(AccountSetupState(snapshot = setupSnapshot()))
+        composeRule.onNodeWithText("Add a profile").assertIsDisplayed()
         composeRule.onNodeWithTag("setup-action-EDIT_PROFILE").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("setup-action-CONTINUE_WITHOUT").assertIsDisplayed().performClick()
         assertEquals(listOf(OnboardingActionFfi.EDIT_PROFILE), edits)
@@ -130,7 +134,36 @@ class AccountSetupContentTest {
         assertEquals(listOf(skip), actions)
         composeRule.onNodeWithText("Optional. You can add a profile later.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Follow list").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").assertDoesNotExist()
+    }
+
+    /** Stage 1 reveals the Details toggle whenever the profile step has native findings to inspect. */
+    @Test fun stageOneProfileShowsDetailsWhenFindingsExist() {
+        val snapshot = setupSnapshot()
+        snapshot.steps.first { it.step == OnboardingStepFfi.PROFILE }.findings =
+            listOf(setupFinding(OnboardingIssueFfi.MISSING, null))
+        show(AccountSetupState(snapshot = snapshot))
         composeRule.onNodeWithTag("setup-details").assertIsDisplayed()
+    }
+
+    /** A retired relay heading names the relay once without repeating "This relay is retired." underneath. */
+    @Test fun retiredRelayDoesNotRepeatRetiredHeadingInBody() {
+        val snapshot = relayDecision()
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
+            listOf(setupFinding(OnboardingIssueFfi.RETIRED_RELAY, "wss://retired.example"))
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("This relay is retired").assertIsDisplayed()
+        composeRule.onNodeWithText("retired.example").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired.").assertDoesNotExist()
+    }
+
+    /** Setup checks label uses display name when available and falls back to a shortened npub instead of raw hex. */
+    @Test fun accountLabelUsesDisplayNameOrShortenedNpub() {
+        val unnamed = AccountSetupState(snapshot = setupSnapshot())
+        assertTrue(unnamed.accountLabel, unnamed.accountLabel.startsWith("npub1"))
+        assertFalse(unnamed.accountLabel, unnamed.accountLabel.startsWith("ababab"))
+        val named = AccountSetupState(snapshot = setupSnapshot(), accountDisplayName = "Alice")
+        assertEquals("Alice", named.accountLabel)
     }
 
     /** Visible actions preserve their decision revision and recovery epoch and invoke the matching callback. */
@@ -312,8 +345,8 @@ class AccountSetupContentTest {
                 relayRepair = null,
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("wss://read.example").performScrollTo().assertExists()
-        composeRule.onNodeWithText("wss://write.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("read.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("write.example").performScrollTo().assertExists()
         assertTrue(actions.isEmpty())
         composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").scrollToIfScrollable().performClick()
         assertEquals(3uL, actions.single().revision)
@@ -427,8 +460,9 @@ class AccountSetupContentTest {
                 ),
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("wss://retired.example").assertIsDisplayed()
-        composeRule.onNodeWithText("This relay is retired.").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired").assertIsDisplayed()
+        composeRule.onNodeWithText("retired.example").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired.").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-USE_RECOMMENDED_RELAYS").assertIsDisplayed()
         assertTrue(actions.isEmpty())
     }
@@ -448,8 +482,9 @@ class AccountSetupContentTest {
                 ),
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("This relay is retired.").assertIsDisplayed()
-        composeRule.onNodeWithText("wss://retired.example").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired").assertIsDisplayed()
+        composeRule.onNodeWithText("retired.example").assertIsDisplayed()
+        composeRule.onNodeWithText("This relay is retired.").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-remove-relay").assertDoesNotExist()
     }
 
@@ -504,11 +539,11 @@ class AccountSetupContentTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Needs attention",
+                    "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Needs attention",
                 ),
             )
-        composeRule.onNodeWithText("wss://retired.example").assertExists()
-        composeRule.onNodeWithText("wss://slow.example").assertExists()
+        composeRule.onNodeWithText("retired.example").assertExists()
+        composeRule.onNodeWithText("slow.example").assertExists()
         composeRule.onNodeWithTag("setup-details").performClick()
         composeRule.onNodeWithTag("setup-action-USE_RECOMMENDED_RELAYS").assertExists()
         composeRule.onNodeWithTag("setup-action-EDIT_RELAYS").assertExists()
@@ -526,9 +561,12 @@ class AccountSetupContentTest {
         )
     }
 
-    /** A Retry-first relay timeout names the host, keeps the full endpoint under Details, and Retry still submits. */
+    /**
+     * A Retry-first relay timeout names the host, keeps the full relay address under Details, and Retry still submits.
+     */
     @Test fun focusedRelayTimeoutShowsHostAndKeepsFullEndpointInDetails() {
         val endpoint = "wss://relay_edge.example:7443/inbox"
+        val stripped = "relay_edge.example:7443/inbox"
         val snapshot = focusedRelayTimeoutSnapshot(endpoint)
         show(AccountSetupState(snapshot))
         val retry = composeRule.onNodeWithTag("setup-action-RETRY")
@@ -538,13 +576,13 @@ class AccountSetupContentTest {
         composeRule.onNodeWithTag("setup-stage-progress").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.StateDescription,
-                "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Try again",
+                "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Try again",
             ),
         )
-        composeRule.onNodeWithText(endpoint).assertDoesNotExist()
+        composeRule.onNodeWithText(stripped).assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-EDIT_RELAYS").assertIsDisplayed()
         composeRule.onNodeWithTag("setup-details").performClick()
-        composeRule.onNodeWithText(endpoint).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(stripped).performScrollTo().assertIsDisplayed()
         retry.scrollToIfScrollable().performClick()
         assertEquals(listOf(OnboardingActionFfi.RETRY), actions.map { it.action })
     }
@@ -554,7 +592,7 @@ class AccountSetupContentTest {
         show(AccountSetupState(focusedRelayTimeoutSnapshot(endpoint), error = true))
         composeRule.onNodeWithTag("setup-action-RETRY").assertDoesNotExist()
         composeRule.onNodeWithText("A relay didn’t respond in time").assertDoesNotExist()
-        composeRule.onNodeWithText(endpoint).assertExists()
+        composeRule.onNodeWithText("slow.example/inbox").assertExists()
     }
 
     private fun focusedRelayTimeoutSnapshot(endpoint: String): OnboardingSnapshotFfi {
@@ -601,7 +639,7 @@ class AccountSetupContentTest {
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
-                    "2 of 5 stages complete. Stage 3 of 5 · Read and write relays. Needs attention",
+                    "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Needs attention",
                 ),
             )
         composeRule.onNodeWithTag("setup-open-chats").assertDoesNotExist()

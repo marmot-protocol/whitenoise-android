@@ -5,11 +5,11 @@ name: presentation-setup-relays-edit-unchanged
 - assertVisible: Account setup
 - tapOn:
     id: setup-step-RELAYS
-- assertVisible: Read and write relays
+- assertVisible: Profile relays
 - tapOn:
     id: setup-action-EDIT_RELAYS
 - assertVisible: Change a relay before reviewing a replacement.*
-- assertVisible: wss://Custom.example.invalid/path/
+- assertVisible: Custom.example.invalid/path/
 - assertVisible:
     id: setup-editor-save
     enabled: false
@@ -17,7 +17,7 @@ name: presentation-setup-relays-edit-unchanged
     id: setup-editor-save
 - assertVisible: Change a relay before reviewing a replacement.*
 - tapOn: Cancel
-- assertVisible: Read and write relays
+- assertVisible: Profile relays
 - back
 - assertVisible: Account setup
 - back

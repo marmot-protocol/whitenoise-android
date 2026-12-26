@@ -4,9 +4,39 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "RelayWarningCallout",
+        "surface": "relayWarningText",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
-        "anchor": "fun RelayWarningCallout(",
+        "anchor": "fun relayWarningText(",
+        "test_ids": [
+          "SET-093",
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "CriticalRelayWarningCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun CriticalRelayWarningCallout(",
+        "test_ids": [
+          "SET-093",
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "GroupedRelayWarningsCard",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun GroupedRelayWarningsCard(",
+        "test_ids": [
+          "SET-093",
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "CompactRelayWarningRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun CompactRelayWarningRow(",
         "test_ids": [
           "SET-093",
           "SET-127",

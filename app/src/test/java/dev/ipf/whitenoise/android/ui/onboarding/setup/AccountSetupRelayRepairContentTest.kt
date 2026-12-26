@@ -6,6 +6,12 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.OnboardingRelayCapabilityFfi
+import dev.ipf.marmotkit.OnboardingRelayRemovalReasonFfi
+import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
+import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
+import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.json.JSONArray
@@ -39,9 +45,31 @@ class AccountSetupRelayRepairContentTest {
         composeRule.onNodeWithTag("setup.repair.technical").assertDoesNotExist()
     }
 
-    /** Shared Details preserves ordered tags and plain event content without inventing JSON arrays. */
+    /** Opaque non-relay entries show a plain-English label instead of raw JSON arrays on the primary summary. */
+    @Test fun opaqueEntryShowsPlainEnglishLabelOnPrimarySummary() {
+        val opaque =
+            OnboardingRelayTagChangeFfi(
+                OnboardingRelayTagDispositionFfi.REMOVED,
+                0uL,
+                null,
+                listOf("x", "opaque-value"),
+                null,
+                OnboardingRelayTagRoleFfi.OTHER,
+                OnboardingRelayCapabilityFfi.NONE,
+                OnboardingRelayRemovalReasonFfi.NONE,
+            )
+        composeRule.setUiOtherContent {
+            Column { SetupRelayRepairContent(relayRepairFixture().copy(changes = listOf(opaque))) }
+        }
+        composeRule.onNodeWithText("Additional list metadata").assertExists()
+        composeRule.onNodeWithText("[\"x\",\"opaque-value\"]").assertDoesNotExist()
+    }
+
+    /** Shared Details keeps raw tags collapsed behind Technical details until explicitly opened. */
     @Test fun repairDetailsDisplaysReadableTagsAndPlainContent() {
         composeRule.setContent { WhiteNoiseTheme { Column { SetupRelayRepairDetails(relayRepairFixture()) } } }
+        composeRule.onAllNodesWithText("[\"r\",\"wss://Custom.example/path/\"]").assertCountEquals(0)
+        composeRule.onNodeWithTag("setup.repair.technical").performClick()
         composeRule.onAllNodesWithText("[\"r\",\"wss://Custom.example/path/\"]").assertCountEquals(2)
         composeRule.onAllNodesWithText("preserved content").assertCountEquals(2)
         composeRule.onNodeWithText("[\"preserved content\"]").assertDoesNotExist()
@@ -52,6 +80,7 @@ class AccountSetupRelayRepairContentTest {
         composeRule.setUiOtherContent {
             Column { SetupRelayRepairDetails(relayRepairFixture().copy(originalContent = "", proposedContent = "")) }
         }
+        composeRule.onNodeWithTag("setup.repair.technical").performClick()
         composeRule.onAllNodesWithText("None").assertCountEquals(2)
         composeRule.onNodeWithText("[\"\"]").assertDoesNotExist()
     }

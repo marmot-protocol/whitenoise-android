@@ -45,16 +45,27 @@ import dev.ipf.whitenoise.android.ui.icons.outlined.Security
 import dev.ipf.whitenoise.android.ui.icons.outlined.Smartphone
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 
+/** Resolves the decision heading resource for [state], or null when no current step is active. */
+internal fun setupDecisionHeadingTitleRes(state: AccountSetupState): Int? {
+    val step = state.currentStep ?: return null
+    val proposal = state.snapshot?.proposal?.takeIf { it.step == step.step }
+    val isOptionalProfile =
+        step.step == OnboardingStepFfi.PROFILE &&
+            proposal == null &&
+            OnboardingActionFfi.CONTINUE_WITHOUT in step.actions
+    return setupPendingHeadingTitle(state, step, proposal) ?: when {
+        state.focusesRelayTimeout() -> R.string.setup_relay_timeout_title
+        isOptionalProfile -> R.string.setup_profile_optional_title
+        step.findings.any { it.issue == OnboardingIssueFfi.RETIRED_RELAY } -> R.string.setup_relay_retired_title
+        step.step == OnboardingStepFfi.SINGLE_DEVICE -> R.string.setup_chats_on_this_device
+        else -> setupStepTitle(step.step)
+    }
+}
+
 /** Titles are tied to the current native state, never to an invented setup policy. */
 @Composable
 internal fun SetupDecisionHeading(state: AccountSetupState) {
-    val step = state.currentStep ?: return
-    val proposal = state.snapshot?.proposal?.takeIf { it.step == step.step }
-    val title =
-        setupPendingHeadingTitle(state, step, proposal) ?: when {
-            state.focusesRelayTimeout() -> R.string.setup_relay_timeout_title
-            else -> setupDefaultHeadingTitle(step, proposal)
-        }
+    val title = setupDecisionHeadingTitleRes(state) ?: return
     Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
 }
 
@@ -74,20 +85,6 @@ private fun setupPendingHeadingTitle(
         proposal?.relayRepair != null && OnboardingActionFfi.APPROVE_REPAIR in step.actions ->
             R.string.setup_relay_review_title
         else -> null
-    }
-
-/** The heading for [step] when no pending operation or review overrides it; the device step names what it covers. */
-private fun setupDefaultHeadingTitle(
-    step: OnboardingStepStateFfi,
-    proposal: OnboardingRepairProposalFfi?,
-): Int =
-    when {
-        step.step == OnboardingStepFfi.PROFILE &&
-            proposal == null &&
-            OnboardingActionFfi.CONTINUE_WITHOUT in step.actions -> R.string.setup_profile_optional_title
-        step.findings.any { it.issue == OnboardingIssueFfi.RETIRED_RELAY } -> R.string.setup_relay_retired_title
-        step.step == OnboardingStepFfi.SINGLE_DEVICE -> R.string.setup_chats_on_this_device
-        else -> setupStepTitle(step.step)
     }
 
 /** A snapshot-only stage count with TalkBack language in stages rather than percentages. */
@@ -245,7 +242,7 @@ internal fun SetupFindingContent(
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
             finding.endpoint?.takeIf { it.isNotBlank() }?.let {
                 Text(
-                    it,
+                    setupRelayDisplayName(it),
                     style =
                         MaterialTheme.typography.bodyMedium.copy(
                             textDirection = TextDirection.Ltr,
@@ -264,16 +261,14 @@ internal fun SetupFindingContent(
     }
 }
 
-/** Preserves each native check's provenance; legacy unknown records do not acquire invented evidence. */
+/** Preserves each native check's provenance in plain English; legacy unknown records stay quiet. */
 @Composable
 internal fun SetupFindingEvidence(finding: OnboardingFindingFfi) {
     if (!finding.hasDiagnosticEvidence()) return
     Text(
         stringResource(
-            R.string.setup_finding_check,
-            stringResource(setupFindingContextTitle(finding.context)),
-            stringResource(setupFindingPurposeTitle(finding.purpose)),
-            stringResource(setupFindingOutcomeTitle(finding.outcome)),
+            setupFindingSummaryFormat(finding.outcome),
+            stringResource(setupFindingCheckLabel(finding.context, finding.purpose)),
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

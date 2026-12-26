@@ -60,6 +60,21 @@ class RelaysGuidanceContentTest {
         composeRule.runOnIdle { assertEquals(listOf(TOO_MANY), dismissed) }
     }
 
+    /**
+     * Consecutive size-limit warning and notice tiers render distinct titles and independent inline dismiss buttons.
+     */
+    @Test fun tieredSizeLimitWarningsRenderDistinctTitlesAndInlineDismiss() {
+        val severe =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING, listOf(INBOX))
+        val mild =
+            warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE, listOf(POSTING))
+        render(warnings = listOf(severe, mild))
+        composeRule.onNodeWithText(app.getString(R.string.relay_health_size_limit_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(app.getString(R.string.relay_health_size_limit_notice_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag("${mild.tag}.dismiss").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(mild), dismissed) }
+    }
+
     /** A dismissed warning is not shown, and Show dismissed warnings counts it and asks MDK to bring it back. */
     @Test fun dismissedWarningsHideUntilRestored() {
         render(warnings = listOf(TOO_MANY.copy(dismissed = true, dismissedUntilUnix = 1uL)))

@@ -5,7 +5,7 @@ name: presentation-setup-relays
 - assertVisible: Account setup
 - tapOn:
     id: setup-step-RELAYS
-- assertVisible: Read and write relays
+- assertVisible: Profile relays
 - back
 - assertVisible: Account setup
 - back

@@ -769,8 +769,8 @@
     <string name="support_white_noise">Soutenir White Noise</string>
     <string name="support_white_noise_detail">White Noise est gratuit et open source. Les dons aident à l’améliorer et à le garder accessible à tous.</string>
     <string name="error_invalid_relay_url">Saisissez une URL de relais sécurisée et valide commençant par wss://.</string>
-    <string name="nip_65">Où je publie</string>
-    <string name="inbox">Où je reçois</string>
+    <string name="nip_65">Relais de profil</string>
+    <string name="inbox">Relais de réception</string>
     <string name="no_relay_projection">L’état des relais n’est pas encore disponible.</string>
     <string name="publishing">Publication</string>
     <string name="republish">Actualiser les Paquets de Clés</string>
@@ -2184,10 +2184,10 @@
     <string name="setup_status_signer_pending">En attente de l’application de signature</string>
     <string name="setup_reconnect_signer">Reconnecter l’application de signature</string>
     <string name="setup_cancellation_saved_pending">L\'annulation est toujours en attente.</string>
-    <string name="setup_profile_optional_title">Ajouter un profil ?</string>
+    <string name="setup_profile_optional_title">Ajouter un profil</string>
     <string name="setup_relay_retired_title">Ce relais a été retiré du service</string>
-    <string name="setup_relay_review_title">Enregistrer les modifications de relais ?</string>
-    <string name="setup_profile_review_title">Enregistrer le profil ?</string>
+    <string name="setup_relay_review_title">Vérifier les changements de relais</string>
+    <string name="setup_profile_review_title">Enregistrer le profil</string>
     <string name="setup_checks">Vérifications de configuration</string>
     <string name="setup_relay_to_remove">Relais à supprimer</string>
     <string name="setup_relay_to_add">Relais à ajouter</string>
@@ -2236,7 +2236,7 @@
     <string name="setup_review_changes">Vérifier les modifications</string>
     <string name="setup_step_profile">Profil</string>
     <string name="setup_step_follows">Liste d’abonnements</string>
-    <string name="setup_step_relays">Relais de lecture et d’écriture</string>
+    <string name="setup_step_relays">Relais de profil</string>
     <string name="setup_step_inbox_relays">Relais de réception</string>
     <string name="setup_step_single_device">Vos discussions restent ici</string>
     <string name="setup_step_key_package">Clés de messagerie</string>
@@ -2790,21 +2790,6 @@
     <string name="font_size_sample_sent">Oui, à tout à l’heure ! Je t’écris quand j’arrive.</string>
     <string name="font_size_save_failed">Impossible d’enregistrer la taille du texte. La taille enregistrée précédemment est conservée.</string>
     <string name="setup_finding_inspection_completed">Inspection terminée. Cela ne suffit pas à confirmer que le relais accepte les écritures.</string>
-    <string name="setup_finding_context_unknown">Source non précisée</string>
-    <string name="setup_finding_context_discovery">Découverte des enregistrements</string>
-    <string name="setup_finding_context_declaration">Déclaration publiée</string>
-    <string name="setup_finding_context_route">Relais déclaré</string>
-    <string name="setup_finding_context_approval">Approbation de la réparation</string>
-    <string name="setup_finding_context_publication">Publication de la réparation</string>
-    <string name="setup_finding_purpose_unknown">Vérification non précisée</string>
-    <string name="setup_finding_purpose_lookup">Recherche des enregistrements</string>
-    <string name="setup_finding_purpose_validation">Validation de la déclaration</string>
-    <string name="setup_finding_purpose_directory">Requête dans le répertoire</string>
-    <string name="setup_finding_purpose_freshness">Actualité de la source</string>
-    <string name="setup_finding_purpose_publication">Publication de l’événement</string>
-    <string name="setup_finding_outcome_unknown">Résultat inconnu</string>
-    <string name="setup_finding_outcome_success">Vérification réussie</string>
-    <string name="setup_finding_outcome_failure">Échec de la vérification</string>
     <string name="public_jpeg_previews_title">Aperçus des images dans la discussion</string>
     <string name="public_jpeg_previews_privacy">Désactivé par défaut. Les liens JPEG Blossom peuvent révéler votre IP à l’hôte. Utilise le Wi-Fi non limité et vos règles de téléchargement de photos. Les liens fonctionnent même désactivé.</string>
     <string name="chat_batch_progress">%1$d discussions traitées sur %2$d</string>
@@ -3127,5 +3112,18 @@
         <item quantity="one">%d personne</item>
         <item quantity="other">%d personnes</item>
     </plurals>
+    <string name="setup_relay_other_entry">Métadonnées supplémentaires de la liste</string>
+    <string name="setup_finding_summary_succeeded">%1$s : réussi</string>
+    <string name="setup_finding_summary_failed">%1$s : échec</string>
+    <string name="setup_finding_summary_incomplete">%1$s : résultat non confirmé</string>
+    <string name="setup_check_relay_lookup">Recherche de votre liste de relais</string>
+    <string name="setup_check_published_list">Vérification de votre liste de relais publiée</string>
+    <string name="setup_check_relay">Vérification du relais</string>
+    <string name="setup_check_newer_changes">Recherche de changements de relais plus récents</string>
+    <string name="setup_check_validate_changes">Validation des changements de relais</string>
+    <string name="setup_check_publish_changes">Publication des changements de relais</string>
+    <string name="setup_check_account_lookup">Recherche de votre compte</string>
+    <string name="setup_check_save_changes">Enregistrement des changements de relais</string>
+    <string name="setup_check_generic">Vérification de la configuration</string>
 </resources>
 

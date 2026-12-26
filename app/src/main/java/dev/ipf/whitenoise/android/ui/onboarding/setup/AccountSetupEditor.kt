@@ -2,12 +2,15 @@
 
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -16,11 +19,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
@@ -28,6 +34,8 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.ExactTextKeyboard
 import dev.ipf.whitenoise.android.ui.common.RandomProfileNameButton
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseTextField
+
+private val EditorDisclosureMinTouchHeight = 48.dp
 
 /** Text editing lives within one native editor revision; no private key or durable checkpoint is stored here. */
 internal class SetupEditorFields(
@@ -87,11 +95,20 @@ internal fun SetupEditorContent(
                 stringResource(
                     if (advanced) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
                 )
-            TextButton(
-                onClick = { advanced = !advanced },
-                modifier = Modifier.testTag("setup.relay.edit_addresses").semantics { stateDescription = addressState },
+            Row(
+                modifier =
+                    Modifier
+                        .defaultMinSize(minHeight = EditorDisclosureMinTouchHeight)
+                        .clickable(role = Role.Button, onClick = { advanced = !advanced })
+                        .testTag("setup.relay.edit_addresses")
+                        .semantics { stateDescription = addressState },
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(stringResource(R.string.setup_edit_addresses))
+                Text(
+                    stringResource(R.string.setup_edit_addresses),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
             if (!editor.canEditRelayDeclaration) {
                 editor.relayDeclaration?.let { SetupRelayRepairContent(it, findings) }

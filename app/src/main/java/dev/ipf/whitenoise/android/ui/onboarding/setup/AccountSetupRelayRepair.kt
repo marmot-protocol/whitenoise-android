@@ -3,19 +3,30 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import android.util.JsonWriter
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -45,7 +56,10 @@ internal fun SetupRelayRepairContent(
         .forEach { SetupRelayChange(it, findings) }
 }
 
-/** The shared Details region holds unchanged entries and exact ordered native record data. */
+/**
+ * The shared Details region holds unchanged entries and keeps raw ordered native tag data behind an explicitly
+ * collapsed Technical details toggle.
+ */
 @Composable
 internal fun SetupRelayRepairDetails(
     repair: OnboardingRelayRepairFfi,
@@ -56,7 +70,34 @@ internal fun SetupRelayRepairDetails(
         Text(stringResource(R.string.setup_unchanged_relays), style = MaterialTheme.typography.titleMedium)
         retained.forEach { SetupRelayChange(it, findings) }
     }
-    Text(stringResource(R.string.setup_technical_details), style = MaterialTheme.typography.titleMedium)
+    var technicalExpanded by rememberSaveable { mutableStateOf(false) }
+    val toggleState =
+        stringResource(
+            if (technicalExpanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
+        )
+    Row(
+        modifier =
+            Modifier
+                .defaultMinSize(minHeight = TechnicalDisclosureMinTouchHeight)
+                .clickable(role = Role.Button, onClick = { technicalExpanded = !technicalExpanded })
+                .testTag("setup.repair.technical")
+                .semantics { stateDescription = toggleState },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.setup_technical_details),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+    if (technicalExpanded) {
+        SetupRelayRepairTechnicalData(repair)
+    }
+}
+
+/** Raw ordered native record tags and event content shown only when Technical details is expanded. */
+@Composable
+private fun SetupRelayRepairTechnicalData(repair: OnboardingRelayRepairFfi) {
     Text(stringResource(R.string.setup_repair_before), style = MaterialTheme.typography.titleSmall)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         SetupNotice(
@@ -115,7 +156,7 @@ private fun SetupRelayChange(
             Text(stringResource(heading), style = MaterialTheme.typography.titleSmall)
         }
         Text(
-            change.endpoint ?: relayTagJson(change.fields),
+            change.endpoint?.let(::setupRelayDisplayName) ?: stringResource(R.string.setup_relay_other_entry),
             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
         )
         Text(
@@ -167,3 +208,5 @@ private fun relayReviewRoleLabel(role: OnboardingRelayTagRoleFfi): Int =
         OnboardingRelayTagRoleFfi.INBOX -> R.string.setup_review_role_inbox
         OnboardingRelayTagRoleFfi.OTHER -> R.string.setup_review_role_other
     }
+
+private val TechnicalDisclosureMinTouchHeight = 48.dp

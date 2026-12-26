@@ -32,7 +32,7 @@ class AccountSetupFindingContentTest {
         snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
             listOf(setupFinding(OnboardingIssueFfi.RATE_LIMITED, "wss://rate-limited.example"))
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("wss://rate-limited.example").assertExists()
+        composeRule.onNodeWithText("rate-limited.example").assertExists()
         composeRule.onNodeWithText("Too many requests. Try again shortly.").assertExists()
     }
 
@@ -57,8 +57,8 @@ class AccountSetupFindingContentTest {
             )
         show(AccountSetupState(snapshot = snapshot))
         composeRule.onNodeWithTag("setup-remove-relay").assertExists()
-        composeRule.onNodeWithText("Published declaration · Declaration validation · Result unknown").assertExists()
-        composeRule.onNodeWithText("Declared relay · Directory query · Result unknown").assertExists()
+        composeRule.onNodeWithText("Checking your published relay list: result unconfirmed").assertExists()
+        composeRule.onNodeWithText("Checking relay: result unconfirmed").assertExists()
     }
 
     /** The proposal's endpoint row keeps its check purpose before the user approves any publication. */
@@ -92,7 +92,58 @@ class AccountSetupFindingContentTest {
                 ),
             )
         show(AccountSetupState(snapshot = snapshot))
-        composeRule.onNodeWithText("Repair approval · Source freshness · Result unknown").assertExists()
+        composeRule.onNodeWithText("Checking for newer relay changes: result unconfirmed").assertExists()
+    }
+
+    /** Stage 1 keeps Details visible when alternative actions exist even if findings are empty. */
+    @Test fun stageOneProfileKeepsDetailsWhenAlternativeActionsExist() {
+        val snapshot =
+            setupSnapshot(
+                OnboardingStepFfi.PROFILE,
+                listOf(
+                    OnboardingActionFfi.EDIT_PROFILE,
+                    OnboardingActionFfi.CONTINUE_WITHOUT,
+                    OnboardingActionFfi.RETRY,
+                ),
+            )
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithTag("setup-details").assertExists()
+    }
+
+    /** Approval lists keep ws://, wss://, and trailing-slash variants of one host visibly distinct. */
+    @Test fun relayRepairApprovalKeepsSchemeAndTrailingSlashDistinct() {
+        val snapshot = relayPreviewSnapshot()
+        val repair = snapshot.proposal!!.relayRepair!!
+        val variants =
+            listOf(
+                "ws://relay.example",
+                "wss://relay.example",
+                "wss://relay.example/path",
+                "wss://relay.example/path/",
+            )
+        val role = repair.beforeTags.single().role
+        repair.mode = OnboardingRelayRepairModeFfi.REMOVAL_ONLY
+        repair.beforeTags =
+            variants.map { dev.ipf.marmotkit.OnboardingRelayTagFfi(listOf("r", it), it, role) }
+        repair.afterTags = emptyList()
+        repair.changes =
+            variants.mapIndexed { index, endpoint ->
+                OnboardingRelayTagChangeFfi(
+                    OnboardingRelayTagDispositionFfi.REMOVED,
+                    index.toULong(),
+                    null,
+                    listOf("r", endpoint),
+                    endpoint,
+                    role,
+                    OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                    OnboardingRelayRemovalReasonFfi.NONE,
+                )
+            }
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("ws://relay.example").assertExists()
+        composeRule.onNodeWithText("relay.example").assertExists()
+        composeRule.onNodeWithText("relay.example/path").assertExists()
+        composeRule.onNodeWithText("relay.example/path/").assertExists()
     }
 
     /** Mounts the production screen without expanding details or submitting any native action. */

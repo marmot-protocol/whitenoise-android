@@ -41,6 +41,31 @@ internal fun isValidPastedNpub(value: String): Boolean {
 /** Returns the public key for a canonical npub, or null when the string is not a valid npub. */
 internal fun canonicalNpubHex(value: String): String? = canonicalNpubBytes(value)?.toHex()
 
+/** Encodes a 64-character lowercase/uppercase hex public key into its canonical bech32 npub, or null if invalid. */
+internal fun canonicalNpubFromHex(hex: String): String? {
+    val normalized = hex.trim().lowercase(Locale.ROOT)
+    val isHex =
+        normalized.length == NPUB_KEY_BYTES * 2 &&
+            normalized.all { it in '0'..'9' || it in 'a'..'f' }
+    if (!isHex) return null
+    val bytes =
+        List(NPUB_KEY_BYTES) { index ->
+            normalized.substring(index * 2, index * 2 + 2).toInt(HEX_RADIX)
+        }
+    val data = NostrBech32Codec.convertBits(bytes, Byte.SIZE_BITS, BECH32_GROUP_BITS, pad = true) ?: return null
+    val polymod = bech32Polymod(bech32HrpExpand(NPUB_HRP) + data + List(BECH32_CHECKSUM_LENGTH) { 0 }) xor 1
+    val checksum =
+        List(BECH32_CHECKSUM_LENGTH) { index ->
+            (polymod ushr (BECH32_GROUP_BITS * (BECH32_CHECKSUM_LENGTH - 1 - index))) and BECH32_GROUP_MASK
+        }
+    return buildString(NPUB_LENGTH) {
+        append(NPUB_PREFIX)
+        (data + checksum).forEach { append(BECH32_CHARSET[it]) }
+    }
+}
+
+private const val HEX_RADIX = 16
+
 private fun canonicalNpubBytes(value: String): ByteArray? {
     val wellFormed =
         value.length == NPUB_LENGTH &&

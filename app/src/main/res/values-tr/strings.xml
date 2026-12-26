@@ -767,8 +767,8 @@
     <string name="support_white_noise">White Noise\'yi destekleyin</string>
     <string name="support_white_noise_detail">White Noise ücretsiz ve açık kaynaklıdır. Bağışlar gelişmesini ve herkese açık kalmasını sağlar.</string>
     <string name="error_invalid_relay_url">wss:// ile başlayan geçerli ve güvenli bir röle URL\'si girin.</string>
-    <string name="nip_65">Nerede paylaşırım</string>
-    <string name="inbox">Nerede alırım</string>
+    <string name="nip_65">Profil röleleri</string>
+    <string name="inbox">Gelen kutusu röleleri</string>
     <string name="no_relay_projection">Aktarma sunucusu durumu henüz kullanılamıyor.</string>
     <string name="publishing">Yayınlama</string>
     <string name="republish">Anahtar Paketlerini Yenile</string>
@@ -2176,10 +2176,10 @@
     <string name="setup_status_signer_pending">İmza uygulaması bekleniyor</string>
     <string name="setup_reconnect_signer">İmza uygulamasını yeniden bağla</string>
     <string name="setup_cancellation_saved_pending">İptal işlemi halen devam ediyor.</string>
-    <string name="setup_profile_optional_title">Profil eklensin mi?</string>
+    <string name="setup_profile_optional_title">Profil ekle</string>
     <string name="setup_relay_retired_title">Bu röle kullanımdan kaldırıldı</string>
-    <string name="setup_relay_review_title">Röle değişiklikleri kaydedilsin mi?</string>
-    <string name="setup_profile_review_title">Profil kaydedilsin mi?</string>
+    <string name="setup_relay_review_title">Röle değişikliklerini incele</string>
+    <string name="setup_profile_review_title">Profili kaydet</string>
     <string name="setup_checks">Kurulum kontrolleri</string>
     <string name="setup_relay_to_remove">Kaldırılacak röle</string>
     <string name="setup_relay_to_add">Eklenecek röle</string>
@@ -2228,7 +2228,7 @@
     <string name="setup_review_changes">Değişiklikleri incele</string>
     <string name="setup_step_profile">Profil</string>
     <string name="setup_step_follows">Takip listesi</string>
-    <string name="setup_step_relays">Okuma ve yazma röleleri</string>
+    <string name="setup_step_relays">Profil röleleri</string>
     <string name="setup_step_inbox_relays">Gelen kutusu röleleri</string>
     <string name="setup_step_single_device">Sohbetleriniz burada kalır</string>
     <string name="setup_step_key_package">Mesajlaşma anahtarları</string>
@@ -2782,21 +2782,6 @@
     <string name="font_size_sample_sent">Evet, görüşürüz! Varınca sana mesaj atarım.</string>
     <string name="font_size_save_failed">Metin boyutu kaydedilemedi. Önceden kaydedilen boyut korundu.</string>
     <string name="setup_finding_inspection_completed">İnceleme tamamlandı. Bu tek başına rölenin yazmayı desteklediğini doğrulamaz.</string>
-    <string name="setup_finding_context_unknown">Kaynak belirtilmemiş</string>
-    <string name="setup_finding_context_discovery">Kayıt keşfi</string>
-    <string name="setup_finding_context_declaration">Yayımlanan bildirim</string>
-    <string name="setup_finding_context_route">Bildirilen röle</string>
-    <string name="setup_finding_context_approval">Onarım onayı</string>
-    <string name="setup_finding_context_publication">Onarımın yayımlanması</string>
-    <string name="setup_finding_purpose_unknown">Kontrol belirtilmemiş</string>
-    <string name="setup_finding_purpose_lookup">Kayıt arama</string>
-    <string name="setup_finding_purpose_validation">Bildirim doğrulama</string>
-    <string name="setup_finding_purpose_directory">Dizin sorgusu</string>
-    <string name="setup_finding_purpose_freshness">Kaynağın güncelliği</string>
-    <string name="setup_finding_purpose_publication">Olay yayımlama</string>
-    <string name="setup_finding_outcome_unknown">Sonuç bilinmiyor</string>
-    <string name="setup_finding_outcome_success">Kontrol başarılı</string>
-    <string name="setup_finding_outcome_failure">Kontrol başarısız</string>
     <string name="public_jpeg_previews_title">Sohbet içi görsel önizlemeleri</string>
     <string name="public_jpeg_previews_privacy">Varsayılan olarak kapalı. Blossom JPEG bağlantıları IP adresinizi barındırıcıya gösterebilir. Ölçülmeyen Wi-Fi’yi ve fotoğraf indirme kurallarınızı kullanır. Kapalıyken bağlantılar yine çalışır.</string>
     <string name="chat_batch_progress">%2$d sohbetten %1$d tanesi işlendi</string>
@@ -3119,5 +3104,18 @@
         <item quantity="one">%d kişi</item>
         <item quantity="other">%d kişi</item>
     </plurals>
+    <string name="setup_relay_other_entry">Ek liste meta verileri</string>
+    <string name="setup_finding_summary_succeeded">%1$s: başarılı</string>
+    <string name="setup_finding_summary_failed">%1$s: başarısız</string>
+    <string name="setup_finding_summary_incomplete">%1$s: sonuç doğrulanmadı</string>
+    <string name="setup_check_relay_lookup">Röle listen aranıyor</string>
+    <string name="setup_check_published_list">Yayınlanan röle listen kontrol ediliyor</string>
+    <string name="setup_check_relay">Röle kontrol ediliyor</string>
+    <string name="setup_check_newer_changes">Daha yeni röle değişiklikleri kontrol ediliyor</string>
+    <string name="setup_check_validate_changes">Röle değişiklikleri doğrulanıyor</string>
+    <string name="setup_check_publish_changes">Röle değişiklikleri yayınlanıyor</string>
+    <string name="setup_check_account_lookup">Hesabın aranıyor</string>
+    <string name="setup_check_save_changes">Röle değişiklikleri kaydediliyor</string>
+    <string name="setup_check_generic">Kurulum kontrolü</string>
 </resources>
 

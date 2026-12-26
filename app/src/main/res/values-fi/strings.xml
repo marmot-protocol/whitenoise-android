@@ -1024,8 +1024,8 @@
     <string name="support_white_noise">Tue White Noisea</string>
     <string name="support_white_noise_detail">White Noise on ilmainen ja avointa lähdekoodia. Lahjoitukset auttavat kehittämään sitä ja pitämään sen kaikkien saatavilla.</string>
     <string name="error_invalid_relay_url">Anna kelvollinen suojattu releen URL, joka alkaa wss://.</string>
-    <string name="nip_65">Missä julkaisen</string>
-    <string name="inbox">Missä vastaanotan</string>
+    <string name="nip_65">Profiilireleet</string>
+    <string name="inbox">Saapuvien viestien releet</string>
     <string name="no_relay_projection">Releiden tila ei ole vielä saatavilla.</string>
     <string name="publishing">Julkaisu</string>
     <string name="republish">Julkaise uudelleen</string>
@@ -2309,10 +2309,10 @@
     <string name="setup_status_signer_pending">Odotetaan allekirjoittajaa</string>
     <string name="setup_reconnect_signer">Yhdistä allekirjoittaja uudelleen</string>
     <string name="setup_cancellation_saved_pending">Peruutus odottaa vielä.</string>
-    <string name="setup_profile_optional_title">Lisätäänkö profiili?</string>
+    <string name="setup_profile_optional_title">Lisää profiili</string>
     <string name="setup_relay_retired_title">Tämä rele on poistettu käytöstä</string>
-    <string name="setup_relay_review_title">Tallennetaanko relemuutokset?</string>
-    <string name="setup_profile_review_title">Tallennetaanko profiili?</string>
+    <string name="setup_relay_review_title">Tarkista relemuutokset</string>
+    <string name="setup_profile_review_title">Tallenna profiili</string>
     <string name="setup_checks">Käyttöönoton tarkistukset</string>
     <string name="setup_relay_to_remove">Poistettava rele</string>
     <string name="setup_relay_to_add">Lisättävä rele</string>
@@ -2361,7 +2361,7 @@
     <string name="setup_review_changes">Tarkista muutokset</string>
     <string name="setup_step_profile">Profiili</string>
     <string name="setup_step_follows">Seurattavien luettelo</string>
-    <string name="setup_step_relays">Luku- ja kirjoitusreleet</string>
+    <string name="setup_step_relays">Profiilireleet</string>
     <string name="setup_step_inbox_relays">Saapuvien viestien releet</string>
     <string name="setup_step_single_device">Laitteen käyttö</string>
     <string name="setup_step_key_package">Viestiavaimet</string>
@@ -2872,21 +2872,6 @@
     <string name="font_size_sample_sent">Kyllä, nähdään siellä! Lähetän sinulle viestin, kun olen perillä.</string>
     <string name="font_size_save_failed">Tekstikokoa ei voitu tallentaa. Aiemmin tallennettu koko säilyy.</string>
     <string name="setup_finding_inspection_completed">Tarkistus valmis. Tämä yksin ei vahvista, että rele tukee kirjoittamista.</string>
-    <string name="setup_finding_context_unknown">Määrittämätön lähde</string>
-    <string name="setup_finding_context_discovery">Tietueiden etsintä</string>
-    <string name="setup_finding_context_declaration">Julkaistu ilmoitus</string>
-    <string name="setup_finding_context_route">Ilmoitettu rele</string>
-    <string name="setup_finding_context_approval">Korjauksen hyväksyntä</string>
-    <string name="setup_finding_context_publication">Korjauksen julkaisu</string>
-    <string name="setup_finding_purpose_unknown">Määrittämätön tarkistus</string>
-    <string name="setup_finding_purpose_lookup">Tietueen haku</string>
-    <string name="setup_finding_purpose_validation">Ilmoituksen vahvistus</string>
-    <string name="setup_finding_purpose_directory">Hakemistokysely</string>
-    <string name="setup_finding_purpose_freshness">Lähteen ajantasaisuus</string>
-    <string name="setup_finding_purpose_publication">Tapahtuman julkaisu</string>
-    <string name="setup_finding_outcome_unknown">Tulos tuntematon</string>
-    <string name="setup_finding_outcome_success">Tarkistus onnistui</string>
-    <string name="setup_finding_outcome_failure">Tarkistus epäonnistui</string>
     <string name="public_jpeg_previews_title">Kuvien esikatselu keskustelussa</string>
     <string name="public_jpeg_previews_privacy">Oletuksena pois. Blossom-JPEG-linkit voivat paljastaa IP-osoitteesi palvelimelle. Käyttää vain rajoittamatonta Wi-Fi-yhteyttä ja kuvien lataussääntöjäsi. Linkit toimivat myös, kun asetus on pois.</string>
     <string name="public_jpeg_preview_image">Linkitetyn JPEG-kuvan esikatselu</string>
@@ -3211,5 +3196,18 @@
         <item quantity="one">%d henkilö</item>
         <item quantity="other">%d henkilöä</item>
     </plurals>
+    <string name="setup_relay_other_entry">Listan lisämetatiedot</string>
+    <string name="setup_finding_summary_succeeded">%1$s: onnistui</string>
+    <string name="setup_finding_summary_failed">%1$s: epäonnistui</string>
+    <string name="setup_finding_summary_incomplete">%1$s: tulos vahvistamaton</string>
+    <string name="setup_check_relay_lookup">Haetaan relelistaasi</string>
+    <string name="setup_check_published_list">Tarkistetaan julkaistua relelistaasi</string>
+    <string name="setup_check_relay">Tarkistetaan relettä</string>
+    <string name="setup_check_newer_changes">Tarkistetaan uudemmat relemuutokset</string>
+    <string name="setup_check_validate_changes">Vahvistetaan relemuutoksia</string>
+    <string name="setup_check_publish_changes">Julkaistaan relemuutoksia</string>
+    <string name="setup_check_account_lookup">Haetaan tiliäsi</string>
+    <string name="setup_check_save_changes">Tallennetaan relemuutoksia</string>
+    <string name="setup_check_generic">Käyttöönoton tarkistus</string>
 </resources>
 

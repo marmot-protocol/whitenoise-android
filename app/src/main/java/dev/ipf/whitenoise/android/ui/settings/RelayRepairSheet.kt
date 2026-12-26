@@ -165,7 +165,7 @@ private fun RelayRepairChanges(proposal: RelayRepairProposalFfi) {
     RelayRepairGroup("keep", R.string.relay_repair_keeping, R.drawable.ic_dns, proposal.retaining, shared, split)
 }
 
-/** The relays whose Where I post roles are in more than one group, such as one kept for reading that gains writing. */
+/** The relays whose profile roles are in more than one group, such as one kept for reading that gains writing. */
 private val RelayRepairProposalFfi.splitPostingRelays: Set<String>
     get() =
         listOf(removing, adding, retaining)
@@ -177,7 +177,7 @@ private val RelayRepairProposalFfi.splitPostingRelays: Set<String>
 
 /**
  * One kind of change, with a row per relay: its name, the lists it is about and why. A relay in [split] also names the
- * Where I post role this change is about. Empty kinds are left out.
+ * profile role this change is about. Empty kinds are left out.
  */
 @Composable
 private fun RelayRepairGroup(
@@ -206,7 +206,7 @@ private fun RelayRepairGroup(
     }
 }
 
-/** The name of [list], with the roles [entry] has in it when [withRoles] and the list is Where I post. */
+/** The name of [list], with the roles [entry] has in it when [withRoles] and the list is Profile relays. */
 @Composable
 private fun listLabel(
     entry: RelayRepairEntryFfi,
@@ -224,13 +224,13 @@ private fun listLabel(
     return "$label (${stringResource(role)})"
 }
 
-/** The list names the warnings use. */
+/** Compact list badges used in repair previews: Inbox and Profile. */
 private val RelayListKind.repairLabelRes: Int
     @StringRes
     get() =
         when (this) {
             RelayListKind.Inbox -> R.string.relay_role_inbox
-            RelayListKind.Nip65 -> R.string.nip_65
+            RelayListKind.Nip65 -> R.string.profile
         }
 
 /** MDK's reason for a change, worded without its thresholds. */

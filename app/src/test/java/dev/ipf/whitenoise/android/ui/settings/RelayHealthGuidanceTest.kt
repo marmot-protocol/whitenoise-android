@@ -24,7 +24,7 @@ import org.junit.Test
  * that keeps failing its checks, and a relay page's recent check results.
  */
 class RelayHealthGuidanceTest {
-    /** Total count and Where I post warnings lead Account relays; every inbox warning stays with delivery. */
+    /** Total count and Profile relays warnings lead Account relays; every inbox warning stays with delivery. */
     @Test fun onlyAccountWideWarningsLeaveInvitationDelivery() {
         val accountWide =
             RelayWarningKindFfi.entries.filter { warning(it).isAccountWide }.toSet()

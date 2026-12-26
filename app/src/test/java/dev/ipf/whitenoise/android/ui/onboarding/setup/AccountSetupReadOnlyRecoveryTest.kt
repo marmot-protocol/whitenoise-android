@@ -34,8 +34,8 @@ class AccountSetupReadOnlyRecoveryTest {
     @Test fun noActionApprovedRepairShowsNoticeAndReadOnlyProposal() {
         val client = showNative(approvedRepair())
         composeRule.onNodeWithText("Your approval is saved.", substring = true).assertExists()
-        composeRule.onNodeWithText("wss://read.example").performScrollTo().assertExists()
-        composeRule.onNodeWithText("wss://write.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("read.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("write.example").performScrollTo().assertExists()
         composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
         composeRule.onNodeWithTag("setup-action-APPROVE_REPAIR").assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-RETRY").assertDoesNotExist()

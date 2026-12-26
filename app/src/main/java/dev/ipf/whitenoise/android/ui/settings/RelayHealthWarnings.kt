@@ -34,12 +34,17 @@ internal data class RelayWarningCopy(
     val namesRelays: Boolean,
 )
 
+/** The copy for [this] warning, differentiating tiered warning kinds by severity. */
+internal fun AccountRelayWarningFfi.warningCopy(): RelayWarningCopy = kind.copy(severity)
+
 /**
- * The copy for each warning MDK raises about the account's relay lists. Tiered kinds share one copy for both
- * severities, so it names the risk without MDK's thresholds.
+ * The copy for each warning MDK raises about the account's relay lists. Tiered kinds use distinct warning and
+ * notice copy so two consecutive cards never repeat the same heading.
  */
 @Suppress("CyclomaticComplexMethod") // One branch per MDK warning kind keeps the mapping exhaustive.
-internal fun RelayWarningKindFfi.copy(): RelayWarningCopy =
+internal fun RelayWarningKindFfi.copy(
+    severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
+): RelayWarningCopy =
     when (this) {
         RelayWarningKindFfi.INBOX_LIST_EMPTY ->
             RelayWarningCopy(R.string.relay_health_unreachable_title, R.string.relay_health_inbox_empty_detail, false)
@@ -72,11 +77,31 @@ internal fun RelayWarningKindFfi.copy(): RelayWarningCopy =
                 true,
             )
         RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL ->
-            RelayWarningCopy(R.string.relay_health_size_limit_title, R.string.relay_health_size_limit_detail, true)
+            if (severity == RelayWarningSeverityFfi.NOTICE) {
+                RelayWarningCopy(
+                    R.string.relay_health_size_limit_notice_title,
+                    R.string.relay_health_size_limit_notice_detail,
+                    true,
+                )
+            } else {
+                RelayWarningCopy(
+                    R.string.relay_health_size_limit_title,
+                    R.string.relay_health_size_limit_detail,
+                    true,
+                )
+            }
         RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS ->
             RelayWarningCopy(R.string.relay_health_restricts_title, R.string.relay_health_restricts_detail, true)
         RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW ->
-            RelayWarningCopy(R.string.relay_health_pow_title, R.string.relay_health_pow_detail, true)
+            if (severity == RelayWarningSeverityFfi.NOTICE) {
+                RelayWarningCopy(
+                    R.string.relay_health_pow_notice_title,
+                    R.string.relay_health_pow_notice_detail,
+                    true,
+                )
+            } else {
+                RelayWarningCopy(R.string.relay_health_pow_title, R.string.relay_health_pow_detail, true)
+            }
     }
 
 /**
@@ -88,8 +113,7 @@ internal fun AccountRelayHealthFfi.inboxWarningTitleRes(): Int? =
     (
         activeWarnings.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
             ?: activeWarnings.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
-    )?.kind
-        ?.copy()
+    )?.warningCopy()
         ?.titleRes
 
 /**

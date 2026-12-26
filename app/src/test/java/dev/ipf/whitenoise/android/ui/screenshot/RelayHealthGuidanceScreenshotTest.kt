@@ -46,7 +46,7 @@ class RelayHealthGuidanceScreenshotTest : ShotsComposeTest() {
     @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h5000dp-mdpi")
     fun countWarningRtlLargeFont() = captureList("relay_health_count_warning_rtl_large_font.png", ShotsLook.LargeRtl)
 
-    /** A Where I post relay's page: reachability wording, when it was last reachable and its failed checks. */
+    /** A profile relay's page: reachability wording, when it was last reachable and its failed checks. */
     @Test fun postingRelayChecksLight() = captureDetails(POSTING_ROW, "relay_checks_posting_light.png")
 
     /** The same page in dark. */

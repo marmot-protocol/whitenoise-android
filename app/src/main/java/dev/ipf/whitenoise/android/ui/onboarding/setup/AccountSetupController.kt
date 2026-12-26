@@ -9,6 +9,8 @@ import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -55,9 +57,18 @@ internal data class AccountSetupState(
     val removalReview: Boolean = false,
     /** MDK's saved choice to keep setup off public indexers, read on each mount; null until read or if unreadable. */
     val selectedRelaysOnly: Boolean? = null,
+    /** Cached display name for this account when known; falls back to shortened npub instead of raw hex. */
+    val accountDisplayName: String? = null,
 ) {
     val accountLabel: String
-        get() = snapshot?.accountIdHex?.let { it.take(12) + "…" + it.takeLast(8) }.orEmpty()
+        get() {
+            val proposedName = snapshot?.proposal?.profile?.displayName
+            val named = accountDisplayName?.takeIf { it.isNotBlank() } ?: proposedName?.takeIf { it.isNotBlank() }
+            if (named != null) return named
+            val hex = snapshot?.accountIdHex ?: return ""
+            return canonicalNpubFromHex(hex)?.let { IdentityFormatter.short(it, prefix = 12, suffix = 6) }
+                ?: IdentityFormatter.short(hex)
+        }
 
     val completedSteps: Int
         get() =
@@ -98,10 +109,11 @@ internal class AccountSetupController(
      * Returning false aborts acknowledgement so process death cannot lose the offer.
      */
     private val onBeforeAutoAcknowledgeSingleDevice: suspend (OnboardingSingleDeviceNoticeFfi) -> Boolean = { true },
+    private val accountDisplayName: () -> String? = { null },
 ) {
     private val lifetime = SupervisorJob(parentScope.coroutineContext[Job])
     private val scope = CoroutineScope(parentScope.coroutineContext + lifetime)
-    private val mutableState = MutableStateFlow(AccountSetupState())
+    private val mutableState = MutableStateFlow(AccountSetupState(accountDisplayName = accountDisplayName()))
     val state = mutableState.asStateFlow()
     private var reader: Job? = null
     private val automation = AccountSetupAutomation()

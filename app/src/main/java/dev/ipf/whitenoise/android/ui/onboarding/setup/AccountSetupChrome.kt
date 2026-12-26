@@ -33,6 +33,8 @@ import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Dimens
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
+import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 import dev.ipf.whitenoise.android.ui.theme.statusColors
 
 /** Native checkpoint history with optional cleanup alongside warnings on a passed relay step. */
@@ -95,7 +97,16 @@ internal fun SetupStatusIcon(status: OnboardingStatusFfi) {
 /** Separates publication consequences and recovery guidance from the surrounding form fields. */
 @Composable
 internal fun SetupNotice(text: String) {
-    Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.medium) {
+    Surface(
+        color =
+            if (isAmoledSurfaceTheme()) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
+        shape = MaterialTheme.shapes.medium,
+        border = amoledOutlineBorder(),
+    ) {
         Text(
             text,
             Modifier.fillMaxWidth().padding(Dimens.spaceMd),
