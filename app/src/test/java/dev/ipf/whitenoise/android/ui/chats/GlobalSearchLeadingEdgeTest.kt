@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.chats
 
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.StoreReader
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.controller
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
@@ -200,6 +201,35 @@ class GlobalSearchLeadingEdgeTest {
             }
         }
 
+    /**
+     * A filtered or chat-scoped read can be quick while the store is slow without that narrowing, so after a slow
+     * scan it does not shorten the wait. The one chat of Find in chat narrows nothing there, so it still does.
+     */
+    @Test fun aNarrowedReadOnlyLengthensTheWait() =
+        runTest {
+            val senders = MessageSearchConstraints(senderIds = setOf("aa"))
+            val unfiltered = GlobalSearchResultsQuery("hello")
+            val filtered = unfiltered.copy(constraints = senders)
+            val oneChat = unfiltered.copy(groups = setOf("g1"))
+            for ((narrowed, fixedScope, wait) in listOf(
+                Triple(filtered, false, SLOW_WAIT),
+                Triple(oneChat, false, SLOW_WAIT),
+                Triple(oneChat.copy(constraints = senders), true, SLOW_WAIT),
+                Triple(oneChat, true, SHORT_PAUSE),
+            )) {
+                val pause = SearchTypingPause(testScheduler.timeSource)
+                pause.millisBefore("h", CHAT_LIST_SEARCH_LONGEST_PAUSE_MS)
+                for ((searched, read) in listOf(unfiltered to SLOW_WAIT, narrowed to QUICK_READ)) {
+                    GlobalSearchTimelineReader {
+                        delay(read)
+                        TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+                    }.pacedBy(pause, searched, showsTextMatchesFirst = true, fixedScope = fixedScope)
+                        .page(searched.toFfi(null, 1u))
+                }
+                assertEquals("$narrowed", wait, pause.millisBefore("hello", CHAT_LIST_SEARCH_LONGEST_PAUSE_MS))
+            }
+        }
+
     /** Closing the search while a letter waits drops its read. */
     @Test fun closingDropsAWaitingRead() =
         runTest {
@@ -231,6 +261,7 @@ class GlobalSearchLeadingEdgeTest {
 
     private companion object {
         const val SHORT_PAUSE = 80L
+        const val SLOW_WAIT = 200L
         const val SLOW_READ = 600L
         const val QUICK_READ = 10L
         const val VERY_SLOW_READ = 2_000L

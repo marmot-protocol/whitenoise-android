@@ -11,13 +11,18 @@ import dev.ipf.whitenoise.android.state.StickerLibrary
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.measureTime
 
 /** Sticker search reads the packs on this device sooner while its reads are quick. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,12 +34,16 @@ class StickerBrowserTypingPauseTest {
     private var open by mutableStateOf(true)
     private var release = CompletableDeferred(Unit)
     private var relaySyncs = 0
+    private var readMillis = 0L
+    private var failReads = false
     private val library =
         StickerLibrary(
             packs = { installedOnly, search ->
+                if (!installedOnly) delay(readMillis)
                 if (!installedOnly && !search.isNullOrBlank()) {
                     searches += search
                     withContext(NonCancellable) { release.await() }
+                    check(!failReads) { "read failed" }
                 }
                 emptyList()
             },
@@ -82,6 +91,33 @@ class StickerBrowserTypingPauseTest {
         assertEquals(listOf("c"), searches)
     }
 
+    /** Clearing the field, and reloading while it is blank, read at once although the last read was slow. */
+    @Test fun aBlankFieldNeverWaits() =
+        runTest {
+            val results = DiscoveryResults(testScheduler.timeSource)
+            readMillis = SLOW_READ_MILLIS
+            results.readAfterPause(library, "c")
+            for (step in listOf("clear", "reload")) {
+                val took = testScheduler.timeSource.measureTime { results.readAfterPause(library, "") }
+                assertEquals(step, SLOW_READ_MILLIS.milliseconds, took)
+            }
+        }
+
+    /** A failed read ends early, so the next letter still waits as long as the slow read before it asks. */
+    @Test fun aFailedReadDoesNotShortenTheWait() =
+        runTest {
+            val results = DiscoveryResults(testScheduler.timeSource)
+            readMillis = SLOW_READ_MILLIS
+            results.readAfterPause(library, "c")
+            readMillis = 0L
+            failReads = true
+            results.readAfterPause(library, "ca")
+            assertTrue(results.failed)
+            failReads = false
+            val waited = testScheduler.timeSource.measureTime { results.readAfterPause(library, "cat") }
+            assertEquals(LONGEST_WAIT_MILLIS.milliseconds, waited)
+        }
+
     /** Shows the browser until it is closed, holding time still between the steps of a test. */
     private fun show() {
         composeRule.setContent {
@@ -111,5 +147,7 @@ class StickerBrowserTypingPauseTest {
         const val FRAMES_MILLIS = 48L
         const val SOONER_MILLIS = 210L
         const val LONG_AFTER_MILLIS = 1_000L
+        const val SLOW_READ_MILLIS = 600L
+        const val LONGEST_WAIT_MILLIS = 250L
     }
 }

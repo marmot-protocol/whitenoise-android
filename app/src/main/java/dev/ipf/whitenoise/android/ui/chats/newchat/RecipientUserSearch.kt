@@ -246,7 +246,7 @@ private suspend fun ProduceStateScope<OwnedRecipientSearchState>.runRecipientUse
         value = OwnedRecipientSearchState(requestKey, value.state.copy(followedAccountIds = followedIds))
         val rows =
             awaitCurrentRecipientSearchValue {
-                typingPause.measure { source.searchDevice(activeAccountIdHex, trimmed) }
+                typingPause.measureDeviceSearch { source.searchDevice(activeAccountIdHex, trimmed) }
             }
         val candidates = withContext(Dispatchers.Default) { RecipientSearch.discoveredCandidates(rows) }
         value =

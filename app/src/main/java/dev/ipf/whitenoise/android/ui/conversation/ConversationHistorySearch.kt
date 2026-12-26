@@ -90,7 +90,7 @@ internal suspend fun searchConversationHistoryMatches(
                 search,
                 reader =
                     GlobalSearchTimelineReader { readPage(accountRef, it) }
-                        .pacedBy(typingPause, search, showsTextMatchesFirst = false),
+                        .pacedBy(typingPause, search, showsTextMatchesFirst = false, fixedScope = true),
                 hiddenIds = { appState.hiddenMessageIdsInGroupOrNull(accountRef, it) },
             )
         }

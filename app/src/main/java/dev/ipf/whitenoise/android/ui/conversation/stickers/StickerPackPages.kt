@@ -66,26 +66,29 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 private const val SEARCH_LONGEST_PAUSE_MS = 250L
 
 /** The browser's last discovery read: its packs, the query they answer and whether the latest read failed. */
-internal class DiscoveryResults {
+internal class DiscoveryResults(
+    clock: TimeSource = TimeSource.Monotonic,
+) {
     var packs by mutableStateOf<List<StickerPackFfi>>(emptyList())
         private set
     var failed by mutableStateOf(false)
         private set
     private var search: String? = null
-    private val typingPause = SearchTypingPause(firstTextSettles = false)
+    private val typingPause = SearchTypingPause(clock, firstTextSettles = false)
 
     /** Reads [query] once typing pauses; without a query it reads at once. */
     suspend fun readAfterPause(
         library: StickerLibrary,
         query: String,
     ) {
-        val pauseMillis = typingPause.millisBefore(query, SEARCH_LONGEST_PAUSE_MS)
-        if (query.isNotBlank()) delay(pauseMillis)
-        typingPause.measure { read(library, query) }
+        delay(typingPause.millisBefore(query, if (query.isBlank()) 0L else SEARCH_LONGEST_PAUSE_MS))
+        // A failed read ends early, so it must not shorten the next wait.
+        typingPause.measure({ !failed }) { read(library, query) }
     }
 
     /**

@@ -50,6 +50,27 @@ class RecipientSearchFollowsTest {
             assertEquals(Duration.ZERO, clock.measureTime { pause.measure { } })
         }
 
+    /** A full result may have stopped early, so it sets the wait only while unknown and otherwise only lengthens it. */
+    @Test fun aFullDeviceResultOnlyLengthensTheWait() =
+        runTest {
+            val pause = SearchTypingPause(testScheduler.timeSource)
+            pause.recipientMillisBefore("a")
+            val full = DEVICE_SEARCH_LIMIT.toInt()
+            listOf(
+                Triple(90L, full, 90L),
+                Triple(200L, full - 1, 200L),
+                Triple(10L, full, 200L),
+                Triple(250L, full, 250L),
+                Triple(100L, full - 1, 100L),
+            ).forEachIndexed { index, (read, rows, wait) ->
+                pause.measureDeviceSearch {
+                    delay(read)
+                    List(rows) { it }
+                }
+                assertEquals("read $index", wait, pause.recipientMillisBefore("al$index"))
+            }
+        }
+
     /** A follow change re-reads the on-device rows, so they decide the follow state of a directory result. */
     @Test fun directoryRowKeepsTheFollowStateReadOnThisDevice() {
         val bob = RecipientSearch.Candidate("b".repeat(64), "Bob", "npub1bob")

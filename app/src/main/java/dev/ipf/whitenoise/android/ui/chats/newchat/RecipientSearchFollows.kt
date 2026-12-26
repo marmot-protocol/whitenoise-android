@@ -47,4 +47,11 @@ internal fun SearchTypingPause.recipientMillisBefore(query: String): Long {
     return millisBefore(query, USER_SEARCH_LONGEST_PAUSE_MILLIS)
 }
 
+/**
+ * Times one on-device people search. A full result may have stopped at [DEVICE_SEARCH_LIMIT] before going through
+ * every profile, so it sets the wait only while no time is known and otherwise can only lengthen it.
+ */
+internal suspend fun <T> SearchTypingPause.measureDeviceSearch(read: suspend () -> List<T>): List<T> =
+    measure({ it.size < DEVICE_SEARCH_LIMIT.toInt() || !knowsReadTime }, read)
+
 internal const val USER_SEARCH_LONGEST_PAUSE_MILLIS = 300L

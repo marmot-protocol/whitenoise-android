@@ -264,7 +264,7 @@
       {
         "surface": "Sticker search waits less after a letter while reads are quick.",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/stickers/StickerPackPages.kt",
-        "anchor": "typingPause.measure {",
+        "anchor": "typingPause.measure({ !failed })",
         "test_ids": [
           "FIND-028"
         ]

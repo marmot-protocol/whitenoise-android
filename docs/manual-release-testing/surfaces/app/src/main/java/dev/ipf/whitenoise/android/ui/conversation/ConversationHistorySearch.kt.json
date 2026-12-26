@@ -6,7 +6,7 @@
       {
         "surface": "Find in chat times its text pages to decide the next wait.",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationHistorySearch.kt",
-        "anchor": ".pacedBy(typingPause, search, showsTextMatchesFirst = false)",
+        "anchor": ".pacedBy(typingPause, search, showsTextMatchesFirst = false, fixedScope = true)",
         "test_ids": [
           "FIND-028"
         ]
