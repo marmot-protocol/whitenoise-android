@@ -673,7 +673,7 @@ internal fun GroupDetailsScreen(
             )
         val memberSections = groupDetailsMemberSections(memberInputs)
         if (membersExpanded && !isDm) {
-            GroupDetailsMembersPage(memberInputs, memberSections)
+            GroupDetailsMembersPage(memberInputs, memberSections, sheetActions)
             return@PreparedGroupAvatarContent
         }
         if (subScreens.current == ChatDetailsDestination.Relays) {

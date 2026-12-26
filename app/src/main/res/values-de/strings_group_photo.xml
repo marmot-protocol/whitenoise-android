@@ -9,4 +9,5 @@
     <string name="group_photo_upload_title">Dieses Foto für die Gruppe verwenden?</string>
     <string name="group_photo_upload_notice">Das Foto wird auf einen öffentlichen Bildserver hochgeladen. Alle mit dem Link können es ansehen.</string>
     <string name="group_photo_upload_confirm">Weiter</string>
+    <string name="group_image_emoji_remove">%1$s entfernen</string>
 </resources>

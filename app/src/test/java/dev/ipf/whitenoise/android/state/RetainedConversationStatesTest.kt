@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
+import dev.ipf.whitenoise.android.ui.conversation.PollDraft
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
@@ -100,6 +101,22 @@ class RetainedConversationStatesTest {
             listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
             assertNotSame(votes, states.pollVotes(ACCOUNT, "a"))
         }
+
+    /** A poll the user can still reopen keeps its conversation, also across an account switch. */
+    @Test
+    fun unsentPollKeepsItsConversationUntilItIsForgotten() {
+        val votes = states.pollVotes(ACCOUNT, "a")
+        val unsent = UnsentPoll("token", PollDraft("Lunch?"))
+        votes.unsentPolls += unsent
+        listOf("b", "c", "d").forEach { states.projectedMessageIds(ACCOUNT, it) }
+        states.clearAllExcept(states.conversationsWhere { _, hasRetainedMutation -> hasRetainedMutation })
+        assertSame(votes, states.pollVotes(ACCOUNT, "a"))
+        assertEquals(listOf(unsent), votes.unsentPolls)
+
+        votes.unsentPolls.clear()
+        listOf("e", "f", "g").forEach { states.projectedMessageIds(ACCOUNT, it) }
+        assertNotSame(votes, states.pollVotes(ACCOUNT, "a"))
+    }
 
     /** An account wipe empties all the account's conversations hold, except which waiting sends were deleted. */
     @Test

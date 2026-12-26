@@ -23,17 +23,6 @@
         ]
       },
       {
-        "surface": "ProfileHeroHeader",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
-        "anchor": "fun ProfileHeroHeader(",
-        "test_ids": [
-          "PRO-001",
-          "PRO-002",
-          "PRO-006",
-          "PRO-007"
-        ]
-      },
-      {
         "surface": "ProfileSaveButton",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
         "anchor": "fun ProfileSaveButton(",
@@ -44,15 +33,6 @@
       }
     ],
     "settings_controls": [
-      {
-        "surface": "string:copy",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
-        "anchor": "R.string.copy",
-        "test_ids": [
-          "PRO-001",
-          "PRO-002"
-        ]
-      },
       {
         "surface": "string:profile_banner",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
@@ -180,27 +160,9 @@
         ]
       },
       {
-        "surface": "string:profile_picture_invalid",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
-        "anchor": "R.string.profile_picture_invalid",
-        "test_ids": [
-          "PRO-001",
-          "PRO-002"
-        ]
-      },
-      {
         "surface": "string:profile_picture_sheet_title",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
         "anchor": "R.string.profile_picture_sheet_title",
-        "test_ids": [
-          "PRO-001",
-          "PRO-002"
-        ]
-      },
-      {
-        "surface": "string:profile_view_picture",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileEditScreen.kt",
-        "anchor": "R.string.profile_view_picture",
         "test_ids": [
           "PRO-001",
           "PRO-002"

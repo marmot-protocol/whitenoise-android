@@ -499,6 +499,7 @@ class NotificationStartupOrderingTest {
                 context = context,
                 notificationUsersHaveDisplayNames = usersHaveDisplayNames,
                 previewText = previewText,
+                keepFirstPostContentDeadline = true,
                 onDisplayName = { _, _ ->
                     releaseFirstRead.await(5, TimeUnit.SECONDS)
                     "Alice"
@@ -557,6 +558,7 @@ class NotificationStartupOrderingTest {
             messageIdHex = id,
             groupIdHex = id,
             accounts = listOf(stateBAccount("account-a", "self")),
+            keepFirstPostContentDeadline = true,
             // Only the sender's reads wait; the account's own name seed must not sit out the latch.
             onDisplayName = { call, _ ->
                 if (call > 0) releaseFirstRead.await(RACE_HANG_GUARD_MS, TimeUnit.MILLISECONDS)

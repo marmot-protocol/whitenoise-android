@@ -97,13 +97,20 @@ internal data class MarkdownGroupedBlocks(
     val sourceIndices: List<Int>,
 )
 
+/**
+ * Groups [blocks] as [groupMarkdownDetailsBlocks] does, recording each group's first source block. Each block is
+ * classified once and every opener's close found in one pass, so the work stays linear in the blocks and their lines;
+ * scanning forward from every unclosed opener re-read every later paragraph (#6393).
+ */
 internal fun groupMarkdownDetailsBlocksWithSource(blocks: List<MarkdownBlockFfi>): MarkdownGroupedBlocks {
+    val roles = blocks.map(::markdownDetailsRole)
+    val closeIndices = markdownDetailsCloseIndices(roles)
     val out = ArrayList<MarkdownRenderGroup>()
     val sources = ArrayList<Int>()
     var index = 0
     while (index < blocks.size) {
-        val opener = markdownDetailsOpener(blocks[index])
-        val closeIndex = if (opener == null) -1 else markdownDetailsCloseIndex(blocks, index + 1)
+        val opener = (roles[index] as? MarkdownDetailsRole.Opener)?.open
+        val closeIndex = if (opener == null) -1 else closeIndices[index]
         sources += index
         if (opener == null || closeIndex < 0) {
             out += MarkdownRenderGroup.Plain(blocks[index])
@@ -127,15 +134,55 @@ internal fun groupMarkdownDetailsBlocksWithSource(blocks: List<MarkdownBlockFfi>
 @Suppress("MaxLineLength")
 internal fun groupMarkdownDetailsBlocks(blocks: List<MarkdownBlockFfi>): List<MarkdownRenderGroup> = groupMarkdownDetailsBlocksWithSource(blocks).groups
 
-// A Paragraph whose only lines are the <details> tag (optional same-line
-// summary) and optionally an own-line <summary>. Residual content on the
-// opening paragraph is not the canonical multi-block form and renders literally.
-private fun markdownDetailsOpener(block: MarkdownBlockFfi): MarkdownDetailsOpen? {
-    val paragraph =
-        (block as? MarkdownBlockFfi.Paragraph)?.takeIf { markdownDetailsSection(it.inlines) == null } ?: return null
-    return detailsOpenFromLines(markdownVisibleSiblings(paragraph.inlines).filterNot(::isMarkdownLineBreak))
+/** What one block means to `<details>` grouping, decided once per block. */
+private sealed interface MarkdownDetailsRole {
+    /** A multi-block opener carrying its summary. */
+    data class Opener(
+        val open: MarkdownDetailsOpen,
+    ) : MarkdownDetailsRole
+
+    /**
+     * A complete one-paragraph disclosure. It owns its closing tag and is rendered inline by MarkdownBlockView, so it
+     * must not close a surrounding multi-block disclosure.
+     */
+    data object SelfContained : MarkdownDetailsRole
+
+    /** A paragraph whose last line ends with `</details>`. */
+    data object Close : MarkdownDetailsRole
+
+    /** Anything else. */
+    data object Other : MarkdownDetailsRole
 }
 
+/**
+ * Classifies [block] as an opener, a self-contained disclosure or a close, in that order of precedence. A
+ * self-contained disclosure is never an opener, so it is ruled out first.
+ */
+private fun markdownDetailsRole(block: MarkdownBlockFfi): MarkdownDetailsRole {
+    val paragraph = block as? MarkdownBlockFfi.Paragraph ?: return MarkdownDetailsRole.Other
+    return if (markdownDetailsSection(paragraph.inlines) != null) {
+        MarkdownDetailsRole.SelfContained
+    } else {
+        markdownDetailsLinesRole(markdownVisibleSiblings(paragraph.inlines).filterNot(::isMarkdownLineBreak))
+    }
+}
+
+/**
+ * Classifies the visible [lines] of a paragraph that is not a self-contained disclosure. An opener is a paragraph
+ * whose only lines are the `<details>` tag (optional same-line summary) and optionally an own-line `<summary>`.
+ * Residual content on the opening paragraph is not the canonical multi-block form and renders literally.
+ */
+private fun markdownDetailsLinesRole(lines: List<MarkdownInlineFfi>): MarkdownDetailsRole {
+    val opener = detailsOpenFromLines(lines)
+    val lastLine = (lines.lastOrNull() as? MarkdownInlineFfi.Text)?.content?.trim()
+    return when {
+        opener != null -> MarkdownDetailsRole.Opener(opener)
+        lastLine?.endsWith(DETAILS_CLOSE_TAG, ignoreCase = true) == true -> MarkdownDetailsRole.Close
+        else -> MarkdownDetailsRole.Other
+    }
+}
+
+/** Returns the parsed opener lines, or null when [lines] are not exactly a `<details>` opener. */
 private fun detailsOpenFromLines(lines: List<MarkdownInlineFfi>): MarkdownDetailsOpen? {
     val openMatch =
         (lines.firstOrNull() as? MarkdownInlineFfi.Text)?.content?.trim()?.let { DETAILS_OPEN_LINE.matchEntire(it) }
@@ -152,36 +199,21 @@ private fun detailsOpenFromLines(lines: List<MarkdownInlineFfi>): MarkdownDetail
     }
 }
 
-private fun markdownDetailsCloseIndex(
-    blocks: List<MarkdownBlockFfi>,
-    from: Int,
-): Int {
-    var nestedDepth = 0
-    for (index in from until blocks.size) {
-        when {
-            markdownDetailsOpener(blocks[index]) != null -> nestedDepth += 1
-            isSelfContainedMarkdownDetails(blocks[index]) -> Unit
-            blockEndsWithDetailsClose(blocks[index]) -> {
-                if (nestedDepth == 0) return index
-                nestedDepth -= 1
-            }
+/**
+ * Pairs every opener in [roles] with its close: the first later close not taken by an opener nested after it. An
+ * unclosed inner opener still takes the next close, as the forward scan it replaces did. Unmatched openers get -1.
+ */
+private fun markdownDetailsCloseIndices(roles: List<MarkdownDetailsRole>): IntArray {
+    val closes = IntArray(roles.size) { -1 }
+    val openers = ArrayDeque<Int>()
+    roles.forEachIndexed { index, role ->
+        when (role) {
+            is MarkdownDetailsRole.Opener -> openers.addLast(index)
+            MarkdownDetailsRole.Close -> openers.removeLastOrNull()?.let { closes[it] = index }
+            MarkdownDetailsRole.SelfContained, MarkdownDetailsRole.Other -> Unit
         }
     }
-    return -1
-}
-
-// A complete one-paragraph disclosure owns its closing tag. It is rendered
-// inline by MarkdownBlockView and must not close a surrounding multi-block
-// disclosure while the outer matcher scans for its corresponding close.
-private fun isSelfContainedMarkdownDetails(block: MarkdownBlockFfi): Boolean =
-    (block as? MarkdownBlockFfi.Paragraph)?.let { markdownDetailsSection(it.inlines) } != null
-
-private fun blockEndsWithDetailsClose(block: MarkdownBlockFfi): Boolean {
-    val lastLine =
-        (block as? MarkdownBlockFfi.Paragraph)
-            ?.let { markdownVisibleSiblings(it.inlines).filterNot(::isMarkdownLineBreak) }
-            ?.lastOrNull() as? MarkdownInlineFfi.Text
-    return lastLine?.content?.trim()?.endsWith(DETAILS_CLOSE_TAG, ignoreCase = true) == true
+    return closes
 }
 
 // The closing paragraph minus its trailing </details>. Null when the paragraph
