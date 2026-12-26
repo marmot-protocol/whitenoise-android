@@ -211,6 +211,47 @@ class GroupSelectedRemovalTest {
             assertNull(controller.appState.toast)
         }
 
+    /**
+     * A teardown that starts before readback after a definite MemberNotInGroup refusal pauses the removal instead of
+     * dropping it; if the teardown is refused, the roster is revalidated and only the remaining members are removed.
+     */
+    @Test
+    fun aRefusedTeardownDuringMemberNotInGroupReadbackRetriesRemainingMembers() =
+        removing(listOf(ana, ben, cleo)) { native, controller ->
+            val startTeardown = CompletableDeferred<Unit>()
+            val suppressed = java.util.concurrent.CountDownLatch(1)
+            val releaseTeardown = CompletableDeferred<Unit>()
+            val teardown =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    startTeardown.await()
+                    controller.appState.accountSession.teardownSuppression.suppressing("alice") {
+                        suppressed.countDown()
+                        releaseTeardown.await()
+                    }
+                }
+            var firstCall = true
+            native.onRemove = { ids ->
+                if (firstCall) {
+                    firstCall = false
+                    native.roster -= ben
+                    startTeardown.complete(Unit)
+                    assertTrue(suppressed.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    throw MarmotKitException.MemberNotInGroup("group", ben)
+                }
+                native.remove(ids)
+            }
+            val removal = async { controller.removeSelectedMembers(listOf(ana, ben, cleo)) }
+            waitUntil { native.calls.size == 1 && controller.appState.teardownRunning("alice") }
+            delay(50)
+            assertFalse("refused teardown must keep the confirmed removal pending", removal.isCompleted)
+            releaseTeardown.complete(Unit)
+            teardown.await()
+            assertTrue(removal.await())
+            assertEquals(listOf(listOf(ana, ben, cleo), listOf(ana, cleo)), native.calls.toList())
+            assertEquals(listOf("alice"), controller.members.map { it.memberIdHex })
+            assertNull(controller.appState.toast)
+        }
+
     /** The same refusal is not repeated when the roster still lists everyone. */
     @Test
     fun aMembershipRefusalTheRosterDoesNotExplainIsReportedOnce() =

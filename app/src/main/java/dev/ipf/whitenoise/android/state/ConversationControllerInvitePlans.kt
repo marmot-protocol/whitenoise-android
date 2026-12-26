@@ -69,7 +69,7 @@ internal suspend fun ConversationController.refreshPlanInvitePresentation(
     result: InviteMembersWithPlanResultFfi,
     diagnostic: DmCreationAttempt,
 ) {
-    if (result.plan != null && ownsInviteNoticePublication(account, runtimeGeneration)) {
+    if (result.plan != null && !controllerCleared && ownsInviteNoticePublication(account, runtimeGeneration)) {
         invitePlans?.refresh()
     }
     diagnostic.projectionFinished(
@@ -191,15 +191,15 @@ internal fun ConversationController.presentReconciledInviteAccepted(
     )
 }
 
-/** Whether [account] in [runtimeGeneration] is still active and this controller can publish invitation notices. */
+/** Whether [account] in [runtimeGeneration] is still active and this conversation is currently in view. */
 internal fun ConversationController.ownsInviteNoticePublication(
     account: String,
     runtimeGeneration: Int,
 ): Boolean =
     appState.activeAccountRef == account &&
         appState.runtimeGeneration == runtimeGeneration &&
-        !controllerCleared &&
-        !isAccountTeardownRequested()
+        !isAccountTeardownRequested() &&
+        appState.suppression.isConversationInView(account, group.groupIdHex) { !controllerCleared }
 
 /**
  * Captures existing invite-plan IDs for this group before invoking MDK, or null if the local read failed so

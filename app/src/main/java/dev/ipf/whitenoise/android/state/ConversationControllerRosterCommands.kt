@@ -40,7 +40,10 @@ internal fun ConversationController.reportRosterFailure(
     @StringRes title: Int,
     inConversation: () -> Unit,
 ) {
-    val groupInView = !rosterAuthorityClosed || mountedSuccessor(owner) != null
+    val groupInView =
+        appState.suppression.isConversationInView(owner.accountRef, group.groupIdHex) {
+            !rosterAuthorityClosed || mountedSuccessor(owner) != null
+        }
     if (ownsRosterChange(owner) && groupInView) inConversation() else reportHiddenRosterFailure(owner, title)
 }
 

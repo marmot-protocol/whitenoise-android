@@ -114,14 +114,28 @@ internal fun WhiteNoiseAppState.reportHiddenMemberChangeFailure(
 
 private const val MAX_QUEUED_HIDDEN_TOASTS = 16
 
-/** Retains up to [MAX_QUEUED_HIDDEN_TOASTS] hidden member-change failure toasts in FIFO order. */
+/**
+ * Retains up to [MAX_QUEUED_HIDDEN_TOASTS] individual hidden member-change failure toasts in FIFO order and
+ * summarizes any overflow per account and action title so every affected account and group is still reported.
+ */
 internal class HiddenToastQueue {
     private data class QueuedNotice(
         val accountRef: String,
         val notice: ToastMessage,
     )
 
+    private data class OverflowKey(
+        val accountRef: String,
+        @StringRes val title: Int,
+    )
+
+    private data class OverflowBucket(
+        val groups: LinkedHashSet<String>,
+        val buildNotice: (List<String>) -> ToastMessage,
+    )
+
     private val queued = ArrayDeque<QueuedNotice>()
+    private val overflow = LinkedHashMap<OverflowKey, OverflowBucket>()
     private val ownerByNotice = java.util.IdentityHashMap<ToastMessage, String>()
 
     /** Marks [notice] as retained for [accountRef] after it becomes the active toast. */
@@ -132,14 +146,21 @@ internal class HiddenToastQueue {
         ownerByNotice[notice] = accountRef
     }
 
-    /** Queues [notice] for [accountRef] behind an active toast while retaining it until shown. */
+    /** Queues [notice] for [accountRef] behind an active toast, merging into a per-account overflow notice if full. */
     fun enqueue(
         accountRef: String,
+        @StringRes title: Int,
+        groupTitles: List<String>,
         notice: ToastMessage,
+        buildNotice: (List<String>) -> ToastMessage,
     ) {
         if (queued.size < MAX_QUEUED_HIDDEN_TOASTS) {
             ownerByNotice[notice] = accountRef
             queued.addLast(QueuedNotice(accountRef, notice))
+        } else {
+            val key = OverflowKey(accountRef, title)
+            val bucket = overflow.getOrPut(key) { OverflowBucket(LinkedHashSet(), buildNotice) }
+            bucket.groups.addAll(groupTitles)
         }
     }
 
@@ -154,10 +175,14 @@ internal class HiddenToastQueue {
         }
     }
 
-    /** Retires [cleared] and returns the next retained notice to present, if any. */
+    /** Retires [cleared] and returns the next retained or overflow summary notice to present, if any. */
     fun onCleared(cleared: ToastMessage?): ToastMessage? {
         cleared?.let(ownerByNotice::remove)
-        return queued.removeFirstOrNull()?.notice
+        val nextQueued = queued.removeFirstOrNull()?.notice
+        return nextQueued ?: overflow.entries.firstOrNull()?.let { (key, bucket) ->
+            overflow.remove(key)
+            bucket.buildNotice(bucket.groups.toList()).also { ownerByNotice[it] = key.accountRef }
+        }
     }
 
     /** Whether [notice] is a retained hidden failure owned by [accountRef]. */
@@ -166,9 +191,10 @@ internal class HiddenToastQueue {
         accountRef: String,
     ): Boolean = notice != null && ownerByNotice[notice] == accountRef
 
-    /** Drops every queued and tracked hidden notice belonging to [accountRef]. */
+    /** Drops every queued, overflowed, and tracked hidden notice belonging to [accountRef]. */
     fun clearAccount(accountRef: String) {
         queued.removeAll { it.accountRef == accountRef }
+        overflow.keys.removeAll { it.accountRef == accountRef }
         ownerByNotice.entries.removeAll { it.value == accountRef }
     }
 }
@@ -179,18 +205,20 @@ private fun WhiteNoiseAppState.presentHiddenMemberChangeFailure(
     @StringRes title: Int,
     groupTitles: List<String>,
 ) {
-    val account = accounts.firstOrNull { it.label == accountRef }
-    val name = account?.let { accountDisplayNameCached(it.accountIdHex) } ?: accountRef
-    val groups = ListFormatter.getInstance(appContext.resources.configuration.locales[0]).format(groupTitles)
-    val notice =
+    val buildNotice: (List<String>) -> ToastMessage = { groups ->
+        val account = accounts.firstOrNull { it.label == accountRef }
+        val name = account?.let { accountDisplayNameCached(it.accountIdHex) } ?: accountRef
+        val formatted = ListFormatter.getInstance(appContext.resources.configuration.locales[0]).format(groups)
         ToastMessage(
             title = AppText.Resource(title),
-            detail = AppText.Resource(R.string.toast_member_change_check_group, listOf(groups, name)),
+            detail = AppText.Resource(R.string.toast_member_change_check_group, listOf(formatted, name)),
         ).withSafeReport()
+    }
+    val notice = buildNotice(groupTitles)
     if (toast == null) {
         presentText(notice)
         toast?.let { hiddenToastQueue.trackActive(accountRef, it) }
     } else {
-        hiddenToastQueue.enqueue(accountRef, notice)
+        hiddenToastQueue.enqueue(accountRef, title, groupTitles, notice, buildNotice)
     }
 }

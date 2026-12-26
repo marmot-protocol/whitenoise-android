@@ -119,4 +119,49 @@ class RootToastSnackbarTest {
             assertNull(state.toast)
         }
     }
+
+    /** Saturating the hidden failure queue preserves every overflowed account and group in follow-up notices. */
+    @Test fun queueSaturationPreservesEveryAffectedAccountAndGroupInOverflowNotice() {
+        val state = emptyAppState()
+        val host = SnackbarHostState()
+        val account = requireNotNull(state.activeAccountRef)
+        val otherAccount = "backup-account"
+        composeRule.setContent {
+            RootToastSnackbarEffect(state, host, retryLabel = "Retry", onScreen = MutableStateFlow(true))
+        }
+        composeRule.runOnIdle {
+            for (index in 0..16) {
+                state.reportHiddenMemberChangeFailure(
+                    account,
+                    R.string.toast_couldnt_remove_member,
+                    listOf("Group $index"),
+                ) { true }
+            }
+            state.reportHiddenMemberChangeFailure(
+                account,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group 17"),
+            ) { true }
+            state.reportHiddenMemberChangeFailure(
+                account,
+                R.string.toast_couldnt_remove_member,
+                listOf("Group 18"),
+            ) { true }
+            state.reportHiddenMemberChangeFailure(
+                otherAccount,
+                R.string.toast_couldnt_add_members,
+                listOf("Group 19"),
+            ) { true }
+        }
+        val shown = mutableListOf<String>()
+        while (true) {
+            val current = composeRule.runOnIdle { host.currentSnackbarData } ?: break
+            shown += current.visuals.message
+            composeRule.runOnIdle { current.dismiss() }
+        }
+        assertEquals(19, shown.size)
+        assertTrue(shown.any { it.contains("Group 17") && it.contains("Group 18") && it.contains(account) })
+        assertTrue(shown.any { it.contains("Group 19") && it.contains(otherAccount) })
+        composeRule.runOnIdle { assertNull(state.toast) }
+    }
 }

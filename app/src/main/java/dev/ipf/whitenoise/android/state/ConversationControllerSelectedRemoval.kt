@@ -63,6 +63,10 @@ private data class SelectedRemovalCall(
                 failure != null &&
                 failure !is MarmotKitException.MemberNotInGroup &&
                 failure !is QueuedRosterChangedException
+
+    /** Whether MDK refused the whole call because one sent member had already left before committing anything. */
+    val refusedMissingMember: Boolean
+        get() = sent.isNotEmpty() && failure is MarmotKitException.MemberNotInGroup
 }
 
 /** The selected people still in the group and the account's rights, from one fresh read. */
@@ -156,16 +160,23 @@ private suspend fun ConversationController.attemptSelectedRemoval(
             } ?: SelectedRemovalCall()
         }.getOrElse { SelectedRemovalCall(failure = it) }
     if (call.reply == SelectedRemovalReply.REMOVED) return SelectedRemovalOutcome.Settled(emptyList())
+    val read: suspend ConversationController.() -> SelectedRemovalReadBack = {
+        SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
+    }
     val readBack =
-        withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null, retrySuperseded = true) {
-            SelectedRemovalReadBack(stillInGroup(selected), canAdministerMembersFromAuthoritativeRoster())
+        if (call.refusedMissingMember) {
+            // MDK refused the whole list before changing anything, so a teardown interrupting readback pauses
+            // instead of dropping the confirmed selection.
+            withStartingRosterAuthority(owner, refresh = true, retrySuperseded = true, block = read)
+        } else {
+            withRosterChangeAuthority<SelectedRemovalReadBack?>(owner, true, null, retrySuperseded = true, block = read)
         }
     return when {
         call.reply == SelectedRemovalReply.KEPT -> SelectedRemovalOutcome.StillSending
         // Nothing was sent, so an unreadable list leaves nothing in doubt.
         readBack == null ->
             SelectedRemovalOutcome.Settled(selected.takeIf { call.sent.isEmpty() }, failure = call.failure)
-        call.failure is MarmotKitException.MemberNotInGroup && readBack.remaining.size in 1..<call.sent.size ->
+        call.refusedMissingMember && readBack.remaining.size in 1..<call.sent.size ->
             attemptSelectedRemoval(owner, readBack.remaining)
         call.replyLost && readBack.remaining.isEmpty() -> SelectedRemovalOutcome.StillSending
         else -> SelectedRemovalOutcome.Settled(readBack.remaining, readBack.stillAdmin, call.failure)

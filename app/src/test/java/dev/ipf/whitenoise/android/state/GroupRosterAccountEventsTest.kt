@@ -391,6 +391,43 @@ class GroupRosterAccountEventsTest {
         }
     }
 
+    /**
+     * Pressing Back clears active chat ownership while the outgoing controller is still mounted during exit motion;
+     * a failed invite plan returning in that interval must surface the group-and-account snackbar instead of a
+     * chat-scoped notice the chat list cannot show.
+     */
+    @Test
+    fun anInvitePlanThatFailsAfterBackWithMountedControllerIsReportedAppWide() =
+        withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
+            appState.setActiveConversationFromUi(ACCOUNT, controller.group.groupIdHex, dismissOpened = false)
+            failInvitePlan = true
+            appState.clearActiveConversation()
+            assertFalse(finish(second))
+            assertEquals(listOf(listOf(INVITEE)), invited.toList())
+            assertEquals(hiddenFailure(R.string.toast_couldnt_add_members), appState.toast)
+            assertEquals(
+                "failed invite must not publish a chat-scoped notice after Back",
+                TransientNoticeKind.Confirmation,
+                appState.transientNotice?.kind,
+            )
+        }
+
+    /** Reopening the same chat before a failed invite plan returns routes the notice to that open chat. */
+    @Test
+    fun anInvitePlanThatFailsAfterReopeningSameChatReportsInChat() =
+        withHeldRemoval(waiting = { inviteMembers(listOf(INVITEE)) }) { second ->
+            val groupIdHex = controller.group.groupIdHex
+            appState.setActiveConversationFromUi(ACCOUNT, groupIdHex, dismissOpened = false)
+            failInvitePlan = true
+            appState.clearActiveConversation()
+            controller.onCleared()
+            appState.setActiveConversationFromUi(ACCOUNT, groupIdHex, dismissOpened = false)
+            assertFalse(finish(second))
+            assertEquals(listOf(listOf(INVITEE)), invited.toList())
+            assertEquals(ConversationNoticeDestination(ACCOUNT, groupIdHex), appState.transientNotice?.conversation)
+            assertNull(appState.toast)
+        }
+
     /** MDK's question cannot be asked for an account out of view, so nothing is acknowledged and nothing is sent. */
     @Test
     fun aQuestionAfterASwitchIsNeitherShownNorAcknowledged() =
