@@ -73,23 +73,28 @@ internal suspend fun WhiteNoiseAppState.readGroupBackForProfile(
             ?.takeIf { stillCurrent() }
     }
     val chats = attachedChatList.forAccount(accountRef) ?: return read()
-    return chats.listGroupReadback(accountRef, groupIdHex, retry = true, read)
+    return chats.listGroupReadback(accountRef, groupIdHex, read)
 }
 
-/** Lists what [read] returns. An answer that was overtaken is dropped, and with [retry] the group is read once more. */
+/** Lists what [read] returns. An overtaken answer is dropped and the group read again, as often as for an open chat. */
 private suspend fun ChatsController.listGroupReadback(
     account: String,
     groupIdHex: String,
-    retry: Boolean,
     read: suspend () -> GroupDetailsFfi?,
 ): GroupDetailsFfi? {
-    var overtaken = false
-    val answer =
+    var answer: GroupDetailsFfi? = null
+    var overtaken = true
+    var reads = 0
+    while (overtaken && reads < MAX_ROSTER_AUTHORITY_READS) {
+        overtaken = false
         ListedGroupRead(this, groupIdHex).use { listing ->
-            read()?.also { details ->
+            read()?.let { details ->
+                answer = details
                 overtaken = !listing.accepts()
                 if (!overtaken) applyProfileGroupDetails(account, details)
             }
         }
-    return if (overtaken && retry) listGroupReadback(account, groupIdHex, retry = false, read) ?: answer else answer
+        reads += 1
+    }
+    return answer
 }

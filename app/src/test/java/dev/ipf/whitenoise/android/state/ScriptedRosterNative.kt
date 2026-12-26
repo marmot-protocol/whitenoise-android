@@ -62,14 +62,14 @@ internal class ScriptedRosterNative(
     }
 
     /**
-     * Gives [id] the role on this device as soon as MDK accepts the change, as [remove] does for people. With [shown]
-     * false this device still lists the old role.
+     * Replies as MDK does: unlike [remove] for people, it gives [id] the role on this device only once a relay has the
+     * change. [shown] says otherwise.
      */
     fun setRole(
         id: String,
         admin: Boolean,
         disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED,
-        shown: Boolean = true,
+        shown: Boolean = disposition == SendAcceptDispositionFfi.PUBLISHED,
     ): GroupMutationResultFfi {
         if (shown) admins = if (admin) admins + id else admins - id
         if (disposition != SendAcceptDispositionFfi.PUBLISHED) unpublished += id

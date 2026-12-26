@@ -61,7 +61,10 @@ internal fun ScriptedRosterNative.answer(
     onRole = { id, admin -> setRole(id, admin, disposition, shown) }
 }
 
-/** Ends every change in [failure] instead of a reply, after [before]. This device lists the change when [shown]. */
+/**
+ * Ends every change in [failure] instead of a reply, after [before]. This device lists the change when [shown], as it
+ * does for a removal that MDK took and for a role that a relay has.
+ */
 internal fun ScriptedRosterNative.fail(
     failure: MarmotKitException,
     shown: Boolean,
@@ -73,13 +76,13 @@ internal fun ScriptedRosterNative.fail(
         throw failure
     }
     onRole = { id, admin ->
-        if (shown) setRole(id, admin, SendAcceptDispositionFfi.COMPLETION_UNKNOWN)
+        if (shown) setRole(id, admin)
         before()
         throw failure
     }
 }
 
-/** Ends every change without a reply, after MDK took it and this device lists it when [shown]. */
+/** Ends every change without a reply. This device lists the change when [shown]. */
 internal fun ScriptedRosterNative.loseReply(
     shown: Boolean,
     before: () -> Unit = {},

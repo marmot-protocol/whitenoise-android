@@ -128,7 +128,7 @@ private suspend fun ConversationController.reconcileRemovalFailure(
 ): GroupRosterChangeResult {
     val result = reconcileRemovals(owner, targets, attempted)
     val gone = targets.filterIndexed { index, _ -> result.confirmed[index] }
-    if (groupChangeStillSending(failure, shown = attempted.isNotEmpty() && gone.containsAll(attempted))) {
+    if (groupChangeTaken(failure, shown = attempted.isNotEmpty() && gone.containsAll(attempted))) {
         return stillSendingRosterChange(owner, submittedRemovals(targets, attempted)).also {
             if (ownsRosterChange(owner)) presentRemovalFailure(it)
         }

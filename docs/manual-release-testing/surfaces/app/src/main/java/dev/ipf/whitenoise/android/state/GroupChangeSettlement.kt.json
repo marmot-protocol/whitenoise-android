@@ -6,6 +6,14 @@
     "settings_controls": [],
     "source_coverage": [
       {
+        "surface": "Profile promotion shown after a lost reply: toast_admin_added",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeSettlement.kt",
+        "anchor": "R.string.toast_admin_added",
+        "test_ids": [
+          "GRP-034"
+        ]
+      },
+      {
         "surface": "Profile promotion failure: toast_couldnt_update_admin",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeSettlement.kt",
         "anchor": "R.string.toast_couldnt_update_admin",

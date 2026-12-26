@@ -165,9 +165,13 @@ suspend fun ConversationController.stepDownAsAdmin(): Boolean =
                 }
             presentAdminCommitOutcome(owner, outcome, adminAdded = false)
         }.getOrElse { failure ->
-            val change = SetAdmin(activeAccountIdHex, admin = false)
-            val title = R.string.toast_couldnt_update_admin
-            presentRoleChangeFailure(owner, change, failure, title, "GROUP_SELF_DEMOTE")
+            val done = roleChangeDoneWithoutReply(owner, SetAdmin(activeAccountIdHex, admin = false), failure)
+            if (done) {
+                presentAdminCommitOutcome(owner, GroupAdministrationCommitOutcome.COMMITTED, adminAdded = false)
+            } else if (ownsRosterChange(owner)) {
+                recordMutationFailure(R.string.toast_couldnt_update_admin, "GROUP_SELF_DEMOTE", failure)
+            }
+            done
         }
     }
 
@@ -235,19 +239,30 @@ suspend fun ConversationController.transferAdmin(member: AppGroupMemberRecordFfi
                     completeAdminTransfer(account, target)
                 }
             presentTransferOutcome(owner, outcome)
-        }.getOrElse { failure ->
-            if (grantedBeforeDemote) {
-                // Target is now an admin but we couldn't step down, which the user can retry.
-                val stepDown = SetAdmin(activeAccountIdHex.orEmpty(), admin = false)
-                val title = R.string.toast_granted_but_couldnt_step_down
-                presentRoleChangeFailure(owner, stepDown, failure, title, "GROUP_ADMIN_TRANSFER_STEP_DOWN")
-            } else {
-                val grant = SetAdmin(target, admin = true)
-                val title = R.string.toast_couldnt_update_admin
-                presentRoleChangeFailure(owner, grant, failure, title, "GROUP_ADMIN_TRANSFER")
-            }
+        }.getOrElse { failure -> settleFailedTransfer(owner, target, grantedBeforeDemote, failure) }
+    }
+
+/** Settles a transfer that ended in [failure], after the grant when [granted]. Returns whether both changes are done. */
+private suspend fun ConversationController.settleFailedTransfer(
+    owner: GroupRosterQueueOwner,
+    target: String,
+    granted: Boolean,
+    failure: Throwable,
+): Boolean {
+    val stepDown = SetAdmin(conversationAccountIdHex.orEmpty(), admin = false)
+    val underWay = if (granted) stepDown else SetAdmin(target, admin = true)
+    val landed = roleChangeDoneWithoutReply(owner, underWay, failure)
+    if (granted && landed) return presentTransferOutcome(owner, GroupAdministrationCommitOutcome.COMMITTED)
+    if (ownsRosterChange(owner)) {
+        if (granted || landed) {
+            // The target is an admin now but this account still is too, so the user can try to step down again.
+            recordMutationFailure(R.string.toast_granted_but_couldnt_step_down, "GROUP_ADMIN_TRANSFER_STEP_DOWN", failure)
+        } else {
+            recordMutationFailure(R.string.toast_couldnt_update_admin, "GROUP_ADMIN_TRANSFER", failure)
         }
     }
+    return false
+}
 
 /** Reports a transfer that reached its end, while [owner] has the screen. Returns whether both changes are done. */
 private fun ConversationController.presentTransferOutcome(

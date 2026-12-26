@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The one list of what MDK refuses a change of members or roles with. Removals and role changes ask it whether a change
- * can still be on its way, and invites ask it whether the roster has to be read again.
+ * The one list of what MDK refuses a change of members or roles with. Removals and role changes ask it whether MDK took
+ * a change whose reply was lost, and invites ask it whether the roster has to be read again.
  */
 class GroupChangeRefusalTest {
     private val refusals =
@@ -50,20 +50,20 @@ class GroupChangeRefusalTest {
 
     /** Nothing of a refused change is ever sent, even when the group shows the same change from someone else. */
     @Test
-    fun aRefusedChangeIsNotStillBeingSent() {
+    fun aRefusedChangeWasNotTaken() {
         for ((failure, refusal) in refusals) {
             assertEquals(failure.javaClass.simpleName, refusal, failure.groupChangeRefusal())
-            assertFalse(failure.javaClass.simpleName, groupChangeStillSending(failure, shown = true))
+            assertFalse(failure.javaClass.simpleName, groupChangeTaken(failure, shown = true))
         }
     }
 
-    /** Without an answer the group decides: MDK holds a change that it shows, and no other. */
+    /** Without an answer the group decides: MDK took a change that it shows, and no other. */
     @Test
-    fun anUnansweredChangeIsStillBeingSentWhenTheGroupShowsIt() {
+    fun anUnansweredChangeWasTakenWhenTheGroupShowsIt() {
         for (failure in unanswered) {
             assertNull(failure.javaClass.simpleName, failure.groupChangeRefusal())
-            assertTrue(failure.javaClass.simpleName, groupChangeStillSending(failure, shown = true))
-            assertFalse(failure.javaClass.simpleName, groupChangeStillSending(failure, shown = false))
+            assertTrue(failure.javaClass.simpleName, groupChangeTaken(failure, shown = true))
+            assertFalse(failure.javaClass.simpleName, groupChangeTaken(failure, shown = false))
         }
     }
 

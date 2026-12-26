@@ -138,10 +138,7 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                 presentGroupChangeStillSending(account, groupId)
             else -> presentConversationTransient(account, groupId, R.string.toast_admin_added)
         }
-    }.getOrElse { error ->
-        val change = OptimisticGroupRosterMutation.SetAdmin(target, admin = true)
-        presentProfileRoleFailure(account, groupId, change, error, stillCurrent)
-    }
+    }.getOrElse { error -> presentProfilePromotionFailure(account, groupId, target, error, stillCurrent) }
 }
 
 /** Accepts an already-reviewed profile and its role choices under the current account and runtime. */

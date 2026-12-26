@@ -170,13 +170,15 @@ class ProfileSheetGroupNoticeTest : GroupMemberSelectionPageTest() {
         assertNull(controller.appState.toast)
     }
 
-    /** Records the profile of someone who is being made an admin. */
+    /** Records the profile of someone who is being made an admin. The group already lists the new role here. */
     private fun capture(
         look: ShotsLook,
         name: String,
     ) {
         openProfile(ANA, look)
-        native.onRole = { id, admin -> native.setRole(id, admin, SendAcceptDispositionFfi.COMPLETION_UNKNOWN) }
+        native.onRole = { id, admin ->
+            native.setRole(id, admin, SendAcceptDispositionFfi.COMPLETION_UNKNOWN, shown = true)
+        }
         change(GroupMemberMenuAction.GrantAdmin)
         settle { controller.appState.transientNotice != null }
         assertStillSendingOnScreen()

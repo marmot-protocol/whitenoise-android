@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.InviteMembersWithPlanResultFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +49,10 @@ class GroupOvertakenRosterReadTest {
             assertEquals(listOf("remove $CAROL"), sent.toList())
         }
 
-    /** A change that landed without a reply is recognised although a refresh overtakes the read that looks for it. */
+    /**
+     * A change that landed without a reply is recognised although a refresh overtakes the read that looks for it. Only
+     * a removal is not done yet, because MDK takes people off the list before a relay has their removal.
+     */
     @Test
     fun aLandedChangeWhoseReplyWasLostIsRecognisedAfterAnOvertakenRead() {
         for (change in Change.entries) {
@@ -57,8 +61,71 @@ class GroupOvertakenRosterReadTest {
                     overtakes = 1
                     throw MarmotKitException.Runtime("reply lost")
                 }
-                assertEquals("$change landed", change == Change.INVITE, change.run(controller))
+                assertEquals("$change landed", change != Change.REMOVE, change.run(controller))
                 assertEquals("$change", listOf(change.expected), sent.toList())
+                if (change == Change.REMOVE) assertStillSending(controller)
+            }
+        }
+    }
+
+    /** However many refreshes overtake the read after a lost reply, the removal shows and is announced once. */
+    @Test
+    fun aRemovalStillBeingSentIsAnnouncedOnceAfterOvertakenReads() {
+        for ((name, remove) in removals) {
+            for (refreshes in 1 until MAX_ROSTER_AUTHORITY_READS) {
+                exercise {
+                    afterSending = {
+                        overtakes = refreshes
+                        throw MarmotKitException.Runtime("reply lost")
+                    }
+                    assertFalse(name, remove(controller))
+                    assertEquals(name, refreshes, overtaken)
+                    assertRemovalStillBeingSent(name)
+                }
+            }
+        }
+    }
+
+    /** A refresh that began before the removal answers after it. Its old list does not bring the person back. */
+    @Test
+    fun aRefreshFromBeforeAKeptRemovalChangesNothing() {
+        for ((name, remove) in removals) {
+            for (kept in SendAcceptDispositionFfi.entries - SendAcceptDispositionFfi.PUBLISHED) {
+                exercise {
+                    val reading = CompletableDeferred<Unit>()
+                    val answer = CompletableDeferred<Unit>()
+                    beforeAnswer = {
+                        beforeAnswer = {}
+                        reading.complete(Unit)
+                        answer.await()
+                    }
+                    val older = async { controller.refreshManagementState() }
+                    reading.await()
+                    disposition = kept
+                    assertFalse("$name $kept", remove(controller))
+                    answer.complete(Unit)
+                    older.await()
+                    assertRemovalStillBeingSent("$name $kept")
+                }
+            }
+        }
+    }
+
+    /** A change that waited is sent once after its overtaken reads, and says once that MDK keeps it. */
+    @Test
+    fun aWaitingChangeThatMdkKeepsIsAnnouncedOnceAfterOvertakenReads() {
+        for (change in listOf(Change.REMOVE, Change.MAKE_ADMIN)) {
+            exercise {
+                val done =
+                    afterAHeldRemoval(change) {
+                        overtakes = 2
+                        disposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
+                    }
+                assertFalse("$change", done)
+                assertEquals("$change", 2, overtaken)
+                assertEquals("$change", listOf(change.expected), sentAfterHeldRemoval())
+                assertStillSending(controller)
+                assertEquals("$change: one notice for each change", 2L, controller.appState.transientNotice?.id)
             }
         }
     }
@@ -121,6 +188,13 @@ class GroupOvertakenRosterReadTest {
             assertRefusal(R.string.toast_group_roster_changed)
         }
 
+    /** The two ways to remove Carol, alone and together with Bob. */
+    private val removals: Map<String, suspend (ConversationController) -> Boolean> =
+        mapOf(
+            "one person" to { it.removeMember(person(CAROL)) },
+            "several people" to { it.removeSelectedMembers(listOf(BOB, CAROL)) },
+        )
+
     /** The member changes that share one queue, and what each sends to native. */
     private enum class Change(
         val expected: String,
@@ -143,6 +217,10 @@ class GroupOvertakenRosterReadTest {
         @Volatile var overtaken = 0
 
         @Volatile var afterSending: suspend () -> Unit = {}
+
+        @Volatile var beforeAnswer: suspend () -> Unit = {}
+
+        @Volatile var disposition = SendAcceptDispositionFfi.PUBLISHED
 
         @Volatile private var refreshing = false
         val controller: ConversationController = readyQueuedRemovalController(runtime(), native.roster)
@@ -174,6 +252,17 @@ class GroupOvertakenRosterReadTest {
         /** Checks the reason the change was refused for. */
         fun assertRefusal(reason: Int) = assertEquals(AppText.Resource(reason), controller.lastMutationError?.message)
 
+        /** Checks that Carol is off the list, sent once and announced once, also after one more refresh. */
+        suspend fun assertRemovalStillBeingSent(message: String) {
+            repeat(2) {
+                assertEquals(message, 1, sent.size)
+                assertFalse(message, controller.members.any { it.memberIdHex == CAROL })
+                assertStillSending(controller)
+                assertEquals(message, 1L, controller.appState.transientNotice?.id)
+                assertTrue(message, controller.refreshManagementState())
+            }
+        }
+
         /** Records one native change, lets the test act on it, then replies with the current group. */
         private suspend fun reply(
             call: String,
@@ -181,7 +270,7 @@ class GroupOvertakenRosterReadTest {
         ): GroupMutationResultFfi {
             sent += call
             change()
-            val state = native.state()
+            val state = native.state().also { it.summary = it.summary.copy(acceptDisposition = disposition) }
             afterSending()
             return state
         }
@@ -197,6 +286,7 @@ class GroupOvertakenRosterReadTest {
                         groupIdHex: String,
                     ): GroupConversationSnapshotFfi {
                         val state = delegated.groupConversationSnapshot(accountRef, groupIdHex)
+                        beforeAnswer()
                         if (!refreshing && overtakes > 0) {
                             overtakes -= 1
                             overtaken += 1
@@ -214,12 +304,14 @@ class GroupOvertakenRosterReadTest {
                         memberRefs: List<String>,
                     ) = reply("remove ${memberRefs.joinToString()}") { native.roster -= memberRefs.toSet() }
 
-                    /** Gives the member the admin role. */
+                    /** Gives the member the admin role, which this device lists only once a relay has it. */
                     override suspend fun promoteAdminDetailed(
                         accountRef: String,
                         groupIdHex: String,
                         memberRef: String,
-                    ) = reply("promote $memberRef") { native.admins += memberRef }
+                    ) = reply("promote $memberRef") {
+                        if (disposition == SendAcceptDispositionFfi.PUBLISHED) native.admins += memberRef
+                    }
 
                     /** Adds the people to the roster. */
                     override suspend fun inviteMembersWithPlan(

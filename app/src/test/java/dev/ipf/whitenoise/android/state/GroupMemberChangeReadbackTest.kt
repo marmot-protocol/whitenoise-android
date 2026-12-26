@@ -204,15 +204,15 @@ class GroupMemberChangeReadbackTest {
     fun theChatShowsTheRoleItReadAfterALostReply() {
         changing { native, controller ->
             native.loseReply(shown = true)
-            assertFalse(controller.stepDownAsAdmin())
-            assertStillSending(controller)
+            assertTrue(controller.stepDownAsAdmin())
+            assertDone(controller, R.string.toast_admin_removed)
             assertEquals(listOf(BEN), controller.group.admins)
             assertFalse(controller.isSelfAdmin)
         }
         changing { native, controller ->
             native.loseReply(shown = true)
             assertFalse(controller.transferAdmin(controller.person(ANA)))
-            assertStillSending(controller)
+            assertFailed(controller, R.string.toast_granted_but_couldnt_step_down)
             assertEquals(listOf("alice", BEN, ANA), controller.group.admins)
         }
     }
@@ -224,7 +224,7 @@ class GroupMemberChangeReadbackTest {
             assertFalse(ANA in adminsInChatList(chats))
             native.loseReply(shown = true)
             controller.appState.promoteProfileInGroup(ANA, "group")
-            assertStillSending(controller)
+            assertDone(controller, R.string.toast_admin_added)
             assertTrue(ANA in adminsInChatList(chats))
         }
 
@@ -236,7 +236,7 @@ class GroupMemberChangeReadbackTest {
     fun theChatListKeepsANewerGroupThanTheOneReadAfterALostReply() {
         for ((name, call) in everyCall) {
             for ((news, overtake) in overtakings) {
-                for (changes in 1..3) {
+                for (changes in listOf(1, 3, MAX_ROSTER_AUTHORITY_READS + 1)) {
                     listed { native, controller, chats ->
                         native.loseReply(shown = true, before = {
                             native.whileRead(times = changes) { person -> native.overtake(chats, person) }
@@ -299,7 +299,7 @@ class GroupMemberChangeReadbackTest {
                     native.whileRead(times = 1) { chats.foldGroupRecordForTest(other.group.copy(description = "New")) }
                 })
                 controller.appState.promoteProfileInGroup(ANA, "group")
-                assertStillSending(controller)
+                assertDone(controller, R.string.toast_admin_added)
                 assertTrue("held=$held", ANA in adminsInChatList(chats))
                 assertListed(native, chats, "held=$held, after news of another chat")
             }
@@ -377,7 +377,7 @@ class GroupMemberChangeReadbackTest {
         times: Int,
         action: (person: String) -> Unit,
     ) {
-        val people = listOf(CLEO, DEE, BEN).take(times).iterator()
+        val people = (listOf(CLEO, DEE, BEN) + (1..times).map { "%064x".format(it) }).take(times).iterator()
         onRead = { if (people.hasNext()) action(people.next()) }
     }
 

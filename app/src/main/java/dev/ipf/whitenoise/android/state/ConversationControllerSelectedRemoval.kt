@@ -57,7 +57,7 @@ private data class SelectedRemovalCall(
     /** Whether MDK took the change, by its reply or, when that was lost, by [everyoneGone] from the list. */
     fun stillSending(everyoneGone: Boolean): Boolean =
         reply == SelectedRemovalReply.KEPT ||
-            (!nothingSent && failure != null && groupChangeStillSending(failure, shown = everyoneGone))
+            (!nothingSent && failure != null && groupChangeTaken(failure, shown = everyoneGone))
 
     /** Whether MDK certainly has no change: it was never asked, or the group question stopped the call it had held. */
     val nothingSent: Boolean

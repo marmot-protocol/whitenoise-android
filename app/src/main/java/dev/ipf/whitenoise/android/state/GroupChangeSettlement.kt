@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.annotation.StringRes
 import dev.ipf.marmotkit.GroupDetailsFfi
 import dev.ipf.marmotkit.GroupMutationResultFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
@@ -10,8 +9,8 @@ import dev.ipf.whitenoise.android.state.OptimisticGroupRosterMutation.SetAdmin
 /**
  * Whether MDK took a change of members or roles that no relay has confirmed. Only a published change is done. MDK
  * keeps any other and publishes it later by itself, so it has not failed either and must never be sent again. The
- * group on this device cannot tell: MDK applies the change there at once, while everyone else still sees the group
- * as it was.
+ * group on this device cannot tell: MDK takes people off its list as soon as it accepts their removal, and shows a new
+ * role only once a relay has it.
  */
 internal fun groupChangeStillSending(reply: GroupMutationResultFfi): Boolean {
     val disposition = reply.summary.acceptDisposition
@@ -19,12 +18,12 @@ internal fun groupChangeStillSending(reply: GroupMutationResultFfi): Boolean {
 }
 
 /**
- * The same question for a call that ended in [failure], where MDK may have taken the change although its reply was
- * lost. It did when the group on this device already shows the change, as [shown] says. MDK takes nothing of a change
- * that it refuses, and a roster that changed during the device question stops the call before it is made again, so
- * someone else made the change that shows after those.
+ * Whether MDK took a change whose call ended in [failure], so that only the reply was lost. It did when the group on
+ * this device shows the change, as [shown] says. MDK takes nothing of a change that it refuses, and a roster that
+ * changed during the device question stops the call before it is made again, so someone else made the change that
+ * shows after those. A removal that MDK took is still being sent, while a role that shows is done.
  */
-internal fun groupChangeStillSending(
+internal fun groupChangeTaken(
     failure: Throwable,
     shown: Boolean,
 ): Boolean = shown && failure.groupChangeRefusal() == null && failure !is QueuedRosterChangedException
@@ -82,49 +81,40 @@ internal fun ConversationController.settleKeptRosterChange(
 }
 
 /**
- * Reports a role change that ended in [failure]. The group is read again first, so the chat shows the roles as they are
- * now, and the change is still being sent when that includes it. Says nothing once [owner] left the screen. Returns
- * false, since the change is not done either way.
+ * Whether a role change that ended in [failure] is done after all. The group is read again first, so the chat shows the
+ * roles as they are now. False once [owner] left the screen.
  */
-internal suspend fun ConversationController.presentRoleChangeFailure(
+internal suspend fun ConversationController.roleChangeDoneWithoutReply(
     owner: GroupRosterQueueOwner,
     change: SetAdmin,
     failure: Throwable,
-    @StringRes title: Int,
-    operationCode: String,
-): Boolean {
-    val shown =
-        withRosterChangeAuthority(owner, refresh = true, unavailable = false) {
-            authoritativeAdminRoleMatches(change)
-        }
-    if (groupChangeStillSending(failure, shown)) {
-        return presentAdminCommitOutcome(owner, GroupAdministrationCommitOutcome.STILL_SENDING, change.admin)
+): Boolean =
+    withRosterChangeAuthority(owner, refresh = true, unavailable = false) {
+        groupChangeTaken(failure, shown = authoritativeAdminRoleMatches(change))
     }
-    if (ownsRosterChange(owner)) recordMutationFailure(title, operationCode, failure)
-    return false
-}
 
 /**
- * The same for a role change made from a profile. The chat list shows the group read again, unless it knows a newer
- * one. Says nothing once [stillCurrent] is no longer true.
+ * Reports a promotion from a profile that ended in [failure], and returns the notice when it is done after all. The
+ * chat list shows the group read again, unless it knows a newer one. Says nothing once [stillCurrent] is no longer
+ * true.
  */
-internal suspend fun WhiteNoiseAppState.presentProfileRoleFailure(
+internal suspend fun WhiteNoiseAppState.presentProfilePromotionFailure(
     accountRef: String,
     groupIdHex: String,
-    change: SetAdmin,
+    target: String,
     failure: Throwable,
     stillCurrent: () -> Boolean,
 ): TransientNotice? {
     val details = readGroupBackForProfile(accountRef, groupIdHex, stillCurrent)
     if (!stillCurrent()) return null
-    if (groupChangeStillSending(failure, shown = details?.shows(change) == true)) {
-        return presentGroupChangeStillSending(accountRef, groupIdHex)
+    if (groupChangeTaken(failure, shown = details?.showsAdmin(target) == true)) {
+        return presentConversationTransient(accountRef, groupIdHex, R.string.toast_admin_added)
     }
     presentFailure(R.string.toast_couldnt_update_admin, "PROFILE_GROUP_ADMIN_UPDATE", failure)
     return null
 }
 
-/** Whether the person is in the group with the role that [change] gives them. */
-private fun GroupDetailsFfi.shows(change: SetAdmin): Boolean =
-    members.any { it.memberIdHex.equals(change.memberIdHex, ignoreCase = true) } &&
-        group.admins.any { it.equals(change.memberIdHex, ignoreCase = true) } == change.admin
+/** Whether [memberIdHex] is in the group as an admin. */
+private fun GroupDetailsFfi.showsAdmin(memberIdHex: String): Boolean =
+    members.any { it.memberIdHex.equals(memberIdHex, ignoreCase = true) } &&
+        group.admins.any { it.equals(memberIdHex, ignoreCase = true) }
