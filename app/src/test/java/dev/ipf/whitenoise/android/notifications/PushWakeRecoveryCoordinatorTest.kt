@@ -385,8 +385,10 @@ class PushWakeRecoveryCoordinatorTest {
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Keep connected is never chosen for this host. */
+        override suspend fun keepConnectedMayRun() = false
 
         val triggers = mutableListOf<ForegroundStartTrigger>()
         val releasedStartIds = mutableListOf<Int>()
@@ -483,8 +485,11 @@ class PushWakeRecoveryCoordinatorTest {
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override var backgroundConnectionEnabled = false
+        var backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so [backgroundConnectionEnabled] alone answers. */
+        override suspend fun keepConnectedMayRun() = backgroundConnectionEnabled
 
         val triggers = mutableListOf<ForegroundStartTrigger>()
         val fallbackStarted = mutableListOf<Long>()

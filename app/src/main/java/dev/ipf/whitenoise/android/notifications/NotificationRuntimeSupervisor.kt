@@ -76,8 +76,10 @@ internal interface NotificationBootstrapHost {
     var completedPushWakeGeneration: Long
     var pendingUserOwnedStart: Boolean
     val pendingNativePushRegistrationSync: Boolean
-    val backgroundConnectionEnabled: Boolean
     val capabilityFallbackRequests: CapabilityFallbackServiceRequests
+
+    /** Whether Keep connected may run now: chosen, and Android shows the app's notifications (#6381). */
+    suspend fun keepConnectedMayRun(): Boolean
 
     /** Reads the durable native-push sync flag off-main when a push wake did not run the drain step. */
     suspend fun durablePushSyncPending(): Boolean = false
@@ -106,9 +108,9 @@ internal interface NotificationBootstrapHost {
 
 /**
  * Runs the foreground-service bootstrap loop across push-wake and non-push rounds until a
- * terminal decision settles, then releases one-shot connections when Keep Connected is off.
+ * terminal decision settles, then releases one-shot connections when Keep connected may not run.
  *
- * While Keep Connected is on, a failed round never ends the service, because Android may refuse to
+ * While Keep connected may run, a failed round never ends the service, because Android may refuse to
  * start it again from the background. The next round follows after [slowRetryDelays], or at once
  * when another start arrives or the connection recovers by itself (#6352).
  */
@@ -150,7 +152,7 @@ internal class NotificationBootstrapCoordinator(
         }
         host.recordPendingPushWakeCatchUp()
         if (action == NotificationRuntimeBootstrapAction.Finish &&
-            shouldStopAfterOneShotForegroundStart(stopWhenFinished, host.backgroundConnectionEnabled)
+            shouldStopAfterOneShotForegroundStart(stopWhenFinished, host.keepConnectedMayRun())
         ) {
             host.releaseConnection(terminalStartId)
         }
@@ -178,6 +180,7 @@ internal class NotificationBootstrapCoordinator(
             } else {
                 false
             }
+        val keepConnected = host.keepConnectedMayRun()
         val decision =
             decideNotificationRuntimeBootstrap(
                 outcome = outcome,
@@ -191,7 +194,7 @@ internal class NotificationBootstrapCoordinator(
                         pendingNativePushRegistrationSync =
                             host.pendingNativePushRegistrationSync || durablePushSync,
                         pendingUserOwnedStart = host.pendingUserOwnedStart,
-                        backgroundConnectionEnabled = host.backgroundConnectionEnabled,
+                        backgroundConnectionEnabled = keepConnected,
                         pendingCapabilityFallback = host.capabilityFallbackRequests.hasPendingRequest,
                     ),
             )

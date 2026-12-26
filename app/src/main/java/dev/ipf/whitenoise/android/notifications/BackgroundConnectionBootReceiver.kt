@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class BackgroundConnectionBootReceiver : BroadcastReceiver() {
+    /** Restarts Keep connected after a reboot or an app update, when [canKeepConnected] allows it (#6381). */
     override fun onReceive(
         context: Context,
         intent: Intent,
@@ -25,7 +26,7 @@ class BackgroundConnectionBootReceiver : BroadcastReceiver() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scope.launch {
             try {
-                val enabled = BackgroundConnectionPreferences.isEnabled(appContext)
+                val enabled = appContext.canKeepConnected(BackgroundConnectionPreferences.isEnabled(appContext))
                 if (!BackgroundConnectionPolicy.shouldStartFromSystemWake(action, enabled)) return@launch
                 val started = NotificationStreamForegroundService.start(appContext, ForegroundStartTrigger.SystemWake)
                 if (BuildConfig.DEBUG) Log.i("DMForegroundSvc", "system wake action=$action started=$started")

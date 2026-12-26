@@ -39,9 +39,14 @@ internal suspend fun NotificationDeliveryController.syncNativePushRegistration(
         false
     }
 
-/** Retains required sign-out cleanup while permission loss pauses registration and fallback mutation. */
+/**
+ * Retains required sign-out cleanup while permission loss pauses registration and fallback mutation. A running Keep
+ * connected stops, since it may not run without notifications, but the choice stays so it returns with them (#6381).
+ * Only delivery reconciliation reaches this, which a background service start skips, so a push wake cannot stop itself.
+ */
 internal suspend fun NotificationDeliveryController.pauseNotificationDeliveryReconciliation(): Boolean {
     nativePushFallback.invalidateAll()
+    if (backgroundConnectionEnabled) nativePushFallbackPlatform.stopBackgroundConnection()
     return nativePushSyncMutex.withLock {
         settlingFcmAutoInitOnCancel {
             drainPendingPushClears()

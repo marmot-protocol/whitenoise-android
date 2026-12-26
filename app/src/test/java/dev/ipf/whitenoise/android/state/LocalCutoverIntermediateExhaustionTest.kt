@@ -148,8 +148,10 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so the saved choice alone answers. */
+        override suspend fun keepConnectedMayRun() = appState.backgroundConnectionEnabled
 
         val roundTriggers = mutableListOf<ForegroundStartTrigger>()
         val startedGenerations = mutableListOf<Long>()
@@ -218,8 +220,10 @@ internal class LocalCutoverIntermediateExhaustionTest : NotificationDeliveryMode
         override var completedPushWakeGeneration = 0L
         override var pendingUserOwnedStart = false
         override val pendingNativePushRegistrationSync = false
-        override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so the saved choice alone answers. */
+        override suspend fun keepConnectedMayRun() = appState.backgroundConnectionEnabled
 
         val startedGenerations = mutableListOf<Long>()
         val unavailableGenerations = mutableListOf<Long>()

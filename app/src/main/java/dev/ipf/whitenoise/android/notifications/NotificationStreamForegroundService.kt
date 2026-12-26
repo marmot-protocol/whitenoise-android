@@ -191,6 +191,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
         return foregroundStartReturnMode(syncNativePushRegistration, trigger, pendingUserOwnedStart, keepConnected)
     }
 
+    /** Runs the connection rounds, unless a sticky restart finds that [canKeepConnected] says no (#6381). */
     private suspend fun runSupervisedBootstrap(
         initialTrigger: ForegroundStartTrigger,
         hasIntent: Boolean,
@@ -199,11 +200,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
     ) {
         val keepConnectedAtStart = backgroundConnectionEnabledOffMain(applicationContext)
         val stickyRestartShouldStop =
-            shouldStopStickySystemWakeRestart(
-                hasIntent = hasIntent,
-                trigger = initialTrigger,
-                backgroundConnectionEnabled = keepConnectedAtStart,
-            )
+            shouldStopStickySystemWakeRestart(hasIntent, initialTrigger, canKeepConnected(keepConnectedAtStart))
         val cancelledUserToggle = initialTrigger == ForegroundStartTrigger.UserToggle && !keepConnectedAtStart
         if ((stickyRestartShouldStop || cancelledUserToggle) && latestStartId == bootstrapStartId) {
             foreground.releaseConnection(bootstrapStartId)
@@ -239,9 +236,10 @@ class NotificationStreamForegroundService : AppLanguageService() {
                 }
             override val pendingNativePushRegistrationSync
                 get() = this@NotificationStreamForegroundService.pendingNativePushRegistrationSync
-            override val backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled
             override val capabilityFallbackRequests
                 get() = this@NotificationStreamForegroundService.capabilityFallbackRequests
+
+            override suspend fun keepConnectedMayRun() = canKeepConnected(appState.backgroundConnectionEnabled)
 
             override suspend fun durablePushSyncPending() = durablePushSyncPending(applicationContext)
 

@@ -499,8 +499,11 @@ class NotificationBootstrapCoordinatorTest {
         override var pendingNativePushRegistrationSync = false
         var durableNativePushSyncPending = false
         var onDurableSyncCheck: (suspend () -> Boolean)? = null
-        override var backgroundConnectionEnabled = false
+        var backgroundConnectionEnabled = false
         override val capabilityFallbackRequests = CapabilityFallbackServiceRequests()
+
+        /** Notifications count as allowed here, so [backgroundConnectionEnabled] alone answers. */
+        override suspend fun keepConnectedMayRun() = backgroundConnectionEnabled
 
         override suspend fun durablePushSyncPending() = onDurableSyncCheck?.invoke() ?: durableNativePushSyncPending
 
