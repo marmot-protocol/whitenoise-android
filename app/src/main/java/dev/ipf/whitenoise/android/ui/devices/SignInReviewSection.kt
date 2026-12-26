@@ -4,7 +4,9 @@ package dev.ipf.whitenoise.android.ui.devices
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -104,9 +106,15 @@ internal fun SignInReviewPage(
     actions: SignInReviewActions,
     onBack: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(state.list.checkFailed, state.list.checking) {
+        if (state.list.checkFailed && !state.list.checking) {
+            listState.scrollToItem(0)
+        }
+    }
     BackHandler(onBack = onBack)
     SettingsScaffold(title = stringResource(R.string.sign_ins_section), onBack = onBack) {
-        SettingsList(modifier = Modifier.testTag(SIGN_INS_PAGE_TAG)) {
+        SettingsList(modifier = Modifier.testTag(SIGN_INS_PAGE_TAG), state = listState) {
             signInReview(state, actions)
         }
     }

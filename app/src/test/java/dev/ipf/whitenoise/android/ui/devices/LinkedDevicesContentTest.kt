@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.CompromiseWarningItemFfi
 import dev.ipf.marmotkit.CompromiseWarningReasonFfi
@@ -393,6 +394,46 @@ class LinkedDevicesContentTest {
         compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertDoesNotExist()
         compose.onNodeWithTag("sign_ins.row.slot-recovered").assertIsDisplayed()
         compose.onNodeWithText("White Noise Linux", substring = true).assertIsDisplayed()
+    }
+
+    /** A failed check scrolls the newly inserted error callout into view on both first and repeat failures. */
+    @Test fun failedCheckScrollsErrorCalloutIntoViewOnScrollableSignInList() {
+        val rows =
+            List(8) { index ->
+                UnrecognizedSignInFfi(
+                    slotIdHex = "slot-$index",
+                    client = "White Noise $index",
+                    appearedAt = 1u,
+                    lastSeenAt = 2u,
+                    beforeThisDevice = false,
+                    signedIn = true,
+                    state = UnrecognizedSignInStateFfi.PROMPT,
+                    linkedBySlotIdHex = null,
+                    previouslyLinkedHere = false,
+                    otherPqKey = false,
+                )
+            }
+        val state = mutableStateOf(SignInReviewState(list = SignInListState(signIns = rows, loaded = true)))
+        compose.setContent {
+            WhiteNoiseTheme { SignInReviewPage(state.value, SignInReviewActions(), onBack = {}) }
+        }
+        compose.onNodeWithTag(SIGN_INS_CHECK_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertDoesNotExist()
+
+        // First failure inserts sign-ins.check-failed above sign-ins.rows; list must scroll to reveal it.
+        state.value = state.value.copy(list = state.value.list.copy(checking = true))
+        compose.waitForIdle()
+        state.value = state.value.copy(list = state.value.list.copy(checking = false, checkFailed = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertIsDisplayed()
+
+        // Repeat failure after scrolling down must also bring the error callout back into view.
+        compose.onNodeWithTag("sign_ins.row.slot-7").performScrollTo().assertIsDisplayed()
+        state.value = state.value.copy(list = state.value.list.copy(checking = true))
+        compose.waitForIdle()
+        state.value = state.value.copy(list = state.value.list.copy(checking = false, checkFailed = true))
+        compose.waitForIdle()
+        compose.onNodeWithTag(SIGN_INS_CHECK_FAILED_TAG).assertIsDisplayed()
     }
 
     @Suppress("UNCHECKED_CAST")
