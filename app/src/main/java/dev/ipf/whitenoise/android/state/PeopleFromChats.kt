@@ -18,8 +18,10 @@ internal inline fun ChatListItem.forEachKnownPerson(note: (String) -> Unit) {
 }
 
 /** Every loaded chat of [accountRef], the archived ones included, from the list that answers for its pictures. */
-internal fun WhiteNoiseAppState.loadedChats(accountRef: String?): List<ChatListItem> =
-    attachedChatList.answering.forAccount(accountRef)?.let { it.items + it.archivedItems }.orEmpty()
+internal fun WhiteNoiseAppState.loadedChats(accountRef: String?): List<ChatListItem> {
+    val list = attachedChatList.answering.forAccount(accountRef) ?: return emptyList()
+    return list.items + list.archivedItems
+}
 
 /** What the user's chats say about each person's picture, by account in lower case. */
 internal typealias KnownPeople = Map<String, RecipientSearch.KnownFromChats>

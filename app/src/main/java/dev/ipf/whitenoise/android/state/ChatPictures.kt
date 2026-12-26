@@ -47,7 +47,10 @@ internal data class ChatPictures(
 
     /** What the chat list says, or null when it does not know this chat. */
     private val listed: Boolean?
-        get() = appState.attachedChatList.answering.forAccount(accountRef)?.withholdsPicturesOf(groupIdHex)
+        get() {
+            val list = appState.attachedChatList.answering.forAccount(accountRef)
+            return list?.withholdsPicturesOf(groupIdHex)
+        }
 }
 
 /** Whether [groupIdHex] withholds its pictures by its row or its group record, or null when neither knows it. */
