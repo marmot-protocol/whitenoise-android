@@ -155,19 +155,28 @@ private sealed interface MarkdownDetailsRole {
 }
 
 /**
- * Classifies [block], checking opener, then self-contained disclosure, then close, in that order. An opener is a
- * Paragraph whose only lines are the `<details>` tag (optional same-line summary) and optionally an own-line
- * `<summary>`. Residual content on the opening paragraph is not the canonical multi-block form and renders literally.
+ * Classifies [block] as an opener, a self-contained disclosure or a close, in that order of precedence. A
+ * self-contained disclosure is never an opener, so it is ruled out first.
  */
 private fun markdownDetailsRole(block: MarkdownBlockFfi): MarkdownDetailsRole {
     val paragraph = block as? MarkdownBlockFfi.Paragraph ?: return MarkdownDetailsRole.Other
-    val selfContained = markdownDetailsSection(paragraph.inlines) != null
-    val lines = markdownVisibleSiblings(paragraph.inlines).filterNot(::isMarkdownLineBreak)
-    val opener = if (selfContained) null else detailsOpenFromLines(lines)
+    return if (markdownDetailsSection(paragraph.inlines) != null) {
+        MarkdownDetailsRole.SelfContained
+    } else {
+        markdownDetailsLinesRole(markdownVisibleSiblings(paragraph.inlines).filterNot(::isMarkdownLineBreak))
+    }
+}
+
+/**
+ * Classifies the visible [lines] of a paragraph that is not a self-contained disclosure. An opener is a paragraph
+ * whose only lines are the `<details>` tag (optional same-line summary) and optionally an own-line `<summary>`.
+ * Residual content on the opening paragraph is not the canonical multi-block form and renders literally.
+ */
+private fun markdownDetailsLinesRole(lines: List<MarkdownInlineFfi>): MarkdownDetailsRole {
+    val opener = detailsOpenFromLines(lines)
     val lastLine = (lines.lastOrNull() as? MarkdownInlineFfi.Text)?.content?.trim()
     return when {
         opener != null -> MarkdownDetailsRole.Opener(opener)
-        selfContained -> MarkdownDetailsRole.SelfContained
         lastLine?.endsWith(DETAILS_CLOSE_TAG, ignoreCase = true) == true -> MarkdownDetailsRole.Close
         else -> MarkdownDetailsRole.Other
     }

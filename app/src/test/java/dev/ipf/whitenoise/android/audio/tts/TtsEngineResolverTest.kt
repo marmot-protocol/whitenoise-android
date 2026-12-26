@@ -35,16 +35,35 @@ class TtsEngineResolverTest {
     private val context: Context
         get() = RuntimeEnvironment.getApplication().applicationContext
 
+    /**
+     * A resolver that sets engines up and shuts them down on the calling thread. Setup on a real background thread
+     * would let runTest's virtual clock run out the start deadline while a test waits for it.
+     */
+    private fun sameThreadResolver(
+        ttsFactory: TtsFactory,
+        engineCatalog: TtsEngineCatalog = AndroidTtsEngineCatalog,
+        initTimeoutMs: Long = TtsEngineResolver.TTS_INIT_TIMEOUT_MS,
+        bindableEngines: (() -> Set<String>)? = null,
+    ): TtsEngineResolver {
+        val callingThread = Executor(Runnable::run)
+        return TtsEngineResolver(
+            context,
+            ttsFactory = ttsFactory,
+            engineCatalog = engineCatalog,
+            initTimeoutMs = initTimeoutMs,
+            bindableEngines = bindableEngines,
+            setupOn = callingThread,
+            shutdownOn = callingThread,
+        )
+    }
+
     /** A started engine that lists no engines is not usable and yields no handle. */
     @Test
     fun emptyEngineListIsNotUsable() =
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog = FakeTtsEngineCatalog(engines = emptyList()),
                 )
@@ -77,10 +96,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -102,10 +118,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -139,10 +152,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -285,13 +295,7 @@ class TtsEngineResolverTest {
     fun immediateInitFailureAfterCallbackShutsDownCandidate() =
         runTest {
             val factory = ImmediateStatusTtsFactory(TextToSpeech.ERROR)
-            val resolver =
-                TtsEngineResolver(
-                    context,
-                    ttsFactory = factory,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
-                )
+            val resolver = sameThreadResolver(ttsFactory = factory)
 
             val result = resolver.resolve()
 
@@ -305,13 +309,7 @@ class TtsEngineResolverTest {
     fun cancellationShutsDownPendingCandidate() =
         runTest {
             val factory = ControllableTtsFactory()
-            val resolver =
-                TtsEngineResolver(
-                    context,
-                    ttsFactory = factory,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
-                )
+            val resolver = sameThreadResolver(ttsFactory = factory)
 
             val resolution = async(start = CoroutineStart.UNDISPATCHED) { resolver.resolve() }
             resolution.cancelAndJoin()
@@ -325,10 +323,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -357,10 +352,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -424,10 +416,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -467,10 +456,7 @@ class TtsEngineResolverTest {
         runTest {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -521,10 +507,7 @@ class TtsEngineResolverTest {
                 )
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog = FakeTtsEngineCatalog(engines, localDefault) { null },
                     bindableEngines = { engines.map { it.name }.toSet() },
@@ -553,10 +536,7 @@ class TtsEngineResolverTest {
                     },
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     initTimeoutMs = 50L,
                 )
@@ -575,10 +555,7 @@ class TtsEngineResolverTest {
         runBlocking {
             val factory = ControllableTtsFactory()
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     initTimeoutMs = 5_000L,
                 )
@@ -606,10 +583,7 @@ class TtsEngineResolverTest {
                     },
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     initTimeoutMs = 5_000L,
                 )
@@ -644,10 +618,7 @@ class TtsEngineResolverTest {
                         ),
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(
@@ -680,10 +651,7 @@ class TtsEngineResolverTest {
                     setVoiceResults = mapOf(offlineEnglish to TextToSpeech.ERROR),
                 )
             val resolver =
-                TtsEngineResolver(
-                    context,
-                    setupOn = Executor(Runnable::run),
-                    shutdownOn = Executor(Runnable::run),
+                sameThreadResolver(
                     ttsFactory = factory,
                     engineCatalog =
                         FakeTtsEngineCatalog(

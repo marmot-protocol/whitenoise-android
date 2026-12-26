@@ -58,9 +58,9 @@ class TtsEngineResolverThreadingTest {
         val factory = RecordingTtsFactory(calls)
         val resolver = TtsEngineResolver(context, ttsFactory = factory, engineCatalog = RecordingCatalog(calls))
 
-        val resolution = scope.async { resolveTtsOnDispatcher { resolver.resolve() } }
+        val resolution = resolver.startResolving()
         factory.reportStartOnMainThread(0, TextToSpeech.SUCCESS)
-        val result = awaitResult(resolution)
+        val result = resolution.awaitWithin()
 
         assertTrue(result.hasUsableEngine)
         assertEquals(listOf("onInit"), calls.onMainThread())
@@ -75,9 +75,9 @@ class TtsEngineResolverThreadingTest {
         val factory = RecordingTtsFactory(calls)
         val resolver = TtsEngineResolver(context, ttsFactory = factory, engineCatalog = RecordingCatalog(calls))
 
-        val resolution = scope.async { resolveTtsOnDispatcher { resolver.resolve() } }
+        val resolution = resolver.startResolving()
         factory.reportStartOnMainThread(0, TextToSpeech.ERROR)
-        val result = awaitResult(resolution)
+        val result = resolution.awaitWithin()
 
         assertFalse(result.hasUsableEngine)
         val engine = factory.engine(0)
@@ -93,7 +93,7 @@ class TtsEngineResolverThreadingTest {
         val factory = RecordingTtsFactory(calls)
         val resolver = TtsEngineResolver(context, ttsFactory = factory, engineCatalog = RecordingCatalog(calls))
 
-        val resolution = scope.async { resolveTtsOnDispatcher { resolver.resolve() } }
+        val resolution = resolver.startResolving()
         val engine = factory.awaitEngine(0)
         resolution.cancel()
 
@@ -110,42 +110,98 @@ class TtsEngineResolverThreadingTest {
     fun timedOutSetupShutsItsEngineDownOnceAndFreesTheNextAttempt() {
         val calls = CallLog()
         val factory = RecordingTtsFactory(calls)
-        val unblock = CountDownLatch(1)
-        val resumed = CountDownLatch(1)
-        val catalog = RecordingCatalog(calls, blockFirstRead = unblock, resumedAfterBlock = resumed)
-        val resolver =
-            TtsEngineResolver(
-                context,
-                ttsFactory = factory,
-                engineCatalog = catalog,
-                initTimeoutMs = SETUP_DEADLINE_MS,
-            )
+        val catalog = RecordingCatalog(calls, blockFirstRead = true)
+        val resolver = deadlineResolver(factory, catalog)
 
-        val first = scope.async { resolveTtsOnDispatcher { resolver.resolve() } }
+        val timedOut = resolver.startResolving()
         factory.reportStartOnWorkerThread(0, TextToSpeech.SUCCESS)
-        val timedOut = awaitResult(first)
+        val result = timedOut.awaitWithin()
 
-        val second = scope.async { resolveTtsOnDispatcher { resolver.resolve() } }
+        assertFalse(result.hasUsableEngine)
+        assertNull(result.handle)
+        assertRetryWorksAndAbandonedEngineShutsDownOnce(resolver, factory, catalog)
+    }
+
+    /**
+     * Cancelling from the main thread while setup is blocked inside the engine shuts the engine down exactly once, off
+     * the main thread, even after the blocked read returns, and does not hold up the next attempt.
+     */
+    @Test
+    fun cancellingDuringSetupShutsItsEngineDownOnceAndFreesTheNextAttempt() {
+        val calls = CallLog()
+        val factory = RecordingTtsFactory(calls)
+        val catalog = RecordingCatalog(calls, blockFirstRead = true)
+        val resolver = deadlineResolver(factory, catalog)
+
+        val cancelled = resolver.startResolving()
+        factory.reportStartOnWorkerThread(0, TextToSpeech.SUCCESS)
+        assertTrue("setup never started", catalog.awaitBlockedRead())
+        cancelled.cancel()
+
+        assertRetryWorksAndAbandonedEngineShutsDownOnce(resolver, factory, catalog)
+        assertEquals(emptyList<String>(), calls.onMainThread())
+    }
+
+    /**
+     * Connecting that blocks past the deadline yields an unusable result and does not hold up the next attempt. The
+     * engine it returns late is shut down exactly once, off the main thread.
+     */
+    @Test
+    fun timedOutConnectingShutsItsLateEngineDownOnceAndFreesTheNextAttempt() {
+        val calls = CallLog()
+        val factory = RecordingTtsFactory(calls, blockFirstCreate = true)
+        val resolver = deadlineResolver(factory, RecordingCatalog(calls))
+
+        val result = resolver.startResolving().awaitWithin()
+        val retry = resolver.startResolving()
         factory.reportStartOnWorkerThread(1, TextToSpeech.SUCCESS)
-        val retried = awaitResult(second)
+        val retried = retry.awaitWithin()
 
-        assertFalse(timedOut.hasUsableEngine)
-        assertNull(timedOut.handle)
+        assertFalse(result.hasUsableEngine)
         assertTrue("the next attempt waited for the blocked one", retried.hasUsableEngine)
-        val stuck = factory.engine(0)
-        assertTrue("timed-out engine never shut down", stuck.awaitShutdowns(1))
+        val late = factory.engine(0)
+        assertEquals(0, late.shutdownCount)
+        factory.unblockCreate()
+        assertTrue("late engine never shut down", late.awaitShutdowns(1))
+        assertFalse("late engine shut down twice", late.awaitShutdowns(2, LATE_SHUTDOWN_WAIT_MS))
+        assertEquals(emptyList<String>(), calls.onMainThread())
+        retried.handle?.release()
+    }
 
-        unblock.countDown()
-        assertTrue("blocked read never returned", resumed.await(WAIT_MS, TimeUnit.MILLISECONDS))
-        assertFalse("timed-out engine shut down twice", stuck.awaitShutdowns(2, LATE_SHUTDOWN_WAIT_MS))
-        assertEquals(1, stuck.shutdownCount)
+    /** A resolver whose start deadline a blocked engine call runs out quickly. */
+    private fun deadlineResolver(
+        factory: RecordingTtsFactory,
+        catalog: RecordingCatalog,
+    ) = TtsEngineResolver(context, ttsFactory = factory, engineCatalog = catalog, initTimeoutMs = SETUP_DEADLINE_MS)
+
+    /** Starts resolving on a background thread, as production callers do. */
+    private fun TtsEngineResolver.startResolving() = scope.async { resolveTtsOnDispatcher { resolve() } }
+
+    /**
+     * Checks that a new attempt succeeds while engine 0's abandoned setup is still blocked, and that engine 0 stays
+     * shut down exactly once after that setup runs to its end.
+     */
+    private fun assertRetryWorksAndAbandonedEngineShutsDownOnce(
+        resolver: TtsEngineResolver,
+        factory: RecordingTtsFactory,
+        catalog: RecordingCatalog,
+    ) {
+        val retry = resolver.startResolving()
+        factory.reportStartOnWorkerThread(1, TextToSpeech.SUCCESS)
+        val retried = retry.awaitWithin()
+
+        assertTrue("the next attempt waited for the blocked one", retried.hasUsableEngine)
+        val abandoned = factory.engine(0)
+        assertTrue("abandoned engine never shut down", abandoned.awaitShutdowns(1))
+        catalog.unblockRead()
+        assertTrue("abandoned setup never reached its last engine call", abandoned.awaitVoiceSet())
+        assertFalse("abandoned engine shut down twice", abandoned.awaitShutdowns(2, LATE_SHUTDOWN_WAIT_MS))
         assertEquals(0, factory.engine(1).shutdownCount)
         retried.handle?.release()
     }
 
-    /** Waits for [resolution] without blocking anything it needs: Android reported the start already. */
-    private fun awaitResult(resolution: Deferred<TtsResolutionResult>): TtsResolutionResult =
-        runBlocking { withTimeout(WAIT_MS) { resolution.await() } }
+    /** Waits for this resolution without blocking anything it needs: the test reported the start already. */
+    private fun Deferred<TtsResolutionResult>.awaitWithin() = runBlocking { withTimeout(WAIT_MS) { await() } }
 
     /** Records which calls ran on the main thread. */
     private class CallLog {
@@ -166,10 +222,17 @@ class TtsEngineResolverThreadingTest {
     /** Engine catalog that records its calls and can block the first default-engine read until released. */
     private class RecordingCatalog(
         private val calls: CallLog,
-        private val blockFirstRead: CountDownLatch? = null,
-        private val resumedAfterBlock: CountDownLatch? = null,
+        private val blockFirstRead: Boolean = false,
     ) : TtsEngineCatalog {
         private val reads = AtomicInteger()
+        private val readBlocked = CountDownLatch(1)
+        private val readReleased = CountDownLatch(1)
+
+        /** Waits until the first default-engine read is blocked. */
+        fun awaitBlockedRead(): Boolean = readBlocked.await(WAIT_MS, TimeUnit.MILLISECONDS)
+
+        /** Lets the blocked read return. */
+        fun unblockRead() = readReleased.countDown()
 
         /** Lists the one fixture engine. */
         override fun installedEngines(tts: TextToSpeech): List<TextToSpeech.EngineInfo> {
@@ -185,9 +248,9 @@ class TtsEngineResolverThreadingTest {
         /** Names the fixture engine, blocking the first read when the test asks for a stuck engine. */
         override fun defaultEnginePackage(tts: TextToSpeech): String {
             calls.record("defaultEngine")
-            if (reads.getAndIncrement() == 0 && blockFirstRead != null) {
-                blockFirstRead.await(BLOCKED_READ_LIMIT_MS, TimeUnit.MILLISECONDS)
-                resumedAfterBlock?.countDown()
+            if (reads.getAndIncrement() == 0 && blockFirstRead) {
+                readBlocked.countDown()
+                readReleased.await(BLOCKED_CALL_LIMIT_MS, TimeUnit.MILLISECONDS)
             }
             return ENGINE
         }
@@ -202,25 +265,39 @@ class TtsEngineResolverThreadingTest {
         }
     }
 
-    /** Factory that keeps each engine and its start listener so the test can report the start where it chooses. */
+    /**
+     * Factory that keeps each engine and its start listener so the test can report the start where it chooses. It can
+     * hold the first creation, after the engine exists, until released.
+     */
     private class RecordingTtsFactory(
         private val calls: CallLog,
+        private val blockFirstCreate: Boolean = false,
     ) : TtsFactory {
         private val engines = Collections.synchronizedList(mutableListOf<RecordingTextToSpeech>())
         private val listeners = Collections.synchronizedList(mutableListOf<TextToSpeech.OnInitListener>())
         private val created = List(MAX_ENGINES) { CountDownLatch(1) }
+        private val createReleased = CountDownLatch(1)
 
         /** Creates a recording engine without reporting its start. */
         override fun create(
             context: Context,
             listener: TextToSpeech.OnInitListener,
             engine: String?,
-        ): TextToSpeech =
-            RecordingTextToSpeech(context, calls).also {
-                engines += it
-                listeners += listener
-                created[engines.lastIndex].countDown()
-            }
+        ): TextToSpeech {
+            val tts = RecordingTextToSpeech(context, calls)
+            val index =
+                synchronized(engines) {
+                    engines += tts
+                    listeners += listener
+                    engines.lastIndex
+                }
+            created[index].countDown()
+            if (index == 0 && blockFirstCreate) createReleased.await(BLOCKED_CALL_LIMIT_MS, TimeUnit.MILLISECONDS)
+            return tts
+        }
+
+        /** Lets the held first creation return. */
+        fun unblockCreate() = createReleased.countDown()
 
         /** Waits until the engine at [index] exists and returns it. */
         fun awaitEngine(index: Int): RecordingTextToSpeech {
@@ -261,6 +338,9 @@ class TtsEngineResolverThreadingTest {
     ) : TextToSpeech(context, {}) {
         private val shutdowns = AtomicInteger()
         private val shutdownLatches = List(2) { CountDownLatch(it + 1) }
+        private val voiceSet = CountDownLatch(1)
+
+        @Volatile
         private var current: Voice? = null
 
         /** How many times the engine was shut down. */
@@ -271,6 +351,9 @@ class TtsEngineResolverThreadingTest {
             count: Int,
             timeoutMs: Long = WAIT_MS,
         ): Boolean = shutdownLatches[count - 1].await(timeoutMs, TimeUnit.MILLISECONDS)
+
+        /** Waits for setup's last engine call, the voice choice. */
+        fun awaitVoiceSet(): Boolean = voiceSet.await(WAIT_MS, TimeUnit.MILLISECONDS)
 
         /** Records the audio attributes call. */
         override fun setAudioAttributes(attributes: AudioAttributes?): Int {
@@ -288,6 +371,7 @@ class TtsEngineResolverThreadingTest {
         override fun setVoice(voice: Voice?): Int {
             calls.record("setVoice")
             current = voice
+            voiceSet.countDown()
             return SUCCESS
         }
 
@@ -311,7 +395,7 @@ class TtsEngineResolverThreadingTest {
         const val MAX_ENGINES = 2
         const val WAIT_MS = 5_000L
         const val SETUP_DEADLINE_MS = 2_000L
-        const val BLOCKED_READ_LIMIT_MS = 10_000L
+        const val BLOCKED_CALL_LIMIT_MS = 10_000L
         const val LATE_SHUTDOWN_WAIT_MS = 500L
         val SETUP_CALLS =
             listOf(

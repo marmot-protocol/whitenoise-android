@@ -177,7 +177,7 @@ class TtsEngineResolver(
      * Initializes one engine and returns its package information and offline voices.
      * Only the initialization deadline becomes an unusable result; caller cancellation propagates.
      * A timed-out or cancelled attempt shuts its engine down once, off the caller's thread, and frees the next attempt
-     * at once, even while a voice read it started is still blocked inside the engine (#6386).
+     * at once, even while an engine call it started is still blocked (#6386).
      */
     suspend fun resolve(enginePackage: String? = null): TtsResolutionResult =
         resolutionMutex.withLock {
@@ -195,22 +195,26 @@ class TtsEngineResolver(
 
     /**
      * Starts [enginePackage] on [connection] and reads its engines and voices. Android reports the start on the main
-     * thread, so its callback only hands the status back, and the voice reads and choices run on [setupOn].
+     * thread, so its callback only hands the status back. Connecting and the voice reads and choices run on [setupOn].
      */
     private suspend fun connectAndSetUp(
         connection: TtsEngineConnection,
         enginePackage: String?,
     ): TtsResolutionResult {
-        // Read before the connection exists: Android picks the engine it binds while connecting.
-        val providerRoute = TtsProviderRoute(appContext, bindableEngines, enginePackage)
-        val tts =
-            connection.open { listener -> ttsFactory.create(appContext.applicationContext, listener, enginePackage) }
-                ?: return unusableResolution(TextToSpeech.ERROR)
-        val status = connection.awaitStart()
-        if (status != TextToSpeech.SUCCESS) return unusableResolution(status)
-        return runAbandonably(setupOn) {
-            runCatching { buildResolution(tts, status, enginePackage, providerRoute) }
-                .getOrElse { unusableResolution(TextToSpeech.ERROR) }
+        val (providerRoute, tts) =
+            runAbandonably(setupOn) {
+                // Read before the connection exists: Android picks the engine it binds while connecting.
+                val route = TtsProviderRoute(appContext, bindableEngines, enginePackage)
+                route to connection.open { ttsFactory.create(appContext.applicationContext, it, enginePackage) }
+            }
+        val status = if (tts == null) TextToSpeech.ERROR else connection.awaitStart()
+        return if (tts == null || status != TextToSpeech.SUCCESS) {
+            unusableResolution(status)
+        } else {
+            runAbandonably(setupOn) {
+                runCatching { buildResolution(tts, status, enginePackage, providerRoute) }
+                    .getOrElse { unusableResolution(TextToSpeech.ERROR) }
+            }
         }
     }
 
