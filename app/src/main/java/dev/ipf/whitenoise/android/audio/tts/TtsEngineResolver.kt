@@ -157,7 +157,7 @@ class TtsEngineResolver(
     private val initTimeoutMs: Long = TTS_INIT_TIMEOUT_MS,
     private val selectedVoice: (String) -> TtsVoiceKey? = { null },
     private val bindableEngines: (() -> Set<String>)? = null,
-    /** Where engine setup runs after Android reports the start, never on the main thread it reports on. */
+    /** Where engines are connected and set up, never on the main thread Android reports their start on. */
     private val setupOn: Executor = Dispatchers.IO.asExecutor(),
     /** Where engine shutdowns run, off the caller's thread, as [TtsEngineHandle.release] does. */
     private val shutdownOn: Executor = playbackShutdownExecutor,
