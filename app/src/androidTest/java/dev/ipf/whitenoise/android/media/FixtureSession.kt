@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.AttachmentAcquisitionModeFfi
 import dev.ipf.marmotkit.Marmot
 import dev.ipf.marmotkit.MarmotDeploymentFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.RelayPolicyFfi
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
@@ -33,6 +34,7 @@ internal class FixtureSession(
     val marmot: Marmot,
     val relays: List<String>,
     val blobPort: Int,
+    private val appMarmot: MarmotInterface = marmot,
 ) {
     val accounts = mutableListOf<String>()
     private val states = mutableMapOf<String, WhiteNoiseAppState>()
@@ -53,7 +55,7 @@ internal class FixtureSession(
     /** Builds a fixture-only state for [account]; its drafts and caches never touch the installed app. */
     suspend fun state(account: String): WhiteNoiseAppState =
         states.getOrPut(account) {
-            val runtime = AppMarmotRuntime(root.absolutePath, marmot)
+            val runtime = AppMarmotRuntime(root.absolutePath, appMarmot)
             withContext(Dispatchers.Main.immediate) {
                 WhiteNoiseAppState(
                     context = context,

@@ -1,38 +1,26 @@
 """Run MED-099 on an already installed, isolated debug pair with generated accounts only."""
 
 import argparse
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from device_runner import APP, adb_command
-from fixture_relay import FixtureRelay
-from fixture_server import FixtureServer
-from fixture_services import FixtureServices
 from media_lifecycle_runner import failure_kind, passed
 
 TEST = "dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest"
 CASES = ("growingAlbumTileDoesNotDownloadAgain", "largerDisplaySizeDoesNotDownloadAgain")
-PACKAGES = (APP, "dev.ipf.whitenoise.android.dev.pr6462")
+MANAGED = "dev.ipf.whitenoise.android.preview.pr900000"
+PACKAGES = (APP, "dev.ipf.whitenoise.android.dev.pr6462", MANAGED)
 
 
 def run_case(serial, package, case):
-    """Each activity runs in a new process and gets a fresh receiver, ledger and pair of loopback ports."""
-    with TemporaryDirectory() as root:
-        services = FixtureServices(FixtureServer(Path(root)), FixtureRelay(), adb_command, "adb", serial)
-        try:
-            ports = services.start()
-            services.bind(ports)
-            result = adb_command(
-                "adb", serial, "shell", "am", "instrument", "-w", "-r",
-                "-e", "class", f"{TEST}#{case}", "-e", "allowControlledAttachmentProbe", "true",
-                "-e", "fixtureBlobPort", str(ports[0]), "-e", "fixtureRelayPort", str(ports[1]),
-                package + ".test/androidx.test.runner.AndroidJUnitRunner",
-            )
-            if not passed(result) or "INSTRUMENTATION_STATUS_CODE: 0" not in result:
-                raise RuntimeError(f"{case} failed or skipped ({failure_kind(result)})")
-        finally:
-            if services.close():
-                raise RuntimeError("Could not release fixture reverse bindings")
+    """The managed lane selects a literal method. Debug pairs require a separate fixture opt-in."""
+    extras = () if package == MANAGED else ("-e", "allowControlledAttachmentProbe", "true")
+    result = adb_command(
+        "adb", serial, "shell", "am", "instrument", "--user", "current", "-w", "-r",
+        "-e", "class", f"{TEST}#{case}", *extras,
+        package + ".test/androidx.test.runner.AndroidJUnitRunner",
+    )
+    if not passed(result) or "INSTRUMENTATION_STATUS_CODE: 0" not in result:
+        raise RuntimeError(f"{case} failed or skipped ({failure_kind(result) or 'skipped'})")
     print(f"{case} passed")
 
 

@@ -20,13 +20,22 @@ class GifRetryRunnerTest(unittest.TestCase):
                 runner.main()
             launch.assert_not_called()
 
-    def test_both_cases_use_fresh_services_and_refuse_skips(self):
-        """An assumption failure can still have JUnit's OK footer."""
-        with mock.patch.object(runner, "FixtureServices") as services, \
-                mock.patch.object(runner, "FixtureServer"), mock.patch.object(runner, "FixtureRelay"), \
-                mock.patch.object(runner, "adb_command") as command:
-            services.return_value.start.return_value = (4001, 4002)
-            services.return_value.close.return_value = False
+    def test_managed_pair_needs_only_the_literal_method(self):
+        """The secondary user device lane supplies no ports or opt-in instrumentation extras."""
+        package = "dev.ipf.whitenoise.android.preview.pr900000"
+        with mock.patch.object(runner, "adb_command", return_value="INSTRUMENTATION_STATUS_CODE: 0\nOK (1 test)") as command:
+            self.assertIn(package, runner.PACKAGES)
+            for case in runner.CASES:
+                runner.run_case("PHONE", package, case)
+                command.assert_called_with(
+                    "adb", "PHONE", "shell", "am", "instrument", "--user", "current", "-w", "-r",
+                    "-e", "class", runner.TEST + "#" + case,
+                    package + ".test/androidx.test.runner.AndroidJUnitRunner",
+                )
+
+    def test_debug_pair_keeps_opt_in_and_refuses_skips(self):
+        """A skipped test can still have JUnit's OK footer."""
+        with mock.patch.object(runner, "adb_command") as command:
             for case in runner.CASES:
                 command.return_value = "INSTRUMENTATION_STATUS_CODE: -4\nOK (1 test)"
                 with self.assertRaises(RuntimeError):
@@ -35,7 +44,5 @@ class GifRetryRunnerTest(unittest.TestCase):
                 runner.run_case("PHONE", runner.APP, case)
                 args = command.call_args.args
                 self.assertIn(runner.TEST + "#" + case, args)
-                self.assertEqual("PHONE", args[1])
+                self.assertEqual(("allowControlledAttachmentProbe", "true"), args[-3:-1])
                 self.assertTrue(args[-1].startswith(runner.APP + ".test/"))
-            self.assertEqual(4, services.call_count)
-            self.assertEqual(4, services.return_value.close.call_count)

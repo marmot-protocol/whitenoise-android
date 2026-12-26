@@ -4,6 +4,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.UserManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,10 +22,13 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.MarmotAndroid
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaUploadAttachmentRequestFfi
 import dev.ipf.marmotkit.MediaUploadRequestFfi
@@ -32,8 +36,8 @@ import dev.ipf.whitenoise.android.ManualDeviceFixture
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.twoFrameGif
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
+import dev.ipf.whitenoise.android.media.AttachmentRecoveryBlobServer
 import dev.ipf.whitenoise.android.media.FixtureSession
-import dev.ipf.whitenoise.android.media.HeldAttachmentCancellationProbe
 import dev.ipf.whitenoise.android.media.MediaLifecycleAttachmentProbe
 import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.media.RestartAttachmentRetentionProbe
@@ -42,11 +46,14 @@ import dev.ipf.whitenoise.android.media.sandbox.IsolatedAnimationDrawable
 import dev.ipf.whitenoise.android.media.sandbox.IsolatedMediaDecoder
 import dev.ipf.whitenoise.android.media.sandbox.MediaDecodeTransport
 import dev.ipf.whitenoise.android.media.setEphemeralPlaybackAppBackgrounded
+import dev.ipf.whitenoise.android.media.thumbnailDecodeMaxEdge
 import dev.ipf.whitenoise.android.state.AttachmentOpenDestination
 import dev.ipf.whitenoise.android.state.AttachmentTransferRequest
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.LoopbackNostrRelay
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.evictCachedAttachment
+import dev.ipf.whitenoise.android.state.nativeTarget
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.delay
@@ -59,9 +66,11 @@ import org.junit.runner.RunWith
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 private val FIXTURE_PACKAGES =
     setOf("dev.ipf.whitenoise.android.medialatency", "dev.ipf.whitenoise.android.dev.pr6462")
+private const val MANAGED_PACKAGE = "dev.ipf.whitenoise.android.preview.pr900000"
 private const val WAIT_MS = 20_000L
 private const val SETTLE_MS = 1_500L
 
@@ -73,6 +82,7 @@ class HeldGifRetryDeviceTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val decoder = DelayedGifDecoder()
+    private val explicitDemands = AtomicInteger()
     private var focused by mutableStateOf(true)
     private var large by mutableStateOf(false)
     private var shown by mutableStateOf(true)
@@ -94,36 +104,70 @@ class HeldGifRetryDeviceTest {
     /** Each invocation needs its own app process and fixture services. */
     private fun verifyRetry(album: Boolean) =
         runBlocking {
-            val args = InstrumentationRegistry.getArguments()
-            assumeTrue(args.getString("allowControlledAttachmentProbe") == "true")
-            check(context.packageName in FIXTURE_PACKAGES)
-            val blobPort = requireNotNull(args.getString("fixtureBlobPort")).toInt()
-            val relayPort = requireNotNull(args.getString("fixtureRelayPort")).toInt()
-            val relays = listOf("ws://127.0.0.1:$relayPort")
+            if (context.packageName == MANAGED_PACKAGE) {
+                assumeTrue(!context.getSystemService(UserManager::class.java).isSystemUser)
+            } else {
+                assumeTrue(InstrumentationRegistry.getArguments().getString("allowControlledAttachmentProbe") == "true")
+                check(context.packageName in FIXTURE_PACKAGES)
+            }
             MarmotAndroid.initialize(context)
-            val root = RestartAttachmentRetentionProbe.createRoot(context, null, null)
-            val marmot = FixtureSession.openMarmot(root, relays, blobPort)
-            session = FixtureSession(context, root, marmot, relays, blobPort)
-            try {
-                marmot.start()
-                val reference = receiveGif()
-                setEphemeralPlaybackAppBackgrounded(false)
-                IsolatedMediaDecoder.installTestTransport(decoder)
-                rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
-                mount(reference, album)
-                exerciseRetry()
-            } finally {
-                decoder.allowPicture.countDown()
-                try {
-                    rule.runOnIdle {
-                        shown = false
-                        rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                    }
-                    rule.waitForIdle()
-                } finally {
-                    IsolatedMediaDecoder.install(context)
-                    session.close(preserve = false)
+            val size = twoFrameGif().size
+            val server = AttachmentRecoveryBlobServer(size, interruptFirstBody = false, holdFirstBody = true)
+            server.use { blob ->
+                LoopbackNostrRelay(advertisedMaxLimit = 1000).use { relay ->
+                    runFixture(album, blob, listOf(relay.url))
                 }
+            }
+        }
+
+    /** The generated receiver uses the real MDK runtime, with a counter at its explicit demand boundary. */
+    private suspend fun runFixture(
+        album: Boolean,
+        blob: AttachmentRecoveryBlobServer,
+        relays: List<String>,
+    ) {
+        val root = RestartAttachmentRetentionProbe.createRoot(context, null, null)
+        val marmot = FixtureSession.openMarmot(root, relays, blob.port)
+        session = FixtureSession(context, root, marmot, relays, blob.port, countedRuntime(marmot))
+        try {
+            marmot.start()
+            val reference = receiveGif()
+            setEphemeralPlaybackAppBackgrounded(false)
+            IsolatedMediaDecoder.installTestTransport(decoder)
+            rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
+            mount(reference, album)
+            exerciseRetry(blob)
+        } finally {
+            blob.releaseFirstBody()
+            decoder.allowPicture.countDown()
+            try {
+                rule.runOnIdle {
+                    shown = false
+                    rule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+                rule.waitForIdle()
+            } finally {
+                IsolatedMediaDecoder.install(context)
+                session.close(preserve = false)
+            }
+        }
+    }
+
+    /** Count only completed explicit demands for this receiver and GIF. All calls still reach MDK. */
+    private fun countedRuntime(runtime: MarmotInterface) =
+        object : MarmotInterface by runtime {
+            /** Ignore requests for unrelated attachments and automatic or terminal retry work. */
+            override suspend fun requestExplicitAttachment(
+                accountRef: String,
+                groupIdHex: String,
+                target: AttachmentLocalTargetFfi,
+            ): String? {
+                val result = runtime.requestExplicitAttachment(accountRef, groupIdHex, target)
+                val receiver = accountRef == request.accountRef && groupIdHex == request.groupIdHex
+                if (receiver && target == request.nativeTarget()?.toFfi()) {
+                    explicitDemands.incrementAndGet()
+                }
+                return result
             }
         }
 
@@ -178,7 +222,7 @@ class HeldGifRetryDeviceTest {
                 CompositionLocalProvider(
                     LocalSystemAnimationsEnabled provides true,
                     LocalWindowInfo provides window,
-                    LocalDensity provides Density(if (large) 2f else 1f),
+                    LocalDensity provides Density(if (!album && large) 2f else 1f),
                 ) {
                     if (shown) {
                         if (album) {
@@ -191,7 +235,7 @@ class HeldGifRetryDeviceTest {
                                 false,
                                 {},
                                 0,
-                                Modifier.size(160.dp),
+                                Modifier.size(if (large) 320.dp else 160.dp),
                             )
                         } else {
                             MediaImageBubble(item, reference, 0, controller, state, {}, false)
@@ -203,11 +247,21 @@ class HeldGifRetryDeviceTest {
     }
 
     /** Finish the transfer before returning pixels, then remove both native and host bytes while playback is paused. */
-    private suspend fun exerciseRetry() {
+    private suspend fun exerciseRetry(blob: AttachmentRecoveryBlobServer) {
         awaitRetry()
-        val before = downloads()
+        assertEquals(0, blob.requests.size)
+        assertEquals(0, explicitDemands.get())
         val revision = rule.runOnIdle { state.attachmentOpens.revision }
         rule.onNodeWithContentDescription(retry).assertIsDisplayed().performClick()
+        // The tap starts the GET. The tile must also demand the missing file before the server returns any bytes.
+        rule.waitUntil(WAIT_MS) {
+            blob.requests.size == 1 &&
+                explicitDemands.get() >= 2 &&
+                rule.runOnIdle { state.attachmentOpens.revision > revision }
+        }
+        rule.waitForIdle()
+        assertEquals(1L, decoder.pictureRequested.count)
+        blob.releaseFirstBody()
         rule.waitUntil(WAIT_MS) {
             decoder.pictureRequested.count == 0L &&
                 rule.runOnIdle {
@@ -217,7 +271,7 @@ class HeldGifRetryDeviceTest {
         }
         decoder.allowPicture.countDown()
         rule.waitUntil(WAIT_MS) { decoder.playing.get() }
-        assertEquals(1, downloads() - before)
+        assertEquals(1, blob.requests.size)
         rule.runOnIdle { focused = false }
         rule.waitUntil(WAIT_MS) { !decoder.playing.get() }
         check(session.marmot.removeChatAttachments(request.accountRef, request.groupIdHex) > 0uL)
@@ -225,19 +279,28 @@ class HeldGifRetryDeviceTest {
         rule.runOnIdle { focused = true }
         awaitRetry()
         val image = rule.onNodeWithContentDescription("held.gif")
+        // Resize before rotating, while the composition still has the same tap history.
+        val served = explicitDemands.get()
+        val oldEdge = decodeEdge(image.fetchSemanticsNode().size)
+        rule.runOnIdle { large = true }
+        rule.waitUntil(WAIT_MS) { decodeEdge(image.fetchSemanticsNode().size) > oldEdge }
+        delay(SETTLE_MS)
+        assertEquals("Resize must not reuse Retry", 1, blob.requests.size)
+        assertEquals("Resize must not demand the file again", served, explicitDemands.get())
+        awaitRetry()
         rotate(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, Configuration.ORIENTATION_LANDSCAPE)
         image.assertIsDisplayed()
         awaitRetry()
         rotate(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, Configuration.ORIENTATION_PORTRAIT)
         awaitRetry()
-        val oldWidth = image.fetchSemanticsNode().size.width
-        rule.runOnIdle { large = true }
-        rule.waitUntil(WAIT_MS) { image.fetchSemanticsNode().size.width > oldWidth }
         delay(SETTLE_MS)
-        assertEquals("Resize must not reuse Retry", 1, downloads() - before)
+        assertEquals("Rotation must not reuse Retry", 1, blob.requests.size)
         image.assertIsDisplayed()
         rule.onAllNodesWithContentDescription(retry).assertCountEquals(1)
     }
+
+    /** Use the production bucket calculation with the square GIF, since width alone can grow within a bucket. */
+    private fun decodeEdge(size: IntSize) = thumbnailDecodeMaxEdge(size.width, size.height, 1f)
 
     /** Exercise the configuration change on the activity without changing the user's rotation preference. */
     private fun rotate(
@@ -247,12 +310,6 @@ class HeldGifRetryDeviceTest {
         rule.runOnIdle { rule.activity.requestedOrientation = request }
         rule.waitUntil(WAIT_MS) { rule.activity.resources.configuration.orientation == expected }
         rule.waitForIdle()
-    }
-
-    /** The loopback ledger excludes the GET that reads it. */
-    private suspend fun downloads(): Int {
-        val rows = HeldAttachmentCancellationProbe.ledger(session.blobPort)
-        return rows.count { it.getString("kind") == "get" }
     }
 
     /** Wait for a single actionable button over the retained frame. */

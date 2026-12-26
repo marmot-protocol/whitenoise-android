@@ -26,6 +26,7 @@ import kotlin.concurrent.thread
 internal class AttachmentRecoveryBlobServer(
     private val payloadSize: Int,
     private val interruptFirstBody: Boolean,
+    private val holdFirstBody: Boolean = interruptFirstBody,
 ) : Closeable {
     data class Download(
         val offset: Int,
@@ -48,7 +49,7 @@ internal class AttachmentRecoveryBlobServer(
     val port: Int get() = listener.localPort
     val requests: List<Download> get() = downloads.toList()
 
-    /** Lets the first response drop only after the fixture Activity leaves the foreground. */
+    /** Allows the first response to proceed after the test observes the required demand or lifecycle state. */
     fun releaseFirstBody() = firstBody.countDown()
 
     /** Waits for the server to observe the client disconnect from the paced first body. */
@@ -196,14 +197,23 @@ internal class AttachmentRecoveryBlobServer(
         val start = if (validator == etag && offset != null && offset in 0 until body.size) offset else 0
         downloads.add(Download(start, validator))
         val first = downloads.size == 1
-        if (first && interruptFirstBody && !firstBody.await(30, TimeUnit.SECONDS)) return
+        if (first && holdFirstBody && !firstBody.await(30, TimeUnit.SECONDS)) return
         output.sendDownloadHeaders(start, body.size, metadata)
-        when {
-            first && interruptFirstBody -> output.write(body, 0, body.size / 2)
-            first -> output.writeSlowly(body)
-            else -> output.write(body, start, body.size - start)
-        }
+        output.writeBody(body, first, start)
         output.flush()
+    }
+
+    /** Finish the held GIF in one write, keeping the interrupted and paced large-file cases distinct. */
+    private fun OutputStream.writeBody(
+        body: ByteArray,
+        first: Boolean,
+        start: Int,
+    ) {
+        when {
+            first && interruptFirstBody -> write(body, 0, body.size / 2)
+            first && !holdFirstBody -> writeSlowly(body)
+            else -> write(body, start, body.size - start)
+        }
     }
 
     /** Declares the full remaining length even when the fixture will cut the first body short. */

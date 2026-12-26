@@ -13,7 +13,9 @@ When images load only after a tap, a GIF that kept its picture but lost its file
 ## Connected regression
 
 [HeldGifRetryDeviceTest](../../app/src/androidTest/java/dev/ipf/whitenoise/android/ui/conversation/media/HeldGifRetryDeviceTest.kt)
-uses a generated sender and receiver with automatic downloads off. It delays the decoder until the transfer
-has answered, removes the received GIF while retaining its still, rotates the activity and increases Compose
-density. The loopback server must see just one download for the single tap, for both a file and an album tile.
+uses a generated sender and receiver with automatic downloads off. Like the JVM test, it holds the first
+response until MDK has handled two explicit demands for the same GIF. Only after the transfer closes the
+download intent can the decoder return pixels. The test removes the received GIF while retaining its still,
+grows the tile or increases Compose density in place and rotates the activity. The loopback server must see just one download for
+the single tap, for both a file and an album tile.
 See [the fixture instructions](../../tools/attachment-fixture/README.md#gif-retry-after-resizing).

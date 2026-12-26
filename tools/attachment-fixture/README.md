@@ -495,18 +495,39 @@ retry to exercise re-selection while the remaining photo can still send.
 
 ### GIF Retry after resizing
 
-For the focused MED-099 check, use a matching debug app and instrumentation pair built with
-`--init-script scripts/media-latency.init.gradle`. Install both in place on the test device.
-From the repository root, run the following with the serial of a disposable emulator.
+For MED-099 on the managed device, dispatch **Android Instrumented Tests** on the
+reviewed branch with `document_provider_matrix=true`. Check that the successful
+run, the `android-instrumented-apks-<full SHA>` artifact and its
+`source-revision.txt` all match the reviewed commit. Use the matching universal
+Preview Play debug app and test APKs for `dev.ipf.whitenoise.android.preview.pr900000`
+and `dev.ipf.whitenoise.android.preview.pr900000.test` under the foreground
+secondary test user. Reserve that pair for this run. Keep any unrelated install
+untouched.
+
+Select each of these literal methods separately in the device lane, in a fresh
+instrumentation process. No port arguments, probe flag or ADB reverse are needed.
+
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#growingAlbumTileDoesNotDownloadAgain`
+- `dev.ipf.whitenoise.android.ui.conversation.media.HeldGifRetryDeviceTest#largerDisplaySizeDoesNotDownloadAgain`
+
+Require one passing test per invocation. The managed pair skips on the system
+user. A skip is not evidence. To launch the same two methods from a host with
+the isolated pair already installed on a dedicated test phone, run
 
 ```sh
-python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL"
+python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL" \
+  --physical-fixture-serial "$SERIAL" --package dev.ipf.whitenoise.android.preview.pr900000
 ```
 
-For a dedicated physical test phone, also pass `--physical-fixture-serial "$SERIAL"`.
-The runner never installs or clears apps. It uses new loopback services and generated accounts
-for each case. The codec returns controlled frames so file arrival precedes picture readiness.
-The test taps Retry once, waits for playback, evicts the original while keeping the still,
-rotates the activity to landscape and back, then increases the picture's display density
-inside Compose. Both the album tile and single attachment must retain Retry and show one
-download in the server ledger. The phone's display preferences stay unchanged.
+For a disposable emulator, build the Dev Zapstore debug pair with
+`--init-script scripts/media-latency.init.gradle`, install both in place and run
+`python3 tools/attachment-fixture/gif_retry_runner.py --serial "$SERIAL"`.
+The runner supplies the opt-in for this debug pair. It never installs or clears apps.
+
+Each method starts a relay and blob server on the device and creates two generated
+accounts. After one Retry tap, the server holds the first GIF GET until MDK has
+handled two explicit demands for the same attachment. The decoder withholds pixels
+until the transfer closes the download intent. The test waits for playback, evicts
+the original while keeping the still, grows the album tile or increases the single image’s
+Compose density into a larger decode bucket, then rotates to landscape and back. Both cases must keep the still and Retry with just one GET.
+The phone's display preferences stay unchanged.
