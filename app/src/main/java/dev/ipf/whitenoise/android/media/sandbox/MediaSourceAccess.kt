@@ -39,10 +39,21 @@ internal class MediaSourceAccess(
      * does not keep the next one out, see [ProviderAdmission], so one silent provider does not refuse every later read.
      * Retirement or refused admission returns null; the block must close capabilities it opens.
      */
+    fun <T> withProviderDeadline(block: (CancellationSignal, AtomicReference<AutoCloseable?>) -> T?): T? =
+        withAdmittedProvider { signal, source, _ -> block(signal, source) }
+
+    /**
+     * Runs [block] like [withProviderDeadline], also passing the [android.os.SystemClock.elapsedRealtime] instant at
+     * which the read's limit ends. That instant is taken on admission and the watchdog fires at it, so a pause before
+     * the timer is set or the provider is called shortens the read instead of lengthening it.
+     */
     @Suppress("ReturnCount") // Refuse expired or retired provider reads before holding scarce staging admission.
-    fun <T> withProviderDeadline(block: (CancellationSignal, AtomicReference<AutoCloseable?>) -> T?): T? {
+    private fun <T> withAdmittedProvider(
+        block: (CancellationSignal, AtomicReference<AutoCloseable?>, Long) -> T?,
+    ): T? {
         if (closed) return null
         val admitted = providerAdmission.acquire(providerDeadlineMs) ?: return null
+        val deadline = android.os.SystemClock.elapsedRealtime() + providerDeadlineMs
         if (closed) {
             admitted.end()
             return null
@@ -55,7 +66,7 @@ internal class MediaSourceAccess(
         val timerCredit = resources?.task()
         return try {
             timer =
-                registerTimeout {
+                registerTimeout(deadline) {
                     if (timerCredit == null || timerCredit.start()) {
                         try {
                             runCatching { signal.cancel() }
@@ -68,7 +79,7 @@ internal class MediaSourceAccess(
                 }
             if (timer == null) return null
             signal.throwIfCanceled()
-            if (closed) null else block(signal, source)
+            if (closed) null else block(signal, source, deadline)
         } catch (failure: java.io.IOException) {
             // Retirement may close a provider capability while its admitted read is still unwinding.
             if (closed) null else throw failure
@@ -82,10 +93,14 @@ internal class MediaSourceAccess(
     }
 
     /**
-     * Registers a millisecond watchdog, serializing lazy timer creation against retirement for every source type.
+     * Registers a watchdog that runs at [deadline], an [android.os.SystemClock.elapsedRealtime] instant, serializing
+     * lazy timer creation against retirement for every source type.
      * Provider work and cancellation calls execute outside the registration monitor.
      */
-    private fun registerTimeout(block: () -> Unit): java.util.concurrent.ScheduledFuture<*>? =
+    private fun registerTimeout(
+        deadline: Long,
+        block: () -> Unit,
+    ): java.util.concurrent.ScheduledFuture<*>? =
         // The close transition and lazy executor creation/registration share this monitor.
         // No lock is held over provider work or cancellation RPCs.
         synchronized(this) {
@@ -94,7 +109,7 @@ internal class MediaSourceAccess(
             } else {
                 sourceWatchdog.schedule(
                     Runnable(block),
-                    providerDeadlineMs,
+                    (deadline - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(0L),
                     TimeUnit.MILLISECONDS,
                 )
             }
@@ -137,7 +152,7 @@ internal class MediaSourceAccess(
 
     /**
      * Stages bounded provider bytes before invoking [block] with a separate read-only capability.
-     * The stream must end within the read's limit, counted from admission like its timer's.
+     * The stream must end within the read's limit, which counts from admission like its timer.
      * Provider admission is released before decoding; the borrowed descriptor closes after the block.
      */
     fun <T> withUriInput(
@@ -146,9 +161,7 @@ internal class MediaSourceAccess(
         block: (ParcelFileDescriptor) -> T?,
     ): T? {
         val staged =
-            withProviderDeadline { signal, opened ->
-                // Set on admission, before the provider is called, so a slow open or slow first bytes count too.
-                val deadline = android.os.SystemClock.elapsedRealtime() + providerDeadlineMs
+            withAdmittedProvider { signal, opened, deadline ->
                 resolver.openAssetFileDescriptor(uri, "r", signal)?.let(::own)?.use { owner ->
                     opened.set(owner)
                     val asset = owner.value

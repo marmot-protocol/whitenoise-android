@@ -105,6 +105,38 @@ class SilentPhotoProviderCoverageTest {
         assertEquals("a photo that ended after its limit is not a photo", listOf(null), results.map { it?.length })
     }
 
+    /**
+     * A read that pauses between admission and calling the provider gets no extra time for it: a stream that ends
+     * after the limit counted from admission is refused, even without its timer.
+     */
+    @Test
+    fun aPauseAfterAdmissionDoesNotLengthenTheRead() {
+        provider.prepareHalfPhoto()
+        // The real timer is far off, as if another provider held it up, and the test moves the read's clock itself.
+        val sources = MediaSourceAccess(context, providerDeadlineMs = PAUSED_DEADLINE_MS)
+        startPausedRead("stalled", sources, pauseMs = PAUSED_DEADLINE_MS * FIRST_BYTES_TENTHS / TENTHS)
+        awaitTrue("the first half is read") { provider.halfTaken }
+
+        // Past the limit counted from admission, but within one counted from the end of the pause.
+        ShadowSystemClock.advanceBy(Duration.ofMillis(PAUSED_DEADLINE_MS * (END_TENTHS - FIRST_BYTES_TENTHS) / TENTHS))
+        finishSilentReads()
+
+        assertEquals("a photo that ended after its limit is not a photo", listOf(null), results.map { it?.length })
+    }
+
+    /** The timer of a read that paused after admission still gives the read up at the limit counted from admission. */
+    @Test
+    fun aPauseAfterAdmissionDoesNotDelayTheTimer() {
+        val sources = MediaSourceAccess(context, providerDeadlineMs = PAUSED_DEADLINE_MS)
+        val reader = startPausedRead("silent", sources, pauseMs = PAUSED_DEADLINE_MS - TIMER_LEFT_MS)
+
+        // A timer counted from the end of the pause would wait the whole limit, far longer than this.
+        awaitTrue("the read is given up at its limit") { provider.silentSignal?.isCanceled == true || !reader.isAlive }
+        provider.release.countDown()
+        reader.join(WAIT_MS)
+        assertEquals(listOf(null), results.toList())
+    }
+
     /** Given-up reads keep a thread each, so only a few may exist, and reading works again when they return. */
     @Test
     fun silentReadsStayBounded() {
@@ -139,16 +171,26 @@ class SilentPhotoProviderCoverageTest {
         assertNull(admission.acquire(SHORT_READ_MS))
     }
 
-    /** Reads a photo of [name] within [deadlineMs] and returns its bytes as text. */
+    /** Reads a photo of [name] through [sources], within [deadlineMs] unless given, and returns its bytes as text. */
     private fun read(
         name: String,
         deadlineMs: Long = DEADLINE_MS,
+        sources: MediaSourceAccess = MediaSourceAccess(context, providerDeadlineMs = deadlineMs),
     ): String? =
-        MediaSourceAccess(context, providerDeadlineMs = deadlineMs).use { sources ->
-            sources.withUriInput(resolver, Uri.parse("content://$AUTHORITY/$name")) { input ->
-                ParcelFileDescriptor.AutoCloseInputStream(input).use { it.readBytes().decodeToString() }
+        sources.use {
+            it.withUriInput(resolver, Uri.parse("content://$AUTHORITY/$name")) { input ->
+                ParcelFileDescriptor.AutoCloseInputStream(input).use { stream -> stream.readBytes().decodeToString() }
             }
         }
+
+    /** Starts reading a photo of [name] through [sources] on a thread that [finishSilentReads] waits for. */
+    private fun startRead(
+        name: String,
+        sources: MediaSourceAccess,
+    ): Thread = Thread { results += runCatching { read(name, sources = sources) }.getOrNull() }.also {
+        threads += it
+        it.start()
+    }
 
     /** Starts reading a photo that never finishes and waits until the provider has the call. */
     private fun startSilentRead(
@@ -156,9 +198,29 @@ class SilentPhotoProviderCoverageTest {
         deadlineMs: Long = DEADLINE_MS,
     ) {
         val calls = provider.opened.size
-        threads += Thread { results += runCatching { read(name, deadlineMs) }.getOrNull() }.apply { start() }
+        startRead(name, MediaSourceAccess(context, providerDeadlineMs = deadlineMs))
         awaitTrue("the provider has the call") { provider.opened.size == calls + 1 }
     }
+
+    /**
+     * Starts reading [name] through [sources] and holds the read where it sets its timer, after admission and before
+     * the provider call, while the read's clock moves on by [pauseMs]. The source's own monitor does the holding.
+     */
+    private fun startPausedRead(
+        name: String,
+        sources: MediaSourceAccess,
+        pauseMs: Long,
+    ): Thread =
+        synchronized(sources) {
+            startRead(name, sources).also { reader ->
+                awaitTrue("the admitted read waits to set its timer") { reader.waitsToSetItsTimer() }
+                ShadowSystemClock.advanceBy(Duration.ofMillis(pauseMs))
+            }
+        }
+
+    /** Whether this read thread is blocked where an admitted read sets its timer. */
+    private fun Thread.waitsToSetItsTimer(): Boolean =
+        state == Thread.State.BLOCKED && stackTrace.any { it.methodName == "registerTimeout" }
 
     /** Waits a bounded time for [condition], named by [what]. */
     private fun awaitTrue(
@@ -295,6 +357,12 @@ class SilentPhotoProviderCoverageTest {
 
         /** The running read and the three given-up ones. */
         const val MOST_READS = 4
+
+        /** Long enough that the real timer stays far off while the test moves the read's clock past the limit. */
+        const val PAUSED_DEADLINE_MS = 60_000L
+
+        /** What a read's timer has left after the pause, long enough for the provider to get the call first. */
+        const val TIMER_LEFT_MS = 1_000L
 
         /** The first bytes come at seven tenths of the read's limit and the stream ends at eleven tenths. */
         const val TENTHS = 10L
