@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
@@ -90,6 +91,44 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
         ProfileGroupLastMessageResult.Unavailable
     }
 }
+
+/**
+ * The answer of [findLatestGroupMemberMessage] taken from the messages the open conversation has already loaded, or
+ * null when they cannot prove it. It reads nothing from MDK. The same eligibility rules apply, and it also withholds
+ * messages being deleted here, people who are or may be blocked, and chats this account has left. The window must hold
+ * the newest messages of this account's conversation in the current runtime.
+ */
+internal fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(
+    context: ProfileGroupContext,
+    nowMillis: Long = System.currentTimeMillis(),
+): ProfileGroupLastMessageResult.Found? =
+    Snapshot.withoutReadObservation {
+        val sender = nativeSenderFilter(setOf(context.memberIdHex)) ?: return@withoutReadObservation null
+        if (runtimeMirrors.blocks.isBlockedOrUnresolved(context.accountRef, context.memberIdHex)) {
+            return@withoutReadObservation null
+        }
+        val controller =
+            conversationControllers
+                .newestMatching(context.accountRef, context.groupIdHex)
+                ?.takeIf { it.holdsNewestMessagesFor(this) }
+                ?: return@withoutReadObservation null
+        val hiddenIds =
+            hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex)
+                ?: return@withoutReadObservation null
+        val removed = controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds
+        controller.timelineRecords.values
+            .filter {
+                it.messageIdHex !in removed && it.isEligibleGroupMemberMessage(sender, hiddenIds, nowMillis)
+            }.maxWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
+            ?.toFoundResult()
+    }
+
+/** Whether this conversation still speaks for [appState]'s runtime and its loaded messages reach the newest one. */
+private fun ConversationController.holdsNewestMessagesFor(appState: WhiteNoiseAppState): Boolean =
+    conversationRuntimeGeneration == appState.runtimeGeneration &&
+        hasPublishedAuthoritativeTimeline &&
+        !hasMoreAfter &&
+        isSelfMember
 
 /**
  * The bounded read behind [findLatestGroupMemberMessage], with the native page read injected so the

@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.state.ProfileGroupContext
 import dev.ipf.whitenoise.android.state.ProfileGroupLastMessageResult
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.findLatestGroupMemberMessage
+import dev.ipf.whitenoise.android.state.loadedLatestGroupMemberMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,6 +51,9 @@ internal sealed interface ProfileGroupLastMessageUiState {
  * a disappearing deadline, it waits that deadline out and reads again, so an open profile stops
  * offering a message the conversation has already hidden.
  *
+ * [loaded] is an answer the open conversation already holds. It shows from the first frame while the first read
+ * confirms or replaces it, and is dropped at once when its message changes, is removed or reaches its deadline.
+ *
  * [canApply] is the sheet's presentation-owner check; every write to [state] goes through it, so a
  * late answer can never land on the next profile presentation.
  */
@@ -57,9 +61,14 @@ internal class ProfileGroupLastMessageController(
     private val find: suspend (ProfileGroupContext, Long) -> ProfileGroupLastMessageResult,
     private val canApply: () -> Boolean,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    loaded: ProfileGroupLastMessageResult.Found? = null,
 ) {
-    var state by mutableStateOf<ProfileGroupLastMessageUiState>(ProfileGroupLastMessageUiState.Loading)
+    var state by mutableStateOf(loaded?.toUiState() ?: ProfileGroupLastMessageUiState.Loading)
         private set
+
+    /** The loaded answer while it is shown and no read has confirmed it yet. */
+    private var unconfirmed = loaded
+    private var unconfirmedExpiry: Job? = null
 
     private var generation = 0L
     private var job: Job? = null
@@ -74,7 +83,18 @@ internal class ProfileGroupLastMessageController(
     ) {
         this.scope = scope
         this.context = context
-        launchRead()
+        val shown = unconfirmed
+        launchRead(keepUnconfirmed = shown != null)
+        shown?.expiresAtMillis?.let { deadline ->
+            unconfirmedExpiry =
+                scope.launch {
+                    delay((deadline - nowMillis()).coerceAtLeast(0L))
+                    if (unconfirmed === shown) {
+                        unconfirmed = null
+                        state = ProfileGroupLastMessageUiState.Loading
+                    }
+                }
+        }
     }
 
     /** Re-attempts the last read after [ProfileGroupLastMessageUiState.Unavailable]. */
@@ -86,15 +106,20 @@ internal class ProfileGroupLastMessageController(
     fun refreshIfShownAffected(affectedMessageIdHexes: Collection<String>) {
         when (val current = state) {
             is ProfileGroupLastMessageUiState.Found -> {
-                if (affectedMessageIdHexes.any { it.equals(current.messageIdHex, ignoreCase = true) }) launchRead()
-            }
-            ProfileGroupLastMessageUiState.Loading -> {
-                if (job?.isActive == true) {
-                    affectedMessageIdHexes.mapTo(affectedDuringRead) { it.lowercase(Locale.ROOT) }
+                if (affectedMessageIdHexes.any { it.equals(current.messageIdHex, ignoreCase = true) }) {
+                    launchRead()
+                } else if (unconfirmed != null) {
+                    rememberAffected(affectedMessageIdHexes)
                 }
             }
+            ProfileGroupLastMessageUiState.Loading -> rememberAffected(affectedMessageIdHexes)
             ProfileGroupLastMessageUiState.Exhausted, ProfileGroupLastMessageUiState.Unavailable -> Unit
         }
+    }
+
+    /** Keeps changes that arrive while a read is running, so its answer can be checked against them. */
+    private fun rememberAffected(messageIdHexes: Collection<String>) {
+        if (job?.isActive == true) messageIdHexes.mapTo(affectedDuringRead) { it.lowercase(Locale.ROOT) }
     }
 
     /** Cancels the read and makes any answer still in flight inapplicable. */
@@ -102,17 +127,22 @@ internal class ProfileGroupLastMessageController(
         generation++
         job?.cancel()
         job = null
+        unconfirmedExpiry?.cancel()
         affectedDuringRead.clear()
         scope = null
         context = null
     }
 
-    /** Replaces any pending read and discards invalidations collected for that attempt. */
-    private fun launchRead() {
+    /**
+     * Replaces any pending read and discards invalidations collected for that attempt. Only the first read may
+     * leave the loaded answer on screen.
+     */
+    private fun launchRead(keepUnconfirmed: Boolean = false) {
         val attempt = ++generation
         job?.cancel()
+        unconfirmedExpiry?.cancel()
         affectedDuringRead.clear()
-        state = ProfileGroupLastMessageUiState.Loading
+        if (!keepUnconfirmed) show(ProfileGroupLastMessageUiState.Loading)
         val scope = scope ?: return
         val context = context ?: return
         job = scope.launch { read(context, attempt) }
@@ -136,7 +166,7 @@ internal class ProfileGroupLastMessageController(
                 if (deadline != null && deadline <= nowMillis()) {
                     delay(MIN_EXPIRY_WAIT_MILLIS)
                 } else {
-                    state = result.toUiState()
+                    show(result.toUiState())
                     if (deadline == null) return
                     // Hide the answer at its deadline while the next local read runs.
                     delay((deadline - nowMillis()).coerceAtLeast(MIN_EXPIRY_WAIT_MILLIS))
@@ -146,8 +176,14 @@ internal class ProfileGroupLastMessageController(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            if (isCurrent(attempt)) state = ProfileGroupLastMessageUiState.Unavailable
+            if (isCurrent(attempt)) show(ProfileGroupLastMessageUiState.Unavailable)
         }
+    }
+
+    /** Shows what a read found, or that one is running, in place of any loaded answer. */
+    private fun show(next: ProfileGroupLastMessageUiState) {
+        unconfirmed = null
+        state = next
     }
 
     /** Requires both the current read generation and the original sheet owner. */
@@ -179,6 +215,7 @@ internal fun rememberProfileGroupLastMessageController(
             ProfileGroupLastMessageController(
                 find = find,
                 canApply = { currentCanApply() },
+                loaded = context?.let(appState::loadedLatestGroupMemberMessage),
             )
         }
     DisposableEffect(controller) { onDispose { controller.close() } }

@@ -34,6 +34,15 @@
         "test_ids": [
           "GRP-057"
         ]
+      },
+      {
+        "surface": "ChatEncryptionFooterSlot",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+        "anchor": "fun ChatEncryptionFooterSlot(",
+        "test_ids": [
+          "GRP-073",
+          "GRP-057"
+        ]
       }
     ],
     "source_coverage": [

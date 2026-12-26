@@ -220,10 +220,7 @@ private fun NewMessageAccountScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val myNpub = activeHex?.let(appState::npubForDisplay)
     val myQrContent = myNpub?.let { ProfileLink.parse(it)?.qrUri }
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
+    val candidates = rememberRecipientCandidates(appState, activeHex)
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val lookup =
         rememberRecipientLookup(query, appState) { stage ->

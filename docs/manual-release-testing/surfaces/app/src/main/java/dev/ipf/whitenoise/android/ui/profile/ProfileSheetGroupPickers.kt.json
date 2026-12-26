@@ -191,6 +191,14 @@
           "ACC-008",
           "GRP-034"
         ]
+      },
+      {
+        "surface": "Accents ignored in group name search",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
+        "anchor": "matchesName(",
+        "test_ids": [
+          "PRO-023"
+        ]
       }
     ]
   }

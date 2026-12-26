@@ -1,0 +1,171 @@
+package dev.ipf.whitenoise.android.ui.group
+
+import android.content.Context
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.AccountDevicesActivationFfi
+import dev.ipf.marmotkit.AccountDevicesReadinessFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountDevicesReadinessTestController
+import dev.ipf.whitenoise.android.state.groupConversationSnapshotFixture
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.conversation.ConversationWindowVisibleEffect
+import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+/** Group Info opens with what the chat already knows, and nothing on it moves when a fresh answer arrives (#6403). */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "en-rUS-w360dp-h800dp-mdpi")
+class GroupDetailsFirstFrameTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val enabled = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ALREADY_ENABLED, null, emptyList())
+
+    /** The linked-devices line comes from the answer read while the chat was open, not from this visit's read. */
+    @Test fun linkedDevicesLineShowsWhileThisVisitsReadIsStillRunning() {
+        var reads = 0
+        val controller = overviewController { if (++reads == 1) enabled else awaitCancellation() }
+        compose.runOnIdle { controller.accountDevices.readAhead() }
+        compose.waitUntil { controller.accountDevices.lastAnswer != null }
+        // A change since that read means the page asks again and must not act on the remembered answer.
+        compose.runOnIdle { controller.accountDevicesGroupRevision++ }
+
+        compose.setUiOtherContent {
+            GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
+        }
+        compose.waitUntil { reads == 2 }
+
+        compose.onNodeWithText(context.getString(R.string.group_account_devices_enabled)).assertExists()
+        assertNull(controller.accountDevices.currentReadiness)
+    }
+
+    /** Before MDK answers, only the height of the encryption line is there: no text, tag or description. */
+    @Test fun encryptionLineKeepsItsPlaceAndClaimsNothingUntilItIsRead() {
+        val controller = overviewController { enabled }
+        var status by mutableStateOf<ChatEncryptionStatus?>(null)
+        compose.setUiOtherContent {
+            Column(Modifier.testTag("slot")) { ChatEncryptionFooterSlot(status, controller) }
+        }
+        val title = context.getString(R.string.chat_encryption_quantum_safe_title)
+        val reserved = slotHeight()
+        assertTrue(reserved > 0)
+        // The merged tree is what TalkBack reads and UI Automator finds.
+        compose.onNodeWithText(title).assertDoesNotExist()
+        compose.onNodeWithTag(CHAT_ENCRYPTION_STATUS_TAG).assertDoesNotExist()
+
+        compose.runOnIdle { status = ChatEncryptionStatus.QUANTUM_SAFE }
+
+        compose.onNodeWithText(title).assertExists()
+        assertEquals(reserved, slotHeight())
+    }
+
+    /** A chat that can never show the line reserves nothing for it. */
+    @Test fun aLeavingChatReservesNoEncryptionLine() {
+        val controller = overviewController { enabled }
+        controller.applyGroupStateForTest(controller.group.copy(leaveRequestPending = true))
+        compose.setUiOtherContent {
+            Column(Modifier.testTag("slot")) { ChatEncryptionFooterSlot(null, controller) }
+        }
+        assertEquals(0, slotHeight())
+    }
+
+    /** Opening a chat reads ahead once it is on screen, and new messages do not read again. */
+    @Test fun anOpenChatReadsAheadOnceHoweverManyMessagesArrive() {
+        var reads = 0
+        val controller =
+            accountDevicesReadinessTestController(Dispatchers.Unconfined) {
+                reads++
+                enabled
+            }
+        var revealed by mutableStateOf(false)
+        var newest by mutableStateOf("first")
+        controller.membersVerified = true
+        controller.markAuthoritativeTimelinePublishedForTest()
+        compose.setUiOtherContent {
+            ConversationWindowVisibleEffect(
+                controller = controller,
+                transcriptReadyToReveal = revealed,
+                routeTransitionInProgress = false,
+                transcriptRoutedAway = false,
+                newestPresentationId = newest,
+            )
+        }
+        compose.waitForIdle()
+        assertEquals(0, reads)
+
+        compose.runOnIdle { revealed = true }
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        compose.waitUntil(5_000) {
+            Snapshot.sendApplyNotifications()
+            ShadowLooper.idleMainLooper()
+            reads == 1
+        }
+        repeat(3) { index ->
+            compose.runOnIdle {
+                newest = "message $index"
+                controller.accountDevicesGroupRevision++
+            }
+            compose.waitForIdle()
+        }
+        assertEquals(1, reads)
+        compose.runOnIdle { controller.onCleared() }
+    }
+
+    private fun slotHeight(): Int =
+        compose
+            .onNodeWithTag("slot")
+            .fetchSemanticsNode()
+            .size.height
+
+    /** An open group chat of this account whose linked-device answers come from [readiness]. */
+    private fun overviewController(readiness: suspend () -> AccountDevicesReadinessFfi): ConversationController {
+        val self = ConversationTimelineTestIds.ACCOUNT_ID
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val snapshot = groupConversationSnapshotFixture("Weekend hikers", admin = false)
+        val state =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore(UiOtherFixtures.NoDrafts),
+                accountIdHexResolver = { self },
+                accounts = listOf(UiOtherFixtures.account(account, self)),
+                activeAccountRef = account,
+                profileReader = { null },
+                initialMarmotRuntime = overviewRuntime(self, readiness) { snapshot.details.mlsState },
+                marmotIoDispatcher = Dispatchers.Unconfined,
+            )
+        val member = AppGroupMemberRecordFfi(memberIdHex = self, account = account, local = true)
+        return ConversationController(
+            state,
+            snapshot.details.group,
+            GroupMemberSnapshot(listOf(member)),
+            initialIsDm = false,
+            groupSnapshotReader = { _, _ -> snapshot },
+        ).apply { membersVerified = true }
+    }
+}

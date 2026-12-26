@@ -18,6 +18,14 @@
         "test_ids": [
           "PRO-016"
         ]
+      },
+      {
+        "surface": "ProfileLastMessageStatusRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "fun ProfileLastMessageStatusRow(",
+        "test_ids": [
+          "PRO-016"
+        ]
       }
     ],
     "settings_controls": [
@@ -83,6 +91,16 @@
         "anchor": "R.string.profile_last_message_description",
         "test_ids": [
           "PRO-016"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Last message row keeps its height",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileGroupLastMessageRow.kt",
+        "anchor": "FOUND_ROW_SUPPORTING_LINES",
+        "test_ids": [
+          "PRO-023"
         ]
       }
     ]

@@ -32,3 +32,15 @@ internal fun resolvedRecipientResolution(
         resolvedHex,
     )
 }
+
+/** Whether an admin alone in a loaded group can still invite the first other member from the empty state. */
+internal fun canInviteFromEmptyGroup(
+    isSelfMember: Boolean,
+    isSelfAdmin: Boolean,
+    membersLoaded: Boolean,
+    memberCount: Int,
+): Boolean =
+    isSelfMember &&
+        isSelfAdmin &&
+        membersLoaded &&
+        memberCount == 1

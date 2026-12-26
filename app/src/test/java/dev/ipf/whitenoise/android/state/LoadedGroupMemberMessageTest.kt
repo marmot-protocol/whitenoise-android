@@ -1,0 +1,141 @@
+package dev.ipf.whitenoise.android.state
+
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.ACCOUNT_REF
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.GROUP_ID
+import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds.SENDER_ID
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * A profile opened from a chat may show the person's newest message on its first frame only from what that chat has
+ * loaded, and never one the chat itself would not show (#6403).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class LoadedGroupMemberMessageTest {
+    private val older = hydratedRecord(hexId(1), 10uL, "older", SENDER_ID)
+    private val newest = hydratedRecord(hexId(2), 20uL, "newest", SENDER_ID)
+    private val someoneElses = hydratedRecord(hexId(3), 30uL, "not theirs", "ee".repeat(32))
+
+    /** The newest message of this person wins over an older one and over a newer one from someone else. */
+    @Test
+    fun answersWithThePersonsNewestLoadedMessage() =
+        withOpenChat(listOf(older, newest, someoneElses)) {
+            assertEquals(newest.messageIdHex, loadedMessageId())
+        }
+
+    /** A deletion this device just made hides the message before MDK reports it back. */
+    @Test
+    fun aMessageBeingDeletedIsNotOffered() =
+        withOpenChat {
+            deletedMessageIds = setOf(newest.messageIdHex)
+            assertEquals(older.messageIdHex, loadedMessageId())
+        }
+
+    /** A message its sender deleted stays out even while its row is still loaded. */
+    @Test
+    fun aDeletedMessageIsNotOffered() =
+        withOpenChat(listOf(older, newest.copy(deleted = true))) {
+            assertEquals(older.messageIdHex, loadedMessageId())
+        }
+
+    /** "Delete for me" applies to the profile as well. */
+    @Test
+    fun aHiddenMessageIsNotOffered() =
+        withOpenChat {
+            assertTrue(appState.hideMessageForMe(ACCOUNT_REF, GROUP_ID, newest.messageIdHex))
+            assertEquals(older.messageIdHex, loadedMessageId())
+        }
+
+    /** A disappearing message is offered until its deadline and never after it. */
+    @Test
+    fun anExpiredMessageIsNotOffered() {
+        val deadlineSeconds = System.currentTimeMillis() / 1_000L + 3_600L
+        val expiring =
+            newest.copy(direction = "sent", retentionSeconds = 60uL, retentionExpiresAt = deadlineSeconds.toULong())
+        withOpenChat(listOf(older, expiring)) {
+            assertEquals(expiring.messageIdHex, loadedMessageId(nowMillis = deadlineSeconds * 1_000L - 1L))
+            assertEquals(older.messageIdHex, loadedMessageId(nowMillis = deadlineSeconds * 1_000L))
+        }
+    }
+
+    /** Nothing from a blocked person is offered, nor from anyone while the block list is unknown. */
+    @Test
+    fun aBlockedPersonsMessageIsNotOffered() =
+        withOpenChat {
+            appState.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(2uL, listOf(BlockedUserFfi(SENDER_ID, isPrivate = false, createdAtMs = 1L))),
+                ACCOUNT_REF,
+            )
+            assertNull(loadedMessageId())
+            appState.runtimeMirrors.blocks.stop()
+            assertNull(loadedMessageId())
+        }
+
+    /** A chat this account left or was removed from offers nothing. */
+    @Test
+    fun aChatThisAccountLeftOffersNothing() =
+        listOf(SelfMembershipFfi.LEFT, SelfMembershipFfi.REMOVED).forEach { membership ->
+            withOpenChat {
+                applyGroupStateForTest(group.copy(selfMembership = membership))
+                assertNull(membership.name, loadedMessageId())
+            }
+        }
+
+    /** Reading older history can leave newer messages unloaded, so the newest one here proves nothing. */
+    @Test
+    fun aChatScrolledAwayFromItsNewestMessagesOffersNothing() =
+        withOpenChat {
+            hasMoreAfter = true
+            assertNull(loadedMessageId())
+        }
+
+    /** Messages of a replaced runtime, another account or a chat that is not open are never offered. */
+    @Test
+    fun onlyTheOpenChatOfThisAccountAndRuntimeAnswers() =
+        withOpenChat {
+            assertNull(loadedMessageId(context = CONTEXT.copy(accountRef = "another-account")))
+            assertNull(loadedMessageId(context = CONTEXT.copy(groupIdHex = "dd".repeat(32))))
+            replaceConversationTestRuntimeOwner(appState)
+            assertNull(loadedMessageId())
+        }
+
+    /** Opens a chat with [seed] loaded, an empty block list and this account as a member. */
+    private fun withOpenChat(
+        seed: List<TimelineMessageRecordFfi> = listOf(older, newest),
+        exercise: suspend ConversationController.() -> Unit,
+    ) = runBlocking {
+        withSeededController(seed) { controller ->
+            val blocks = controller.appState.runtimeMirrors.blocks
+            blocks.install(BlockListSnapshotFfi(1uL, emptyList()), ACCOUNT_REF)
+            controller.appState.attachConversationController(controller)
+            controller.markAuthoritativeTimelinePublishedForTest()
+            try {
+                assertTrue(controller.isSelfMember)
+                controller.exercise()
+            } finally {
+                blocks.stop()
+            }
+        }
+    }
+
+    /** The message a profile opened from this chat would show on its first frame, or null for none. */
+    private fun ConversationController.loadedMessageId(
+        context: ProfileGroupContext = CONTEXT,
+        nowMillis: Long = System.currentTimeMillis(),
+    ): String? = appState.loadedLatestGroupMemberMessage(context, nowMillis)?.messageIdHex
+
+    private companion object {
+        val CONTEXT = ProfileGroupContext(ACCOUNT_REF, GROUP_ID, SENDER_ID)
+    }
+}

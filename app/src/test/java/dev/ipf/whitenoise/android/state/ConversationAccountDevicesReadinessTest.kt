@@ -7,6 +7,7 @@ import dev.ipf.marmotkit.AccountDevicesBlockFfi
 import dev.ipf.marmotkit.AccountDevicesBlockerFfi
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.MarmotInterface
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -172,6 +174,95 @@ class ConversationAccountDevicesReadinessTest {
                 assertNull(controller.accountDevices.lastAnswer)
                 visit(controller)
                 assertEquals(eligibleReadiness, controller.accountDevices.lastAnswer?.readiness)
+            }
+        }
+
+    /** An opened group reads once ahead of Group Info, however often its messages change afterwards. */
+    @Test
+    fun anOpenedGroupReadsAheadOnlyOnce() =
+        runTest {
+            var calls = 0
+            withReadinessController(
+                read = {
+                    calls++
+                    eligibleReadiness
+                },
+            ) { controller ->
+                controller.membersVerified = true
+                repeat(3) {
+                    controller.accountDevices.readAhead()
+                    flushReadiness()
+                }
+                controller.accountDevicesGroupRevision++
+                controller.accountDevices.readAhead()
+                flushReadiness()
+                assertEquals(1, calls)
+                assertEquals(eligibleReadiness, controller.accountDevices.lastAnswer?.readiness)
+                // The group moved on, so the remembered answer is no longer enough for the toggle.
+                assertNull(controller.accountDevices.currentReadiness)
+            }
+        }
+
+    /** A screen that asked first already has the read, so reading ahead adds none. */
+    @Test
+    fun readingAheadAddsNothingAfterAScreenAsked() =
+        runTest {
+            var calls = 0
+            val reply = CompletableDeferred<AccountDevicesReadinessFfi>()
+            withReadinessController(
+                read = {
+                    calls++
+                    reply.await()
+                },
+            ) { controller ->
+                visit(controller)
+                controller.accountDevices.readAhead()
+                flushReadiness()
+                reply.complete(eligibleReadiness)
+                flushReadiness()
+                assertEquals(1, calls)
+            }
+        }
+
+    /** Reading ahead waits for the verified member list, whose arrival would otherwise need a second read. */
+    @Test
+    fun readingAheadWaitsForTheVerifiedMembers() =
+        runTest {
+            var calls = 0
+            withReadinessController(
+                read = {
+                    calls++
+                    eligibleReadiness
+                },
+            ) { controller ->
+                controller.membersVerified = false
+                controller.accountDevices.readAhead()
+                flushReadiness()
+                assertEquals(0, calls)
+                controller.membersVerified = true
+                flushReadiness()
+                assertEquals(1, calls)
+            }
+        }
+
+    /** A direct chat shows no linked-device line, so it reads nothing. */
+    @Test
+    fun aDirectChatDoesNotReadAhead() =
+        runTest {
+            var calls = 0
+            withReadinessController(
+                read = {
+                    calls++
+                    eligibleReadiness
+                },
+            ) { controller ->
+                val peer = AppGroupMemberRecordFfi(memberIdHex = "b".repeat(64), account = null, local = false)
+                controller.members += peer
+                controller.group = controller.group.copy(name = "")
+                assertTrue(controller.isDm)
+                controller.accountDevices.readAhead()
+                flushReadiness()
+                assertEquals(0, calls)
             }
         }
 

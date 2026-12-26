@@ -7,9 +7,12 @@ import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.AccountDevicesReadinessFfi
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.GroupManagementStateFfi
+import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** The account, group, runtime and role a readiness answer was given to. Another owner never sees that answer. */
@@ -46,6 +49,7 @@ internal class ConversationAccountDevices(
     private var settled by mutableStateOf<AccountDevicesAnswer?>(null)
     private val requested = MutableStateFlow<AccountDevicesReadRevision?>(null)
     private var reader: Job? = null
+    private var readAheadStarted = false
 
     /** Identifies the answer the visible screen needs now, or null while this conversation may not read one. */
     val revision: AccountDevicesReadRevision?
@@ -88,6 +92,19 @@ internal class ConversationAccountDevices(
     fun request(wanted: AccountDevicesReadRevision) {
         requested.value = wanted
         if (reader == null) reader = controller.controllerScope.launch { serveRequests() }
+    }
+
+    /**
+     * Reads the answer once per opened group chat, as soon as its members are known, so Group Info shows linked
+     * devices on its first frame. Later calls do nothing, and a screen that asked first makes this read needless.
+     */
+    fun readAhead() {
+        if (readAheadStarted || !linkedDevicesAvailable()) return
+        readAheadStarted = true
+        controller.controllerScope.launch {
+            val wanted = snapshotFlow { revision?.takeIf { it.membersVerified } }.filterNotNull().first()
+            if (!controller.isDm && settled == null && requested.value == null) request(wanted)
+        }
     }
 
     /** Reads one request at a time. A change of owner clears the answer and cancels the old owner's read. */

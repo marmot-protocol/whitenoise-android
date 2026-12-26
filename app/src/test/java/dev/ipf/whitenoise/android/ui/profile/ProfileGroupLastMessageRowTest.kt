@@ -3,7 +3,11 @@ package dev.ipf.whitenoise.android.ui.profile
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -25,6 +29,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
 import java.util.Locale
 
@@ -115,6 +121,34 @@ class ProfileGroupLastMessageRowTest {
 
         assertEquals(1, retries)
     }
+
+    /** The rows below must not move when the answer replaces the loading text (#6403). */
+    @Test
+    @Config(qualifiers = "w360dp-h780dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyRowIsEquallyTall() {
+        var state by mutableStateOf<ProfileGroupLastMessageUiState>(ProfileGroupLastMessageUiState.Loading)
+        composeRule.setUiOtherContent {
+            Box(Modifier.width(360.dp).testTag("row")) {
+                ProfileGroupLastMessageRow(state = state, onOpen = {}, onRetry = {})
+            }
+        }
+        val loading = rowHeight()
+        composeRule.runOnIdle {
+            state = ProfileGroupLastMessageUiState.Found(MESSAGE_ID, "See you at eight", TIMELINE_AT_SECONDS)
+        }
+        assertEquals(loading, rowHeight())
+        composeRule.runOnIdle { state = ProfileGroupLastMessageUiState.Exhausted }
+        assertEquals(loading, rowHeight())
+        composeRule.runOnIdle { state = ProfileGroupLastMessageUiState.Unavailable }
+        assertEquals(loading, rowHeight())
+    }
+
+    private fun rowHeight(): Int =
+        composeRule
+            .onNodeWithTag("row")
+            .fetchSemanticsNode()
+            .size.height
 
     private fun setRow(
         state: ProfileGroupLastMessageUiState,

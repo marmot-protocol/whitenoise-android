@@ -76,6 +76,14 @@
         "test_ids": [
           "CON-033"
         ]
+      },
+      {
+        "surface": "Linked devices read ahead once per opened chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/ConversationForegroundPresentation.kt",
+        "anchor": "controller.accountDevices.readAhead()",
+        "test_ids": [
+          "GRP-073"
+        ]
       }
     ]
   },

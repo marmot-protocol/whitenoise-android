@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.group
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,9 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AppGroupMlsStateFfi
@@ -226,6 +229,24 @@ internal fun ChatEncryptionStatusSection(
                     },
                 )
             }
+        }
+    }
+}
+
+/**
+ * The line below the chat controls. Until MDK answers for this visit, and when the chat turns out not to be
+ * quantum-safe, only its height is kept: nothing is drawn or read aloud, and nothing moves when the answer arrives.
+ */
+@Composable
+internal fun ChatEncryptionFooterSlot(
+    status: ChatEncryptionStatus?,
+    controller: ConversationController,
+) {
+    if (status == ChatEncryptionStatus.QUANTUM_SAFE) {
+        ChatEncryptionStatusSection(status)
+    } else if (status == null && isEligibleForActiveEncryptionStatus(controller.group, controller.isSelfMember)) {
+        Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
+            QuantumSafeChatFooter(ChatEncryptionStatus.QUANTUM_SAFE, Modifier)
         }
     }
 }
