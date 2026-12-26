@@ -16,6 +16,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -59,6 +60,9 @@ class VoiceTranscriptionDictationButtonTest {
 
     private val speech = HeldSpeechLookup(ApplicationProvider.getApplicationContext())
     private var dictating by mutableStateOf(true)
+
+    /** How many of the message's recordings, counted from the last, still download. */
+    private var downloading by mutableStateOf(0)
     private val scope = VoiceTranscriptionScope(ReceivedVoiceTranscripts { dictating }, "alice", automatic = true)
     private val toggle = AudioTranscriptionToggleState(MESSAGE)
 
@@ -172,6 +176,51 @@ class VoiceTranscriptionDictationButtonTest {
         assertTrue("the button appeared", frames > 0)
     }
 
+    /**
+     * While its recording still downloads, a note waits for dictation too, so the button is off and has nothing to
+     * offer yet. Once the recording is there, a tap starts it.
+     */
+    @Test
+    fun theButtonIsOffWhileTheRecordingDownloads() {
+        downloading = 1
+        show()
+        button().assertIsOff().assertIsNotEnabled()
+
+        finishDownloads()
+        button().assertIsOff().assertIsEnabled()
+        assertEquals("dictation holds the automatic attempt back", 0, speech.recognitions.get())
+
+        button().performClick()
+        awaitRecognitions(1)
+        button().assertIsOn()
+    }
+
+    /** Without dictation nothing but the download is left to wait for, so the button stays on as before. */
+    @Test
+    fun theButtonIsOnWhileARecordingDownloadsWithoutDictation() {
+        downloading = 1
+        show()
+        dictate(false)
+        button().assertIsOn()
+
+        dictate(true)
+        button().assertIsOff()
+    }
+
+    /** A tap while the message's second recording downloads asks for it, so it starts as soon as it is there. */
+    @Test
+    fun aTapAsksForARecordingThatStillDownloads() {
+        scope.storeResult(recording(0), AudioTranscriptUi(AudioTranscriptPhase.COMPLETE, FINISHED))
+        downloading = 1
+        show(recordings = 2)
+
+        button().assertIsOff().performClick().assertIsOn()
+        composeRule.onNodeWithText(FINISHED).assertExists()
+        finishDownloads()
+        awaitRecognitions(1)
+        assertTrue("dictation is still active", dictating)
+    }
+
     /** A screen reader hears a switch that is off while a tap would start it, and on with progress once it runs. */
     @Test
     fun screenReadersHearWhatATapDoes() {
@@ -198,7 +247,7 @@ class VoiceTranscriptionDictationButtonTest {
     /** The attachment key of one recording of the message. */
     private fun recording(index: Int) = voicePlaybackKey(MESSAGE, index, 1uL)
 
-    /** Shows the message's recordings with the one button they share. */
+    /** Shows the message's recordings with the one button they share. A downloading one has no file yet. */
     private fun show(recordings: Int = 1) {
         val files = List(recordings, ::audio)
         composeRule.setContent {
@@ -206,7 +255,8 @@ class VoiceTranscriptionDictationButtonTest {
                 CompositionLocalProvider(LocalVoiceTranscription provides scope, LocalContext provides speech) {
                     Column {
                         files.forEachIndexed { index, file ->
-                            ReceivedAudioTranscription(file, recording(index), toggle)
+                            val downloaded = index < files.size - downloading
+                            ReceivedAudioTranscription(file.takeIf { downloaded }, recording(index), toggle)
                         }
                         AudioTranscriptionToggle(toggle)
                     }
@@ -227,6 +277,12 @@ class VoiceTranscriptionDictationButtonTest {
     /** Starts or ends the person's dictation, and lets the waiting rows hear about it. */
     private fun dictate(active: Boolean) {
         composeRule.runOnIdle { dictating = active }
+        settle()
+    }
+
+    /** Every recording arrives, and the rows get the time to start what must not start. */
+    private fun finishDownloads() {
+        composeRule.runOnIdle { downloading = 0 }
         settle()
     }
 

@@ -218,8 +218,8 @@ internal fun rememberReceivedAudioTranscription(
  * it scrolls back; asking for the transcript, Retry or a new audio copy clears the failure and starts one attempt.
  * A new copy does so only while the row stays on screen, since a returning row does not know which copy failed.
  * An automatic failure stays quiet and a requested one shows guidance. An automatic attempt waits for in-app
- * dictation to end with the disc off, so a tap requests it at once. One the provider was too busy for is not cached,
- * so the row tries again when it returns.
+ * dictation to end with the disc off, also while its recording still downloads, so a tap requests it at once. One the
+ * provider was too busy for is not cached, so the row tries again when it returns.
  * Transcripts never enter the message store or composer. [file] is read when recognition starts, so a copy prepared
  * or retired for playback leaves a running recognition alone.
  */
@@ -251,8 +251,9 @@ internal fun ReceivedAudioTranscription(
 
     val hasAudioSource = hasTranscriptAudioSource(file, locallyAvailable)
     val ready = scope.active && (hasAudioSource || cached?.phase == AudioTranscriptPhase.COMPLETE)
-    LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically, pending) {
-        toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically) { scope.holdsBack(pending.state) }
+    LaunchedEffect(toggle, attachmentKey, ready, working, failedAutomatically, explicit, pending) {
+        val waiting = { scope.holdsBack(pending.state, downloading = !ready && !explicit) }
+        toggle.register(slotKey, attachmentKey, ready, working, failedAutomatically, waiting)
     }
     DisposableEffect(toggle) { onDispose { toggle.unregister(slotKey) } }
 
