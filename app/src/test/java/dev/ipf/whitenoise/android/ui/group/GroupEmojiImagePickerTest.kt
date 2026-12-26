@@ -80,6 +80,7 @@ class GroupEmojiImagePickerTest {
         }
     }
 
+    /** A third emoji shows the limit error, and removing a chosen emoji lets another take its place. */
     @Test fun thirdSelectionShowsLimitThenRemovalAllowsReplacement() {
         var applied: ImageUploadDraft? = null
         // Keyed by selection, not last-write-wins: a producer cancelled by a
@@ -137,6 +138,7 @@ class GroupEmojiImagePickerTest {
         composeRule.runOnIdle { assertEquals(listOf("😀", "🚀"), used) }
     }
 
+    /** An emoji the font cannot draw explains the failure and keeps Use emoji image disabled. */
     @Test fun unsupportedGlyphExplainsFailureAndKeepsApplyDisabled() {
         composeRule.setUiOtherContent {
             GroupEmojiImagePickerSheet(
@@ -195,6 +197,7 @@ class GroupEmojiImagePickerTest {
         composeRule.runOnIdle { assertEquals(1, dismissCalls) }
     }
 
+    /** While the image is being applied, selection, removal and dismissal are locked. */
     @Test fun inFlightApplyLocksSelectionRemovalActionsAndDismissal() {
         val applyInFlight = androidx.compose.runtime.mutableStateOf(false)
         var dismissCalls = 0
@@ -309,6 +312,7 @@ class GroupEmojiImagePickerTest {
         composeRule.onAllNodesWithText(emoji).onFirst().performClick()
     }
 
+    /** Waits until the preview image described as [description] is shown. */
     private fun awaitPreview(description: String) {
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching { composeRule.onNodeWithContentDescription(description).fetchSemanticsNode() }.isSuccess
