@@ -73,7 +73,25 @@ class PrivateKeyRemindersTest {
         assertFalse(reminders.shows(account(SIGNED_UP), hasConversations = true))
     }
 
-    /** Not now and a copy or export each retire the reminder, and it stays retired after a restart. */
+    /**
+     * A clipboard copy retires the reminder but records no saved copy, so a wipe still offers the backup step. A key
+     * file then records the saved copy, and a later copy never takes it back (#6379).
+     */
+    @Test
+    fun aClipboardCopyRetiresTheReminderButIsNoSavedCopy() {
+        val reminders = PrivateKeyReminders(preferences)
+        reminders.recordSignUp(SIGNED_UP)
+        reminders.markKeyCopied(SIGNED_UP)
+        assertEquals(PrivateKeyReminderStage.Copied, PrivateKeyReminders(preferences).stage(SIGNED_UP))
+        assertFalse(reminders.shows(account(SIGNED_UP), hasConversations = true))
+        assertTrue(reminders.noSavedCopyRecorded(account(SIGNED_UP)))
+        reminders.markKeySaved(SIGNED_UP)
+        reminders.markKeyCopied(SIGNED_UP)
+        assertEquals(PrivateKeyReminderStage.Saved, reminders.stage(SIGNED_UP))
+        assertFalse(reminders.noSavedCopyRecorded(account(SIGNED_UP)))
+    }
+
+    /** Not now and a saved key file each retire the reminder, and it stays retired after a restart. */
     @Test
     fun notNowAndSavingTheKeyRetireTheReminderForGood() {
         PrivateKeyReminders(preferences).apply {
