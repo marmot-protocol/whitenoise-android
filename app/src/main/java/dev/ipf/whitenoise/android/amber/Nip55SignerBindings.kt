@@ -63,15 +63,6 @@ internal object Nip55SignerBindings {
         return synchronized(lock) { resolveLocked(context, normalized)?.packageName }
     }
 
-    /** Whether a signer is saved for [accountPubkey] itself, not only inherited from the device-wide preference. */
-    fun hasOwnSignerBinding(
-        context: Context,
-        accountPubkey: String,
-    ): Boolean {
-        val normalized = normalizeAccountPubkey(accountPubkey) ?: return false
-        return synchronized(lock) { resolveLocked(context, normalized)?.fromLegacy == false }
-    }
-
     fun savedSignerCertificate(
         context: Context,
         accountPubkey: String,

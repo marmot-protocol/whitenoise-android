@@ -94,8 +94,8 @@ private suspend fun WhiteNoiseAppState.drainPushWakeCatchUpBeforeSync(): Boolean
 /**
  * Runs local migrations, voice-draft eviction resume, draft editor reconciliation, and external
  * signer re-registration concurrently, then joins all four before activating the account so
- * AppPhase.Ready never exposes unreconciled drafts and does not expose an external-signer account
- * until MDK has taken its signer or registering it has failed.
+ * AppPhase.Ready never exposes unreconciled drafts. External-signer restoration follows native startup and
+ * settles before the account opens.
  */
 internal suspend fun WhiteNoiseAppState.runStartupPreActivationPhases(refreshedAccounts: List<AccountSummaryFfi>) {
     coroutineScope {

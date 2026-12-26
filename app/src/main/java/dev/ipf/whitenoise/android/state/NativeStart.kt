@@ -16,7 +16,6 @@ import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
 import dev.ipf.whitenoise.android.ui.conversation.media.clearGiphyPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -35,10 +34,6 @@ internal class NativeStart {
     /** Whether chats opened before start may have left data in memory. A failed start keeps it for the next attempt. */
     @Volatile
     var chatsMayBeInMemory = false
-
-    /** Registers Amber callbacks beside start. MDK keeps each one at once, then waits for start's worker lock. */
-    @Volatile
-    var signerRegistration: Job? = null
 
     @Volatile
     var beganAtElapsedMs = 0L
@@ -75,6 +70,19 @@ internal class NativeStart {
  */
 internal val WhiteNoiseAppState.runtimeStarted: Boolean
     get() = phase == AppPhase.Ready && nativeStart.isFinished()
+
+/** Startup hid the ended account while an already accepted switch or a successor can still land. */
+internal val WhiteNoiseAppState.endedStartupChatsHidden: Boolean
+    get() =
+        (phase == AppPhase.Bootstrapping || phase is AppPhase.Failed) &&
+            nativeStart.chatsMayBeInMemory &&
+            !nativeStart.openedStoredChats &&
+            endedStartupAccount() != null
+
+private fun WhiteNoiseAppState.endedStartupAccount(): String? =
+    activeAccountRef?.takeIf { shown ->
+        accounts.none { it.label == shown && !it.signedOut }
+    }
 
 /**
  * Starts MDK and attaches notifications in one IO coroutine to minimize the no-replay window, without waiting for
@@ -173,7 +181,6 @@ internal suspend fun WhiteNoiseAppState.loadStartupAccounts(
     finishNativeStart: suspend () -> Unit,
 ): List<AccountSummaryFfi> {
     nativeStart.openedStoredChats = false
-    nativeStart.signerRegistration = null
     if (!nativeStart.isFinished()) {
         // Not reported as a failed startup: the read after start decides, and fails startup if it fails too.
         val stored =
@@ -191,16 +198,15 @@ internal suspend fun WhiteNoiseAppState.loadStartupAccounts(
 }
 
 /**
- * Whether the remembered account is signed in and set up, and every account's signer is known before start. MDK
- * restores remote-signer sessions inside start, so any account that may have one keeps the old order. So does an
- * account whose recorded wipe cannot finish now, because its error must not come before the result of start.
+ * Whether the remembered account is signed in and set up, and each linked account signs with a key on the
+ * device. External signers and unfinished recorded wipes require native start to finish before chats open.
  */
 private suspend fun WhiteNoiseAppState.storedChatsMayOpen(stored: List<AccountSummaryFfi>): Boolean {
     val remembered = stored.firstOrNull { it.label == activeAccountRef } ?: return false
     return remembered.isSignedInSigningAccount() &&
         accountSetup.eligible(remembered) &&
         !hasPendingWipedDrafts(remembered.label) &&
-        signsWithoutNativeStart(stored)
+        stored.all { it.unlinked || (it.localSigning && !it.externalSigning) }
 }
 
 /**
@@ -270,7 +276,7 @@ internal suspend fun WhiteNoiseAppState.awaitNativeStartBeforeWipe(accountRef: S
 /**
  * Reads the accounts again once native start returned, and leaves the shown account if start signed it out or removed
  * it. Returns whether it did. Opening what comes next has then run [awaitPostActivationWork] where that is needed.
- * This comes before any wait for the notification receiver or a signer app, so the chats do not stay open meanwhile.
+ * This comes before the notification receiver wait, so the chats do not stay open meanwhile.
  */
 internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
     refresh: suspend () -> List<AccountSummaryFfi>,
@@ -284,14 +290,16 @@ internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(
     } while (accountListLifetime.capture() != before + 1)
     nativeStart.openedStoredChats = false
     renewStartupUnreadRefresh()
-    // The selected account, when the list just read no longer has it signed in.
-    val endedAccountStillShown = {
-        activeAccountRef?.takeIf { shown -> accounts.none { it.label == shown && !it.signedOut } }
+    if (endedStartupAccount() != null) {
+        if (phase == AppPhase.Ready) {
+            leaveStartupChats(AppPhase.Bootstrapping)
+            // The original startup waiter may have expired while stored chats were usable.
+            launchMutation { bootstrap() }
+        }
+        // Let an existing choice land before startup picks a successor. Setup can open without selecting it.
+        accountSwitchHandoff.awaitPendingLanding()
     }
-    // Whatever the person already chose stays open, and startup must not choose another account. A chosen account
-    // replaces the shown one, but one that still needs setup opens without being selected.
-    if (endedAccountStillShown() != null) accountSwitchHandoff.awaitPendingLanding()
-    val ended = endedAccountStillShown() ?: return false
+    val ended = endedStartupAccount() ?: return false
     if (accountSetup.controller == null) {
         openStartupAccount(awaitPostActivationWork)
     } else {

@@ -28,9 +28,7 @@ import kotlinx.coroutines.withContext
  * bootstrap; that account's signing will later surface a typed error.
  *
  * MDK restores remote-signer (NIP-46) sessions itself during start. Those accounts are claimed first and never
- * get an Amber callback, because registering one would replace the restored remote signer. When stored chats open
- * beside native start, every external account is a known Amber one, and nothing here waits for that start: only
- * until MDK has taken each callback.
+ * get an Amber callback, because registering one would replace the restored remote signer.
  */
 internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
     val externalAccounts = accounts.filter { it.externalSigning && !it.unlinked }
@@ -39,58 +37,23 @@ internal suspend fun WhiteNoiseAppState.reregisterExternalSigners() {
         migrateLegacyAmberBindingsSafely(emptyList())
         return
     }
-    if (nativeStart.openedStoredChats) {
-        marmotOrNull()?.let(remoteSigners::retainRuntime)
-        registerAmberSignersBesideNativeStart(externalAccounts)
-        return
-    }
+    finishNativeStart()
     val remote = restoreRemoteSignerAccounts(externalAccounts)
-    registerAmberSigners(externalAccounts.filter { it.accountIdHex !in remote })
-}
-
-/**
- * Whether every account's signer is positively known before native start: it signs here, or this device saved Amber
- * for that account. The device-wide Amber preference of older installs identifies no account, and an account that
- * cannot sign may still have a remote pairing only MDK knows, so both wait for start.
- */
-internal suspend fun WhiteNoiseAppState.signsWithoutNativeStart(stored: List<AccountSummaryFfi>): Boolean =
-    withContext(Dispatchers.IO) {
-        stored.filterNot { it.unlinked }.all {
-            if (it.externalSigning) {
-                !isRememberedRemoteSignerAccount(it.accountIdHex) &&
-                    Nip55.hasOwnSignerBinding(appContext, it.accountIdHex) &&
-                    Nip55.savedSignerPackage(appContext, it.accountIdHex) in AMBER_PACKAGES
-            } else {
-                it.localSigning
-            }
-        }
-    }
-
-private val AMBER_PACKAGES = setOf(Nip55.AMBER_PACKAGE, Nip55.AMBER_DEBUG_PACKAGE)
-
-/**
- * Hands MDK the callback of every Amber account. One that fails is logged and does not stop the others. [onTaken]
- * gets each account ID once MDK has taken its callback, or once its registration ended without that.
- */
-internal suspend fun WhiteNoiseAppState.registerAmberSigners(
-    amberAccounts: List<AccountSummaryFfi>,
-    onTaken: (accountIdHex: String) -> Unit = {},
-) {
+    val amberAccounts = externalAccounts.filter { it.accountIdHex !in remote }
     migrateLegacyAmberBindingsSafely(amberAccounts.map(AccountSummaryFfi::accountIdHex))
     if (amberAccounts.isEmpty()) return
     coroutineScope {
         amberAccounts
             .map { account ->
                 async {
-                    val taken = { onTaken(account.accountIdHex) }
-                    val signer = KeyReadReportingSigner(amberSigner.buildSigner(account.accountIdHex), taken)
                     runCatchingCancellable {
-                        marmotIo { registerExternalSigner(account.label, signer) }
+                        marmotIo {
+                            registerExternalSigner(account.label, amberSigner.buildSigner(account.accountIdHex))
+                        }
                     }.onFailure {
                         val label = account.label.take(8)
                         appStateDebug(it) { "external signer re-register failed for $label: ${it.readableMessage()}" }
                     }
-                    taken()
                 }
             }.awaitAll()
     }

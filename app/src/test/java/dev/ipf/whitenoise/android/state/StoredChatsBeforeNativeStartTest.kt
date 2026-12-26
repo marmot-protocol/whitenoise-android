@@ -72,39 +72,26 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertNull(fixture.appState.activeAccountRef)
         }
 
-    /** The chats wait until MDK takes the Amber callback, not for the rest of its registration, which needs start. */
+    /** A recorded Amber binding on a second account still holds the remembered local account until native start. */
     @Test
-    fun anAmberAccountOpensOnceMdkHasItsSigner() {
-        val takeSigner = CountDownLatch(1)
-        val endRegistration = CountDownLatch(1)
+    fun anAmberAccountRegistersAfterNativeStart() =
         withHeldStart(
-            listOf(account(external = true)),
-            prepare = {
-                recordAmber()
-                it.onSignerRegistration = { signer ->
-                    takeSigner.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                    signer.publicKey()
-                    endRegistration.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                }
-            },
+            listOf(account(), account(OTHER, external = true)),
+            prepare = { recordAmber(OTHER) },
         ) { fixture, bootstrap ->
             assertStaysLoading(fixture)
-            takeSigner.countDown()
-            awaitPhase(fixture, AppPhase.Ready)
-            assertTrue(fixture.registeredExternalSigners.containsKey(SELF))
-            assertEquals("the registration still runs", 1L, endRegistration.count)
-            assertFalse(bootstrap.isCompleted)
-            endRegistration.countDown()
+            assertEquals(0, fixture.signerRegistrationCalls.get())
             fixture.allowRuntimeStart()
             bootstrap.await()
             assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+            assertTrue(fixture.registeredExternalSigners.containsKey(OTHER))
             assertEquals(1, fixture.signerRegistrationCalls.get())
         }
-    }
 
-    /** A signer MDK refuses must not keep the stored chats closed. */
+    /** An Amber registration failure after startup still allows the account's stored chats to open. */
     @Test
-    fun anAmberAccountOpensWhenItsRegistrationFails() =
+    fun anAmberAccountOpensWhenItsPostStartRegistrationFails() =
         withHeldStart(
             listOf(account(external = true)),
             prepare = {
@@ -112,11 +99,13 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
                 it.onSignerRegistration = { error("synthetic registration failure") }
             },
         ) { fixture, bootstrap ->
-            awaitPhase(fixture, AppPhase.Ready)
-            assertFalse(bootstrap.isCompleted)
+            assertStaysLoading(fixture)
+            assertEquals(0, fixture.signerRegistrationCalls.get())
             fixture.allowRuntimeStart()
             bootstrap.await()
             assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+            assertEquals(1, fixture.signerRegistrationCalls.get())
         }
 
     /** MDK restores a remote signer inside native start, even for an account that also has an Amber on record. */
@@ -182,6 +171,74 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertFalse(SELF in memory)
         }
 
+    @Test
+    fun anEndedAccountStopsShowingWhileStartupLoadsItsSuccessor() {
+        val reading = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { it.signOut(SELF) },
+            onRows = {
+                if (it == OTHER) {
+                    reading.countDown()
+                    resume.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.allowRuntimeStart()
+            try {
+                awaitMeanwhile("the successor's chat read is held") { reading.count == 0L }
+                assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
+            } finally {
+                resume.countDown()
+            }
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+        }
+    }
+
+    @Test
+    fun anEndedAccountGetsAnActionableTimeoutAfterTheOriginalStartupDeadline() {
+        val reading = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { it.signOut(SELF) },
+            prepare = { it.bootstrapActionableTimeoutMillis = TIMEOUT_MS },
+            onRows = {
+                if (it == OTHER) {
+                    reading.countDown()
+                    resume.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertFalse(fixture.appState.bootstrapCompleted)
+            fixture.bootstrapActionableTimeoutMillis = 1L
+            fixture.allowRuntimeStart()
+            try {
+                fixture.runWithMainLooperPumping {
+                    awaitMeanwhile("the successor is still loading") { reading.count == 0L }
+                    awaitMeanwhile("loading the successor gets an actionable timeout") {
+                        fixture.appState.phase is AppPhase.Failed
+                    }
+                }
+            } finally {
+                resume.countDown()
+            }
+            fixture.runWithMainLooperPumping {
+                awaitMeanwhile("the same startup attempt completes") { fixture.appState.bootstrapCompleted }
+            }
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(OTHER, fixture.appState.activeAccountRef)
+            assertEquals(1, fixture.runtimeStartCalls.get())
+        }
+    }
+
     /** The account is left, and what its chats had loaded is gone, however long the notification receiver takes. */
     @Test
     fun anAccountSignedOutDuringNativeStartLeavesNothingInMemory() =
@@ -203,29 +260,21 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
         }
 
-    /** Amber may never answer, and its registration ends only after start. */
+    /** A remembered Amber account that native startup signs out never opens its stored chats. */
     @Test
-    fun anAccountSignedOutDuringNativeStartIsLeftWhileAmberIsSilent() {
-        val endRegistration = CountDownLatch(1)
+    fun anAmberAccountSignedOutDuringNativeStartStaysClosed() =
         withHeldStart(
             listOf(account(external = true)),
             onRuntimeStart = { it.signOut(SELF) },
-            prepare = {
-                recordAmber()
-                it.onSignerRegistration = { signer ->
-                    signer.publicKey()
-                    endRegistration.await(2 * TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                }
-            },
+            prepare = { recordAmber() },
         ) { fixture, bootstrap ->
-            awaitPhase(fixture, AppPhase.Ready)
+            assertStaysLoading(fixture)
+            assertEquals(0, fixture.signerRegistrationCalls.get())
             fixture.allowRuntimeStart()
-            awaitMeanwhile("the account is left before Amber answers") { fixture.appState.activeAccountRef == null }
-            endRegistration.countDown()
             bootstrap.await()
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+            assertNull(fixture.appState.activeAccountRef)
         }
-    }
 
     /** The next account's unfinished setup opens without selecting that account. */
     @Test
@@ -305,10 +354,15 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
         ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
             val chosen = async { select(fixture, OTHER) }
-            awaitMeanwhile("the choice starts to land") { OTHER in opened }
-            fixture.allowRuntimeStart()
-            delay(SETTLE_MS)
-            landing.countDown()
+            try {
+                awaitMeanwhile("the choice starts to land") { OTHER in opened }
+                fixture.allowRuntimeStart()
+                awaitMeanwhile("the ended account leaves the screen while the choice is held") {
+                    fixture.appState.phase == AppPhase.Bootstrapping
+                }
+            } finally {
+                landing.countDown()
+            }
             bootstrap.await()
             assertTrue("the choice lands", chosen.await())
             assertEquals(AppPhase.Ready, fixture.appState.phase)
@@ -636,6 +690,33 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertEquals(AppPhase.Ready, fixture.appState.phase)
             assertEquals("no Amber replaces the remote signer", 0, fixture.signerRegistrationCalls.get())
         }
+
+    /** An unavailable pre-start pairing is ambiguous even with a recorded Amber binding. */
+    @Test
+    fun aPersistedRemotePairingOverridesAnAccountBoundToAmber() {
+        val restoredByStart = AtomicBoolean(false)
+        val preStartResumeAttempts = AtomicInteger()
+        withHeldStart(
+            listOf(account(), account(OTHER, external = true)),
+            onRuntimeStart = { restoredByStart.set(true) },
+            onNip46Resume = { account ->
+                val restored = restoredByStart.get()
+                if (!restored) preStartResumeAttempts.incrementAndGet()
+                account == OTHER && restored
+            },
+            prepare = { recordAmber(OTHER) },
+        ) { fixture, bootstrap ->
+            assertStaysLoading(fixture)
+            assertEquals(0, preStartResumeAttempts.get())
+            assertEquals(0, fixture.signerRegistrationCalls.get())
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+            assertTrue(fixture.appState.isRememberedRemoteSignerAccount(OTHER))
+            assertEquals("no Amber replaces the remote signer", 0, fixture.signerRegistrationCalls.get())
+        }
+    }
 
     /** A non-Amber NIP-55 package bound to an external account stays on the post-start path. */
     @Test

@@ -2524,7 +2524,6 @@ class WhiteNoiseAppState private constructor(
             }
             runStartupPreActivationPhases(refreshedAccounts)
             openStartupAccount(::completeStartupAfterNativeStart)
-            nativeStart.signerRegistration?.join()
             resumeBlockListMirror()
             bootstrapCompleted = true
             scheduleDisplayThumbnailReconciliation()
@@ -2548,7 +2547,7 @@ class WhiteNoiseAppState private constructor(
         val startupRuntime = marmotRuntime
         val startupEpoch = runtimeGeneration
         val startupSelection = accountSession.handoff.capture()
-        val left = activeAccountRef.takeIf { phase == AppPhase.Ready }
+        val left = activeAccountRef.takeIf { phase == AppPhase.Ready || nativeStart.chatsMayBeInMemory }
         if (left == null) completeStartupAfterNativeStart()
         withAccountLifetime {
             if (marmotRuntime !== startupRuntime ||
@@ -2568,9 +2567,9 @@ class WhiteNoiseAppState private constructor(
         if (left != null) completeStartupAfterNativeStart()
     }
 
-    /** Closes chats opened before start whose account is gone, for another account's setup to open instead. */
-    internal fun leaveStartupChats() {
-        phase = AppPhase.Onboarding
+    /** Leaves the ended account's chats for startup loading or for profile setup. */
+    internal fun leaveStartupChats(nextPhase: AppPhase = AppPhase.Onboarding) {
+        phase = nextPhase
     }
 
     /** Observes existing local preference restoration without placing native queries in the diagnostic recorder. */

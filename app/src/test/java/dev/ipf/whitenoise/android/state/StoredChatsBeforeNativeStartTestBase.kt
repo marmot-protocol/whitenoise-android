@@ -56,9 +56,9 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
     }
 
     /** An Amber counts as on record only with the certificate it was installed with. */
-    protected fun recordAmber() {
+    protected fun recordAmber(accountId: String = SELF) {
         context.installSigner(Nip55.AMBER_PACKAGE, AMBER_CERT)
-        assertTrue("Amber is on record", Nip55.saveSignerPackage(context, SELF, Nip55.AMBER_PACKAGE))
+        assertTrue("Amber is on record", Nip55.saveSignerPackage(context, accountId, Nip55.AMBER_PACKAGE))
     }
 
     /** A draft inside a read-only folder is what keeps a recorded wipe from finishing. */
