@@ -182,8 +182,8 @@ internal interface ForwardTransport {
     ): List<MediaAttachmentReferenceFfi>
 
     /**
-     * Admits [messages] from [startIndex] to [targetGroupIdHex], each under the stable token [clientTokenFor] returns
-     * for its index, so a retry of the same message to the same destination can never publish it twice.
+     * Admits [messages] from [startIndex] to [targetGroupIdHex], each under the stable token [clientTokenFor] returns,
+     * so a retry can never publish one twice. [onBeforeMessagePublished] runs right before each new admission.
      */
     @Suppress("LongParameterList")
     suspend fun publishBatch(

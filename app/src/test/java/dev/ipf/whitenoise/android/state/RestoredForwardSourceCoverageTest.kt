@@ -1,11 +1,11 @@
 package dev.ipf.whitenoise.android.state
 
-import android.os.Looper
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import dev.ipf.marmotkit.LocalSendStatusFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RetentionSweepReportFfi
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
@@ -15,12 +15,17 @@ import dev.ipf.whitenoise.android.core.ForwardBlockedReason
 import dev.ipf.whitenoise.android.core.ForwardEligibility
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardSheetSubmitCoordinator
+import dev.ipf.whitenoise.android.ui.conversation.messages.MessageAttachmentSet
 import dev.ipf.whitenoise.android.ui.conversation.messages.MessageBubbleForwardAvailability
 import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardRequestHost
+import dev.ipf.whitenoise.android.ui.conversation.messages.RestoredForwardValidationState
 import dev.ipf.whitenoise.android.ui.conversation.messages.overlayState
+import dev.ipf.whitenoise.android.ui.conversation.messages.rememberMessageBubbleForwardAvailability
+import dev.ipf.whitenoise.android.ui.conversation.messages.rememberRestoredForwardValidation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -34,17 +39,18 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Invariant gate for restored forwards (#6383): no forward publishes text whose source is gone. A restored text whose
  * source expired, was deleted by its sender, was invalidated, or was saved under a temporary local id is discarded
  * with the notice the media path gives, inside or outside the loaded window, while a still-present source restores and
- * forwards normally. Confirm, the send itself and Retry recheck the saved deadline, an open message picker closes at
- * it, and the retention sweep clears a saved forward past it.
+ * forwards normally, as does one that was edited or only failed to send. A forward saved without a deadline learns it
+ * from the source row. Confirm, the send itself and Retry recheck the deadline right before a new admission, an open
+ * message picker closes at it, and the retention sweep clears a saved forward past it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -91,17 +97,42 @@ class RestoredForwardSourceCoverageTest {
         restore(loaded = listOf(tombstone)).assertDiscarded()
     }
 
-    /** A restored text whose loaded source row was invalidated is discarded. */
+    /** A restored text whose loaded source row was invalidated by the group is discarded. */
     @Test
     fun restoredTextFromAnInvalidatedLoadedSourceIsDiscarded() {
-        val invalid = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "rejected")
+        val invalid = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "BeyondAnchor")
         restore(loaded = listOf(invalid)).assertDiscarded()
     }
 
-    /** A text saved while its send was still pending carries a temporary id that never resolves, so it is discarded. */
+    /** A text saved while its send was still pending has a temporary id, so it is discarded without asking MDK. */
     @Test
     fun restoredTextSavedUnderATemporaryIdIsDiscarded() {
-        restore(sourceId = "123e4567-e89b-12d3-a456-426614174000", lookup = { null }).assertDiscarded()
+        restore(sourceId = "123e4567-e89b-12d3-a456-426614174000").assertDiscarded()
+    }
+
+    /** A restored text whose source only failed to send keeps its text and forwards (#2794). */
+    @Test
+    fun restoredTextFromAFailedSendSourceForwards() {
+        val failed = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "local_publish_failed")
+        restore(loaded = listOf(failed)).assertForwards()
+    }
+
+    /**
+     * A text saved by an older version without a deadline learns it from MDK, so the payloads the picker sends carry
+     * it and the send-time check applies.
+     */
+    @Test
+    fun aLegacyOffWindowTextLearnsItsDeadlineFromMdk() {
+        val record = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(retentionExpiresAt = FAR_FUTURE)
+        val conversation = probeController(emptyList()) { id -> record.takeIf { id == SOURCE_ID } }
+        val payload = ForwardMessagePayload.Text(conversation.group.groupIdHex, SOURCE_ID, TEXT)
+        val request = ForwardTestPendingStore.pendingRequest("legacy-text", conversation, listOf(payload), DESTINATION)
+        var validation: RestoredForwardValidationState? = null
+        composeRule.setContent {
+            validation = rememberRestoredForwardValidation(conversation.appState, conversation, request)
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) { validation?.gate?.confirmEnabled == true }
+        assertEquals(listOf(payload.copy(expiresAtSeconds = FAR_FUTURE)), validation?.payloads)
     }
 
     /** A restored text whose saved disappearing deadline has passed is discarded even while its row is still loaded. */
@@ -180,6 +211,20 @@ class RestoredForwardSourceCoverageTest {
         assertNull(after.openPayload)
     }
 
+    /** An open message picker holding a text snapshot closes once the group invalidates its source row. */
+    @Test
+    fun anOpenMessagePickerClosesWhenItsTextSourceIsInvalidated() {
+        val dropped = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "BeyondAnchor")
+        assertFalse("an invalidated source must close its picker", bubblePickerStaysOpen(dropped))
+    }
+
+    /** An open message picker keeps a text snapshot whose source only failed to send (#2794). */
+    @Test
+    fun anOpenMessagePickerKeepsATextWhoseSendFailed() {
+        val failed = timelineRecord(SOURCE_ID, 4uL, plaintext = TEXT).copy(invalidationStatus = "local_publish_failed")
+        assertTrue("a failed send keeps its text forwardable", bubblePickerStaysOpen(failed))
+    }
+
     /** Confirm refuses a text past its deadline in any picker, says it expired, and starts no forward. */
     @Test
     fun confirmRefusesATextPastItsDeadline() {
@@ -221,12 +266,44 @@ class RestoredForwardSourceCoverageTest {
             store.save(saved)
             appState.runRetentionSweep(account, nowMillis = 99_999L)
             appState.runRetentionSweep("another-account", nowMillis = 100_000L)
-            shadowOf(Looper.getMainLooper()).idle()
             assertEquals("a live or other account's forward stays", saved, store.current)
             appState.runRetentionSweep(account, nowMillis = 100_000L)
-            shadowOf(Looper.getMainLooper()).idle()
-            assertNull("the expired forward must leave the encrypted slot", store.current)
+            assertNull("the sweep must clear the expired forward before it returns", store.current)
         }
+
+    /** A message MDK already owns counts as sent on Retry, even past its deadline, and is never admitted again. */
+    @Test
+    fun aRetryOfAMessageMdkAlreadyOwnsCountsItAsSentPastItsDeadline() {
+        val calls = CopyOnWriteArrayList<String>()
+        val appState =
+            proxyAppState { name ->
+                calls += name
+                if (name == "localSendStatus") LocalSendStatusFfi.EngineOwned("11".repeat(32)) else unexpected(name)
+            }
+        val published = publishOneText(appState) { error("an owned message must not be checked again") }
+        assertEquals(listOf(0), published)
+        assertEquals(listOf("localSendStatus"), calls)
+    }
+
+    /** A new admission reads the token's status first and checks the source deadline last, right before admitting. */
+    @Test
+    fun aNewAdmissionChecksTheSourceDeadlineAfterTheStatusRead() {
+        val events = CopyOnWriteArrayList<String>()
+        val appState =
+            proxyAppState { name ->
+                events += name
+                if (name == "localSendStatus") null else unexpected(name)
+            }
+        val failure =
+            runCatching {
+                publishOneText(appState) {
+                    events += "deadline check"
+                    throw ForwardAttachmentExpiredException()
+                }
+            }.exceptionOrNull()
+        assertTrue("expected the expiry failure, got $failure", failure is ForwardAttachmentExpiredException)
+        assertEquals(listOf("localSendStatus", "deadline check"), events)
+    }
 
     /** One mounted restored picker and its backing store. */
     private inner class Restored(
@@ -265,13 +342,7 @@ class RestoredForwardSourceCoverageTest {
         savedExpiresAt: ULong? = null,
         lookup: (String) -> TimelineMessageRecordFfi? = { error("unexpected off-window lookup for $it") },
     ): Restored {
-        val anchor = timelineRecord(ANCHOR_ID, 2uL, plaintext = "anchor")
-        val conversation =
-            createForwardLocalProbeController(
-                controllers = controllers,
-                overrideRecords = listOf(anchor) + loaded,
-                onOpenMessageWindow = lookup,
-            ) { emptyList() }
+        val conversation = probeController(loaded, lookup)
         val store = ForwardTestPendingStore.install(conversation)
         ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf(DESTINATION))
         conversation.appState.accountListLoaded = true
@@ -280,6 +351,48 @@ class RestoredForwardSourceCoverageTest {
         composeRule.setContent { RestoredForwardRequestHost(conversation.appState, conversation) }
         return Restored(conversation, store)
     }
+
+    /**
+     * Mounts the production bubble forward availability over a loaded [record] and reports whether a text picker opened
+     * on it would still show.
+     */
+    private fun bubblePickerStaysOpen(record: TimelineMessageRecordFfi): Boolean {
+        val conversation = probeController(listOf(record)) { null }
+        composeRule.waitUntil(timeoutMillis = 5_000) { conversation.loadedRow(SOURCE_ID) != null }
+        val item = requireNotNull(conversation.loadedRow(SOURCE_ID))
+        var availability: MessageBubbleForwardAvailability? = null
+        composeRule.setContent {
+            availability =
+                rememberMessageBubbleForwardAvailability(
+                    item = item,
+                    editState = null,
+                    deleted = false,
+                    invalidated = item.projected?.invalidationStatus != null,
+                    persistedFailure = false,
+                    attachments = MessageAttachmentSet(emptyList(), emptyList()),
+                    controller = conversation,
+                    appState = conversation.appState,
+                )
+        }
+        composeRule.waitForIdle()
+        val snapshot = ForwardMessagePayload.Text(conversation.group.groupIdHex, SOURCE_ID, TEXT)
+        return requireNotNull(availability).overlayState(false, true, snapshot, deleted = false).pickerVisible
+    }
+
+    /** The loaded timeline row with [id], or null while it is outside the window. */
+    private fun ConversationController.loadedRow(id: String): TimelineMessage? =
+        timeline.firstOrNull { it.record.messageIdHex == id }
+
+    /** A signed-in conversation with [loaded] rows in its window, whose MDK one-message window answers [lookup]. */
+    private fun probeController(
+        loaded: List<TimelineMessageRecordFfi>,
+        lookup: (String) -> TimelineMessageRecordFfi?,
+    ): ConversationController =
+        createForwardLocalProbeController(
+            controllers = controllers,
+            overrideRecords = listOf(timelineRecord(ANCHOR_ID, 2uL, plaintext = "anchor")) + loaded,
+            onOpenMessageWindow = lookup,
+        ) { emptyList() }
 
     /** A one-target forward of a text whose saved deadline is second 100, read against [clock]. */
     private fun CoroutineScope.textSession(
@@ -297,19 +410,55 @@ class RestoredForwardSourceCoverageTest {
     private fun ForwardSession.onlyTargetStage(): ForwardFailureStage? = state.value.targets.single().failureStage
 
     /** An app state whose engine answers retention sweeps with an empty report and refuses any other call. */
-    private fun sweepAppState(): WhiteNoiseAppState {
+    private fun sweepAppState(): WhiteNoiseAppState =
+        proxyAppState { name ->
+            if (!name.startsWith("sweepExpiredRetention")) unexpected(name)
+            RetentionSweepReportFfi(groups = emptyList())
+        }
+
+    /** Fails a test on a native call it did not script. */
+    private fun unexpected(name: String): Nothing = error("Unexpected Marmot call: $name")
+
+    /**
+     * Publishes one text through the production forward transport of [appState]'s signed-in account, running
+     * [beforeAdmission] as the session's per-message hook, and returns the indices reported as published.
+     */
+    private fun publishOneText(
+        appState: WhiteNoiseAppState,
+        beforeAdmission: () -> Unit,
+    ): List<Int> {
+        val published = CopyOnWriteArrayList<Int>()
+        val account = ConversationTimelineTestIds.ACCOUNT_REF
+        val work =
+            CoroutineScope(Job()).async {
+                appState.forwardTransport(account, account).publishBatch(
+                    targetGroupIdHex = DESTINATION,
+                    messages = listOf(PreparedForwardMessage.Text(TEXT)),
+                    uploadedReferences = emptyMap(),
+                    startIndex = 0,
+                    clientTokenFor = { "restored-text-token-$it" },
+                    onBeforeMessagePublished = { beforeAdmission() },
+                    onMessagePublished = { published += it },
+                )
+            }
+        awaitConversationCondition { work.isCompleted }
+        runBlocking { work.await() }
+        return published
+    }
+
+    /** An app state whose engine answers each call through [answer] by its unmangled method name. */
+    private fun proxyAppState(answer: (name: String) -> Any?): WhiteNoiseAppState {
         val marmot =
             Proxy.newProxyInstance(MarmotInterface::class.java.classLoader, arrayOf(MarmotInterface::class.java)) {
                 proxy,
                 method,
                 arguments,
                 ->
-                when {
-                    method.name.startsWith("sweepExpiredRetention") -> RetentionSweepReportFfi(groups = emptyList())
-                    method.name == "hashCode" -> System.identityHashCode(proxy)
-                    method.name == "equals" -> proxy === arguments?.firstOrNull()
-                    method.name == "toString" -> "SweepOnlyMarmot"
-                    else -> error("Unexpected Marmot call: ${method.name}")
+                when (method.name) {
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    "toString" -> "RestoredForwardMarmot"
+                    else -> answer(method.name.substringBefore('-'))
                 }
             } as MarmotInterface
         val scripted = ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup())

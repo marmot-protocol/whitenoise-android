@@ -12,17 +12,19 @@ import dev.ipf.whitenoise.android.state.FORWARD_INDETERMINATE_RETRY_LIMIT
 import dev.ipf.whitenoise.android.state.ForwardMediaSourceState
 import dev.ipf.whitenoise.android.state.ForwardOffWindowSourceOutcome
 import dev.ipf.whitenoise.android.state.PendingForwardRequest
+import dev.ipf.whitenoise.android.state.TextSourceCheck
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.loadedTextForwardSource
 import dev.ipf.whitenoise.android.state.validateLiveTextForwardPayload
 import dev.ipf.whitenoise.android.state.validateOffWindowTextForwardPayload
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.delay
 
-/** MDK outcomes for restored text sources outside the loaded window, bound to the owner that produced them. */
+/** MDK checks for restored text sources outside the loaded window, bound to the owner that produced them. */
 internal data class RestoredTextSourceVerdict(
     val accountRef: String,
     val runtimeGeneration: Int,
-    val outcomesByMessageId: Map<String, ForwardOffWindowSourceOutcome>,
+    val checksByMessageId: Map<String, TextSourceCheck>,
 ) {
     /** True when this verdict was produced for [account] under runtime [generation]. */
     fun ownedBy(
@@ -31,9 +33,13 @@ internal data class RestoredTextSourceVerdict(
     ): Boolean = accountRef == account && runtimeGeneration == generation
 }
 
-/** The restored picker's text-source state plus its confirm-time checks. */
+/**
+ * The restored picker's text-source state, its confirm-time checks, and the request's payloads with every text
+ * deadline the checks learned, so a forward saved before text carried a deadline still sends with one.
+ */
 internal class RestoredTextForwardValidation(
     val sourceState: ForwardMediaSourceState,
+    val payloads: List<ForwardMessagePayload>,
     val canSubmit: () -> Boolean,
     val verifySubmit: (suspend () -> Boolean)?,
 )
@@ -41,8 +47,8 @@ internal class RestoredTextForwardValidation(
 /**
  * Validates a restored request's text payloads the way [rememberRestoredForwardValidation] validates its media
  * (#6383). Loaded sources are judged from live controller state, sources outside the window are looked up in MDK, and
- * the state turns [ForwardMediaSourceState.Invalid] at the first saved or loaded disappearing deadline, so the
- * restored picker discards with its usual notice. Confirm re-checks every source before sending.
+ * the state turns [ForwardMediaSourceState.Invalid] at the first saved, loaded or looked-up disappearing deadline, so
+ * the restored picker discards with its usual notice. Confirm re-checks every source before sending.
  */
 @Composable
 internal fun rememberRestoredTextForwardValidation(
@@ -50,17 +56,20 @@ internal fun rememberRestoredTextForwardValidation(
     controller: ConversationController,
     request: PendingForwardRequest,
 ): RestoredTextForwardValidation {
-    val textPayloads = remember(request) { request.payloads.filterIsInstance<ForwardMessagePayload.Text>() }
     val verdict = remember(request.requestId) { mutableStateOf<RestoredTextSourceVerdict?>(null) }
     val account = appState.activeAccountRef
     val generation = appState.runtimeGeneration
-    val nowSeconds = rememberForwardEligibilityNowSeconds(restoredTextDeadlines(controller, textPayloads))
+    val payloads = request.payloads.withLearnedTextDeadlines(controller, verdict.value, account, generation)
+    val textPayloads = payloads.filterIsInstance<ForwardMessagePayload.Text>()
+    val deadlines = textPayloads.mapNotNull { it.expiresAtSeconds?.takeIf { deadline -> deadline > 0uL } }.distinct()
+    val nowSeconds = rememberForwardEligibilityNowSeconds(deadlines)
     val pending =
         textPayloads.filter {
             controller.validateLiveTextForwardPayload(it, nowSeconds) == ForwardMediaSourceState.Pending
         }
     val freshnessMs = LocalForwardNativeFreshnessIntervalMs.current
-    LaunchedEffect(request.requestId, account, generation, pending, freshnessMs) {
+    // Keyed by source id, so a deadline learned from the lookup does not start another round.
+    LaunchedEffect(request.requestId, account, generation, pending.map { it.sourceMessageIdHex }, freshnessMs) {
         if (account != null && pending.isNotEmpty()) {
             observeRestoredTextSources(appState, controller, account, generation, pending, freshnessMs) {
                 verdict.value = it
@@ -69,10 +78,13 @@ internal fun rememberRestoredTextForwardValidation(
     }
     return RestoredTextForwardValidation(
         sourceState = restoredTextSourceState(controller, textPayloads, nowSeconds, verdict.value, account, generation),
+        payloads = payloads,
         canSubmit = {
             val owner = appState.activeAccountRef
-            val now = forwardEpochSecondsNow()
-            restoredTextSourceState(controller, textPayloads, now, verdict.value, owner, appState.runtimeGeneration) ==
+            val runtime = appState.runtimeGeneration
+            val current = request.payloads.withLearnedTextDeadlines(controller, verdict.value, owner, runtime)
+            val texts = current.filterIsInstance<ForwardMessagePayload.Text>()
+            restoredTextSourceState(controller, texts, forwardEpochSecondsNow(), verdict.value, owner, runtime) ==
                 ForwardMediaSourceState.Valid
         },
         verifySubmit =
@@ -84,20 +96,25 @@ internal fun rememberRestoredTextForwardValidation(
     )
 }
 
-/** Every known disappearing deadline of [payloads]: the saved one, or the loaded source row's for older entries. */
-private fun restoredTextDeadlines(
+/**
+ * Fills each text payload saved without a deadline from its loaded row or from [verdict]'s MDK row, when [verdict]
+ * belongs to [account] and [generation]. Other payloads and their order are kept.
+ */
+private fun List<ForwardMessagePayload>.withLearnedTextDeadlines(
     controller: ConversationController,
-    payloads: List<ForwardMessagePayload.Text>,
-): List<ULong> =
-    payloads
-        .mapNotNull { payload ->
-            payload.expiresAtSeconds
-                ?: controller.timeline
-                    .firstOrNull { it.record.messageIdHex == payload.sourceMessageIdHex }
-                    ?.record
-                    ?.retentionExpiresAt
-        }.filter { it > 0uL }
-        .distinct()
+    verdict: RestoredTextSourceVerdict?,
+    account: String?,
+    generation: Int,
+): List<ForwardMessagePayload> {
+    val checks = verdict?.takeIf { it.ownedBy(account, generation) }?.checksByMessageId.orEmpty()
+    return map { payload ->
+        if (payload !is ForwardMessagePayload.Text || payload.expiresAtSeconds != null) return@map payload
+        val learned =
+            controller.loadedTextForwardSource(payload)?.record?.retentionExpiresAt
+                ?: checks[payload.sourceMessageIdHex]?.expiresAtSeconds
+        if (learned == null) payload else payload.copy(expiresAtSeconds = learned)
+    }
+}
 
 /**
  * Aggregates live and MDK verdicts across restored text payloads (Invalid > Pending > Valid). A verdict produced for
@@ -112,14 +129,14 @@ internal fun restoredTextSourceState(
     account: String?,
     generation: Int,
 ): ForwardMediaSourceState {
-    val settled = verdict?.takeIf { it.ownedBy(account, generation) }?.outcomesByMessageId.orEmpty()
+    val settled = verdict?.takeIf { it.ownedBy(account, generation) }?.checksByMessageId.orEmpty()
     val states =
         payloads.map { payload ->
             val live = controller.validateLiveTextForwardPayload(payload, nowSeconds)
             if (live != ForwardMediaSourceState.Pending) {
                 live
             } else {
-                when (settled[payload.sourceMessageIdHex]) {
+                when (settled[payload.sourceMessageIdHex]?.outcome) {
                     ForwardOffWindowSourceOutcome.Valid -> ForwardMediaSourceState.Valid
                     ForwardOffWindowSourceOutcome.Invalid -> ForwardMediaSourceState.Invalid
                     ForwardOffWindowSourceOutcome.Indeterminate, null -> ForwardMediaSourceState.Pending
@@ -151,12 +168,13 @@ private suspend fun observeRestoredTextSources(
     var attempt = 0
     var done = false
     while (!done) {
-        val outcomes = pending.associate { it.sourceMessageIdHex to controller.validateOffWindowTextForwardPayload(it) }
+        val checks = pending.associate { it.sourceMessageIdHex to controller.validateOffWindowTextForwardPayload(it) }
         val owned = appState.activeAccountRef == account && appState.runtimeGeneration == generation
-        if (owned) publish(RestoredTextSourceVerdict(account, generation, outcomes))
+        if (owned) publish(RestoredTextSourceVerdict(account, generation, checks))
+        val outcomes = checks.values.map(TextSourceCheck::outcome)
         val unsettled =
-            ForwardOffWindowSourceOutcome.Indeterminate in outcomes.values &&
-                ForwardOffWindowSourceOutcome.Invalid !in outcomes.values
+            ForwardOffWindowSourceOutcome.Indeterminate in outcomes &&
+                ForwardOffWindowSourceOutcome.Invalid !in outcomes
         val wait =
             if (attempt < FORWARD_INDETERMINATE_RETRY_LIMIT) {
                 FORWARD_INDETERMINATE_RETRY_BASE_DELAY_MS * (attempt + 1)
@@ -184,12 +202,13 @@ private suspend fun verifyRestoredTextForSubmit(
 ): Boolean {
     val account = appState.activeAccountRef ?: return false
     val generation = appState.runtimeGeneration
-    val outcomes = payloads.associate { it.sourceMessageIdHex to controller.validateOffWindowTextForwardPayload(it) }
+    val checks = payloads.associate { it.sourceMessageIdHex to controller.validateOffWindowTextForwardPayload(it) }
+    val outcomes = checks.values.map(TextSourceCheck::outcome)
     val owned = appState.activeAccountRef == account && appState.runtimeGeneration == generation
-    if (owned && ForwardOffWindowSourceOutcome.Invalid in outcomes.values) {
-        publish(RestoredTextSourceVerdict(account, generation, outcomes))
+    if (owned && ForwardOffWindowSourceOutcome.Invalid in outcomes) {
+        publish(RestoredTextSourceVerdict(account, generation, checks))
     }
-    return owned && outcomes.values.all { it == ForwardOffWindowSourceOutcome.Valid }
+    return owned && outcomes.all { it == ForwardOffWindowSourceOutcome.Valid }
 }
 
 /** Holds confirm until every restored text source is valid, and discards the restore once any source is gone. */

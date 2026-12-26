@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.isTextForwardSourceGone
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
@@ -95,10 +96,14 @@ internal fun messageBubbleCanCopyText(
         else -> displayedBody.isNotBlank()
     }
 
-/** Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. */
+/**
+ * Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. [textSourceGone] is
+ * true once the row is deleted or invalidated other than by a failed send, so an open text picker closes (#6383).
+ */
 internal class MessageBubbleForwardAvailability(
     val eligibility: State<ForwardEligibility>,
     val isReprobing: State<Boolean>,
+    val textSourceGone: Boolean = false,
     val resolvePayload: () -> ForwardMessagePayload?,
 )
 
@@ -209,6 +214,7 @@ internal fun rememberMessageBubbleForwardAvailability(
         MessageBubbleForwardAvailability(
             eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
             isReprobing = cacheState.isProbing,
+            textSourceGone = deleted || isTextForwardSourceGone(item.projected),
             resolvePayload = {
                 resolveLiveBubbleForwardPayload(
                     controller = controller,

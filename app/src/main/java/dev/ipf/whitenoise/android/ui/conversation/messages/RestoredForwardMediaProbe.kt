@@ -372,9 +372,10 @@ internal suspend fun verifyRestoredForwardForSubmit(
     return sourcesOk && sameContext && trackers.probeInvalidationEpoch == probeInvalidationBefore
 }
 
-/** Snapshot of restored media validation, confirmation gating and pre-submit verification. */
+/** Snapshot of restored validation, confirmation gating, pre-submit verification and the payloads to send. */
 internal class RestoredForwardValidationState(
     val gate: RestoredForwardGateState,
+    val payloads: List<ForwardMessagePayload>,
     val canSubmit: () -> Boolean,
     val verifySubmit: (suspend () -> Boolean)?,
 )
@@ -427,6 +428,7 @@ internal fun rememberRestoredForwardValidation(
         restoredForwardGateState(sourceState, missingSlots, trackers.probeVerdict.value, account, generation, revision)
     return RestoredForwardValidationState(
         gate = gate.withTextSource(text.sourceState),
+        payloads = text.payloads,
         canSubmit = { trackers.canSubmit(mediaPayloads) && text.canSubmit() },
         verifySubmit =
             combineRestoredSubmitChecks(

@@ -148,7 +148,8 @@ internal fun MessageBubbleForwardAvailability.overlayState(
 
 /**
  * Computes the bubble's live forward overlay state from explicit sheet-open and snapshot fields. The bubble recomposes
- * at its source's disappearing deadline, and a snapshot past it at [nowSeconds] closes the picker (#6383).
+ * at its source's disappearing deadline, and a text snapshot whose source is gone or past [nowSeconds] closes the
+ * picker (#6383).
  */
 internal fun MessageBubbleForwardAvailability.overlayState(
     isActionMenuOpen: Boolean,
@@ -160,11 +161,9 @@ internal fun MessageBubbleForwardAvailability.overlayState(
 ): MessageBubbleForwardOverlayState {
     val currentEligibility = if (isActionMenuOpen || forwardSheetOpen) eligibility.value else null
     val livePayload = (currentEligibility as? ForwardEligibility.Eligible)?.payload
-    // Text is self-contained; a media snapshot still needs an unchanged live source. Neither outlives its deadline.
+    // Text keeps its body until its source is gone, and a media snapshot still needs an unchanged live source.
     val openPayload =
-        forwardSnapshot?.takeIf {
-            !localActionsRestricted && it.matchesLiveBubblePayload(livePayload) && !it.isSourceExpiredAt(nowSeconds)
-        }
+        forwardSnapshot?.takeIf { !localActionsRestricted && matchesLiveBubblePayload(it, livePayload, nowSeconds) }
     val pickerVisible = forwardSheetOpen && !deleted && openPayload != null
     val reprobing = if (forwardSheetOpen) isReprobing.value else false
     val confirmEnabled = !reprobing || openPayload is ForwardMessagePayload.Text
@@ -180,19 +179,26 @@ internal fun MessageBubbleForwardAvailability.overlayState(
                         (
                             openPayload != null &&
                                 !isReprobing.value &&
-                                openPayload.matchesLiveBubblePayload(resolvePayload())
+                                matchesLiveBubblePayload(openPayload, resolvePayload(), nowSeconds)
                         )
                 )
         },
     )
 }
 
-/** True when a captured bubble snapshot is self-contained text or matches [live] on forward-relevant media fields. */
-private fun ForwardMessagePayload.matchesLiveBubblePayload(live: ForwardMessagePayload?): Boolean =
-    when (this) {
-        is ForwardMessagePayload.Text -> true
+/**
+ * True when a captured bubble snapshot can still be sent: text whose source is not gone or past its deadline at
+ * [nowSeconds] (#6383), or media that matches [live] on forward-relevant fields.
+ */
+private fun MessageBubbleForwardAvailability.matchesLiveBubblePayload(
+    snapshot: ForwardMessagePayload,
+    live: ForwardMessagePayload?,
+    nowSeconds: ULong,
+): Boolean =
+    when (snapshot) {
+        is ForwardMessagePayload.Text -> !textSourceGone && !snapshot.isSourceExpiredAt(nowSeconds)
         is ForwardMessagePayload.Media ->
-            live is ForwardMessagePayload.Media && matchesForwardMediaPayload(live, this)
+            live is ForwardMessagePayload.Media && matchesForwardMediaPayload(live, snapshot)
     }
 
 /** Recomputes bubble forward eligibility from live controller state so pre-recomposition edits cannot confirm. */
@@ -302,7 +308,7 @@ internal fun RestoredForwardMediaSheetHost(
     if (!validation.gate.shouldDiscard) {
         ForwardMessageSheet(
             appState = appState,
-            payloads = request.payloads,
+            payloads = validation.payloads,
             sourceAccountRef = request.sourceAccountRef,
             originGroupIdHex = request.originGroupIdHex,
             onDismiss = restoration::dismiss,

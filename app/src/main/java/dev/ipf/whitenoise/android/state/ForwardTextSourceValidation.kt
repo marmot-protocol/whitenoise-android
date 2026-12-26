@@ -1,8 +1,29 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
+import dev.ipf.whitenoise.android.core.TimelineInvalidationPresentation
 import dev.ipf.whitenoise.android.core.forwardEpochSecondsNow
 import dev.ipf.whitenoise.android.core.isSourceExpiredAt
+import dev.ipf.whitenoise.android.core.timelineInvalidationPresentation
+
+/** One text source's verdict and the disappearing deadline its row carries, when a row was read. */
+internal data class TextSourceCheck(
+    val outcome: ForwardOffWindowSourceOutcome,
+    val expiresAtSeconds: ULong? = null,
+)
+
+/**
+ * True when [record] is gone for a text forward: deleted, or invalidated for any reason other than an unconfirmed
+ * local publish. A failed send keeps its text, so it stays forwardable (#2794), and an unknown reason fails closed.
+ */
+internal fun isTextForwardSourceGone(record: TimelineMessageRecordFfi?): Boolean {
+    val status = record?.invalidationStatus
+    val invalidated =
+        status != null &&
+            timelineInvalidationPresentation(status) != TimelineInvalidationPresentation.UnconfirmedDelivery
+    return record?.deleted == true || invalidated
+}
 
 /**
  * Validates one forwarded text's source against live controller state (#6383). A text forward keeps the body it
@@ -25,48 +46,58 @@ internal fun ConversationController.validateLiveTextForwardPayload(
     if (hidden || removed) return ForwardMediaSourceState.Invalid
     if (account != null && hiddenIds == null) return ForwardMediaSourceState.Pending
     if (!hasPublishedAuthoritativeTimeline || initialTimelineSeedActive) return ForwardMediaSourceState.Pending
-    val liveItem = timeline.firstOrNull { it.record.messageIdHex == id } ?: return ForwardMediaSourceState.Pending
+    val liveItem = loadedTextForwardSource(payload) ?: return ForwardMediaSourceState.Pending
     return textForwardSourceState(liveItem, nowSeconds)
 }
+
+/** The loaded timeline row [payload] was forwarded from, or null when it is outside the loaded window. */
+internal fun ConversationController.loadedTextForwardSource(payload: ForwardMessagePayload.Text): TimelineMessage? =
+    timeline.firstOrNull { it.record.messageIdHex == payload.sourceMessageIdHex }
 
 /** Judges one loaded or looked-up text source row: a gone row is invalid, and a display-only seed is still pending. */
 internal fun textForwardSourceState(
     item: TimelineMessage,
     nowSeconds: ULong,
 ): ForwardMediaSourceState {
-    val projected = item.projected
-    val expired = item.record.retentionExpiresAt?.let { it > 0uL && it <= nowSeconds } == true
-    val gone = projected?.deleted == true || projected?.invalidationStatus != null || expired
+    val expired = item.record.retentionExpiresAt?.let { it in 1uL..nowSeconds } == true
     return when {
         item.isInitialSeed -> ForwardMediaSourceState.Pending
-        gone -> ForwardMediaSourceState.Invalid
+        isTextForwardSourceGone(item.projected) || expired -> ForwardMediaSourceState.Invalid
         else -> ForwardMediaSourceState.Valid
     }
 }
 
 /**
  * Validates one text source like [validateLiveTextForwardPayload], then asks MDK about a source outside the loaded
- * window. This also settles entries saved before text forwards carried their deadline. A transient lookup failure
- * or an owner change is [ForwardOffWindowSourceOutcome.Indeterminate], so the caller retries rather than discards.
+ * window. This also settles entries saved before text forwards carried their deadline, so the check returns the
+ * deadline of the row it read. The clock is read again after the lookup. A transient lookup failure or an owner
+ * change is [ForwardOffWindowSourceOutcome.Indeterminate], so the caller retries rather than discards.
  */
 @Suppress("ReturnCount") // Live verdicts settle before the MDK lookup without nesting.
 internal suspend fun ConversationController.validateOffWindowTextForwardPayload(
     payload: ForwardMessagePayload.Text,
-    nowSeconds: ULong = forwardEpochSecondsNow(),
-): ForwardOffWindowSourceOutcome {
-    when (validateLiveTextForwardPayload(payload, nowSeconds)) {
-        ForwardMediaSourceState.Valid -> return ForwardOffWindowSourceOutcome.Valid
-        ForwardMediaSourceState.Invalid -> return ForwardOffWindowSourceOutcome.Invalid
+): TextSourceCheck {
+    when (validateLiveTextForwardPayload(payload)) {
+        ForwardMediaSourceState.Valid ->
+            return TextSourceCheck(
+                ForwardOffWindowSourceOutcome.Valid,
+                payload.expiresAtSeconds ?: loadedTextForwardSource(payload)?.record?.retentionExpiresAt,
+            )
+        ForwardMediaSourceState.Invalid -> return TextSourceCheck(ForwardOffWindowSourceOutcome.Invalid)
         ForwardMediaSourceState.Pending -> Unit
     }
-    return when (val lookup = lookupOffWindowForwardSource(payload.sourceMessageIdHex)) {
-        null, TimelineRecordLookupResult.TransientError -> ForwardOffWindowSourceOutcome.Indeterminate
-        TimelineRecordLookupResult.Missing -> ForwardOffWindowSourceOutcome.Invalid
-        is TimelineRecordLookupResult.Found ->
-            when (textForwardSourceState(timelineMessageFromProjection(lookup.record), nowSeconds)) {
-                ForwardMediaSourceState.Valid -> ForwardOffWindowSourceOutcome.Valid
-                ForwardMediaSourceState.Invalid -> ForwardOffWindowSourceOutcome.Invalid
-                ForwardMediaSourceState.Pending -> ForwardOffWindowSourceOutcome.Indeterminate
-            }
-    }
+    val lookup = lookupOffWindowForwardSource(payload.sourceMessageIdHex)
+    val found = (lookup as? TimelineRecordLookupResult.Found)?.record
+    val outcome =
+        when {
+            found != null ->
+                when (textForwardSourceState(timelineMessageFromProjection(found), forwardEpochSecondsNow())) {
+                    ForwardMediaSourceState.Valid -> ForwardOffWindowSourceOutcome.Valid
+                    ForwardMediaSourceState.Invalid -> ForwardOffWindowSourceOutcome.Invalid
+                    ForwardMediaSourceState.Pending -> ForwardOffWindowSourceOutcome.Indeterminate
+                }
+            lookup == TimelineRecordLookupResult.Missing -> ForwardOffWindowSourceOutcome.Invalid
+            else -> ForwardOffWindowSourceOutcome.Indeterminate
+        }
+    return TextSourceCheck(outcome, found?.retentionExpiresAt)
 }

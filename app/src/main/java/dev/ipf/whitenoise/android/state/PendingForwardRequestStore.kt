@@ -169,20 +169,17 @@ internal class ForwardRequestPersistence(
 
     /**
      * Retires [account]'s unresolved forward once any source's saved disappearing deadline has passed at [nowSeconds],
-     * so expired text does not wait in the encrypted slot until its chat is reopened (#6383). Like [discard], it runs
-     * on the app scope, so a retention sweep never waits on the store.
+     * so expired text does not wait in the encrypted slot until its chat is reopened (#6383).
      */
-    fun discardExpired(
+    suspend fun removeExpired(
         account: String,
         nowSeconds: ULong,
     ) {
-        scope.launch {
-            val removed =
-                store.removeIf { request ->
-                    request.sourceAccountRef == account && request.payloads.any { it.isSourceExpiredAt(nowSeconds) }
-                }
-            if (removed) changes.update { it + 1 }
-        }
+        val removed =
+            store.removeIf { request ->
+                request.sourceAccountRef == account && request.payloads.any { it.isSourceExpiredAt(nowSeconds) }
+            }
+        if (removed) changes.update { it + 1 }
     }
 
     /**

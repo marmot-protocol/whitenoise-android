@@ -66,7 +66,7 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     nowMillis: Long,
     handledGroupIdHex: String? = null,
 ): RetentionSweepGroupOutcomeFfi? {
-    forwardRequestPersistence.discardExpired(accountRef, (nowMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong())
+    retireExpiredPendingForward(accountRef, nowMillis)
     val report =
         runCatchingCancellable {
             try {
@@ -82,6 +82,17 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()
     return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex)
+}
+
+/** Clears [accountRef]'s saved forward once a saved source deadline passes, and logs a failure for the next sweep. */
+private suspend fun WhiteNoiseAppState.retireExpiredPendingForward(
+    accountRef: String,
+    nowMillis: Long,
+) {
+    val nowSeconds = (nowMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
+    runCatchingCancellable { forwardRequestPersistence.removeExpired(accountRef, nowSeconds) }.onFailure {
+        appStateDebug(it) { "expired forward cleanup failed acct=${accountRef.take(RETENTION_LOG_GROUP_LENGTH)}" }
+    }
 }
 
 /**

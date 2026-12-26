@@ -227,14 +227,15 @@ internal fun WhiteNoiseAppState.forwardTransport(
                 if (lockRequestedAtMs != null) diagnostics?.commitLockAcquired(lockRequestedAtMs)
                 for (messageIndex in startIndex until messages.size) {
                     currentCoroutineContext().ensureActive()
-                    onBeforeMessagePublished(messageIndex)
                     requireDestinationAccount()
                     val message = messages[messageIndex]
                     val references = uploadedReferences[messageIndex].orEmpty()
                     if (message is PreparedForwardMessage.Media) {
                         check(references.isNotEmpty()) { "missing destination media references" }
                     }
-                    publishOne(targetGroupIdHex, messageIndex, message, references, clientTokenFor(messageIndex))
+                    publishOne(targetGroupIdHex, messageIndex, message, references, clientTokenFor(messageIndex)) {
+                        onBeforeMessagePublished(messageIndex)
+                    }
                     requireDestinationAccount()
                     onMessagePublished(messageIndex)
                 }
@@ -246,14 +247,17 @@ internal fun WhiteNoiseAppState.forwardTransport(
          * the deadline can stop waiting while a blocking native call is still running. The publish span covers
          * admission and engine handoff, with admission timed on its own. A healthy forward never asks for
          * convergence, matching the attachment fixture's contract; stalled and rejected publishes are resolved from
-         * the token's status instead.
+         * the token's status instead. [beforeAdmission] runs after the token's status read and only before a new
+         * admission, so a message MDK already owns is counted as sent and a source deadline is checked last (#6383).
          */
+        @Suppress("LongParameterList")
         private suspend fun publishOne(
             targetGroupIdHex: String,
             messageIndex: Int,
             message: PreparedForwardMessage,
             references: List<MediaAttachmentReferenceFfi>,
             token: String,
+            beforeAdmission: () -> Unit,
         ) {
             val admissionStartedAtMs = diagnostics?.startSpan()
             diagnostics.span(ForwardDiagnostics::publishStart, ForwardDiagnostics::publishReturn) {
@@ -261,35 +265,17 @@ internal fun WhiteNoiseAppState.forwardTransport(
                     messageIndex = messageIndex,
                     token = token,
                     probe = { detachedNative { localSendStatus(account, targetGroupIdHex, token) } },
-                    beforeAdmit = ::requireDestinationAccount,
-                    admit = { detachedNative { admit(targetGroupIdHex, message, references, token) } },
+                    beforeAdmit = {
+                        requireDestinationAccount()
+                        beforeAdmission()
+                    },
+                    admit = { detachedNative { admitForward(account, targetGroupIdHex, message, references, token) } },
                     onAdmitted = {
                         if (admissionStartedAtMs != null) diagnostics?.admissionAccepted(admissionStartedAtMs)
                     },
                 )
             }
         }
-
-        /** Admits [message] to [targetGroupIdHex] under [token] through MDK's matching token-bound send. */
-        private suspend fun MarmotInterface.admit(
-            targetGroupIdHex: String,
-            message: PreparedForwardMessage,
-            references: List<MediaAttachmentReferenceFfi>,
-            token: String,
-        ): LocalSendAcceptanceFfi =
-            when (message) {
-                is PreparedForwardMessage.Text ->
-                    sendTextWithClientToken(account, targetGroupIdHex, message.text, token)
-                is PreparedForwardMessage.Media ->
-                    sendPreparedMediaWithClientToken(
-                        account,
-                        targetGroupIdHex,
-                        references,
-                        message.caption,
-                        token,
-                        null,
-                    )
-            }
 
         /** Runs short status/admission [block] on `marmotIo` outside this coroutine so cancel never blocks on it. */
         private suspend fun <T> detachedNative(block: suspend MarmotInterface.() -> T): T =
@@ -298,6 +284,28 @@ internal fun WhiteNoiseAppState.forwardTransport(
                 .await()
     }
 }
+
+/** Admits [message] to [targetGroupIdHex] for [account] under [token] through MDK's matching token-bound send. */
+private suspend fun MarmotInterface.admitForward(
+    account: String,
+    targetGroupIdHex: String,
+    message: PreparedForwardMessage,
+    references: List<MediaAttachmentReferenceFfi>,
+    token: String,
+): LocalSendAcceptanceFfi =
+    when (message) {
+        is PreparedForwardMessage.Text ->
+            sendTextWithClientToken(account, targetGroupIdHex, message.text, token)
+        is PreparedForwardMessage.Media ->
+            sendPreparedMediaWithClientToken(
+                account,
+                targetGroupIdHex,
+                references,
+                message.caption,
+                token,
+                null,
+            )
+    }
 
 /** Converts one materialized attachment into MDK's in-memory upload request item. */
 private fun PendingAttachment.toUploadItem() =
