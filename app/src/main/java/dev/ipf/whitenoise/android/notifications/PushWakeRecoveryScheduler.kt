@@ -37,7 +37,8 @@ internal object PushWakeRecoveryScheduler {
         nowMs: () -> Long = System::currentTimeMillis,
     ): Boolean =
         runCatching {
-            val workManager = WorkManager.getInstance(context)
+            // Resolved only once recovery is owed, so an idle check never initializes WorkManager.
+            val workManager by lazy { WorkManager.getInstance(context) }
             var queued = emptyList<WorkInfo>()
             schedule(
                 store = PushTokenStore.create(context),

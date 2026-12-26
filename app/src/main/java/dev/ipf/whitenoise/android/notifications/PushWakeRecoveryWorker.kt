@@ -40,7 +40,8 @@ class PushWakeRecoveryWorker(
 
 /**
  * Testable worker lifetime contract, including an independent finite bound on storage/bootstrap failures.
- * Every non-fatal initialization/runtime exception consumes the same bounded retry budget.
+ * Every non-fatal initialization/runtime exception consumes the same bounded retry budget, except a failed attempt
+ * that spent the durable budget, which parks as any spent run does.
  * A reopen owed by a wake, unlock or network return during the exhausted cooldown is spent here once it ends (#6391).
  */
 @Suppress("TooGenericExceptionCaught")
@@ -53,8 +54,9 @@ internal suspend fun executePushWakeWork(
     nowMs: () -> Long = System::currentTimeMillis,
 ): Result {
     if (runAttemptCount >= PUSH_WAKE_MAX_ATTEMPTS) return Result.success()
+    var loaded: PushTokenStore? = null
     return try {
-        val store = loadStore()
+        val store = loadStore().also { loaded = it }
         when {
             // Spends an owed reopen once the cooldown has ended, before any budget check reads the episode.
             !store.reopenRequestedPushWakeEpisode(nowMs()) -> {
@@ -73,9 +75,25 @@ internal suspend fun executePushWakeWork(
         throw fatal
     } catch (_: Exception) {
         PushWakeDiagnostics.event(PushWakeEvent.AttemptFailed)
-        Result.retry()
+        retryUnlessSpent(loaded, schedule)
     }
 }
+
+/**
+ * A failure that spent the durable budget parks instead of retrying. A WorkManager retry at the run cap would take in
+ * a wake during the cooldown and then exit without reading it. Earlier failures keep the bounded retry.
+ */
+private fun retryUnlessSpent(
+    store: PushTokenStore?,
+    schedule: () -> Boolean,
+): Result =
+    runCatching {
+        if (store != null && store.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS) {
+            parkSpentPushWake(store, schedule)
+        } else {
+            Result.retry()
+        }
+    }.getOrDefault(Result.retry())
 
 /** Converts one attempt into a terminal result or backoff without growing a chain on failure. */
 private suspend fun finishPushWakeWork(

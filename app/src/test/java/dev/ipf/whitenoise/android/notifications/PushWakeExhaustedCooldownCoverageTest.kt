@@ -249,6 +249,44 @@ class PushWakeExhaustedCooldownCoverageTest {
             assertFalse(store.pushWakeCatchUpPending())
         }
 
+    /**
+     * Interleaving: one queued request fails four runs through WorkManager retries and spends the budget, then a wake
+     * lands during the cooldown. The failed final run parks instead of retrying, so the wake queues its own successor
+     * rather than joining a retry that the run cap would end unread, and the catch-up runs once the cooldown ends.
+     */
+    @Test
+    fun fourFailedRunsOfOneRequestStillServeAWakeDuringTheCooldown() =
+        runBlocking {
+            onNativeCatchUp = { throw IOException("relay unavailable") }
+            assertTrue(store.recordPendingPushWakeCatchUp())
+            assertTrue(schedule())
+            val request = unfinished().single().id
+            val driver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
+            repeat(PUSH_WAKE_MAX_ATTEMPTS) { failed ->
+                clock.addAndGet(store.pushWakeRetryDelay(clock.get()))
+                driver.setAllConstraintsMet(request)
+                awaitCondition {
+                    store.pushWakeAttempts() == failed + 1 &&
+                        manager.getWorkInfoById(request).get()?.state != WorkInfo.State.RUNNING
+                }
+            }
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS, nativeCatchUps.get())
+            val cooldownEndsAt = clock.get() + store.pushWakeRetryDelay(clock.get())
+            assertTrue(cooldownEndsAt > clock.get())
+
+            clock.set(cooldownEndsAt - 100_000L)
+            assertEquals(PushWakeDispatch.Scheduled, coordinator().receive(PushWakePriority.High))
+            assertEquals(100_000L, unfinished().single().initialDelayMillis)
+
+            onNativeCatchUp = {}
+            clock.set(cooldownEndsAt)
+            runDueWorkAndSettle()
+
+            assertEquals(PUSH_WAKE_MAX_ATTEMPTS + 1, nativeCatchUps.get())
+            assertFalse(store.pushWakeCatchUpPending())
+            assertEquals(0, store.pushWakeAttempts())
+        }
+
     /** Spends the four-attempt budget through the store and returns when the resulting cooldown ends. */
     private fun spendBudget(): Long {
         assertTrue(store.recordPendingPushWakeCatchUp())
@@ -375,9 +413,11 @@ class PushWakeExhaustedCooldownCoverageTest {
 
             override fun notificationRuntimeRecoveryAllowed(generation: Long) = true
 
-            /** Drains the pending wake as the production runtime start does. */
-            override suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain() =
-                controller.drainPendingPushWakeCatchUpIfNeeded()
+            /** Drains the pending wake as the production runtime start does, throwing as one-shot mode does. */
+            override suspend fun ensureNotificationRuntimeStartedAndAwaitPushDrain(): Boolean {
+                check(controller.drainPendingPushWakeCatchUpIfNeeded()) { "push wake account catch-up incomplete" }
+                return true
+            }
 
             /** Drains the pending wake as the production runtime start does, then counts the start. */
             override suspend fun ensureNotificationRuntimeStarted() =

@@ -106,6 +106,25 @@ class PushWakeRecoveryWorkerTest {
             assertTrue(store.pushWakeReopenRequested())
         }
 
+    /** A failed attempt that spends the budget parks rather than retrying, and hands on a reopen a wake owed. */
+    @Test
+    fun failedFinalAttemptParksInsteadOfRetrying() =
+        runTest {
+            store.recordPendingPushWakeCatchUp()
+            repeat(PUSH_WAKE_MAX_ATTEMPTS - 1) { assertTrue(store.claimPushWakeAttempt(500L) != null) }
+
+            val result =
+                execute {
+                    assertTrue(store.claimPushWakeAttempt(1_000L) != null)
+                    assertTrue(store.admitPushWakeEpisode(1_000L))
+                    throw IOException("relay unavailable")
+                }
+
+            assertEquals(Result.success(), result)
+            assertEquals(1, schedules)
+            assertTrue(store.pushWakeReopenRequested())
+        }
+
     /** Repeated storage failures remain within a WorkSpec retry limit and cannot grow an append chain. */
     @Test
     fun bootstrapAndStorageErrorsCannotAppendForever() =
