@@ -234,12 +234,12 @@ internal inline fun attemptResidueCleanup(
 
 /**
  * Confirms with MDK that [account] is genuinely absent rather than skipped by an unreadable account record.
- * Only an explicit [MarmotKitException.UnknownAccount] confirms removal when a native runtime is attached;
- * any read or storage error keeps the record pending so a surviving profile's files are never deleted.
+ * Only an explicit [MarmotKitException.UnknownAccount] confirms removal; any missing runtime, read error,
+ * or storage error keeps the record pending so a surviving profile's files are never deleted.
  */
 @Suppress("TooGenericExceptionCaught") // Non-UnknownAccount native failures must leave unconfirmed records pending.
 internal suspend fun WhiteNoiseAppState.confirmNativeAccountRemoved(account: String): Boolean {
-    if (marmotOrNull() == null) return true
+    if (marmotOrNull() == null) return false
     return try {
         marmotIo { accountNip65Relays(account) }
         false

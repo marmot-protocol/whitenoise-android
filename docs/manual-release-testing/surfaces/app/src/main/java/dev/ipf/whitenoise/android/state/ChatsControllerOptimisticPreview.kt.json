@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerOptimisticPreview.kt",
         "anchor": "state.baselineRow = row.keepingLastMessageOf(state.baselineRow)",
         "test_ids": [
-          "CHL-059"
+          "CHL-060"
         ]
       }
     ]

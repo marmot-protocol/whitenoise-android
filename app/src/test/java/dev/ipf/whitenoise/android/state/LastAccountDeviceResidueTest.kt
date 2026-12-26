@@ -102,14 +102,7 @@ class LastAccountDeviceResidueTest {
             assertTrue("pre-removal refresh must not delete active diagnostics", dirs.startupFiles.exists())
 
             // Simulate process restart after native removal committed and before Android cleanup ran.
-            val restarted =
-                WhiteNoiseAppState(
-                    context = context,
-                    draftStore = DraftStore.forContext(context),
-                    accountIdHexResolver = { null },
-                    accounts = emptyList(),
-                    activeAccountRef = null,
-                )
+            val restarted = appStateWithEmptyPostWipeRuntime(cachedAccounts = emptyList(), initiallyWiped = true)
             val restartToken = restarted.accountListLifetime.advance()
             restarted.scheduleAccountResidueReconciliation(emptyList(), restartToken)
             withTimeout(5_000) {
@@ -399,9 +392,10 @@ class LastAccountDeviceResidueTest {
     @Suppress("UNCHECKED_CAST")
     private fun appStateWithEmptyPostWipeRuntime(
         cachedAccounts: List<AccountSummaryFfi>,
+        initiallyWiped: Boolean = false,
         onPostWipeListAccounts: () -> Unit = {},
     ): WhiteNoiseAppState {
-        var wiped = false
+        var wiped = initiallyWiped
         val marmot =
             Proxy.newProxyInstance(
                 MarmotInterface::class.java.classLoader,
@@ -451,7 +445,7 @@ class LastAccountDeviceResidueTest {
             draftStore = DraftStore.forContext(context),
             accountIdHexResolver = { null },
             accounts = cachedAccounts,
-            activeAccountRef = cachedAccounts.first().label,
+            activeAccountRef = cachedAccounts.firstOrNull()?.label,
             initialMarmotRuntime = AppMarmotRuntime(rootPath = "test", marmot = marmot),
         )
     }

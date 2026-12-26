@@ -881,6 +881,30 @@ class MessageDraftRepositoryTest {
             assertNull(sources.bytes(staleLease.id))
         }
 
+    /** Startup reconciliation sweeps an unrecorded original once no lease remains, and keeps it while a draft lives. */
+    @Test
+    fun reconcileEditorStateSweepsUnrecordedOriginalsWhenUnusedAndKeepsLiveOnes() =
+        runTest {
+            val payloads = InMemoryEditorPayloads()
+            val records = InMemoryEditorStrings()
+            val sources = EditorSourceStore(payloads = payloads, records = records, newId = { "live-lease" })
+            val liveLease = (sources.stageBytes(byteArrayOf(1)) as EditorSourceStageResult.Success).lease
+            payloads.values["orphan-payload"] = byteArrayOf(9)
+            val keep = attachment("keep", byteArrayOf(1))
+            val sessions = EditorSessionStore(InMemoryEditorStrings())
+            assertTrue(sessions.savePending(session(keep).copy(sourceLeaseId = liveLease.id)))
+
+            val withLiveDraft = repository(FakeDraftGateway(draft(attachments = arrayOf(keep))), sessions)
+            assertEquals(0, withLiveDraft.reconcileEditorState(sources, setOf(ACCOUNT)).getOrThrow())
+            assertNotNull(sources.bytes(liveLease.id))
+            assertNotNull(payloads.values["orphan-payload"])
+
+            val withoutLiveDraft = repository(FakeDraftGateway(null), sessions)
+            assertEquals(1, withoutLiveDraft.reconcileEditorState(sources, setOf(ACCOUNT)).getOrThrow())
+            assertNull(sources.bytes(liveLease.id))
+            assertNull(payloads.values["orphan-payload"])
+        }
+
     /** Startup reconciliation keeps encrypted originals intact when session records cannot be read. */
     @Test
     fun startupReconciliationKeepsSourcesWhenEncryptedSessionsCannotBeRead() =

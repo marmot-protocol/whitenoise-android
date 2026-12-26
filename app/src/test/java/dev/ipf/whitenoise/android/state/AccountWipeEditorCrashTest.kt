@@ -458,8 +458,28 @@ class AccountWipeEditorCrashTest {
             updatedAtMs = 1L,
         )
 
+    /** A retry after the native runtime goes away must not treat the missing runtime as confirmed removal. */
+    @Test
+    fun retryWithoutNativeRuntimeKeepsUnconfirmedWipePending() =
+        runBlocking {
+            seedPhotoEdits(WIPED, SURVIVING)
+            assertTrue(open(WIPED, SURVIVING).prepareAccountWipeCleanup(WIPED, null, retireSession = false))
+
+            val detached = openWithoutRuntime(SURVIVING).apply { reconcileResidue() }
+
+            assertTrue(detached.readAccountWipeCleanup { hasRecord(WIPED) })
+            detached.assertKept(WIPED)
+            detached.assertKept(SURVIVING)
+        }
+
     /** Opens the app over the same storage, as a new process with [labels] signed in does. */
-    private fun open(vararg labels: String): WhiteNoiseAppState {
+    private fun open(vararg labels: String): WhiteNoiseAppState =
+        openWithLookup(*labels) { account ->
+            if (account in labels) emptyList() else throw MarmotKitException.UnknownAccount(account)
+        }
+
+    /** Opens the app over the same storage with no native runtime attached. */
+    private fun openWithoutRuntime(vararg labels: String): WhiteNoiseAppState {
         val state =
             WhiteNoiseAppState(
                 context = context,
