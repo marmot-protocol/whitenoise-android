@@ -334,6 +334,23 @@ class ImportedIdentitySetupRoutingTest {
             }
         }
 
+    /** Amber sign-in re-registers the stable signer after login and before activation, and saves Amber as its signer. */
+    private fun assertAmberLoginRegisteredTheSigner(fixture: Fixture) {
+        val afterLogin = fixture.calls.toList().dropWhile { it != "loginExternalSigner" }
+        val activation = afterLogin.indexOf("attachmentDownloadPolicy")
+        assertTrue(
+            "the stable signer is re-registered after login and before activation",
+            afterLogin.indexOf("registerExternalSigner") in 1 until activation,
+        )
+        assertEquals(
+            listOf(fixture.imported.label to fixture.imported.accountIdHex),
+            fixture.registeredSigners.toList(),
+        )
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, fixture.imported.accountIdHex))
+        assertNull(fixture.state.amberSignInStage)
+    }
+
     /** Exercises the real import/Amber facade and the setup gate before any activation receipt exists. */
     private fun assertPendingImport(
         amber: Boolean,
@@ -344,19 +361,7 @@ class ImportedIdentitySetupRoutingTest {
         try {
             if (amber) {
                 runWithMainLooperPumping { state.loginWithAmber() }
-                val afterLogin = fixture.calls.toList().dropWhile { it != "loginExternalSigner" }
-                val activation = afterLogin.indexOf("attachmentDownloadPolicy")
-                assertTrue(
-                    "the stable signer is re-registered after login and before activation",
-                    afterLogin.indexOf("registerExternalSigner") in 1 until activation,
-                )
-                assertEquals(
-                    listOf(fixture.imported.label to fixture.imported.accountIdHex),
-                    fixture.registeredSigners.toList(),
-                )
-                val context = ApplicationProvider.getApplicationContext<Context>()
-                assertEquals(Nip55.AMBER_PACKAGE, Nip55.savedSignerPackage(context, fixture.imported.accountIdHex))
-                assertNull(state.amberSignInStage)
+                assertAmberLoginRegisteredTheSigner(fixture)
             } else {
                 assertEquals(
                     IdentityImportOutcome.Success,
@@ -370,10 +375,8 @@ class ImportedIdentitySetupRoutingTest {
             assertEquals(AppPhase.Ready, state.phase)
             assertNull("pending imports must not announce completed activation", state.transientNotice)
             // An entered key records its saved copy as soon as setup starts, and an Amber sign-in enters none.
-            assertEquals(
-                if (amber) null else PrivateKeyReminderStage.Saved,
-                state.privateKeyReminders.stage(fixture.imported.accountIdHex),
-            )
+            val enteredKeyStage = if (amber) null else PrivateKeyReminderStage.Saved
+            assertEquals(enteredKeyStage, state.privateKeyReminders.stage(fixture.imported.accountIdHex))
             assertNull("the fake import must reach setup admission without an import failure", state.toast)
             assertFalse(fixture.profileRequests.contains(fixture.imported.accountIdHex))
             assertFalse(fixture.calls.contains("notificationSettings"))

@@ -120,14 +120,6 @@
         ]
       },
       {
-        "surface": "string:sign_out_and_wipe_auth_title",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
-        "anchor": "R.string.sign_out_and_wipe_auth_title",
-        "test_ids": [
-          "ACC-014"
-        ]
-      },
-      {
         "surface": "string:sign_out_and_wipe_confirm_body",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
         "anchor": "R.string.sign_out_and_wipe_confirm_body",
@@ -272,14 +264,6 @@
         "anchor": "R.string.sign_out_sheet_stays_heading",
         "test_ids": [
           "SET-001"
-        ]
-      },
-      {
-        "surface": "string:toast_app_lock_screen_lock_required",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AccountWipeAndSignOut.kt",
-        "anchor": "R.string.toast_app_lock_screen_lock_required",
-        "test_ids": [
-          "ACC-014"
         ]
       },
       {

@@ -129,36 +129,10 @@ internal fun AccountWipeFlow(
 }
 
 /**
- * Returns the start of a confirmed wipe of `requested` in runtime `epoch` (#6380), behind a device credential
- * prompt titled for this wipe. The prompt fails closed when cancelled, refused or unavailable.
- */
-@Composable
-private fun rememberAccountWipeStart(appState: WhiteNoiseAppState): (String, Int) -> Unit {
-    val challenge =
-        rememberDeviceCredentialChallenge(R.string.sign_out_and_wipe_auth_title) {
-            appState.present(R.string.toast_app_lock_screen_lock_required)
-        }
-    return { requested, epoch -> appState.startAccountWipeAfterCredential(challenge, requested, epoch) }
-}
-
-/**
- * Starts the confirmed wipe of [requested] once [challenge] accepts the device credential while App Lock is on, or
- * at once with App Lock off. External signer accounts are asked too, since the wipe deletes their messages as well.
- * Admission is checked after the credential, so a wipe, erase or sign-out that began during the prompt wins.
- */
-internal fun WhiteNoiseAppState.startAccountWipeAfterCredential(
-    challenge: RawKeyExportAuthentication,
-    requested: String,
-    epoch: Int,
-) = requestAfterDeviceCredential(wipeNeedsAuthentication, challenge) {
-    if (canStartDestructiveWipe) launchAccountWipe(this, requested, epoch)
-}
-
-/**
  * Signs the active account out and wipes it on the process-lifetime scope, showing the app-root staged progress and
  * reporting the outcome. The typed confirmation runs on the app scope so navigation cannot interrupt cleanup.
  */
-private fun launchAccountWipe(
+internal fun launchAccountWipe(
     appState: WhiteNoiseAppState,
     requested: String,
     epoch: Int,

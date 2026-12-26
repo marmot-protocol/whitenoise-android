@@ -8,4 +8,4 @@ Sign out & wipe on the Profile keys screen runs in this order: backup step, shee
 
 ## Owning primitive or boundary
 
-`ui/settings/AccountWipeAndSignOut.kt` `AccountWipeFlow` and `rememberAccountWipeStart`, `ui/settings/AccountWipeKeyBackup.kt` `AccountWipeExplanation`, `state/PrivateKeyReminders.kt` `noSavedCopyRecorded`, `ui/settings/EraseAllAppData.kt` `requestAfterDeviceCredential`
+`ui/settings/AccountWipeAndSignOut.kt` `AccountWipeFlow`, `ui/settings/AccountWipeCredential.kt` `rememberAccountWipeStart` and `startAccountWipeAfterCredential`, `ui/settings/AccountWipeKeyBackup.kt` `AccountWipeExplanation`, `state/PrivateKeyReminders.kt` `noSavedCopyRecorded`, `ui/settings/EraseAllAppData.kt` `requestAfterDeviceCredential`
