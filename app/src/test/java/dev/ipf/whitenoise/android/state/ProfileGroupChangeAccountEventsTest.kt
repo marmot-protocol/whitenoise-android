@@ -311,6 +311,33 @@ class ProfileGroupChangeAccountEventsTest {
             assertNull(state.toast)
         }
 
+    /** A change waiting on the Members page can make the same person an admin first. That is what was asked for. */
+    @Test
+    fun aPromotionAnotherChangeAlreadyMadeIsConfirmed() =
+        withWaiting(Change.Promote, MarmotKitException.AlreadyAdmin(GROUP_A, PERSON)) {
+            state.switchTo(OTHER)
+            state.switchTo(ACCOUNT)
+            finish()
+            assertEquals(allSent, sent.toList())
+            assertNull(state.toast)
+            assertEquals(AppText.Resource(R.string.toast_admin_added), promotion?.await()?.title)
+        }
+
+    /** Continue pressed on a dialog whose account has just left view is no choice to wait, so the notice comes. */
+    @Test
+    fun continuingAfterASwitchIsNotTakenAsWaiting() =
+        withWaiting(Change.Promote, MarmotKitException.GroupCatchingUp(GROUP_A)) {
+            openQuestion()
+            awaitIdle { questions.button(R.string.group_change_continue_anyway) != null }
+            val continueAnyway = checkNotNull(questions.button(R.string.group_change_continue_anyway))
+            state.switchTo(OTHER)
+            continueAnyway()
+            finish()
+            assertEquals(allSent, sent.toList())
+            assertEquals(0, acknowledgements.size)
+            assertEquals(hiddenFailure(), state.toast)
+        }
+
     /** In view too, a promotion whose completion MDK does not know is not confirmed, and nothing sends it again. */
     @Test
     fun anUnknownPromotionInViewIsNotReportedAsMade() =
@@ -482,6 +509,7 @@ class ProfileGroupChangeAccountEventsTest {
                 Change.Promote -> listOf(ACCOUNT to GROUP_A)
             }
         private val scope = CoroutineScope(Job() + Dispatchers.Main)
+        val questions = MountedQuestions(state)
         var promotion: Deferred<TransientNotice?>? = null
             private set
 
@@ -565,7 +593,10 @@ class ProfileGroupChangeAccountEventsTest {
 
         suspend fun settle() = repeat(SETTLE_POLLS) { idle() }
 
-        fun close() = scope.cancel()
+        fun close() {
+            scope.cancel()
+            questions.close()
+        }
 
         /** The test thread is Robolectric's main thread, whose looper and clock only advance between these polls. */
         suspend fun awaitIdle(done: () -> Boolean) = withTimeout(TIMEOUT_MILLIS) { while (!done()) idle() }
@@ -573,6 +604,7 @@ class ProfileGroupChangeAccountEventsTest {
         suspend fun idle() {
             Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(POLL_MILLIS, TimeUnit.MILLISECONDS)
+            questions.drawFrame()
             delay(POLL_MILLIS)
         }
 

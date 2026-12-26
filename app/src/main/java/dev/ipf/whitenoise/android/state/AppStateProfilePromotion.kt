@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 
@@ -42,6 +43,9 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                     // The user's own choice to wait ends it quietly. A question withdrawn before that does not.
                     if (declined.withdrawn) reportHidden()
                     throw declined
+                } catch (_: MarmotKitException.AlreadyAdmin) {
+                    // A change confirmed on the Members page can wait for the same lock and make them an admin first.
+                    SendAcceptDispositionFfi.PUBLISHED
                 }
             }
         val promoted = isPromotionConfirmed(account, reply, maySend, reportHidden)

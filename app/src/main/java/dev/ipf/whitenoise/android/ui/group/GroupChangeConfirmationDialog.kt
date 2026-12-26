@@ -18,7 +18,6 @@ import dev.ipf.whitenoise.android.state.GroupChangeCaution
 import dev.ipf.whitenoise.android.state.GroupChangeConfirmation
 import dev.ipf.whitenoise.android.state.GroupChangeTarget
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.ownsGroupChange
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.chats.newchat.reviewMemberPublicName
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -48,7 +47,8 @@ internal fun GroupChangeConfirmationDialog(
         confirmLabel = stringResource(confirm),
         onConfirm = {
             if (appState == null || appState.groupChangeConfirmations.pending === question) {
-                question.answer(proceed = appState?.ownsGroupChange(question.target) != false)
+                // The change itself drops an answer that comes after its account left view.
+                question.answer(proceed = true)
             }
         },
         onDismiss = { question.answer(proceed = false) },
