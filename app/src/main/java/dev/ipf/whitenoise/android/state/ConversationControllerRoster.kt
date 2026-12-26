@@ -483,7 +483,7 @@ internal fun ConversationController.applyMutationDetails(
     freshLeaveReadback: Boolean = false,
 ): Boolean {
     memberRosterRefreshGeneration.advance()
-    val current = details.keepingHeldBackLeaveOf(group, conversationAccountIdHex)
+    val current = details.keepingLeaveOf(group, conversationAccountIdHex)
     val resolution = resolveGroupDetails(current)
     val applied =
         applyResolvedGroupRoster(

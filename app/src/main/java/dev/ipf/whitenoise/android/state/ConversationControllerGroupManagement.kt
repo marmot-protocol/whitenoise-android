@@ -249,7 +249,8 @@ suspend fun ConversationController.setArchived(archived: Boolean): Boolean =
             try {
                 runCatchingCancellable {
                     appState.withGroupCommitLock(account, groupIdHex) {
-                        val updated = groupArchivedUpdater(account, groupIdHex, archived)
+                        val answer = groupArchivedUpdater(account, groupIdHex, archived)
+                        val updated = answer.keepingDepartureOf(group)
                         // A newer authoritative application (subscription update
                         // or details round-trip) that landed while this commit
                         // was in flight wins over the late success; the engine's

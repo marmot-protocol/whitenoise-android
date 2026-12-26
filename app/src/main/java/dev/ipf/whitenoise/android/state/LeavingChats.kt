@@ -139,8 +139,27 @@ private fun ConversationController.adoptLeave(
     if (groupStateUpdateRemovesSelf(previous, group)) markActiveAccountRemovedFromMembers(account)
 }
 
+/**
+ * MDK's answer to a change of a group, as long as its streams have not reported it: with the leave request of [known],
+ * the group as MDK last reported it, and with its departure. MDK answers a change with the record it keeps in memory.
+ * That one leaves the request out, and it can still call the user a member after they left (#6279).
+ */
+internal fun AppGroupRecordFfi.keepingDepartureOf(known: AppGroupRecordFfi?): AppGroupRecordFfi {
+    if (known == null) return this
+    val membership = selfMembership.takeIf { it.isNonMember() } ?: known.selfMembership
+    return withLeaveOf(known).copy(selfMembership = membership)
+}
+
+/** This group with the leave request of [known], which is another record of the same group. */
+internal fun AppGroupRecordFfi.withLeaveOf(known: AppGroupRecordFfi): AppGroupRecordFfi =
+    copy(
+        leaveRequestPending = known.leaveRequestPending,
+        leaveRequestedAtMs = known.leaveRequestedAtMs,
+        leaveBlocked = known.leaveBlocked,
+    )
+
 /** This group with the membership and the leave request that [row] reports. */
-private fun AppGroupRecordFfi.withLeaveOf(row: ChatListRowFfi): AppGroupRecordFfi =
+internal fun AppGroupRecordFfi.withLeaveOf(row: ChatListRowFfi): AppGroupRecordFfi =
     copy(
         selfMembership = row.selfMembership,
         leaveRequestPending = row.leaveRequestPending,

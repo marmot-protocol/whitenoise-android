@@ -557,13 +557,8 @@ class PendingInviteAvatarFetchGuardTest {
         return PrivateContactAvatarLoader.source(reference, publishedFallbackUrl) to root
     }
 
-    private fun settleComposeEffects() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settleComposeEffects() = composeRule.awaitPictureWork()
 
     private fun awaitComposeUrl(url: String) {
         composeRule.waitUntil(timeoutMillis = 3_000L) { url in fetchedUrls }

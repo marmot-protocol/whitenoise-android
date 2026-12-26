@@ -1,14 +1,20 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.core.withholdsPictures
 
-/** The group whose own picture a card for [update] may load, or null while that chat withholds its pictures (#6279). */
-internal suspend fun WhiteNoiseAppState.notificationPictureGroup(update: NotificationUpdateFfi): AppGroupRecordFfi? =
-    runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) }.group }
-        .getOrNull()
-        ?.takeUnless { it.withholdsPictures }
+/**
+ * The group whose own picture a card for [update] may load, or null while that chat withholds its pictures (#6279).
+ * MDK's row decides. Its details only name the picture, because they leave a leave request out: they call a user whose
+ * leave waits a member, and a last admin whose leave is held back someone who left.
+ */
+internal suspend fun WhiteNoiseAppState.notificationPictureGroup(update: NotificationUpdateFfi): AppGroupRecordFfi? {
+    val row = pictureRow(update) ?: return null
+    val details = runCatchingCancellable { marmotIo { groupDetails(update.accountRef, update.groupIdHex) } }.getOrNull()
+    return details?.group?.withLeaveOf(row)
+}
 
 /**
  * Warms the pictures of a posted card like [NotificationAvatarCoordinator.preWarm], and names none while the chat
@@ -21,20 +27,20 @@ internal suspend fun WhiteNoiseAppState.preWarmNotificationPictures(
     engineMuted: Boolean,
     senderStored: Boolean,
 ): PreWarmedNotificationAvatars =
-    if (allowsNotificationPictures(update)) {
+    if (pictureRow(update) != null) {
         val pictures = ChatPictures(this, update.accountRef, update.groupIdHex)
         notificationAvatarCoordinator.preWarm(update, engineMuted, senderStored) { !pictures.isWithheld() }
     } else {
         PreWarmedNotificationAvatars(null, null)
     }
 
-/** Whether MDK's current row for [update]'s chat lets its pictures be requested. */
-private suspend fun WhiteNoiseAppState.allowsNotificationPictures(update: NotificationUpdateFfi): Boolean {
+/** MDK's current row for [update]'s chat, or null unless it lets the chat's pictures be requested. */
+private suspend fun WhiteNoiseAppState.pictureRow(update: NotificationUpdateFfi): ChatListRowFfi? {
     val row =
         runCatchingCancellable {
             marmotIo(MarmotTraceSection.CHAT_ROW_READ) { chatListRow(update.accountRef, update.groupIdHex) }
         }.getOrNull()
-    return row?.withholdsPictures == false
+    return row?.takeUnless { it.withholdsPictures }
 }
 
 /**

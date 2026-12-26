@@ -37,6 +37,7 @@ import dev.ipf.whitenoise.android.ui.screenshot.ShotsFixtures
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsLook
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import dev.ipf.whitenoise.android.ui.share.chatRow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -265,8 +266,8 @@ internal class InvitedProfileFixture(
             profileDisplayNameReader = { person -> profileOf(person)?.displayName },
             profileRefreshRequest = { person -> profileLookups += person },
             initialMarmotRuntime = native?.runtime,
-            marmotIoDispatcher = workers.nativeCalls,
-            marmotTransferDispatcher = workers.nativeCalls,
+            marmotIoDispatcher = Dispatchers.IO,
+            marmotTransferDispatcher = Dispatchers.IO,
         ).also { state ->
             state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(0uL, emptyList()), accountRef = ACCOUNT_REF)
         }

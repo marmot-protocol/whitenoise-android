@@ -216,7 +216,7 @@ internal fun ConversationController.applyManagementSnapshot(
     management: GroupManagementStateFfi,
 ): Boolean =
     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-        val current = details.keepingHeldBackLeaveOf(group, conversationAccountIdHex)
+        val current = details.keepingLeaveOf(group, conversationAccountIdHex)
         val applied = applyMutationDetails(account, current, freshLeaveReadback = true)
         if (applied) {
             // Local edits affect presentation only. Any other divergence still invalidates capabilities.

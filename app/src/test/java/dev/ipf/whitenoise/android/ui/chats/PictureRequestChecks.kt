@@ -77,36 +77,6 @@ internal class PictureRequestChecks(
         while (unfinished() && System.nanoTime() < deadline) settle()
     }
 
-    /**
-     * Waits until every request that what is on the screen can lead to was made or turned down. Threads that compute
-     * what a list shows belong to nobody who could be asked, so they get a moment first.
-     */
-    fun settle() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            Thread.sleep(30L)
-        }
-        awaitWorkers()
-    }
-
-    /** Waits until no picture worker is busy, also after the screen has seen what the last one brought. */
-    private fun awaitWorkers() {
-        val deadline = System.nanoTime() + HANGS_AFTER_SECONDS * 1_000_000_000L
-        var idle = 0
-        while (idle < 2) {
-            composeRule.waitForIdle()
-            if (invited.workers.busy(slotsHeld = elsewhere?.holding == true)) {
-                check(System.nanoTime() < deadline) { "a picture is still on its way" }
-                idle = 0
-                Thread.sleep(5L)
-            } else {
-                idle++
-            }
-        }
-    }
-
-    private companion object {
-        /** Far more than any load takes, also on a machine that runs other things. */
-        const val HANGS_AFTER_SECONDS = 20L
-    }
+    /** Waits until every request that what is on the screen can lead to was made or turned down. */
+    fun settle() = composeRule.awaitPictureWork(invited.workers, elsewhere)
 }

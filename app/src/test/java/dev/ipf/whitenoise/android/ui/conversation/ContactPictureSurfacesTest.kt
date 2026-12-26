@@ -39,6 +39,7 @@ import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_PICTURE_URL
@@ -305,15 +306,8 @@ class ContactPictureSurfacesTest {
         return pixels.any { it == color }
     }
 
-    /** Lets composition and any picture load it started finish. */
-    private fun settle() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settle() = composeRule.awaitPictureWork()
 
     /** Drops every decoded picture held by the process. */
     private fun clearLoaders() {

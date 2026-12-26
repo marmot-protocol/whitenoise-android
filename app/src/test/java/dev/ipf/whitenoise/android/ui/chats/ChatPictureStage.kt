@@ -61,6 +61,10 @@ internal class ChatPictureStage(
     private var conversation: ConversationController? = null
     private var chatList: ChatsController? = null
 
+    /** The place on the screen, once [requestsOf] draws places one after another. */
+    private var place by mutableStateOf<ChatPicturePlace?>(null)
+    private var drawsPlaces = false
+
     /** The account, person and chat this test opened. */
     val fixture: InvitedProfileFixture get() = checkNotNull(opened)
 
@@ -184,14 +188,15 @@ internal class ChatPictureStage(
 
     /**
      * Draws [places] of [chat] one after another and names what each of them asked for. A joined chat gets no more time
-     * than a withheld one, so [assertAllRequested] also proves that a request is seen here.
+     * than a withheld one, so [assertAllRequested] also proves that a request is seen here. A test can ask again for
+     * the same chat after something has changed.
      */
     fun requestsOf(
         places: List<ChatPicturePlace>,
         chat: ConversationController,
     ): Map<String, Set<String>> {
-        var place by mutableStateOf<ChatPicturePlace?>(null)
-        show(chat) { page -> place?.let { key(it.name) { it.draw(page) } } }
+        if (!drawsPlaces) show(chat) { page -> place?.let { key(it.name) { it.draw(page) } } }
+        drawsPlaces = true
         return places.associate { next ->
             composeRule.runOnIdle { place = null }
             checks.startOver()

@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.graphics.Bitmap
-import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
@@ -37,6 +36,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
@@ -77,7 +77,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
@@ -144,12 +143,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                 SoleAdminDeletePicker(listOf(blockedMember), state, onPick = {}, onDismiss = {})
             }
         }
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
+        settleAvatarLoads()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
 
@@ -174,12 +168,7 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
                 TransferAdminSheet(accepted, state, busy = false, onPick = {}, onDismiss = {})
             }
         }
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
+        settleAvatarLoads()
         composeRule.onNode(hasText("Mallory"), useUnmergedTree = true).assertExists()
         assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
     }
@@ -294,14 +283,8 @@ class SecondaryAvatarBlockedZeroFetchGuardTest {
             accountRefOverride = accountRef,
         ).also { trackedControllers += it }
 
-    private fun settleAvatarLoads() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settleAvatarLoads() = composeRule.awaitPictureWork()
 
     /** Encodes the known magenta pixels for the held native read. */
     private fun pictureBytes(): ByteArray {

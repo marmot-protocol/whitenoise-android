@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Pictures from elsewhere that take every download slot, so whatever a chat asks for has to wait for its turn. Their
@@ -25,6 +26,11 @@ internal class HeldPictureDownloads(
      * a test that waits for it to queue would never see it.
      */
     val holdEverySlot: Boolean get() = started.count == 0L
+
+    private val kept = AtomicInteger()
+
+    /** How many background threads these downloads keep while they wait. */
+    val keptThreads: Int get() = kept.get()
 
     /** Whether these downloads still wait for [release]. */
     val holding: Boolean get() = answered.count > 0L
@@ -59,8 +65,13 @@ internal class HeldPictureDownloads(
     /** Takes the slot of the calling download until [release], and no longer than a test may take. */
     private fun await() {
         val released = answered
+        kept.incrementAndGet()
         started.countDown()
-        check(released.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) { "the held downloads were never released" }
+        try {
+            check(released.await(MAX_WAIT_SECONDS, TimeUnit.SECONDS)) { "the held downloads were never released" }
+        } finally {
+            kept.decrementAndGet()
+        }
     }
 
     companion object {

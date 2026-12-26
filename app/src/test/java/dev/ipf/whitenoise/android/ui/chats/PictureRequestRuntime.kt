@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.ACCOU
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.INVITER
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 
@@ -28,7 +29,7 @@ import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
  * not started does.
  */
 internal class PictureRequestRuntime {
-    /** The app's calls that are still on their way to [runtime]. */
+    /** The background work of the app, which knows the calls that keep a thread until the test answers them. */
     val workers = PictureWorkers()
 
     /** The picture downloads MDK was asked for. */
@@ -42,6 +43,9 @@ internal class PictureRequestRuntime {
 
     /** The chat as MDK's list reports it, which every way of leaving reads before or after the change. */
     var row: suspend () -> ChatListRowFfi? = { null }
+
+    /** How often a page read the group's details from MDK. */
+    val detailsReads = AtomicInteger()
 
     /** What MDK does with a request to leave, for a test that holds it open or lets it fail. */
     var leave: suspend () -> Unit = {}
@@ -95,6 +99,7 @@ internal class PictureRequestRuntime {
             "groupConversationSnapshot" to { _ ->
                 val answer = testGroupMutationResult(members, listOf(ACCOUNT), ACCOUNT, ACCOUNT_REF)
                 val details = answer.details.copy(group = checkNotNull(group).copy(admins = listOf(ACCOUNT)))
+                detailsReads.incrementAndGet()
                 GroupConversationSnapshotFfi(details, answer.managementState)
             },
             "groupMembers" to { _ ->
@@ -105,11 +110,14 @@ internal class PictureRequestRuntime {
             "existingDirectConversation" to { _ -> null },
         )
 
-    /** The ways out of a chat. */
+    /** The ways out of a chat, or into Archived. */
     private val departures: Map<String, (Array<out Any?>?) -> Any?> =
         mapOf(
             "leaveGroup" to { args -> answered(args) { leave().let { settled.summary } } },
             "cancelLeave" to { args -> answered(args) { cancelLeave() } },
+            "setGroupArchived" to { args ->
+                answered(args) { checkNotNull(group).copy(archived = checkNotNull(args)[2] as Boolean) }
+            },
             "deleteGroupLocal" to { args -> answered(args) { forget() } },
             "forgetGroupLocal" to { args -> answered(args) { forget().let { true } } },
             "declineGroupInvite" to { _ ->

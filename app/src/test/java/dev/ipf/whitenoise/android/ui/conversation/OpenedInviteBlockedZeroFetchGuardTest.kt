@@ -31,6 +31,7 @@ import dev.ipf.whitenoise.android.state.automaticMediaBlockedByPendingInvite
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.downloadAttachmentSource
 import dev.ipf.whitenoise.android.state.headerRemoteAvatarFetchBlocked
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.common.rememberDurableAvatar
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.ACCOUNT_ID
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.GROUP_AVATAR_URL
@@ -682,15 +683,8 @@ class OpenedInviteBlockedZeroFetchGuardTest {
         return controller
     }
 
-    private fun settleComposeEffects() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-        shadowOf(Looper.getMainLooper()).idle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settleComposeEffects() = composeRule.awaitPictureWork()
 
     private fun awaitAvatarUrl(url: String) = awaitComposeCondition { url in fetchedAvatarUrls }
 

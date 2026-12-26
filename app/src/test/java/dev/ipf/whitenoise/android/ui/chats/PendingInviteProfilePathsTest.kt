@@ -476,14 +476,8 @@ class PendingInviteProfilePathsTest {
         assertEquals(urls.toSet(), fixture().requests.toSet())
     }
 
-    /** Lets image loads that already started reach the recorder. */
-    private fun settle() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settle() = composeRule.awaitPictureWork(fixture().workers)
 
     /** The invitation under test. */
     private fun fixture() = checkNotNull(fixture)
