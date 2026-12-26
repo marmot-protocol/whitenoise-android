@@ -3,10 +3,12 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import dev.ipf.whitenoise.android.core.FolderTruth
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
 import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
+import dev.ipf.whitenoise.android.core.smartFolderMatches
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -60,10 +62,11 @@ internal fun rememberChatFolderManageItems(
     ) {
         val title = { item: ChatListItem -> chatListItemDisplayTitle(item, appState, groupTitleCopy) }
         folders.map { folder ->
+            val heldRowFolder = folder.id in loadedRowIds
             val count =
-                folderChatCount(folder, appState, accountRef, mutedIds, smartFolderFacts, title) { rule, source ->
-                    folder.id in loadedRowIds &&
-                        loadedRowCountIsLowerBound(rowsMayMissChats, rule, source, smartFolderFacts, title)
+                folderChatCount(folder, appState, accountRef, mutedIds, smartFolderFacts, title) { rule, rows, placed ->
+                    heldRowFolder &&
+                        rows.heldRowCountIsLowerBound(rowsMayMissChats, rule, placed, smartFolderFacts, title)
                 }
             ChatFolderManageItem(
                 id = folder.id,
@@ -105,21 +108,31 @@ private fun rememberEveryChatCountDemand(
 }
 
 /**
- * Whether a held-row folder's count over [source] is only a lower bound: the held rows may still miss chats
- * ([rowsMayMissChats]), a people rule still waits for a held chat's members, or an automatic rule cannot yet judge a
- * held chat, such as a direct chat whose counterpart is unresolved. The last uses the same evaluation as the count.
+ * Whether a held-row folder's count over these rows is only a lower bound: the held rows may still miss chats
+ * ([rowsMayMissChats]), or [rule] cannot yet judge a held chat it could still add, one not [placed] in or out by
+ * hand. That is a people rule waiting for the chat's members, or an automatic rule that evaluates the chat as unknown
+ * with the evaluation that counts it, such as a direct chat whose counterpart is unresolved.
  */
-internal fun loadedRowCountIsLowerBound(
+internal fun List<ChatListItem>.heldRowCountIsLowerBound(
     rowsMayMissChats: Boolean,
     rule: ChatFolderRule?,
-    source: List<ChatListItem>,
+    placed: Set<String>,
     accountFacts: SmartFolderAccountFacts,
     displayTitle: (ChatListItem) -> String,
 ): Boolean {
-    val automatic = rule?.smartFilter?.let(SmartFolderCodec::decode)
-    return rowsMayMissChats ||
-        memberBasedFolderPending(rule, source) ||
-        smartFolderUnresolvedCount(automatic, source, accountFacts, displayTitle) > 0
+    if (rowsMayMissChats) return true
+    val undecided = filterNot { it.foldedId in placed }
+    // An empty automatic rule is manual-only, so its unknown answers never hide a chat.
+    val automatic =
+        rule
+            ?.smartFilter
+            ?.let(SmartFolderCodec::decode)
+            ?.takeIf { it.children.isNotEmpty() && SmartFolderCodec.valid(it) }
+    return memberBasedFolderPending(rule, undecided) ||
+        (
+            automatic != null &&
+                undecided.any { smartFolderMatches(automatic, it, accountFacts, displayTitle) == FolderTruth.UNKNOWN }
+        )
 }
 
 /** Precomputes muted group IDs once across active and archived chats so folder counts check mute state in O(1). */
@@ -140,7 +153,7 @@ internal data class FolderChatCount(
 
 /**
  * Number of chats the folder currently holds: MarmotKit's exact count over every chat, or the held rows it matches,
- * which [lowerBound] judges over the same folder source.
+ * which [lowerBound] judges over the same folder source and the chats placed in or out of the folder by hand.
  */
 @Suppress("LongParameterList")
 private fun folderChatCount(
@@ -150,24 +163,27 @@ private fun folderChatCount(
     mutedIds: Set<String>,
     accountFacts: SmartFolderAccountFacts,
     displayTitle: (ChatListItem) -> String,
-    lowerBound: (rule: ChatFolderRule?, source: List<ChatListItem>) -> Boolean,
+    lowerBound: (rule: ChatFolderRule?, source: List<ChatListItem>, placed: Set<String>) -> Boolean,
 ): FolderChatCount {
     if (accountRef == null) return FolderChatCount(0, lowerBound = false)
     val native = appState.nativeFolderMembership(accountRef, folder.id)
     return native?.let { FolderChatCount(it.ids.size, lowerBound = false) } ?: run {
         val rule = appState.chatFolderPreferences.folderRule(accountRef, folder.id)
         val source = chatFolderSource(rule, appState.chatListItems, appState.archivedChatListItems)
+        val included = appState.chatFolderPreferences.membershipFor(accountRef, folder.id)
+        val excluded = appState.chatFolderPreferences.excludedChats(accountRef, folder.id)
         val ids =
             chatFolderChatIds(
                 items = source,
-                manualChatIds = appState.chatFolderPreferences.membershipFor(accountRef, folder.id),
-                excludedChatIds = appState.chatFolderPreferences.excludedChats(accountRef, folder.id),
+                manualChatIds = included,
+                excludedChatIds = excluded,
                 rule = rule,
                 activeAccountIdHex = appState.activeAccount?.accountIdHex,
                 isMuted = { groupIdHex -> groupIdHex in mutedIds },
                 displayTitle = displayTitle,
                 accountFacts = accountFacts,
             )
-        FolderChatCount(source.count { it.group.groupIdHex.lowercase(Locale.ROOT) in ids }, lowerBound(rule, source))
+        val count = source.count { it.group.groupIdHex.lowercase(Locale.ROOT) in ids }
+        FolderChatCount(count, lowerBound(rule, source, included + excluded))
     }
 }

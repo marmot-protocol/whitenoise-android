@@ -51,12 +51,24 @@ class ChatFolderPartialCountTest {
         assertFalse(lowerBound(rowsMayMissChats = false, withoutAgent, listOf(direct("dm", counterpart = other))))
     }
 
-    /** Whether [rule]'s count over [held] is a lower bound. */
+    /** A chat placed in or out of the folder by hand keeps its place, so an undecided one leaves the count exact. */
+    @Test
+    fun handPlacedChatsNeverKeepACountALowerBound() {
+        val placed = setOf("dm", "g1")
+        val unresolved = listOf(direct("dm", counterpart = null))
+        assertTrue(lowerBound(rowsMayMissChats = false, withoutAgent, unresolved))
+        assertFalse(lowerBound(rowsMayMissChats = false, withoutAgent, unresolved, placed))
+        assertFalse(lowerBound(rowsMayMissChats = false, people, listOf(group("g1", resolved = false)), placed))
+    }
+
+    /** Whether [rule]'s count over [held] is a lower bound, with the [placed] chats put in or out by hand. */
     private fun lowerBound(
         rowsMayMissChats: Boolean,
         rule: ChatFolderRule,
         held: List<ChatListItem>,
-    ): Boolean = loadedRowCountIsLowerBound(rowsMayMissChats, rule, held, SmartFolderAccountFacts.UNKNOWN) { "Group" }
+        placed: Set<String> = emptySet(),
+    ): Boolean =
+        held.heldRowCountIsLowerBound(rowsMayMissChats, rule, placed, SmartFolderAccountFacts.UNKNOWN) { "Group" }
 
     /** A held group chat with [other] in it, whose members have loaded when [resolved]. */
     private fun group(
