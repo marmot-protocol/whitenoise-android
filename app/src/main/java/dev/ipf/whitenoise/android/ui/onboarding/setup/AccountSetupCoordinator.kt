@@ -302,7 +302,9 @@ internal class AccountSetupCoordinator(
                         connectivityRestored = app.validatedConnectivityRecoveryGeneration.drop(1),
                         automaticRetryAllowed = { app.appLock.foregroundWorkAllowed },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
-                if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
+                if (app.phase == AppPhase.Bootstrapping || app.phase is AppPhase.Failed) {
+                    onPhaseChange(AppPhase.Onboarding)
+                }
             }
             controller?.reconnect()
         }

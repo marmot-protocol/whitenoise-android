@@ -903,4 +903,79 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             assertTrue(directory.setWritable(true))
         }
     }
+
+    /** A timeout error cleared when pending setup mounts must not reappear on Later when no account is active. */
+    @Test
+    fun laterAfterSlowStartupTimeoutReturnsToOnboarding() =
+        withHeldStart(
+            listOf(account(SETUP_TEST_ACCOUNT)),
+            onboarding = ::unfinishedSetup,
+            prepare = { it.bootstrapActionableTimeoutMillis = 1L },
+        ) { fixture, bootstrap ->
+            bootstrap.await()
+            assertTrue("startup timed out while native start was held", fixture.appState.phase is AppPhase.Failed)
+            fixture.allowRuntimeStart()
+            withTimeout(TIMEOUT_MS) {
+                while (
+                    !fixture.onMain {
+                        fixture.appState.accountSetup.controller != null && fixture.appState.bootstrapCompleted
+                    }
+                ) {
+                    delay(1L)
+                }
+            }
+            fixture.onMain { fixture.appState.accountSetup.later() }
+            assertEquals(AppPhase.Onboarding, fixture.appState.phase)
+        }
+
+    /** After a slow startup retry times out and opens setup with another account active, Later returns Ready. */
+    @Test
+    fun laterAfterSlowStartupTimeoutWithAnotherActiveAccountReturnsToReady() {
+        val starts = AtomicInteger()
+        val holdSecondStart = CountDownLatch(1)
+        val releaseSecondStart = CountDownLatch(1)
+        val blockRows = AtomicBoolean(false)
+        withHeldStart(
+            listOf(account(), account(SETUP_TEST_ACCOUNT)),
+            onboarding = ::unfinishedSetup,
+            onRows = {
+                if (blockRows.get()) releaseSecondStart.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            },
+            onRuntimeStart = { _ ->
+                when (starts.incrementAndGet()) {
+                    1 -> error("synthetic start failure")
+                    2 -> {
+                        holdSecondStart.countDown()
+                        releaseSecondStart.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    }
+                }
+            },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            fixture.allowRuntimeStart()
+            bootstrap.await()
+            assertTrue(fixture.appState.phase is AppPhase.Failed)
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+            blockRows.set(true)
+            fixture.bootstrapActionableTimeoutMillis = 1L
+            fixture.retryBootstrap()
+            awaitMeanwhile("retry reaches second native start") { holdSecondStart.count == 0L }
+            assertTrue("slow retry timed out while SELF stayed active", fixture.appState.phase is AppPhase.Failed)
+            withTimeout(TIMEOUT_MS) {
+                while (!fixture.onMain { fixture.appState.marmotOrNull() != null }) delay(1L)
+            }
+            select(fixture, SETUP_TEST_ACCOUNT)
+            withTimeout(TIMEOUT_MS) {
+                while (!fixture.onMain { fixture.appState.accountSetup.controller != null }) delay(1L)
+            }
+            blockRows.set(false)
+            releaseSecondStart.countDown()
+            withTimeout(TIMEOUT_MS) {
+                while (!fixture.onMain { fixture.appState.bootstrapCompleted }) delay(1L)
+            }
+            fixture.onMain { fixture.appState.accountSetup.later() }
+            assertEquals(AppPhase.Ready, fixture.appState.phase)
+            assertEquals(SELF, fixture.appState.activeAccountRef)
+        }
+    }
 }
