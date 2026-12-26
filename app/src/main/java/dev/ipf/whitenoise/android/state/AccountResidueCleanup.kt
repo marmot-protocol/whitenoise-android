@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Coordinates account wipe, sign-out, and startup residue reconciliation.
+
 package dev.ipf.whitenoise.android.state
 
 import android.content.Context
