@@ -270,11 +270,15 @@ private const val EXTERNAL_TREE_INVITE_READ_ATTEMPTS = 3
 /** Keeps the holder registry outside screen composition. */
 internal fun WhiteNoiseAppState.externalTreeInviteOwners() = runtimeMirrors.externalTreeInviteOwners
 
-/** Forgets an ended account's group-sync mirror and unfinished agent answers, and closes its pending invite holders. */
+/**
+ * Forgets an ended account's group-sync mirror, unfinished agent answers and waiting member changes, and closes its
+ * pending invite holders.
+ */
 internal fun WhiteNoiseAppState.forgetAccountRuntimeMirrors(accountRef: String) {
     runtimeMirrors.groupSync.forgetAccount(accountRef)
     retainedConversationStates.questionDrafts.forgetAccount(accountRef)
     externalTreeInviteOwners().forgetAccount(accountRef)
+    endAccountMemberChanges(accountRef)
 }
 
 /** Observes initial runtime attach as well as replacement; runtimeGeneration only covers destructive recovery. */

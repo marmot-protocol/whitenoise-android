@@ -973,6 +973,7 @@
     <string name="toast_group_roster_changed">La membresía del grupo ha cambiado. Revisa el grupo e inténtalo de nuevo.</string>
     <string name="toast_group_member_changes_busy">Espera a que termine un cambio en el grupo.</string>
     <string name="toast_group_member_change_unconfirmed">Cambio sin confirmar. Actualiza la lista de miembros antes de volver a intentarlo.</string>
+    <string name="toast_member_change_check_group">Revisa %1$s en la cuenta %2$s antes de volver a intentarlo.</string>
     <string name="toast_keep_one_admin">Mantener un administrador</string>
     <string name="toast_promote_before_removing_admin">Promocione a otro miembro antes de eliminar a este administrador.</string>
     <string name="toast_admin_added">Administrador agregado</string>
@@ -2112,6 +2113,7 @@
     <string name="transcribe_audio">Transcribir</string>
     <string name="audio_transcription_working">Transcribiendo la grabación en este dispositivo…</string>
     <string name="audio_transcription_generated">Transcripción generada · no es el texto del remitente</string>
+    <string name="audio_transcription_translated">Transcripción traducida · no es el texto del remitente</string>
     <string name="audio_transcription_android_version">Para transcribir grabaciones se necesita Android 13 o posterior.</string>
     <string name="audio_transcription_provider_missing">Instala Offline Speech to Text y configura un modelo de voz para transcribir grabaciones en este dispositivo.</string>
     <string name="audio_transcription_provider_outdated">Actualiza Offline Speech to Text a la versión 0.21.0 o posterior. Las versiones anteriores no se han validado para la transcripción exclusiva de grabaciones.</string>

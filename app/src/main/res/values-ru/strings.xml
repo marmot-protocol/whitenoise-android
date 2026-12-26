@@ -1025,6 +1025,7 @@
     <string name="toast_group_roster_changed">Состав группы изменился. Проверьте группу и попробуйте снова.</string>
     <string name="toast_group_member_changes_busy">Дождитесь завершения изменения состава группы.</string>
     <string name="toast_group_member_change_unconfirmed">Изменение не подтверждено. Обновите список участников перед повторной попыткой.</string>
+    <string name="toast_member_change_check_group">Перед повторной попыткой проверьте: %1$s (аккаунт: %2$s).</string>
     <string name="toast_keep_one_admin">Держите одного администратора</string>
     <string name="toast_promote_before_removing_admin">Повысьте уровень другого участника, прежде чем удалять этого администратора.</string>
     <string name="toast_admin_added">Администратор добавил</string>
@@ -1476,6 +1477,7 @@
     <string name="transcribe_audio">Расшифровать</string>
     <string name="audio_transcription_working">Расшифровка записи на этом устройстве…</string>
     <string name="audio_transcription_generated">Автоматическая расшифровка · не текст отправителя</string>
+    <string name="audio_transcription_translated">Переведённая расшифровка · не текст отправителя</string>
     <string name="audio_transcription_android_version">Для расшифровки записей требуется Android 13 или новее.</string>
     <string name="audio_transcription_provider_missing">Установите Offline Speech to Text и настройте модель распознавания речи, чтобы расшифровывать записи на этом устройстве.</string>
     <string name="audio_transcription_provider_outdated">Обновите Offline Speech to Text до версии 0.21.0 или новее. Более ранние версии не прошли проверку для расшифровки только готовых записей.</string>

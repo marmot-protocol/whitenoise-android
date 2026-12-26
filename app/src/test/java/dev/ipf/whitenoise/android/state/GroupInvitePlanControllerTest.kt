@@ -104,10 +104,10 @@ class GroupInvitePlanControllerTest {
             }
         }
 
-    /** Rejects a retired account activation while preserving controller reuse after a failed switch. */
+    /** A switch that fails leaves the waiting invitation in its place, ahead of one confirmed afterwards. */
     @Test
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun aFailedAccountSwitchRetiresTheOldIntentButAllowsANewOneOnTheSameController() =
+    fun aFailedAccountSwitchKeepsTheWaitingInviteAheadOfALaterOne() =
         runTest {
             val attempts = mutableListOf<List<String>>()
             GroupInvitePlanTestFixture(beforeInvite = { members, _, _ -> attempts.add(members) }).exercise { fixture ->
@@ -122,20 +122,20 @@ class GroupInvitePlanControllerTest {
                 }
                 try {
                     lockHeld.await()
-                    val stale = async { fixture.controller.inviteMembers(listOf(PEER), onAdmitted = {}) }
+                    val waiting = async { fixture.controller.inviteMembers(listOf(PEER), onAdmitted = {}) }
                     runCurrent()
                     assertEquals(listOf(PEER), fixture.controller.pendingInviteMemberRefs)
                     val failedSwitch = fixture.state.accountSwitchHandoff.beginRequest("bob")
                     fixture.state.accountSwitchHandoff.finishRequest(failedSwitch)
                     assertEquals(ACCOUNT, fixture.state.activeAccountRef)
-                    assertTrue(fixture.controller.pendingInviteMemberRefs.isEmpty())
-                    val current = async { fixture.controller.inviteMembers(listOf(OTHER), onAdmitted = {}) }
+                    assertEquals(listOf(PEER), fixture.controller.pendingInviteMemberRefs)
+                    val later = async { fixture.controller.inviteMembers(listOf(OTHER), onAdmitted = {}) }
                     runCurrent()
-                    assertEquals(listOf(OTHER), fixture.controller.pendingInviteMemberRefs)
+                    assertEquals(listOf(PEER, OTHER), fixture.controller.pendingInviteMemberRefs)
                     releaseLock.complete(Unit)
-                    assertFalse(stale.await())
-                    assertTrue(current.await())
-                    assertEquals(listOf(listOf(OTHER)), attempts)
+                    assertTrue(waiting.await())
+                    assertTrue(later.await())
+                    assertEquals(listOf(listOf(PEER), listOf(OTHER)), attempts)
                 } finally {
                     releaseLock.complete(Unit)
                 }

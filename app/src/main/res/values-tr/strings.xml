@@ -971,6 +971,7 @@
     <string name="toast_group_roster_changed">Grup üyeliği değişti. Grubu gözden geçirip tekrar deneyin.</string>
     <string name="toast_group_member_changes_busy">Bir üye değişikliğinin tamamlanmasını bekleyin.</string>
     <string name="toast_group_member_change_unconfirmed">Değişiklik doğrulanmadı. Yeniden denemeden önce üye listesini yenileyin.</string>
+    <string name="toast_member_change_check_group">Yeniden denemeden önce kontrol edin: %1$s (hesap: %2$s).</string>
     <string name="toast_keep_one_admin">Bir yöneticiyi tut</string>
     <string name="toast_promote_before_removing_admin">Bu yöneticiyi kaldırmadan önce başka bir üyenin tanıtımını yapın.</string>
     <string name="toast_admin_added">Yönetici eklendi</string>
@@ -2104,6 +2105,7 @@
     <string name="transcribe_audio">Metne dönüştür</string>
     <string name="audio_transcription_working">Kayıt bu cihazda metne dönüştürülüyor…</string>
     <string name="audio_transcription_generated">Oluşturulan döküm · gönderenin yazdığı metin değildir</string>
+    <string name="audio_transcription_translated">Çevrilmiş döküm · gönderenin yazdığı metin değildir</string>
     <string name="audio_transcription_android_version">Kayıtları metne dönüştürmek için Android 13 veya üzeri gerekir.</string>
     <string name="audio_transcription_provider_missing">Bu cihazda kayıtları metne dönüştürmek için Offline Speech to Text uygulamasını yükleyin ve bir konuşma modeli kurun.</string>
     <string name="audio_transcription_provider_outdated">Offline Speech to Text uygulamasını 0.21.0 veya daha yeni bir sürüme güncelleyin. Önceki sürümlerin yalnızca kayıtları metne dönüştürmek için uygunluğu doğrulanmamıştır.</string>

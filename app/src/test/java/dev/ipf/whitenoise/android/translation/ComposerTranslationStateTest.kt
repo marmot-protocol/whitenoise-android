@@ -44,6 +44,48 @@ class ComposerTranslationStateTest {
             assertEquals("es", state.target)
         }
 
+    /**
+     * A reply in two languages opens Translate without a language although another recent message has one. The chat's
+     * own saved language still comes first.
+     */
+    @Test
+    fun aReplyInTwoLanguagesOpensWithoutTheLanguageOfAnotherMessage() =
+        runTest {
+            val now = 100_000uL
+            val session =
+                translationTestSession(backgroundScope, detectIncoming = { it.substringBefore(' ') }) { "English" }
+            val caption = TranslationSource("mixed", "fr text", "en", incomingRecordedAt = now)
+            val transcript = caption.copy(text = "de spoken", recording = "mixed#0#1")
+            val another = caption.copy(messageId = "another", text = "it text")
+            var reply: String? = "mixed"
+
+            /** Opens Translate in a composer whose chat has [saved] as its language. */
+            fun openedWith(saved: String?): String? =
+                ComposerTranslationState(
+                    scope = backgroundScope,
+                    engine = { error("Opening an empty draft does not call the engine") },
+                    ownerCurrent = { true },
+                    initialTarget = saved,
+                    suggestedTarget = { session.suggestedTarget(reply, now) },
+                ).apply { toggle() }.target
+
+            session.replyLanguage.select(reply)
+            session.translateMessage(listOf(another))
+            runCurrent()
+            assertEquals("it", openedWith(saved = null))
+            session.translateMessage(listOf(caption, transcript))
+            runCurrent()
+            assertNull(openedWith(saved = null))
+            assertEquals("es", openedWith(saved = "es"))
+            session.rowExited(caption)
+            session.rowExited(transcript)
+            assertNull(openedWith(saved = null))
+
+            reply = "another"
+            session.replyLanguage.select(reply)
+            assertEquals("it", openedWith(saved = null))
+        }
+
     @Test fun consentCannotApproveAReplacementOrRetiredOwner() =
         runTest {
             var current = true
