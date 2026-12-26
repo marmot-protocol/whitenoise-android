@@ -39,7 +39,7 @@ object NotificationActions {
 
     private const val EXTRA_NOTIFICATION_TAG = "dev.ipf.whitenoise.android.extra.NOTIFICATION_TAG"
     private const val EXTRA_NOTIFICATION_ID = "dev.ipf.whitenoise.android.extra.NOTIFICATION_ID"
-    private const val EXTRA_READ_THROUGH_MESSAGE_ID = "dev.ipf.whitenoise.android.extra.READ_THROUGH_MESSAGE_ID"
+    internal const val EXTRA_READ_THROUGH_MESSAGE_ID = "dev.ipf.whitenoise.android.extra.READ_THROUGH_MESSAGE_ID"
     private const val EXTRA_INLINE_REACTION_CHOICES = "dev.ipf.whitenoise.android.extra.INLINE_REACTION_CHOICES"
     internal const val EXTRA_ACTION_SIGNATURE = "dev.ipf.whitenoise.android.extra.ACTION_SIGNATURE"
     private const val LEGACY_EXTRA_REACTION = "dev.ipf.whitenoise.android.extra.REACTION"

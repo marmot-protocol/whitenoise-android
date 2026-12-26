@@ -208,6 +208,29 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             assertEquals(NEWEST_ID, fixture.markReadRequests.last().third)
         }
 
+    /** An older chat-list message or the failed run itself leaves read-through unset so actions mark the run. */
+    @Test
+    fun olderChatListMessageAndSameRunFallbackToFailedRun() =
+        runBlocking {
+            val update = bootstrapNotificationUpdate(GROUP_ID, MESSAGE_ID, PROVIDER_TEXT).copy(accountIdHex = ME)
+            val failedTurn = turn.get()
+            val rows = listOf(request.get(), failedTurn)
+
+            val olderPreview = StateRecords.chatListPreview(REQUEST_ID).copy(timelineAt = failedTurn.timelineAt - 1uL)
+            val olderState =
+                agentTurnState(update, MESSAGE_ID, rows, readRow(REQUEST_ID).copy(lastMessage = olderPreview)) {
+                    error("not on the page")
+                }
+            assertEquals(NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = null), olderState)
+
+            val sameRunPreview = StateRecords.chatListPreview(MESSAGE_ID).copy(timelineAt = failedTurn.timelineAt)
+            val sameRunState =
+                agentTurnState(update, MESSAGE_ID, rows, readRow(REQUEST_ID).copy(lastMessage = sameRunPreview)) {
+                    error("not on the page")
+                }
+            assertEquals(NotificationCandidateState.AgentFailure(REQUEST_ID, newestMessageIdHex = null), sameRunState)
+        }
+
     /** Two local accounts in one chat are decided by their own requests and remembered separately. */
     @Test
     fun eachLocalAccountHasItsOwnAlert() =

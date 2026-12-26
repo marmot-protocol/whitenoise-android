@@ -51,7 +51,12 @@ internal suspend fun agentTurnState(
     return when {
         turn == null -> null
         turn.isFailedTurn() && isMine(turn) -> {
-            val newest = row?.lastMessage?.takeIf { it.messageIdHex.isNotBlank() && it.timelineAt >= turn.timelineAt }
+            val newest =
+                row?.lastMessage?.takeIf {
+                    it.messageIdHex.isNotBlank() &&
+                        !it.messageIdHex.equals(turn.messageIdHex, ignoreCase = true) &&
+                        it.timelineAt >= turn.timelineAt
+                }
             NotificationCandidateState.AgentFailure(row?.lastReadMessageIdHex, newest?.messageIdHex)
         }
         else -> NotificationCandidateState.Removed
