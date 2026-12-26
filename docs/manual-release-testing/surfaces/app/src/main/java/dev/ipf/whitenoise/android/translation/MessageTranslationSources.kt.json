@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationSources.kt",
         "anchor": "fun rememberMessageTranslationSources(",
         "test_ids": [
-          "MED-121",
+          "MED-126",
           "SET-033"
         ]
       },
@@ -17,7 +17,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/MessageTranslationSources.kt",
         "anchor": "private fun AutomaticTranslationEffect(",
         "test_ids": [
-          "MED-121"
+          "MED-126"
         ]
       }
     ]
