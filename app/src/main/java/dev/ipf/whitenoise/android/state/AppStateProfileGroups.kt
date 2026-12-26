@@ -195,7 +195,7 @@ private suspend fun WhiteNoiseAppState.inviteProfileToGroup(
                                 inviteMembersDetailed(account, groupIdHex, members)
                             }
                         }?.requireAcceptedInvite() ?: return@runGroupChange null
-                    if (activeAccountRef == account) {
+                    if (activeAccountRef == account && stillWanted()) {
                         chatsController?.applyProfileGroupDetails(account, result.details)
                     }
                     result.inviteAcceptance()

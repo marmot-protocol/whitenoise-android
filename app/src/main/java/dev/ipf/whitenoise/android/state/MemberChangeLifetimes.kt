@@ -109,7 +109,45 @@ internal fun WhiteNoiseAppState.reportHiddenMemberChangeFailure(
     }
 }
 
-/** Shows the notice for [groupTitles] of [accountRef]. */
+private const val MAX_QUEUED_HIDDEN_TOASTS = 16
+
+/** Retains hidden member-change failure toasts in FIFO order so overlapping notices never drop an unseen failure. */
+internal class HiddenToastQueue {
+    private val queued = ArrayDeque<ToastMessage>()
+    private val retained =
+        java.util.Collections.newSetFromMap(java.util.IdentityHashMap<ToastMessage, Boolean>())
+
+    /** Marks [notice] as retained after it becomes the active toast. */
+    fun trackActive(notice: ToastMessage) {
+        retained.add(notice)
+    }
+
+    /** Queues [notice] behind an active toast while retaining it until shown. */
+    fun enqueue(notice: ToastMessage) {
+        if (queued.size < MAX_QUEUED_HIDDEN_TOASTS) {
+            retained.add(notice)
+            queued.addLast(notice)
+        }
+    }
+
+    /** Re-queues [displaced] at the front if it is an unseen retained notice overwritten by [incoming]. */
+    fun onDisplaced(
+        displaced: ToastMessage?,
+        incoming: ToastMessage,
+    ) {
+        if (displaced != null && displaced in retained && displaced !== incoming) {
+            queued.addFirst(displaced)
+        }
+    }
+
+    /** Retires [cleared] and returns the next retained notice to present, if any. */
+    fun onCleared(cleared: ToastMessage?): ToastMessage? {
+        cleared?.let(retained::remove)
+        return queued.removeFirstOrNull()
+    }
+}
+
+/** Shows the notice for [groupTitles] of [accountRef], retaining it in the queue when another notice is active. */
 private fun WhiteNoiseAppState.presentHiddenMemberChangeFailure(
     accountRef: String,
     @StringRes title: Int,
@@ -118,5 +156,15 @@ private fun WhiteNoiseAppState.presentHiddenMemberChangeFailure(
     val account = accounts.firstOrNull { it.label == accountRef }
     val name = account?.let { accountDisplayNameCached(it.accountIdHex) } ?: accountRef
     val groups = ListFormatter.getInstance(appContext.resources.configuration.locales[0]).format(groupTitles)
-    present(title, AppText.Resource(R.string.toast_member_change_check_group, listOf(groups, name)))
+    val notice =
+        ToastMessage(
+            title = AppText.Resource(title),
+            detail = AppText.Resource(R.string.toast_member_change_check_group, listOf(groups, name)),
+        ).withSafeReport()
+    if (toast == null) {
+        presentText(notice)
+        toast?.let(hiddenToastQueue::trackActive)
+    } else {
+        hiddenToastQueue.enqueue(notice)
+    }
 }

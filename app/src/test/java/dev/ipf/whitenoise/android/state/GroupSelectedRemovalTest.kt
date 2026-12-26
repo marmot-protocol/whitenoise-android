@@ -86,9 +86,9 @@ class GroupSelectedRemovalTest {
             assertNotRemoved(controller, listOf("Ana", "Ben"), R.string.group_change_reason_not_admin)
         }
 
-    /** A removal still waiting its turn when the account changes neither runs nor reports to the next account. */
+    /** A confirmed removal still finishes for its confirming account after switching accounts and stays quiet. */
     @Test
-    fun switchingAccountWhileWaitingRemovesNobodyAndStaysQuiet() =
+    fun switchingAccountWhileWaitingStillRemovesAndStaysQuiet() =
         removing(listOf(ana, ben)) { native, controller ->
             val held = CompletableDeferred<Unit>()
             val release = CompletableDeferred<Unit>()
@@ -105,10 +105,70 @@ class GroupSelectedRemovalTest {
             controller.appState.switchActiveAccountForTest("bea")
             release.complete(Unit)
             holder.await()
-            assertFalse(removal.await().getOrDefault(false))
-            assertTrue(native.calls.isEmpty())
+            assertTrue(removal.await().getOrDefault(false))
+            assertEquals(listOf(listOf(ana, ben)), native.calls.toList())
             assertNull(controller.appState.toast)
             assertNull(controller.appState.transientNotice)
+        }
+
+    /** An accepted-pending removal after switching accounts stays quiet rather than reporting failure. */
+    @Test
+    fun acceptedPendingRemovalAfterSwitchDoesNotReportFailure() =
+        removing(listOf(ana, ben)) { native, controller ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                async {
+                    controller.appState.withGroupCommitLock("alice", "group") {
+                        held.complete(Unit)
+                        release.await()
+                    }
+                }
+            held.await()
+            native.onRemove = {
+                native.remove(it, disposition = dev.ipf.marmotkit.SendAcceptDispositionFfi.ACCEPTED_PENDING)
+            }
+            val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
+            waitUntil { controller.presentedMembers.size == 1 }
+            controller.appState.switchActiveAccountForTest("bea")
+            release.complete(Unit)
+            holder.await()
+            assertFalse(removal.await().getOrDefault(true))
+            assertEquals(listOf(listOf(ana, ben)), native.calls.toList())
+            assertNull("accepted-pending removal must not show a failure toast", controller.appState.toast)
+            assertNull(controller.appState.transientNotice)
+        }
+
+    /** A removal that fails after the chat is closed reports the hidden group-named failure notice. */
+    @Test
+    fun failingAfterClosingChatReportsHiddenGroupNamedFailure() =
+        removing(listOf(ana, ben)) { native, controller ->
+            val held = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val holder =
+                async {
+                    controller.appState.withGroupCommitLock("alice", "group") {
+                        held.complete(Unit)
+                        release.await()
+                    }
+                }
+            held.await()
+            native.onRemove = { throw IllegalStateException("relay offline") }
+            val removal = async { runCatching { controller.removeSelectedMembers(listOf(ana, ben)) } }
+            waitUntil { controller.presentedMembers.size == 1 }
+            controller.onCleared()
+            release.complete(Unit)
+            holder.await()
+            assertFalse(removal.await().getOrDefault(true))
+            assertEquals(
+                AppText.Resource(R.string.toast_couldnt_remove_member),
+                controller.appState.toast?.title,
+            )
+            assertTrue(
+                controller.appState.toast?.detail is AppText.Resource &&
+                    (controller.appState.toast?.detail as AppText.Resource).resId ==
+                    R.string.toast_member_change_check_group,
+            )
         }
 
     /** Someone who leaves after the confirmation counts as done, and only the others are sent. */

@@ -38,6 +38,14 @@
         ]
       },
       {
+        "surface": "Profile promotion refused while another member change is queued: toast_group_member_changes_busy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
+        "anchor": "R.string.toast_group_member_changes_busy",
+        "test_ids": [
+          "GRP-070"
+        ]
+      },
+      {
         "surface": "Profile promotion failure without a known group title: unknown",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
         "anchor": "R.string.unknown",

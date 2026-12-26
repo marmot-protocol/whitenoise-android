@@ -52,6 +52,7 @@ internal fun GroupChangeConfirmationDialog(
             }
         },
         onDismiss = { question.answer(proceed = false) },
+        onDismissStart = { question.answer(proceed = false) },
         destructive = true,
         dismissLabel = stringResource(if (refused) R.string.cancel else R.string.group_change_wait),
         identity = { GroupChangeSummary(question.target, appState) },

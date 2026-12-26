@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.state
 
-import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
@@ -28,33 +27,44 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     val runtime = marmotOrNull()
     val captured = captureMemberChanges(account)
     val owner = GroupRosterQueueOwner(account, groupId, captured)
-    if (isProfilePromotionBlockedByQueue(owner, target)) return null
-    val maySend = { mayStillChangeMembers(account, captured, runtime) }
-    val mayStart = { mayStartProfilePromotion(owner, target, runtime) }
     val title = R.string.toast_couldnt_update_admin
+    if (isProfilePromotionBlockedByQueue(owner, target) || !groupRosterChanges.canAdmit(owner)) {
+        present(title, R.string.toast_group_member_changes_busy)
+        return null
+    }
+    val maySend = { mayStillChangeMembers(account, captured, runtime) }
+    val mayStart = { mayStartMemberChange(account, captured, runtime) }
     val reportHidden = {
         val name = groupTitle ?: appContext.getString(R.string.unknown)
         reportHiddenMemberChangeFailure(account, title, listOf(name)) { keepsMemberChange(account, captured, runtime) }
     }
-    return runCatchingCancellable {
-        val reply = runLockedProfilePromotion(account, groupId, target, mayStart, maySend, reportHidden)
-        val promoted = isPromotionConfirmed(account, reply, maySend, reportHidden)
-        if (promoted && maySend() && activeAccountRef == account) {
-            presentConversationTransient(
-                accountRef = account,
-                groupIdHex = groupId,
-                titleRes = R.string.toast_admin_added,
-            )
-        } else {
-            null
-        }
-    }.onFailure { error ->
-        if (maySend() && mayAskAboutMemberChange(account)) {
-            presentFailure(title, "PROFILE_GROUP_ADMIN_UPDATE", error)
-        } else {
-            reportHidden()
-        }
-    }.getOrNull()
+    var notice: TransientNotice? = null
+    groupRosterChanges.submit(owner, OptimisticGroupRosterMutation.SetAdmin(target, admin = true)) { _, _ ->
+        val promoted =
+            runCatchingCancellable {
+                val reply = runLockedProfilePromotion(account, groupId, target, mayStart, maySend, reportHidden)
+                isPromotionConfirmed(account, reply, maySend, reportHidden).also { confirmed ->
+                    if (confirmed && maySend() && activeAccountRef == account) {
+                        notice =
+                            presentConversationTransient(
+                                accountRef = account,
+                                groupIdHex = groupId,
+                                titleRes = R.string.toast_admin_added,
+                            )
+                    }
+                }
+            }.onFailure { error ->
+                if (error !is GroupChangeDeclinedException) {
+                    if (maySend() && mayAskAboutMemberChange(account)) {
+                        presentFailure(title, "PROFILE_GROUP_ADMIN_UPDATE", error)
+                    } else {
+                        reportHidden()
+                    }
+                }
+            }.getOrDefault(false)
+        GroupRosterChangeResult(listOf(promoted), authorityUncertain = !promoted)
+    }
+    return notice
 }
 
 /** Runs the promotion under the group lock, keeping already-admin confirmations and withdrawn-question notices. */
@@ -85,15 +95,6 @@ private fun WhiteNoiseAppState.isProfilePromotionBlockedByQueue(
     owner: GroupRosterQueueOwner,
     target: String,
 ): Boolean = groupRosterChanges.pending(owner).any { it.ownsMember(target) }
-
-/** Whether this account may still start promoting [target] in [owner]'s group. */
-private fun WhiteNoiseAppState.mayStartProfilePromotion(
-    owner: GroupRosterQueueOwner,
-    target: String,
-    runtime: MarmotInterface?,
-): Boolean =
-    mayStartMemberChange(owner.accountRef, owner.memberChanges, runtime) &&
-        !isProfilePromotionBlockedByQueue(owner, target)
 
 /**
  * Whether [reply] confirms the promotion; null means that it was not sent. An unknown completion is not a confirmation:

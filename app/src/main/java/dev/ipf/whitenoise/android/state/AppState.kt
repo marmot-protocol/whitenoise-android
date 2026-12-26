@@ -4687,8 +4687,11 @@ class WhiteNoiseAppState private constructor(
         )
     }
 
+    internal val hiddenToastQueue = HiddenToastQueue()
+
     /** Publishes a scoped UI notice through the same privacy-safe copy gate as ordinary errors. */
     internal fun presentText(notice: ToastMessage) {
+        hiddenToastQueue.onDisplaced(toast, notice)
         raisedToasts++
         toast = notice.withSafeReport()
     }
@@ -4697,9 +4700,7 @@ class WhiteNoiseAppState private constructor(
         @StringRes titleRes: Int,
         detail: AppText? = null,
         kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
-    ) {
-        presentTransient(AppText.Resource(titleRes), detail, kind)
-    }
+    ) = presentTransient(AppText.Resource(titleRes), detail, kind)
 
     fun presentTransient(
         title: AppText,
@@ -4735,13 +4736,11 @@ class WhiteNoiseAppState private constructor(
         title: String,
         detail: String? = null,
         kind: TransientNoticeKind = TransientNoticeKind.Confirmation,
-    ) {
-        presentTransient(AppText.Plain(title), detail?.let(AppText::Plain), kind)
-    }
+    ) = presentTransient(AppText.Plain(title), detail?.let(AppText::Plain), kind)
 
     /** Retire only the toast observed by the caller, preserving a newer notice. */
     fun clearToast(notice: ToastMessage? = toast) {
-        if (toast === notice) toast = null
+        if (toast === notice) toast = hiddenToastQueue.onCleared(notice)?.also { raisedToasts++ }
     }
 
     fun clearTransientNotice(notice: TransientNotice? = transientNotice) = transientNotices.dismiss(notice)

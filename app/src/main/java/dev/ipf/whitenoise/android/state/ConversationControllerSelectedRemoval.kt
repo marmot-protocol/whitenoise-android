@@ -97,12 +97,18 @@ internal suspend fun ConversationController.removeSelectedMembers(
         }
     // Reported after the entry settles, so the people it names are back in the list. A dropped entry has no outcome.
     outcome.get()?.let { result ->
-        if (ownsRosterChange(owner)) {
-            presentSelectedRemoval(owner, selected, result)
-        } else if (result == SelectedRemovalOutcome.StillSending ||
-            (result is SelectedRemovalOutcome.Settled && result.remaining?.isEmpty() != true)
-        ) {
-            reportHiddenRosterFailure(owner, R.string.toast_couldnt_remove_member)
+        when (result) {
+            SelectedRemovalOutcome.Declined -> Unit
+            SelectedRemovalOutcome.StillSending ->
+                if (ownsRosterChange(owner)) presentSelectedRemoval(owner, selected, result)
+            is SelectedRemovalOutcome.Settled ->
+                if (result.remaining?.isEmpty() == true) {
+                    if (ownsRosterChange(owner)) presentSelectedRemoval(owner, selected, result)
+                } else {
+                    reportRosterFailure(owner, R.string.toast_couldnt_remove_member) {
+                        presentSelectedRemoval(owner, selected, result)
+                    }
+                }
         }
     }
     return removed
@@ -198,8 +204,9 @@ private suspend fun ConversationController.sendSelectedRemoval(
                 },
             ) {
                 appState.marmotIo(MarmotTraceSection.REMOVE_MEMBERS) {
-                    val retired = this !== conversationMarmot || !origin.mayStartRosterChange(owner)
-                    if (!isAdmittedGroupChange() && retired) {
+                    if (!isAdmittedGroupChange() &&
+                        (this !== conversationMarmot || !origin.mayStartRosterChange(owner))
+                    ) {
                         throw CancellationException("Group roster owner changed")
                     }
                     sent.set(targets.get())
@@ -210,7 +217,7 @@ private suspend fun ConversationController.sendSelectedRemoval(
     }.fold({ SelectedRemovalCall(it, sent.get()) }, { SelectedRemovalCall(sent = sent.get(), failure = it) })
 }
 
-/** A change that MDK took without publishing it is kept, whatever its details show. Otherwise the list decides. */
+/** A change that MDK took without publishing it is kept; published changes follow the list or teardown acceptance. */
 private fun ConversationController.replyFromResult(
     origin: ConversationController,
     owner: GroupRosterQueueOwner,
@@ -218,10 +225,14 @@ private fun ConversationController.replyFromResult(
     result: GroupMutationResultFfi,
 ): SelectedRemovalReply {
     val applied = origin.maySendRosterChange(owner) && applyMutationDetails(owner.accountRef, result.details)
-    return when {
-        result.summary.acceptDisposition != SendAcceptDispositionFfi.PUBLISHED -> SelectedRemovalReply.KEPT
-        applied -> replyFromList(selected)
-        else -> SelectedRemovalReply.OPEN
+    return if (result.summary.acceptDisposition != SendAcceptDispositionFfi.PUBLISHED) {
+        SelectedRemovalReply.KEPT
+    } else if (applied) {
+        replyFromList(selected)
+    } else if (!origin.maySendRosterChange(owner)) {
+        SelectedRemovalReply.REMOVED
+    } else {
+        SelectedRemovalReply.OPEN
     }
 }
 

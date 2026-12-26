@@ -442,6 +442,7 @@ class ProfileGroupChangeAccountEventsTest {
             assertTrue("one operation runs at a time, whatever the account", owner.isRunning)
             assertFalse(state.startProfileGroupInvites(PERSON, "Alex", listOf(TARGET_B)))
             finish()
+            assertFalse("stale Retry must be rejected while another account is active", owner.retry(id))
             state.switchTo(ACCOUNT)
             assertTrue(owner.isVisible(id))
             failure = null
@@ -451,6 +452,56 @@ class ProfileGroupChangeAccountEventsTest {
             assertEquals(allSent + (ACCOUNT to GROUP_A), sent.toList())
             val accepted = ProfileGroupInviteResult.Accepted(InviteAcceptance.SENDING)
             assertEquals(List(2) { accepted }, checkNotNull(owner.state.value).groups.map { it.result })
+        }
+
+    /** A confirmed profile promotion registers in the roster queue so Members sees it while waiting. */
+    @Test
+    fun confirmedProfilePromotionReservesTargetInRosterQueue() =
+        withWaiting(Change.Promote, failure = null) {
+            val owner = GroupRosterQueueOwner(ACCOUNT, GROUP_A, state.captureMemberChanges(ACCOUNT))
+            awaitIdle { state.groupRosterChanges.pending(owner).any { it.ownsMember(PERSON) } }
+            state.switchTo(OTHER)
+            state.switchTo(ACCOUNT)
+            assertTrue(
+                "Members page must still see the waiting promotion after switching back",
+                state.groupRosterChanges.pending(owner).any { it.ownsMember(PERSON) },
+            )
+            finish()
+            assertEquals(allSent, sent.toList())
+            assertTrue(state.groupRosterChanges.pending(owner).isEmpty())
+        }
+
+    /** Overlapping hidden member-change failures and teardown notices are queued so none is dropped. */
+    @Test
+    fun overlappingHiddenFailureNoticesAreRetainedInOrder() =
+        runBlocking {
+            val waiting = Waiting(Change.Promote, failure = null)
+            try {
+                withTimeout(BODY_TIMEOUT_MILLIS) {
+                    val state = waiting.state
+                    state.present(R.string.toast_couldnt_sign_out)
+                    state.reportHiddenMemberChangeFailure(
+                        ACCOUNT,
+                        R.string.toast_couldnt_update_admin,
+                        listOf("Group A"),
+                    ) { true }
+                    state.reportHiddenMemberChangeFailure(
+                        ACCOUNT,
+                        R.string.toast_couldnt_remove_member,
+                        listOf("Group B"),
+                    ) { true }
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_sign_out), state.toast?.title)
+                    state.clearToast()
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), state.toast?.title)
+                    state.clearToast()
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_remove_member), state.toast?.title)
+                    state.clearToast()
+                    assertNull(state.toast)
+                }
+            } finally {
+                waiting.release.complete(Unit)
+                waiting.close()
+            }
         }
 
     /** Make admin on a profile is refused while a removal of the same person is waiting on the Members page. */
@@ -483,6 +534,11 @@ class ProfileGroupChangeAccountEventsTest {
                         }
                     removalStarted.await()
                     assertNull(waiting.state.promoteProfileInGroup(PERSON, GROUP_A, TARGET_A.title))
+                    assertEquals(AppText.Resource(R.string.toast_couldnt_update_admin), waiting.state.toast?.title)
+                    assertEquals(
+                        AppText.Resource(R.string.toast_group_member_changes_busy),
+                        waiting.state.toast?.detail,
+                    )
                     assertTrue(waiting.sent.isEmpty())
                     finishRemoval.complete(Unit)
                     running.join()
