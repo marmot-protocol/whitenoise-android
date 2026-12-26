@@ -42,7 +42,7 @@
       {
         "surface": "Earlier dictation category is replaced and its settings are kept",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationChannel.kt",
-        "anchor": "private fun NotificationChannel.hasChosenImportance(",
+        "anchor": "private fun NotificationChannel.wasChosen(",
         "test_ids": [
           "DIC-036"
         ]

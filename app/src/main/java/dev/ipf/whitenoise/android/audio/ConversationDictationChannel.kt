@@ -24,7 +24,7 @@ internal fun ensureConversationDictationChannel(context: Context) {
     val description = context.getString(R.string.notification_channel_dictation_description)
     if (manager.renameChannel(ConversationDictationForegroundService.CHANNEL_ID, name, description)) return
     val earlier = manager.getNotificationChannel(LEGACY_DICTATION_CHANNEL_ID)
-    if (earlier != null && earlier.hasChosenImportance()) {
+    if (earlier != null && earlier.wasChosen()) {
         manager.renameChannel(earlier.id, name, description)
         return
     }
@@ -53,7 +53,9 @@ internal fun conversationDictationChannelEnabled(manager: NotificationManager): 
 }
 
 /** A disabled or minimized channel can predate Android's explicit user-importance flag. */
-private fun NotificationChannel.hasChosenImportance(): Boolean = hasUserSetImportance() || importance < NotificationManager.IMPORTANCE_LOW
+private fun NotificationChannel.wasChosen(): Boolean {
+    return hasUserSetImportance() || importance < NotificationManager.IMPORTANCE_LOW
+}
 
 /** All cards and the settings shortcut must use the same channel, including one retained across an upgrade. */
 internal fun conversationDictationChannelId(context: Context): String {
