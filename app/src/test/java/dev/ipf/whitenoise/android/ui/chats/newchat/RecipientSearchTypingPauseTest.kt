@@ -19,12 +19,15 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
 
 /** People search reads this device sooner while its reads are quick, and still never asks the network by itself. */
 @RunWith(RobolectricTestRunner::class)
 class RecipientSearchTypingPauseTest {
     @get:Rule val composeRule = createComposeRule()
 
+    private val clock = TestTimeSource()
     private val source = RecordingRecipientSearchSource()
     private val state =
         emptyAppState(
@@ -64,7 +67,9 @@ class RecipientSearchTypingPauseTest {
                 }
             }
         show(slow)
-        for (text in listOf("a", "al", "ali")) {
+        type("a")
+        awaitUntil { source.deviceQueries == listOf("a") }
+        for (text in listOf("al", "ali")) {
             type(text)
             advance(USER_SEARCH_LONGEST_PAUSE_MILLIS * 2)
         }
@@ -108,7 +113,7 @@ class RecipientSearchTypingPauseTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalRecipientSearchSource provides searches) {
                 if (open) {
-                    val result = rememberRecipientUserSearchState(query, state).value
+                    val result = rememberRecipientUserSearchState(query, state, clock = clock).value
                     SideEffect { shown = result }
                 }
             }
@@ -131,14 +136,20 @@ class RecipientSearchTypingPauseTest {
 
     /** Lets [millis] of typing time pass. */
     private fun advance(millis: Long) {
+        clock += millis.milliseconds
         composeRule.mainClock.advanceTimeBy(millis)
         composeRule.waitForIdle()
     }
 
     /** Waits in real time, with typing time standing still, until exactly [queries] were read and answered. */
     private fun awaitResult(vararg queries: String) {
+        awaitUntil { !shown.isSearching && source.deviceQueries == queries.toList() }
+    }
+
+    /** Waits in real time until [reached]. */
+    private fun awaitUntil(reached: () -> Boolean) {
         val deadline = System.nanoTime() + TIMEOUT_NANOS
-        while (shown.isSearching || source.deviceQueries != queries.toList()) {
+        while (!reached()) {
             assertTrue("read ${source.deviceQueries}", System.nanoTime() < deadline)
             Thread.sleep(POLL_MILLIS)
             composeRule.waitForIdle()

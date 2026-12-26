@@ -7,9 +7,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
+import dev.ipf.whitenoise.android.state.MessageSearchNativeGate
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
 import dev.ipf.whitenoise.android.state.answeringTimelineReads
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
@@ -17,12 +19,14 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchFilterOptions
 import dev.ipf.whitenoise.android.ui.common.SearchTypingPause
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -33,6 +37,7 @@ import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TestTimeSource
 
@@ -42,7 +47,16 @@ class ConversationSearchTypingPauseTest {
     @get:Rule val composeRule = createComposeRule()
 
     private val needles = CopyOnWriteArrayList<String>()
+    private val totalReads = AtomicInteger()
     private var release = CountDownLatch(0)
+    private var olderPage = CountDownLatch(0)
+    private var pagedHistory = false
+
+    @Volatile
+    private var olderPageAt: Long? = null
+
+    @Volatile
+    private var matchIds = emptyList<String>()
     private val group = conversationTimelineTestGroup()
     private val runtime =
         AppMarmotRuntime(
@@ -53,12 +67,17 @@ class ConversationSearchTypingPauseTest {
                     arrayOf(MarmotInterface::class.java),
                 ) { _, method, _ -> error("unexpected ${method.name}") } as MarmotInterface
             ).answeringTimelineReads { _, query ->
+                totalReads.incrementAndGet()
                 // A scan also asks for attachments, without a text.
                 query.search?.let {
                     needles += it
                     check(release.await(TIMEOUT_NANOS, TimeUnit.NANOSECONDS))
                 }
-                TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+                if (pagedHistory && query.search != null) {
+                    historyPage(query.before)
+                } else {
+                    TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+                }
             },
         )
     private val appState =
@@ -121,6 +140,65 @@ class ConversationSearchTypingPauseTest {
         composeRule.waitForIdle()
         advance(HISTORY_SEARCH_LONGEST_PAUSE_MILLIS * 2)
         assertEquals(listOf("n"), needles.distinct())
+    }
+
+    /**
+     * A match outside the loaded window on page one is not counted or steppable while older pages are unread, and
+     * those wait until the text has stood for the longest pause.
+     */
+    @Test fun aFirstPageMatchIsPublishedOnlyWithTheWholeScan() {
+        pagedHistory = true
+        olderPage = CountDownLatch(1)
+        show()
+        val typedAt = System.nanoTime()
+        type(WORD)
+        awaitUntil { olderPageAt != null }
+        val waited = TimeUnit.NANOSECONDS.toMillis(checkNotNull(olderPageAt) - typedAt)
+        assertTrue("page two read after $waited ms", waited >= HISTORY_SEARCH_LONGEST_PAUSE_MILLIS)
+        assertEquals(ConversationSearchScanStatus.LOADING, status)
+        assertEquals(emptyList<String>(), matchIds)
+        assertTrue(!status.allowsSearchSteps(matchIds.size))
+        olderPage.countDown()
+        awaitUntil { status == ConversationSearchScanStatus.COMPLETE }
+        assertEquals(listOf("older", "newer"), matchIds)
+    }
+
+    /** A match that expires while the next page is read is not in the published matches. */
+    @Test fun aScanLeavesOutAMatchThatExpiredBetweenPages() =
+        runTest {
+            val deadline = (System.currentTimeMillis() / 1_000L + 2L).toULong()
+            val found =
+                searchConversationHistoryMatches(
+                    appState = appState,
+                    accountRef = ConversationTimelineTestIds.ACCOUNT_REF,
+                    groupIdHex = group.groupIdHex,
+                    query = WORD,
+                    typingPause = SearchTypingPause(TestTimeSource()),
+                ) { _, pageQuery ->
+                    when {
+                        pageQuery.search == null -> TimelinePageFfi(emptyList(), false, false)
+                        pageQuery.before == null -> {
+                            val row = timelineRecord("expiring", 2uL, WORD).copy(retentionExpiresAt = deadline)
+                            TimelinePageFfi(listOf(row), hasMoreBefore = true, hasMoreAfter = false)
+                        }
+                        else -> {
+                            while (System.currentTimeMillis() / 1_000L < deadline.toLong()) Thread.sleep(POLL_MILLIS)
+                            val row = timelineRecord("older", 1uL, WORD)
+                            TimelinePageFfi(listOf(row), hasMoreBefore = false, hasMoreAfter = false)
+                        }
+                    }
+                }
+            assertEquals(listOf("older"), found?.map { it.messageIdHex })
+        }
+
+    /** Two pages of one match each; the older one is held until [olderPage] opens. */
+    private fun historyPage(before: ULong?): TimelinePageFfi {
+        if (before != null) {
+            olderPageAt = System.nanoTime()
+            check(olderPage.await(TIMEOUT_NANOS, TimeUnit.NANOSECONDS))
+        }
+        val row = if (before == null) timelineRecord("newer", 2uL, WORD) else timelineRecord("older", 1uL, WORD)
+        return TimelinePageFfi(listOf(row), hasMoreBefore = before == null, hasMoreAfter = false)
     }
 
     /** A page counts, not the whole scan, because a newer letter stops the scan between pages. */
@@ -222,6 +300,65 @@ class ConversationSearchTypingPauseTest {
             assertEquals(PAGE_MILLIS, pause.millisBefore("www.needles", HISTORY_SEARCH_LONGEST_PAUSE_MILLIS))
         }
 
+    /** Rapid filter-only changes with an empty text field wait to settle instead of scanning on every toggle. */
+    @Test fun filterOnlyChangesWaitToSettleBeforeScanning() {
+        show()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.runOnIdle {
+            val current = chat.navigation.searchState.value
+            chat.navigation.searchState.value =
+                current.copy(dateFilterSelection = GlobalSearchDateFilterSelection.Today)
+        }
+        advance(FRAMES_MILLIS)
+        assertEquals("first filter waits before scanning", 0, totalReads.get())
+        composeRule.runOnIdle {
+            val current = chat.navigation.searchState.value
+            chat.navigation.searchState.value =
+                current.copy(dateFilterSelection = GlobalSearchDateFilterSelection.Last7Days)
+        }
+        advance(FRAMES_MILLIS)
+        assertEquals("second filter replaces the pending wait", 0, totalReads.get())
+        advance(HISTORY_SEARCH_LONGEST_PAUSE_MILLIS + FRAMES_MILLIS)
+        composeRule.mainClock.autoAdvance = true
+        awaitUntil { status == ConversationSearchScanStatus.COMPLETE }
+        assertTrue(totalReads.get() > 0)
+    }
+
+    /** Time spent queued behind another operation on the shared message-search gate does not lengthen the wait. */
+    @Test fun queuedWaitOnMessageSearchGateDoesNotLengthenTypingPause() =
+        runTest {
+            val clock = TestTimeSource()
+            val pause = SearchTypingPause(clock)
+            val gate = MessageSearchNativeGate()
+            val gateEntered = CompletableDeferred<Unit>()
+            val releaseGate = CompletableDeferred<Unit>()
+            val holder =
+                launch {
+                    gate.read {
+                        gateEntered.complete(Unit)
+                        releaseGate.await()
+                    }
+                }
+            gateEntered.await()
+            pause.millisBefore("a", HISTORY_SEARCH_LONGEST_PAUSE_MILLIS)
+            val search =
+                launch {
+                    pause.measure {
+                        gate.read {
+                            clock += QUICK_READ_MILLIS.milliseconds
+                            TimelinePageFfi(emptyList(), hasMoreBefore = false, hasMoreAfter = false)
+                        }
+                    }
+                }
+            yield()
+            // Long delay while queued on the gate must not be billed as native read time.
+            clock += HISTORY_SEARCH_LONGEST_PAUSE_MILLIS.milliseconds
+            releaseGate.complete(Unit)
+            holder.join()
+            search.join()
+            assertEquals(SHORTEST_WAIT_MILLIS, pause.millisBefore("ab", HISTORY_SEARCH_LONGEST_PAUSE_MILLIS))
+        }
+
     /** One open chat: its controller and its search. */
     private inner class OpenChat {
         val controller = ConversationController(appState, group, startOnConstruction = false)
@@ -241,7 +378,10 @@ class ConversationSearchTypingPauseTest {
                     controls,
                     emptyList(),
                 )
-            SideEffect { status = found.scanStatus }
+            SideEffect {
+                status = found.scanStatus
+                matchIds = found.matchIds
+            }
         }
         val top = ConversationScrollAnchor(listIndex = 0, pixelOffset = 0, itemId = null, messageId = null)
         val bookmark = ConversationScrollBookmark(top, ConversationScrollMode.FollowingTail, intentRevision = 0L)
@@ -288,6 +428,8 @@ class ConversationSearchTypingPauseTest {
         const val POLL_MILLIS = 5L
         const val FRAMES_MILLIS = 32L
         const val PAGE_MILLIS = 120L
+        const val QUICK_READ_MILLIS = 15L
+        const val SHORTEST_WAIT_MILLIS = 80L
         const val PAGES = 5
         const val WORD = "needle"
         const val NEVER_MILLIS = 3_600_000L

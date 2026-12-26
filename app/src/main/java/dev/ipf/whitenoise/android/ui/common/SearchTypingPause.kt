@@ -5,9 +5,29 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+
+/**
+ * Lets a shared native gate tell [SearchTypingPause.measure] when a queued search actually acquires the gate, so time
+ * spent waiting behind another operation is not recorded as native read time.
+ */
+internal class SearchWorkClock(
+    private val onWait: () -> Unit,
+    private val onStart: () -> Unit,
+) : AbstractCoroutineContextElement(Key) {
+    /** Notes that the coroutine has started waiting on an external gate. */
+    fun markWaiting() = onWait()
+
+    /** Notes that the coroutine acquired the external gate and started native work. */
+    fun markStarted() = onStart()
+
+    companion object Key : CoroutineContext.Key<SearchWorkClock>
+}
 
 /**
  * How long a search of on-device data waits after a keystroke, so a fast typist does not start one per letter.
@@ -99,13 +119,27 @@ internal class SearchTypingPause(
         val result =
             reading.withLock {
                 with(lastKeystroke) { delayUntil(at, waitMillis()) }
-                val started = clock.markNow()
+                var started = clock.markNow()
+                var waitingForGate = false
+                var workStarted = false
                 var counts = false
                 try {
-                    read().also { counts = representative(it) }
+                    withContext(
+                        SearchWorkClock(
+                            onWait = { waitingForGate = true },
+                            onStart = {
+                                workStarted = true
+                                started = clock.markNow()
+                            },
+                        ),
+                    ) {
+                        read().also { counts = representative(it) }
+                    }
                 } finally {
-                    val took = started.elapsedNow().inWholeMilliseconds
-                    lastReadMillis = if (counts) took else lastReadMillis?.coerceAtLeast(took)
+                    if (!waitingForGate || workStarted) {
+                        val took = started.elapsedNow().inWholeMilliseconds
+                        lastReadMillis = if (counts) took else lastReadMillis?.coerceAtLeast(took)
+                    }
                 }
             }
         currentCoroutineContext().ensureActive()

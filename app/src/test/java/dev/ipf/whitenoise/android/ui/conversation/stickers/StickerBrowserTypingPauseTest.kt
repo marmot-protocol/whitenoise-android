@@ -1,12 +1,18 @@
 package dev.ipf.whitenoise.android.ui.conversation.stickers
 
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.StickerPackFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.STICKER_PACK_LIST_LIMIT
 import dev.ipf.whitenoise.android.state.StickerLibrary
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
@@ -22,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TestTimeSource
 import kotlin.time.measureTime
 
 /** Sticker search reads the packs on this device sooner while its reads are quick. */
@@ -30,12 +37,15 @@ import kotlin.time.measureTime
 class StickerBrowserTypingPauseTest {
     @get:Rule val composeRule = createComposeRule()
 
+    private val clock = TestTimeSource()
     private val searches = mutableListOf<String>()
     private var open by mutableStateOf(true)
     private var release = CompletableDeferred(Unit)
     private var relaySyncs = 0
     private var readMillis = 0L
     private var failReads = false
+    private var blankRead = CompletableDeferred(Unit)
+    private var cached = emptyList<StickerPackFfi>()
     private val library =
         StickerLibrary(
             packs = { installedOnly, search ->
@@ -44,8 +54,11 @@ class StickerBrowserTypingPauseTest {
                     searches += search
                     withContext(NonCancellable) { release.await() }
                     check(!failReads) { "read failed" }
+                    return@StickerLibrary emptyList()
                 }
-                emptyList()
+                if (installedOnly) return@StickerLibrary emptyList()
+                blankRead.await()
+                cached
             },
             syncPacks = { relaySyncs++ },
             fetchPack = { error("unused") },
@@ -79,6 +92,54 @@ class StickerBrowserTypingPauseTest {
         assertEquals(listOf("c", "cat"), searches)
         assertEquals("typing asks no relay", syncs, relaySyncs)
     }
+
+    /** Clearing a search without matches shows the spinner, not "no packs", until the blank read answers. */
+    @Test fun clearingANoMatchSearchNeverSaysThereAreNoPacks() {
+        show()
+        type("zz")
+        advance(LONG_AFTER_MILLIS)
+        composeRule.onNodeWithText(string(R.string.sticker_packs_no_matches)).assertExists()
+        blankRead = CompletableDeferred()
+        type("")
+        composeRule.onNodeWithText(string(R.string.sticker_packs_none_on_relays)).assertDoesNotExist()
+        blankRead.complete(Unit)
+        advance(FRAMES_MILLIS)
+        composeRule.onNodeWithText(string(R.string.sticker_packs_none_on_relays)).assertExists()
+    }
+
+    /** A quick read cut off at the native limit keeps the slow wait, although none of its packs are shown. */
+    @Test fun aCappedReadDoesNotShortenTheWait() =
+        runTest {
+            val results = DiscoveryResults(testScheduler.timeSource)
+            readMillis = SLOW_READ_MILLIS
+            results.readAfterPause(library, "c")
+            readMillis = 0L
+            // Packs without stickers are filtered out here, after MDK counted them against its limit.
+            cached = List(STICKER_PACK_LIST_LIMIT.toInt()) { emptyPack(it) }
+            results.readAfterPause(library, "")
+            assertTrue(results.packs.isEmpty())
+            val waited = testScheduler.timeSource.measureTime { results.readAfterPause(library, "ca") }
+            assertEquals(LONGEST_WAIT_MILLIS.milliseconds, waited)
+        }
+
+    /** The app's text for [id]. */
+    private fun string(id: Int) = ApplicationProvider.getApplicationContext<Context>().getString(id)
+
+    /** A cached pack that holds no sticker, so Discover leaves it out. */
+    private fun emptyPack(index: Int) =
+        StickerPackFfi(
+            "30031:${"cd".repeat(32)}:$index",
+            "cd".repeat(32),
+            "$index",
+            "ef".repeat(32),
+            1uL,
+            "$index",
+            null,
+            null,
+            emptyList(),
+            null,
+            false,
+        )
 
     /** Closing the browser while a letter waits drops its read. */
     @Test fun closingDropsAWaitingRead() {
@@ -123,7 +184,16 @@ class StickerBrowserTypingPauseTest {
         composeRule.setContent {
             WhiteNoiseTheme {
                 if (open) {
-                    Column { StickerBrowserPage(library, { _, _, _ -> }, onOpen = {}, onBack = {}, onClose = {}) }
+                    Column {
+                        StickerBrowserPage(
+                            library,
+                            { _, _, _ -> },
+                            onOpen = {},
+                            onBack = {},
+                            onClose = {},
+                            clock = clock,
+                        )
+                    }
                 }
             }
         }
@@ -139,6 +209,7 @@ class StickerBrowserTypingPauseTest {
 
     /** Lets [millis] of typing time pass. */
     private fun advance(millis: Long) {
+        clock += millis.milliseconds
         composeRule.mainClock.advanceTimeBy(millis)
         composeRule.waitForIdle()
     }

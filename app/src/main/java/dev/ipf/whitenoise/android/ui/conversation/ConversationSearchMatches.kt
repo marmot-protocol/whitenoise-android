@@ -138,7 +138,10 @@ private fun rememberConversationHistoryScan(
         historySearchRequest,
         navigationState.searchOpen && hasSearchRequest,
         "CONVERSATION_FILTER_SEARCH",
-        pauseMillis = { typingPause.millisBefore(navigationState.searchQuery, HISTORY_SEARCH_LONGEST_PAUSE_MILLIS) },
+        pauseMillis = {
+            val wait = typingPause.millisBefore(navigationState.searchQuery, HISTORY_SEARCH_LONGEST_PAUSE_MILLIS)
+            if (navigationState.searchQuery.isBlank()) HISTORY_SEARCH_LONGEST_PAUSE_MILLIS else wait
+        },
     ) {
         if (!searchControls.includesConversation) {
             emptyList()

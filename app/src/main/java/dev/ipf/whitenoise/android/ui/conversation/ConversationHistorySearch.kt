@@ -6,10 +6,12 @@ import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
+import dev.ipf.whitenoise.android.state.DisappearingMessageSweep
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.hiddenMessageIdsInGroupOrNull
 import dev.ipf.whitenoise.android.state.isRetentionExpiredForSearch
 import dev.ipf.whitenoise.android.state.messageSearchNativeGate
+import dev.ipf.whitenoise.android.state.retentionDeadlineForSearch
 import dev.ipf.whitenoise.android.state.searchableTimelineRecord
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchCursor
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchResultsQuery
@@ -101,12 +103,14 @@ internal suspend fun searchConversationHistoryMatches(
 internal typealias HistoryPageReader = suspend (account: String, query: TimelineMessageQueryFfi) -> TimelinePageFfi
 
 /** One scanned page reduced to what cursor paging needs: eligible body
- *  matches as (timelineAt, id), the oldest row for the next cursor, and
- *  whether older rows remain. */
+ *  matches as (timelineAt, id), the oldest row for the next cursor,
+ *  whether older rows remain, and by id the unix second at which each
+ *  disappearing match stops being searchable. */
 internal data class HistoryScanPage(
     val matches: List<Pair<ULong, String>>,
     val oldest: Pair<ULong, String>?,
     val hasMoreBefore: Boolean,
+    val expiresAt: Map<String, ULong> = emptyMap(),
 )
 
 internal typealias HistoryPageFetcher = suspend (before: ULong?, beforeMessageId: String?) -> HistoryScanPage?
@@ -143,7 +147,7 @@ private suspend fun scanHistoryForNeedle(
                     return@paginateHistoryMatches null
                 }
             val nowMillis = System.currentTimeMillis()
-            val matches =
+            val eligible =
                 page.rows
                     .filter {
                         val hidden = hidesFor(it.groupIdHex)
@@ -154,12 +158,21 @@ private suspend fun scanHistoryForNeedle(
                                 ciNeedle,
                                 query.constraints,
                             )
-                    }.map { it.timelineAt to it.messageIdHex }
+                    }
+            val expiresAt = HashMap<String, ULong>()
+            eligible.forEach { row ->
+                retentionDeadlineForSearch(row)?.let { expiresAt[row.messageIdHex] = it }
+            }
             val oldest =
                 page.rows
                     .minWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
                     ?.let { it.timelineAt to it.messageIdHex }
-            HistoryScanPage(matches = matches, oldest = oldest, hasMoreBefore = page.hasMoreBefore)
+            HistoryScanPage(
+                matches = eligible.map { it.timelineAt to it.messageIdHex },
+                oldest = oldest,
+                hasMoreBefore = page.hasMoreBefore,
+                expiresAt = expiresAt,
+            )
         }
     }
 
@@ -169,10 +182,15 @@ private suspend fun scanHistoryForNeedle(
  * pair — both null on the first page, both advancing to the previous page's
  * oldest row thereafter, because the engine rejects one without the other.
  * A failed read or a cursor that fails to advance returns null. A complete
- * scan returns distinct message IDs oldest-first.
+ * scan returns distinct message IDs oldest-first, leaving out matches that
+ * expired by [nowMillis] while older pages were read.
  */
-internal suspend fun paginateHistoryMatches(fetchPage: HistoryPageFetcher): List<ConversationSearchMatch>? {
+internal suspend fun paginateHistoryMatches(
+    nowMillis: () -> Long = System::currentTimeMillis,
+    fetchPage: HistoryPageFetcher,
+): List<ConversationSearchMatch>? {
     val matches = LinkedHashMap<String, ULong>()
+    val expiresAt = HashMap<String, ULong>()
     val order = compareBy<Pair<ULong, String>>({ it.first }, { it.second })
     var cursor: Pair<ULong, String>? = null
     do {
@@ -182,9 +200,23 @@ internal suspend fun paginateHistoryMatches(fetchPage: HistoryPageFetcher): List
         val next = page?.oldest?.takeIf { previous == null || order.compare(it, previous) < 0 }
         if (page == null || (page.hasMoreBefore && next == null)) return null
         page.matches.forEach { (at, id) -> matches.putIfAbsent(id, at) }
+        expiresAt.putAll(page.expiresAt)
         cursor = next.takeIf { page.hasMoreBefore }
     } while (cursor != null)
+    val publishedAt = nowMillis()
     return matches
+        .filterNot { (id, at) -> isExpiredMatch(at, expiresAt[id], publishedAt) }
         .map { (id, at) -> ConversationSearchMatch(id, at) }
         .sortedWith(compareBy({ it.timelineAt }, { it.messageIdHex }))
 }
+
+/** Whether a match carried from an earlier page is past its deadline, by the rule that admitted it. */
+private fun isExpiredMatch(
+    timelineAt: ULong,
+    expiresAt: ULong?,
+    nowMillis: Long,
+): Boolean =
+    DisappearingMessageSweep.isLocallyExpired(
+        nowMillis = nowMillis,
+        row = DisappearingMessageSweep.LocalExpiryRow(timelineAt, expiresAtLocalSeconds = expiresAt),
+    )

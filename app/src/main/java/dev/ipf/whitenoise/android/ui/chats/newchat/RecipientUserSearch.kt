@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import kotlin.time.TimeSource
 
 internal data class RecipientUserSearchState(
     val candidates: List<RecipientSearch.Candidate> = emptyList(),
@@ -183,6 +184,7 @@ internal fun rememberRecipientUserSearchState(
     query: String,
     appState: WhiteNoiseAppState,
     retryKey: Int = 0,
+    clock: TimeSource = TimeSource.Monotonic,
 ): State<RecipientUserSearchState> {
     val trimmed = query.trim()
     val activeAccountRef = appState.activeAccountRef
@@ -204,7 +206,8 @@ internal fun rememberRecipientUserSearchState(
             activeAccountRef != null &&
             activeAccountIdHex != null &&
             follows != null
-    val typingPause = remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) { SearchTypingPause() }
+    val typingPause =
+        remember(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration, clock) { SearchTypingPause(clock) }
     val rawState =
         key(activeAccountRef, activeAccountIdHex, appState.runtimeGeneration) {
             produceState(initialValue = OwnedRecipientSearchState(), key1 = requestKey) {
