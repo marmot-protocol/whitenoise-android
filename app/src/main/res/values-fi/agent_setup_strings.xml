@@ -3,6 +3,7 @@
     <string name="ai_agents_setup_intro">Kopioi käyttöönottokehote ja liitä se tietokoneesi tekoälyagenttiin. Agentti selittää kaiken ennen kuin muuttaa mitään ja antaa sitten avaimensa, jotta voit aloittaa keskustelun.</string>
     <string name="ai_agents_setup_requirement">Vaatii Linux-tietokoneen tai Applen sirulla varustetun Macin, joka pysyy päällä.</string>
     <string name="ai_agents_copy_setup_prompt">Kopioi käyttöönottokehote</string>
+    <string name="ai_agents_copy_my_public_key">Kopioi julkinen avainini</string>
     <string name="ai_agents_setup_prompt_disclosure">Kehote jakaa vain julkisen avaimesi.</string>
     <string name="ai_agents_share_setup_prompt">Jaa käyttöönottokehote</string>
     <string name="ai_agents_works_with">Toimii näiden kanssa</string>
