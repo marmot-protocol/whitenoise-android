@@ -60,6 +60,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * On mobile data with default settings, images load only after a tap. When a GIF still has its picture in memory but
@@ -505,14 +506,31 @@ class HeldGifRetryTest {
     @Test
     fun anAlbumGifLostAgainNeedsATap() = verifyAttachmentLostAgain { AlbumTile() }
 
-    /** Plays an attachment GIF, loses its file again, verifies Retry appears, and confirms one tap reloads it. */
-    private fun verifyAttachmentLostAgain(surface: @Composable () -> Unit) {
+    /** The same for an attachment GIF that already plays from its kept picture while its own load still decodes. */
+    @Test
+    fun anAttachmentGifThatPlaysBeforeItsLoadEndsNeedsATapWhenLostAgain() =
+        verifyAttachmentLostAgain(playsBeforeLoadEnds = true) { Attachment() }
+
+    /** The same for an album GIF that already plays from its kept picture while its own load still decodes. */
+    @Test
+    fun anAlbumGifThatPlaysBeforeItsLoadEndsNeedsATapWhenLostAgain() =
+        verifyAttachmentLostAgain(playsBeforeLoadEnds = true) { AlbumTile() }
+
+    /**
+     * Plays an attachment GIF that loads by itself, loses its file again, verifies Retry appears, and confirms one tap
+     * reloads it. Playback and the row's own load both look for the file, in either order, so the test fixes the order.
+     */
+    private fun verifyAttachmentLostAgain(
+        playsBeforeLoadEnds: Boolean = false,
+        surface: @Composable () -> Unit,
+    ) {
         fixture.enableAutomaticImages()
         rememberAttachment(moves = true)
+        // Playback does not look for the file until the window has focus.
+        focused = false
         mount(surface)
         awaitCondition { fixture.calls.size == 1 }
-        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
-        awaitPlaying(started = 1)
+        val firstStarts = if (playsBeforeLoadEnds) playFromTheKeptPicture() else playAfterTheLoad()
 
         // The mount fetch already reloaded the missing file once, so losing it again requires a tap.
         loseAttachmentFile()
@@ -523,7 +541,7 @@ class HeldGifRetryTest {
         retryButtons().onFirst().performClick()
         awaitCondition { fixture.calls.size == 2 }
         composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
-        awaitPlaying(started = 2)
+        awaitPlaying(started = firstStarts + 1)
         retryButtons().assertCountEquals(0)
 
         loseAttachmentFile()
@@ -534,8 +552,41 @@ class HeldGifRetryTest {
         retryButtons().onFirst().performClick()
         awaitCondition { fixture.calls.size == 3 }
         composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
-        awaitPlaying(started = 3)
+        awaitPlaying(started = firstStarts + 2)
         retryButtons().assertCountEquals(0)
+    }
+
+    /** Playback misses the file while it is still being downloaded. Returns its one start. */
+    private fun playAfterTheLoad(): Int {
+        letRequestsArrive()
+        val looks = AtomicInteger()
+        fixture.onLocalAssetProbe = { looks.incrementAndGet() }
+        composeRule.runOnIdle { focused = true }
+        // The first look is playback's own. Its miss restarts the row's load, which looks again.
+        awaitCondition { looks.get() >= 2 }
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        awaitPlaying(started = 1)
+        return 1
+    }
+
+    /**
+     * Playback finds the delivered file and starts from the kept picture while the row still decodes its own. That new
+     * picture then takes over and playback starts once more. Returns both starts.
+     */
+    private fun playFromTheKeptPicture(): Int {
+        val decoding = CountDownLatch(1)
+        val pictureAllowed = CountDownLatch(1)
+        onDecode = {
+            decoding.countDown()
+            check(pictureAllowed.await(WAIT_MS, TimeUnit.MILLISECONDS))
+        }
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        awaitCondition { decoding.count == 0L }
+        composeRule.runOnIdle { focused = true }
+        awaitPlaying(started = 1)
+        pictureAllowed.countDown()
+        awaitPlaying(started = 2)
+        return 2
     }
 
     /** Clears all local copies of the attachment and lets inline playback discover the missing file. */
