@@ -27,6 +27,7 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.isSenderBlockedInMirror
+import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.resolveNpubForDisplay
 import dev.ipf.whitenoise.android.ui.common.FollowedPersonAvatarFrame
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
@@ -139,7 +140,7 @@ internal fun ConversationSharedUserCard(
     val accountIdHex = appState.accountIdHexForMention(user.npub)
     UserMessageBubble(
         user = user,
-        onOpen = { appState.presentProfile(user.npub) },
+        onOpen = { controller.openingProfile { appState.presentProfile(user.npub) } },
         displayName = accountIdHex?.let { appState.displayName(it) },
         pictureUrl = accountIdHex?.let { appState.contactAvatarSource(it) },
         followedAccount = accountIdHex,

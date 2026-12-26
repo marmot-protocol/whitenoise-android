@@ -78,7 +78,7 @@ internal suspend fun ConversationController.sendAgentRequest(
                 check(canSendAgentControl && boundAccountRef == account && group.groupIdHex == groupId)
                 if (request.isSecretAnswer && !allowsSecretAnswerTo(target.agent)) throw SecretAnswerRefused()
                 appState.marmotIo {
-                    check(appState.isCurrentAgentSession(this, account, groupId, target))
+                    check(appState.isCurrentAgentSession(this, account, groupId, target, request))
                     // The cached roster can trail a commit MDK already applied, so read MDK's own roster here.
                     // A failed read fails the send, which keeps the draft.
                     if (request.isSecretAnswer &&
@@ -160,12 +160,16 @@ private fun MarmotInterface.ownedLocalSendEventId(
         LocalSendStatusFfi.Rejected, LocalSendStatusFfi.RefusedNewMembers, null -> null
     }
 
-/** Prevents a control from an older activity page acting on a session the UI has since replaced. */
+/**
+ * Prevents a control from an older activity page acting on a session the UI has since replaced. New session acts on the
+ * current session item whatever its state; every other request needs that item to be open and to name its session.
+ */
 private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     native: MarmotInterface,
     account: String,
     group: String,
     target: AgentRequestTarget,
+    request: AgentRequest,
 ): Boolean {
     if (!target.isSession) return true
     val currentSession =
@@ -174,7 +178,9 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
             currentSession()
         }
     val item = currentSession?.agentItem
-    return currentSession?.messageIdHex == target.rowId && item?.isOpen == true && !item.session.isNullOrBlank()
+    val takesRequest =
+        request is AgentRequest.NewSession || (item?.isOpen == true && !item.session.isNullOrBlank())
+    return currentSession?.messageIdHex == target.rowId && takesRequest
 }
 
 /** Checks the exact session and turn the Stop action showed after the admission history has been read. */

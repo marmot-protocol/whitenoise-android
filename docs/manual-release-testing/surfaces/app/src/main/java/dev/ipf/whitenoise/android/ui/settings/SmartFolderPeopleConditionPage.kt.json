@@ -12,6 +12,15 @@
           "FLD-014",
           "PRO-014"
         ]
+      },
+      {
+        "surface": "FolderPublicKeyField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SmartFolderPeopleConditionPage.kt",
+        "anchor": "fun FolderPublicKeyField(",
+        "test_ids": [
+          "FLD-014",
+          "SET-137"
+        ]
       }
     ],
     "source_coverage": [

@@ -15,6 +15,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * pending callback runs, ordinary message sending owns retries and terminal failure. Dictation
  * teardown can release its handle without leaving a hidden deadline attached to the transport.
  * Before handoff, expiry cancels and joins the one attempt; an uncertain result never retries.
+ * Expiry before the handover leaves nothing uncertain: the claim is gone, so a late attempt sends nothing.
  * The sender invokes callbacks on this scope's dispatcher, as required by the dispatch owner's
  * main-thread state. Production uses WhiteNoiseAppState's process-level mutationsScope.
  */

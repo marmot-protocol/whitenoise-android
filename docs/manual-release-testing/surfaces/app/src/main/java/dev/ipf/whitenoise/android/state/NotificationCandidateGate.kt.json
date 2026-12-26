@@ -9,7 +9,8 @@
         "anchor": "suspend fun state(",
         "test_ids": [
           "NTF-044",
-          "NTF-008"
+          "NTF-008",
+          "MSG-057"
         ]
       }
     ]

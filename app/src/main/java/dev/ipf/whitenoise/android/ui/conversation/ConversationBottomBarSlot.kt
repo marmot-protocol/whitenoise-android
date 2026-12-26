@@ -19,7 +19,6 @@ import androidx.core.content.ContextCompat
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.ConversationController
-import dev.ipf.whitenoise.android.state.ConversationNoticeDestination
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.attachmentsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
@@ -115,17 +114,7 @@ internal fun ConversationBottomBarSlot(
                                         )
                                     },
                                 )
-                            appState.presentAttachmentSaveOutcome(
-                                context = context,
-                                summary = summary,
-                                conversation =
-                                    controller.boundAccountRef?.let { accountRef ->
-                                        ConversationNoticeDestination(
-                                            accountRef,
-                                            controller.group.groupIdHex,
-                                        )
-                                    },
-                            )
+                            appState.presentAttachmentSaveOutcome(context = context, summary = summary)
                         } finally {
                             batch.attachmentSaveInFlight = false
                         }
@@ -171,8 +160,7 @@ internal fun ConversationBottomBarSlot(
                     search.initialEntry.backfillStalled ||
                     search.transcriptPresentationNeedsRetry,
             composerGate = controller.shownComposerGate(input.presentation.gate),
-            blockedDmUnblockInFlight = input.presentation.unblockInFlight.value,
-            onUnblockBlockedDm = input.presentation.unblock,
+            presentation = input.presentation,
             controller = controller,
             appState = appState,
             agentActivity = input.agentActivity,

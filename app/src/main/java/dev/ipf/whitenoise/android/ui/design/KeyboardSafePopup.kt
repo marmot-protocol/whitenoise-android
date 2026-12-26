@@ -17,7 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -26,6 +30,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutBlocker
 
 // focusable = false keeps the soft keyboard up while this overlay is open.
@@ -129,6 +134,8 @@ internal typealias KeyboardSafePopupBackRegistration = (priority: Int, callback:
  * [consumeBack] runs first on Back and returns true when it handled Back itself, keeping the overlay open.
  * A measured overlay can supply [surfaceMotion] so its own drawing and geometry share the popup lifetime.
  * Set [guardContentInput] to false when the content gates its controls and handles outside dismissal separately.
+ * The scrim is a localized "Dismiss" button for screen readers unless [scrimModifier] names it, so no caller leaves an
+ * unnamed full-window target.
  */
 @Composable
 @Suppress("FunctionNaming", "LongParameterList")
@@ -175,6 +182,7 @@ internal fun KeyboardSafePopup(
         handleBack()
         // Scrim popup: composed before the content popup so content renders on top.
         // Fills the window and swallows any tap as a pure dismissal.
+        val dismissLabel = stringResource(R.string.dismiss)
         Popup(
             properties = keyboardSafePopupProperties,
             onDismissRequest = requestDismiss,
@@ -185,12 +193,16 @@ internal fun KeyboardSafePopup(
                         .fillMaxSize()
                         .graphicsLayer { alpha = surface.presence.value }
                         .semantics {
-                            onClick {
+                            onClick(label = dismissLabel) {
                                 requestDismiss()
                                 true
                             }
                         }.then(scrimModifier)
-                        .pointerInput(Unit) {
+                        // Defaults sit after the caller's modifier, whose own label and role win.
+                        .semantics {
+                            contentDescription = dismissLabel
+                            role = Role.Button
+                        }.pointerInput(Unit) {
                             detectTapGestures { currentRequestDismiss() }
                         },
             )

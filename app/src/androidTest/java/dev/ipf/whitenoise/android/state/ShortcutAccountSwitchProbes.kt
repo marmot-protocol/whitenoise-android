@@ -19,6 +19,9 @@ private const val POLL_MS = 5L
 /** Longer than the app's 1.5 s refill delay. */
 private const val SETTLED_MS = 2_500L
 
+/** A refill waits up to one read gap, and one more when its read is discarded; the rest is for reading and settling. */
+internal const val SETTLE_TIMEOUT_MS = 2 * SHORTCUT_CHANGE_READ_GAP_MS + SETTLED_MS + 5_000L
+
 /** Covers the held foreground sample that ends just before the first settle. */
 private const val SETTLE_LOOKBACK_MS = 6_000L
 
@@ -125,14 +128,15 @@ internal class RefillWatch(
     }
 
     /**
-     * Waits for work left over from the foreground catch-up. A drop queues its refill 1.5 s later, so the cache is
-     * settled once it is filled and that delay has passed without another drop or an unfinished read.
+     * Waits for work left over from the foreground catch-up. A drop queues its refill 1.5 s later, or once the
+     * account's read gap has passed. The cache is settled once it is filled and [SETTLED_MS] have passed without
+     * another drop or an unfinished read.
      */
     suspend fun awaitSettled(): String {
         val began = SystemClock.elapsedRealtime()
         val readsBefore = runtime.reads.size
         val settled =
-            withTimeoutOrNull(12_000L) {
+            withTimeoutOrNull(SETTLE_TIMEOUT_MS) {
                 while (!isSettled(began)) delay(50L)
                 true
             }

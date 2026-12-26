@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.ACCOUNT
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
+import dev.ipf.whitenoise.android.state.TransientNotice
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.downloadAttachmentPlaintext
@@ -119,18 +120,37 @@ class AttachmentSaveAccountSwitchTest {
         assertEquals(AppText.Resource(R.string.document_save_cancelled), noticeOutsideTheChat()?.title)
     }
 
-    /** While its chat stays open, the result still belongs to that chat alone. */
+    /** A profile opened over the chat draws the notices then, so the result must not belong to the chat alone. */
     @Test
-    fun aMessageSaveReportsOnlyInItsOpenChat() {
+    fun aMessageSaveReportsOverItsOpenChat() {
         openChat()
 
         report(MessageAttachmentSaveSummary(savedCount = 1, totalCount = 1))
 
-        assertNull(noticeOutsideTheChat())
-        assertEquals(
-            AppText.Resource(R.string.shared_media_saved),
-            topNoticeFor(fixture.state.transientNotice, owner = true, scope = CHAT)?.title,
-        )
+        assertEquals(AppText.Resource(R.string.shared_media_saved), noticeOutsideTheChat()?.title)
+        assertEquals(AppText.Resource(R.string.shared_media_saved), noticeIn(CHAT)?.title)
+    }
+
+    /** A save can finish while the app is away, and a notification can then bring the user back into another chat. */
+    @Test
+    fun aMessageSaveReportsInTheChatOpenedAfterIt() {
+        openChat()
+        report(MessageAttachmentSaveSummary(savedCount = 1, totalCount = 1))
+
+        openChat(OTHER_CHAT)
+
+        assertEquals(AppText.Resource(R.string.shared_media_saved), noticeIn(OTHER_CHAT)?.title)
+    }
+
+    /** A cancelled folder choice follows the user into another chat like a finished save. */
+    @Test
+    fun aCancelledSaveReportsInTheChatOpenedAfterIt() {
+        openChat()
+        report(MessageAttachmentSaveSummary(0, 1, firstFailure = DocumentDestinationCancelledException()))
+
+        openChat(OTHER_CHAT)
+
+        assertEquals(AppText.Resource(R.string.document_save_cancelled), noticeIn(OTHER_CHAT)?.title)
     }
 
     @Test
@@ -234,18 +254,24 @@ class AttachmentSaveAccountSwitchTest {
             )
         }
 
-    /** Opens the chat on screen, as the app shell does. */
-    private fun openChat() {
-        fixture.state.setActiveConversationFromUi(CHAT.accountRef, CHAT.groupIdHex, dismissOpened = false)
+    /** Opens [chat] on screen, as the app shell does. */
+    private fun openChat(chat: ConversationNoticeDestination = CHAT) {
+        fixture.state.setActiveConversationFromUi(chat.accountRef, chat.groupIdHex, dismissOpened = false)
     }
 
-    /** Reports a message save for its chat, as the message menu and the selection bar do. */
+    /** Reports a message save, as the message menu and the selection bar do. */
     private fun report(summary: MessageAttachmentSaveSummary) {
-        fixture.state.presentAttachmentSaveOutcome(context, summary, CHAT)
+        fixture.state.presentAttachmentSaveOutcome(context, summary)
     }
 
     /** The notice that a screen outside the chat, such as another account's chat list, draws. */
-    private fun noticeOutsideTheChat() = topNoticeFor(fixture.state.transientNotice, owner = true, scope = null)
+    private fun noticeOutsideTheChat() = noticeIn(null)
+
+    /** The notice that the screen in front draws when it belongs to [chat], or to no chat. */
+    private fun noticeIn(chat: ConversationNoticeDestination?): TransientNotice? {
+        val notice = fixture.state.transientNotice
+        return topNoticeFor(notice, owner = true, scope = chat)
+    }
 
     /** Starts Save in a full-screen viewer that has closed by the time the result is known. */
     private fun saveViewerPage() {
@@ -294,6 +320,7 @@ class AttachmentSaveAccountSwitchTest {
     private companion object {
         const val SETTLE_MS = 200L
         val CHAT = ConversationNoticeDestination(ACCOUNT, MediaDownloadIntegrationFixture.GROUP)
+        val OTHER_CHAT = ConversationNoticeDestination(ACCOUNT, "0b".repeat(16))
         val PAYLOAD = "photo bytes of the first account".encodeToByteArray()
     }
 }

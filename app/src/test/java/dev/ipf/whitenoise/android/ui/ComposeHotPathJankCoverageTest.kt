@@ -206,6 +206,9 @@ class ComposeHotPathJankCoverageTest {
                     agentModelGate = { outgoing ->
                         ComposerModelSendCheck(outgoing, allowed = false, held, composerOwner, { null }, { null })
                     },
+                    agentRecipientPreview = { draft ->
+                        ComposerAgentRecipientPreview(draft, listOf(draft)) { true }
+                    },
                 )
             }
         }
@@ -493,7 +496,7 @@ class ComposeHotPathJankCoverageTest {
         listOf(
             "src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsLayout.kt",
             "src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/SharedMediaTileGrid.kt",
-            "src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MediaLibrary.kt",
+            "src/main/java/dev/ipf/whitenoise/android/ui/medialibrary/MonthSectionedColumn.kt",
             "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsOverview.kt",
             "src/main/java/dev/ipf/whitenoise/android/ui/group/GroupDetailsMembersPage.kt",
         ).forEach { path ->

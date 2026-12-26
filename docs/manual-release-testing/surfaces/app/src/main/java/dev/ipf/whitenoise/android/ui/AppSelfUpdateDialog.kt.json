@@ -261,6 +261,16 @@
           "SYS-018"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "Closing the release check ends it at the tap, before its exit animation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/AppSelfUpdateDialog.kt",
+        "anchor": "onDismissStart = { if (onHide == null && cancellable) onDismiss() }",
+        "test_ids": [
+          "SYS-019"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

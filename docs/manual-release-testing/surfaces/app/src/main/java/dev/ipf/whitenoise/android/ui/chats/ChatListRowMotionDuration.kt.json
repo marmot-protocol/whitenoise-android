@@ -29,6 +29,14 @@
         "test_ids": [
           "CHL-005"
         ]
+      },
+      {
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowMotionDuration.kt",
+        "surface": "Scrolling continues while chat rows move",
+        "anchor": "fun PointerInputChange.consumePress(",
+        "test_ids": [
+          "CHL-003"
+        ]
       }
     ]
   },

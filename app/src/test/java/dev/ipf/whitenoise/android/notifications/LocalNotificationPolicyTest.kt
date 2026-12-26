@@ -51,20 +51,19 @@ class LocalNotificationPolicyTest {
         assertTrue(permitted(NotificationTriggerFfi.REMOVED_FROM_GROUP, null))
     }
 
+    /** A switched-on category still cannot notify for the conversation the user is reading. */
     @Test
-    fun enablingACategoryNeverBypassesAppLockOrTheActiveConversation() {
-        listOf(true, false).forEach { locked ->
-            assertFalse(
-                LocalNotificationPolicy.shouldPost(
-                    update = notificationUpdate(groupIdHex = "group", accountRef = "account", isMention = true),
-                    appInForeground = !locked,
-                    activeConversationGroupIdHex = "group",
-                    activeConversationAccountRef = "account",
-                    appLockScreenVisible = locked,
-                    categoryEnabled = { _, _, _ -> true },
-                ),
-            )
-        }
+    fun enablingACategoryNeverBypassesTheActiveConversation() {
+        assertFalse(
+            LocalNotificationPolicy.shouldPost(
+                update = notificationUpdate(groupIdHex = "group", accountRef = "account", isMention = true),
+                appInForeground = true,
+                activeConversationGroupIdHex = "group",
+                activeConversationAccountRef = "account",
+                appLockCoversApp = false,
+                categoryEnabled = { _, _, _ -> true },
+            ),
+        )
     }
 
     @Test
@@ -105,17 +104,12 @@ class LocalNotificationPolicyTest {
         )
     }
 
+    /** #6351: nobody is reading a conversation the lock screen covers, so its message is not dropped. */
     @Test
-    fun appLockScreenVisibleNotificationIsSuppressed() {
-        assertFalse(
-            foregroundShouldPost(
-                update = notificationUpdate(groupIdHex = "other-group", accountRef = "account-a"),
-                appInForeground = false,
-                activeGroupIdHex = null,
-                activeAccountRef = null,
-                appLockScreenVisible = true,
-            ),
-        )
+    fun anOpenConversationBehindAppLockStillNotifies() {
+        val update = notificationUpdate(groupIdHex = "active-group", accountRef = "account-a")
+        assertTrue(foregroundShouldPost(update, appLockCoversApp = true))
+        assertFalse(foregroundShouldPost(update, appLockCoversApp = false))
     }
 
     @Test
@@ -198,9 +192,9 @@ class LocalNotificationPolicyTest {
         }
     }
 
-    /** The mention exception never overrides per-member mute or the app lock. */
+    /** The mention exception never overrides per-member mute, and App Lock lifts no mute. */
     @Test
-    fun engineMutedDirectMentionStillRespectsMemberMuteAndAppLock() {
+    fun engineMutedDirectMentionStillRespectsMemberMute() {
         val mention = notificationUpdate(groupIdHex = "muted-group", accountRef = "account-a", isMention = true)
         assertFalse(
             backgroundShouldPost(
@@ -211,11 +205,11 @@ class LocalNotificationPolicyTest {
         )
         assertFalse(
             LocalNotificationPolicy.shouldPost(
-                update = mention,
-                appInForeground = false,
+                update = mention.copy(isMention = false),
+                appInForeground = true,
                 activeConversationGroupIdHex = null,
                 activeConversationAccountRef = null,
-                appLockScreenVisible = true,
+                appLockCoversApp = true,
                 engineMuted = true,
             ),
         )
@@ -454,7 +448,7 @@ class LocalNotificationPolicyTest {
             appInForeground = false,
             activeConversationGroupIdHex = null,
             activeConversationAccountRef = null,
-            appLockScreenVisible = false,
+            appLockCoversApp = false,
             conversationNotifyMode = conversationNotifyMode,
             engineMuted = engineMuted,
             senderMutedInGroup = senderMutedInGroup,
@@ -466,14 +460,14 @@ class LocalNotificationPolicyTest {
         appInForeground: Boolean = true,
         activeGroupIdHex: String? = "active-group",
         activeAccountRef: String? = "account-a",
-        appLockScreenVisible: Boolean = false,
+        appLockCoversApp: Boolean = false,
     ): Boolean =
         LocalNotificationPolicy.shouldPost(
             update = update,
             appInForeground = appInForeground,
             activeConversationGroupIdHex = activeGroupIdHex,
             activeConversationAccountRef = activeAccountRef,
-            appLockScreenVisible = appLockScreenVisible,
+            appLockCoversApp = appLockCoversApp,
         )
 
     private fun post(

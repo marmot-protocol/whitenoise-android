@@ -10,6 +10,14 @@
         "test_ids": [
           "NTF-069"
         ]
+      },
+      {
+        "surface": "Slowing retries of a push registration that keeps failing",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/notifications/NativePushRegistrationSyncWorker.kt",
+        "anchor": "NATIVE_PUSH_REGISTRATION_SYNC_BACKOFF_MS = 30_000L",
+        "test_ids": [
+          "NTF-076"
+        ]
       }
     ]
   },

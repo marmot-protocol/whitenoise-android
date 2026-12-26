@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.content.Context
 import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
@@ -65,11 +66,17 @@ internal fun resolvedProfileDisplayName(
     ProfileSanitizer.displayName(profileDisplayName)
         ?: notificationDisplayNameHint(notificationDisplayNameHint)
 
-/** Combines bootstrap and account relays without changing their first-seen order. */
-internal fun profileLookupRelays(
+/**
+ * Bootstrap and account relays in first-seen order, without those MarmotKit refuses and at most as many as it accepts,
+ * since one of either kind fails the whole lookup. Refreshes are frequent, so relays past the limit are not asked.
+ */
+internal fun MarmotInterface.profileLookupRelays(
     bootstrapRelays: List<String>,
     activeAccountRelays: List<String>,
-): List<String> = (bootstrapRelays + activeAccountRelays).distinct()
+): List<String> {
+    val classified = classifyRelayEndpoints(bootstrapRelays + activeAccountRelays)
+    return relayListRefreshBatches(classified).firstOrNull().orEmpty()
+}
 
 /**
  * UTF-16 budget for a flattened notification body: two units per code point, so a body of

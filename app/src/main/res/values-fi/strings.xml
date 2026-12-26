@@ -35,6 +35,7 @@
     <string name="poll_closed">Kysely suljettu</string>
     <string name="poll_vote_failed">Ääntä ei voitu lähettää</string>
     <string name="poll_create_failed">Kyselyä ei voitu luoda</string>
+    <string name="poll_create_failed_kept">Kyselysi säilyy. Yritä uudelleen valitsemalla Luo kysely.</string>
     <string name="poll_enter_question">Kirjoita kysymys.</string>
     <string name="poll_question_too_long">Kysymys on liian pitkä.</string>
     <string name="poll_add_two_options">Lisää vähintään kaksi vaihtoehtoa.</string>
@@ -497,6 +498,11 @@
     <string name="remove_member">Poista jäsen</string>
     <string name="confirm_remove_member_title">Poistetaanko jäsen?</string>
     <string name="confirm_remove_member_message">%1$s menettää pääsyn tähän keskusteluun. Hänelle ei ilmoiteta siitä.</string>
+    <plurals name="confirm_remove_members_title">
+        <item quantity="one">Poistetaanko %1$d jäsen?</item>
+        <item quantity="other">Poistetaanko %1$d jäsentä?</item>
+    </plurals>
+    <string name="confirm_remove_members_message">He menettävät pääsyn tähän keskusteluun. Heille ei ilmoiteta siitä.</string>
     <string name="confirm_step_down_admin_message">Menetät tämän ryhmän ylläpitäjän oikeudet. Toinen ylläpitäjä voi lisätä sinut takaisin myöhemmin.</string>
     <string name="confirm_leave_title">Poistutaanko keskustelusta?</string>
     <string name="confirm_leave_message">Sinut poistetaan tästä ryhmästä. Tarvitset uuden kutsun liittyäksesi uudelleen.</string>
@@ -972,6 +978,10 @@
     <string name="relay_list_refreshing">Päivitetään…</string>
     <string name="relay_list_publishing">Julkaistaan…</string>
     <string name="relay_list_refresh_failed">Relelistoja ei voitu päivittää. Näytetään viimeisin tunnettu tila.</string>
+    <string name="relay_list_read_failed_kept">Julkaistuja relelistojasi ei voitu lukea, joten mitään ei julkaistu. Asetuksesi säilytettiin.</string>
+    <string name="relay_list_not_found_kept">Julkaistua listaa ei löytynyt, joten mitään ei julkaistu. Aloita uusi lista valitsemalla Lisää rele.</string>
+    <string name="relay_new_list_title">Julkaistaanko uusi relelista?</string>
+    <string name="relay_new_list_detail">Julkaistua listaa ei löytynyt. Releen lisääminen julkaisee uuden listan, joka korvaa kaikki listat releillä, joihin tämä laite ei saanut yhteyttä.</string>
     <string name="relay_lists_published_help">Relelistasi on julkaistu.</string>
     <string name="relay_lists_missing_help">Etsi julkaistuja listoja päivittämällä tila.</string>
     <string name="relay_lists_unavailable_help">Relelistojen tila ei ole saatavilla. Näytetään tallennetut asetuksesi.</string>
@@ -1201,6 +1211,11 @@
     <string name="toast_couldnt_add_member_duplicate_detail">Käyttäjää %1$s ei voitu lisätä. Hän on jo jäsen, tai hänen allekirjoitusavaimensa on ristiriidassa nykyisen jäsenen avaimen kanssa.</string>
     <string name="toast_member_removed">Jäsen poistettu</string>
     <string name="toast_couldnt_remove_member">Jäsentä ei voitu poistaa</string>
+    <plurals name="toast_members_removed">
+        <item quantity="one">%1$d jäsen poistettu</item>
+        <item quantity="other">%1$d jäsentä poistettu</item>
+    </plurals>
+    <string name="toast_couldnt_remove_people">Ei voitu poistaa: %1$s</string>
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
     <string name="toast_group_member_changes_busy">Odota, että jäsenmuutos valmistuu.</string>
     <string name="toast_group_member_change_unconfirmed">Muutosta ei ole vahvistettu. Päivitä jäsenluettelo ennen uutta yritystä.</string>

@@ -104,8 +104,9 @@ Compare wall time and summed runner minutes. Local contributors can use
 
 Ordinary `develop` PRs compile Play and Zapstore app, unit-test and
 instrumented-test sources, run static checks, and run changed JVM test classes
-when CI can identify them. Visual changes use the Zapstore screenshot precheck
-unless the diff or `ci:full` selects full CI. The same precheck serves eligible
+and up to 25 closely linked unchanged ones when CI can identify them. Visual
+changes use the Zapstore screenshot precheck unless the diff or `ci:full`
+selects full CI. The same precheck serves eligible
 `master` PRs with `ANDROID_CI_MODE=merge-queue`. Full core CI runs on `develop`
 pushes, in `master` merge groups and on PRs selected for full CI. The unsigned
 production and staging R8 jobs run on full PRs and in merge groups. A separate

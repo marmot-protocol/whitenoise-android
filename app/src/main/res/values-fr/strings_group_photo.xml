@@ -9,4 +9,5 @@
     <string name="group_photo_upload_title">Utiliser cette photo pour le groupe ?</string>
     <string name="group_photo_upload_notice">La photo sera envoyée sur un serveur d’images public. Toute personne disposant du lien pourra la voir.</string>
     <string name="group_photo_upload_confirm">Continuer</string>
+    <string name="group_image_emoji_remove">Retirer %1$s</string>
 </resources>

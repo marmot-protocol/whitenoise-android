@@ -26,28 +26,17 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     if (target.isEmpty() || groupId.isEmpty() || account == null) return null
     val runtime = marmotOrNull()
     val captured = captureMemberChanges(account)
+    val owner = GroupRosterQueueOwner(account, groupId, captured)
+    if (isProfilePromotionBlockedByQueue(owner, target)) return null
     val maySend = { mayStillChangeMembers(account, captured, runtime) }
-    val mayStart = { mayStartMemberChange(account, captured, runtime) }
+    val mayStart = { mayStartProfilePromotion(owner, target, runtime) }
     val title = R.string.toast_couldnt_update_admin
     val reportHidden = {
         val name = groupTitle ?: appContext.getString(R.string.unknown)
         reportHiddenMemberChangeFailure(account, title, listOf(name)) { keepsMemberChange(account, captured, runtime) }
     }
     return runCatchingCancellable {
-        // The lock is released only while the user decides, and held again for the acknowledgement and retry.
-        val reply =
-            withMemberChangeLock(account, groupId) {
-                try {
-                    if (mayStart()) commitProfilePromotion(account, groupId, target, mayStart, maySend) else null
-                } catch (declined: GroupChangeDeclinedException) {
-                    // The user's own choice to wait ends it quietly. A question withdrawn before that does not.
-                    if (declined.withdrawn) reportHidden()
-                    throw declined
-                } catch (_: MarmotKitException.AlreadyAdmin) {
-                    // A change confirmed on the Members page can wait for the same lock and make them an admin first.
-                    SendAcceptDispositionFfi.PUBLISHED
-                }
-            }
+        val reply = runLockedProfilePromotion(account, groupId, target, mayStart, maySend, reportHidden)
         val promoted = isPromotionConfirmed(account, reply, maySend, reportHidden)
         if (promoted && maySend() && activeAccountRef == account) {
             presentConversationTransient(
@@ -66,6 +55,44 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
         }
     }.getOrNull()
 }
+
+/** Runs the promotion under the group lock, keeping already-admin confirmations and withdrawn-question notices. */
+@Suppress("LongParameterList")
+private suspend fun WhiteNoiseAppState.runLockedProfilePromotion(
+    account: String,
+    groupId: String,
+    target: String,
+    mayStart: () -> Boolean,
+    maySend: () -> Boolean,
+    reportHidden: () -> Unit,
+): SendAcceptDispositionFfi? =
+    withMemberChangeLock(account, groupId) {
+        try {
+            if (mayStart()) commitProfilePromotion(account, groupId, target, mayStart, maySend) else null
+        } catch (declined: GroupChangeDeclinedException) {
+            // The user's own choice to wait ends it quietly. A question withdrawn before that does not.
+            if (declined.withdrawn) reportHidden()
+            throw declined
+        } catch (_: MarmotKitException.AlreadyAdmin) {
+            // A change confirmed on the Members page can wait for the same lock and make them an admin first.
+            SendAcceptDispositionFfi.PUBLISHED
+        }
+    }
+
+/** Whether the Members queue already holds a removal or role change for [target] in [owner]'s group. */
+private fun WhiteNoiseAppState.isProfilePromotionBlockedByQueue(
+    owner: GroupRosterQueueOwner,
+    target: String,
+): Boolean = groupRosterChanges.pending(owner).any { it.ownsMember(target) }
+
+/** Whether this account may still start promoting [target] in [owner]'s group. */
+private fun WhiteNoiseAppState.mayStartProfilePromotion(
+    owner: GroupRosterQueueOwner,
+    target: String,
+    runtime: AppMarmotRuntime?,
+): Boolean =
+    mayStartMemberChange(owner.accountRef, owner.memberChanges, runtime) &&
+        !isProfilePromotionBlockedByQueue(owner, target)
 
 /**
  * Whether [reply] confirms the promotion; null means that it was not sent. An unknown completion is not a confirmation:

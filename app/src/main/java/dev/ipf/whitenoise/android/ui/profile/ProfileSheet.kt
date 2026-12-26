@@ -189,8 +189,8 @@ internal fun ProfileSheet(
     // title or shortened key that could be mistaken for published profile data.
     val displayTitle = contactNickname ?: title
     val inviteName = contactNickname ?: personName
-    val pictureUrl = hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl
-    val bannerUrl = profile.bannerUrl
+    val pictureUrl = heldProfilePicture(hex?.let { appState.contactAvatarSource(it) } ?: profile.pictureUrl)
+    val bannerUrl = heldProfileBanner(profile.bannerUrl)
     val avatarImageAvailable = rememberOpenedProfileAvatar(appState, owner, hex, pictureUrl)
     val about = profile.about
     val nip05 = profile.nip05
@@ -224,7 +224,7 @@ internal fun ProfileSheet(
     val followAction =
         rememberProfileFollowAction(appState, owner, hex?.takeUnless { targetIsSelf }, creatingChat) { feedback = it }
     // #4803: the account itself and followed people are checked on open, anyone else waits for a tap.
-    val nip05Check = rememberProfileNip05Check(nip05, hex, contact = if (targetIsSelf) true else followAction.contact)
+    val nip05Check = rememberProfileNip05Check(nip05, hex, profileNip05Contact(targetIsSelf, followAction.contact))
     val invite = activeAccountInvite(appState)
     val groupPickerRevision = appState.profileGroupPickerRevision
     val liveGroupsRevision = appState.forwardTargetsRevision

@@ -87,7 +87,8 @@ internal enum class CollectionAdmissionResult {
 /**
  * Journals [operation] on IO while keeping Main-confined [canQueue] rechecks on the caller's thread.
  * If the route or caption changed during the IO handoff, the unstarted operation is discarded before
- * settlement so no stale-route send begins and no Compose state is read off-Main.
+ * settlement so no stale-route send begins and no Compose state is read off-Main. [claimHandover] is asked last,
+ * so a send taken back during the journal write is discarded the same way.
  */
 @Suppress("LongParameterList") // Account, upload epoch, operation, admission fence, and Main route guard.
 internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
@@ -96,6 +97,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     operation: AttachmentCollectionOperation,
     admission: CollectionAdmission,
     canQueue: () -> Boolean,
+    claimHandover: () -> Boolean = { true },
 ): CollectionAdmissionResult {
     if (!canQueue()) return CollectionAdmissionResult.ROUTE_CHANGED
     val canStart = {
@@ -105,7 +107,7 @@ internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
     val started = withContext(Dispatchers.IO) { attachmentCollections.start(operation, admission, canStart) }
     return when {
         !started -> CollectionAdmissionResult.STORAGE_FAILED
-        canQueue() -> CollectionAdmissionResult.ADMITTED
+        canQueue() && claimHandover() -> CollectionAdmissionResult.ADMITTED
         else -> {
             attachmentCollections.discard(operation.id)
             CollectionAdmissionResult.ROUTE_CHANGED
@@ -246,3 +248,19 @@ private suspend fun copyStoredCollectionItem(
     }
     return FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", target, name).toString()
 }
+
+/** Journals [operation] for [request], whose owner can take the send back until this admission succeeds. */
+internal suspend fun WhiteNoiseAppState.admitCollectionOperation(
+    request: CollectionSendRequest,
+    operation: AttachmentCollectionOperation,
+    sessionEpoch: Long,
+    admission: CollectionAdmission,
+): CollectionAdmissionResult =
+    admitCollectionOperation(
+        operation.accountRef,
+        sessionEpoch,
+        operation,
+        admission,
+        request.sendAdmission.canQueue,
+        request.sendAdmission.handover::claim,
+    )

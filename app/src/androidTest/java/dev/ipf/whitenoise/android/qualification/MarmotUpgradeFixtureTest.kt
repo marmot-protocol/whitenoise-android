@@ -46,11 +46,12 @@ class MarmotUpgradeFixtureTest {
             val relay = "ws://127.0.0.1:${requireNotNull(arguments.getString("relayPort"))}"
             if (phase == "stale-upload-retry") {
                 val root = Files.createTempDirectory(context.cacheDir.toPath(), "stale-upload-retry-").toFile()
-                val runtime = upgradeFixtureRuntime(context, root, relay)
+                val blobPort = requireNotNull(arguments.getString("blobPort"))
+                val runtime = upgradeFixtureRuntime(context, root, relay, blobPort)
                 try {
                     withTimeout(120_000L) {
                         runtime.start()
-                        verifyStaleUploadRetry(runtime, relay, requireNotNull(arguments.getString("blobPort")))
+                        verifyStaleUploadRetry(runtime, relay, blobPort)
                     }
                 } finally {
                     runtime.shutdownAndClose()

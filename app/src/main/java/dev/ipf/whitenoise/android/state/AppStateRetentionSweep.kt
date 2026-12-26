@@ -91,6 +91,8 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
     handledGroupIdHex: String?,
 ): RetentionSweepGroupOutcomeFfi? =
     withContext(NonCancellable) {
+        // Before any cleanup suspends, so a waiting notification cannot post a pruned message's text meanwhile.
+        if (groups.any { it.prunedMessages > 0uL }) notificationContentInvalidations.markPruned(accountRef)
         var handledOutcome: RetentionSweepGroupOutcomeFfi? = null
         for (outcome in groups) {
             // Keep the old per-group signal: a persistently deferring or
@@ -128,7 +130,9 @@ private suspend fun WhiteNoiseAppState.processRetentionSweepOutcome(
     // When the engine actually pruned rows, clear the conversation's tray
     // card so it can't keep pointing at a now-vanished message.
     if (outcome.prunedMessages > 0uL) {
-        dismissConversationNotifications(accountRef, outcome.groupIdHex)
+        localNotificationPresenter.retirement
+            .captureConversationDismissal(accountRef, outcome.groupIdHex, endsWaits = false)
+            ?.let { dismissPrunedConversationCards(it) }
     }
     val expiredCiphertextSha256 = outcome.mediaCiphertextSha256.toSet()
     if (expiredCiphertextSha256.isEmpty()) return

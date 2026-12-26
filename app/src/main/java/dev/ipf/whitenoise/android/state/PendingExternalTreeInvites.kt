@@ -1,10 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.ExternalTreeInviteAcceptOutcomeFfi
@@ -18,7 +16,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.lang.ref.WeakReference
-import java.util.WeakHashMap
 
 /** The user's answer to an invite whose group data sits on a host outside the usual servers. */
 internal enum class ExternalTreeInviteAction { LOAD, DECLINE }
@@ -270,13 +267,8 @@ internal class PendingExternalTreeInviteOwners {
 
 private const val EXTERNAL_TREE_INVITE_READ_ATTEMPTS = 3
 
-private val externalTreeInviteOwners = WeakHashMap<WhiteNoiseAppState, PendingExternalTreeInviteOwners>()
-
-/** Keeps the holder registry outside screen composition without adding protocol state to the app state. */
-internal fun WhiteNoiseAppState.externalTreeInviteOwners(): PendingExternalTreeInviteOwners =
-    synchronized(externalTreeInviteOwners) {
-        externalTreeInviteOwners.getOrPut(this) { PendingExternalTreeInviteOwners() }
-    }
+/** Keeps the holder registry outside screen composition. */
+internal fun WhiteNoiseAppState.externalTreeInviteOwners() = runtimeMirrors.externalTreeInviteOwners
 
 /**
  * Forgets an ended account's group-sync mirror, unfinished agent answers and waiting member changes, and closes its
@@ -289,23 +281,18 @@ internal fun WhiteNoiseAppState.forgetAccountRuntimeMirrors(accountRef: String) 
     endAccountMemberChanges(accountRef)
 }
 
-// Runtime publication also occurs on IO; the signal does not retain either the runtime or its app owner.
-private val externalTreeInviteRuntimeSignals = WeakHashMap<WhiteNoiseAppState, MutableIntState>()
-
 /** Observes initial runtime attach as well as replacement; runtimeGeneration only covers destructive recovery. */
-internal fun WhiteNoiseAppState.externalTreeInviteRuntimeSignal(): State<Int> =
-    synchronized(externalTreeInviteRuntimeSignals) {
-        externalTreeInviteRuntimeSignals.getOrPut(this) { mutableIntStateOf(0) }
-    }
+internal fun WhiteNoiseAppState.externalTreeInviteRuntimeSignal(): State<Int> = runtimeMirrors.externalTreeInviteRuntime
 
 /**
  * Publishes the runtime field, retires every holder bound to the previous runtime, then wakes compositions that
  * previously saw no runtime so they bind fresh holders.
  */
 internal fun WhiteNoiseAppState.publishExternalTreeInviteRuntime(publish: () -> Unit) {
-    synchronized(externalTreeInviteRuntimeSignals) {
+    // Runtime publication also occurs on IO.
+    synchronized(runtimeMirrors) {
         publish()
         externalTreeInviteOwners().clear()
-        externalTreeInviteRuntimeSignals.getOrPut(this) { mutableIntStateOf(0) }.intValue++
+        runtimeMirrors.externalTreeInviteRuntime.intValue++
     }
 }

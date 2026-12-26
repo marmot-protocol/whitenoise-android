@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Associer cet appareil</string>
     <string name="link_device_this_detail">Rejoignez les appareils déjà associés à ce compte.</string>
     <string name="link_device_add_title">Ajouter un nouvel appareil</string>
-    <string name="link_device_add_steps">Sur le nouvel appareil, connectez-vous et touchez « Associer cet appareil ». Comparez ensuite les emoji ici. Gardez White Noise ouvert sur les deux appareils.</string>
+    <string name="link_device_add_steps">Lancez l’association uniquement sur le nouvel appareil. Connectez-vous-y. Sur Android, ouvrez Paramètres → Profil → Appareils et touchez « Associer cet appareil ». Sur un iPhone, ouvrez Paramètres → Appareils et touchez « Associer à un autre appareil ». Sur un ordinateur, ouvrez Account &amp; devices → Linked devices → Link to another device → Start linking. Gardez White Noise ouvert sur les deux appareils, avec l’écran Discussions affiché ici. Quand la demande apparaît ici, comparez les emoji pour l’approuver.</string>
     <string name="link_device_signer_approves">Votre application de signature vous demandera d’approuver.</string>
     <string name="link_device_waiting_title">Ouvrez White Noise sur un autre appareil</string>
     <string name="link_device_waiting_detail">Ouvrez White Noise sur un autre appareil connecté à ce compte. Cherchez-y la demande d’association et gardez les deux applications ouvertes.</string>
@@ -75,6 +75,8 @@
     <string name="link_device_ended_rejected">Cette connexion a été refusée sur l’un de vos appareils.</string>
     <string name="link_device_ended_link_failed">L’association ne s’est pas terminée. L’appareil peut rester dans la liste un certain temps.</string>
     <string name="link_device_action_failed">Impossible de terminer cette étape de l’association</string>
+    <string name="link_device_lost_detail">L’association a été interrompue. Fermez l’ancienne demande sur votre autre appareil, puis réessayez.</string>
+    <string name="link_device_read_failed">Impossible de vérifier si cet appareil est en cours d’association. Rien n’a été annulé.</string>
     <string name="link_device_comparison_ready">Terminez l’association de cet appareil.</string>
     <string name="link_device_in_progress">Association en cours</string>
     <string name="link_request_title">Associer un nouvel appareil ?</string>
@@ -120,7 +122,7 @@
     <string name="device_action_link_pending">Impossible de supprimer l’appareil pour l’instant</string>
     <string name="device_link_pending_approver_here">Laissez White Noise ouvert et restez en ligne. Cet appareil a approuvé l’association.</string>
     <string name="device_link_pending_approver_named">Ouvrez White Noise et restez en ligne sur %1$s, qui a approuvé l’association.</string>
-    <string name="device_link_pending_approver_unknown">L’appareil qui a approuvé l’association est inconnu. Supprimez l’appareil en attente une fois associé.</string>
+    <string name="device_link_pending_approver_unknown">L’appareil qui a approuvé l’association est inconnu ou en cours de suppression. Supprimez l’appareil en attente une fois associé.</string>
     <string name="device_link_pending_cleanup_window">Une association inachevée peut s’effacer environ une heure après le début.</string>
     <string name="device_link_pending_next_step">Une fois l’association terminée, supprimez l’appareil en cours d’association. Si l’association est effacée, associez-le à nouveau.</string>
     <string name="device_repair_busy">Vos appareils appliquent encore une modification précédente. Réessayez plus tard.</string>
@@ -146,7 +148,7 @@
     <string name="sign_in_question_new">Était-ce vous ?</string>
     <string name="sign_in_question_before">Cet appareil est-il à vous ?</string>
     <string name="sign_in_reject_title">Quelqu’un d’autre s’est connecté ?</string>
-    <string name="sign_in_link_there">Pour l’associer, ouvrez Paramètres → Profil → Appareils sur l’appareil concerné et touchez « Associer cet appareil ».</string>
+    <string name="sign_in_link_there">Pour l’associer, commencez uniquement sur l’appareil concerné. Sur Android, ouvrez Paramètres → Profil → Appareils et touchez « Associer cet appareil ». Sur un iPhone, ouvrez Paramètres → Appareils et touchez « Associer à un autre appareil ». Sur un ordinateur, ouvrez Account &amp; devices → Linked devices → Link to another device → Start linking. Gardez l’écran Discussions ouvert ici, puis comparez les emoji ici pour approuver l’association.</string>
     <string name="sign_in_link_here">Pour l’associer, touchez « Associer cet appareil » ci-dessus.</string>
     <string name="sign_in_previously_linked">Il a déjà été associé ici.</string>
     <string name="sign_in_reject">Ce n’était pas moi</string>
@@ -225,6 +227,7 @@
     <string name="link_consent_did_not_start">Je n’ai pas lancé cette demande</string>
     <string name="link_consent_someone_asked">Quelqu’un m’a demandé de le faire</string>
     <string name="link_consent_unlock">Déverrouillez ce téléphone pour comparer les émojis</string>
+    <string name="link_consent_relocked">Verrouillé à nouveau, car White Noise a quitté l’écran. Déverrouillez pour comparer les émojis.</string>
     <string name="link_device_auth_title">Confirmez votre identité pour associer cet appareil</string>
     <string name="device_move_auth_title">Confirmez votre identité pour déplacer cet appareil</string>
     <string name="device_detail_remove_auth_title">Confirmez votre identité pour supprimer cet appareil</string>
@@ -245,6 +248,10 @@
     <string name="link_activity_ended_answered_elsewhere">Réponse donnée ailleurs</string>
     <string name="link_activity_ended_cannot_link">L’association a échoué</string>
     <string name="link_activity_ended_update_other">Mise à jour de l’application nécessaire</string>
-    <string name="link_activity_ended_rejected">Demande d’association refusée</string>
+    <string name="link_request_blocked_title">Demande d’association bloquée</string>
+    <string name="link_request_blocked_title_other_profile">Demande d’association à %1$s bloquée</string>
+    <string name="link_request_blocked_reason">Cette connexion a été signalée comme n’étant pas la vôtre, ou son appareil a été retiré.</string>
+    <string name="link_request_blocked_if_yours">Si c’est votre appareil, supprimez-y ce profil et ses discussions de White Noise. Se déconnecter ne suffit pas. Reconnectez-vous ensuite pour l’associer.</string>
+    <string name="link_request_blocked_if_not">Si ce n’est pas le vôtre, quelqu’un a peut-être votre clé secrète.</string>
     <string name="link_activity_ended_link_failed">L’association n’a pas abouti</string>
 </resources>

@@ -338,7 +338,7 @@ class ShortcutAccountSwitchMeasurementDeviceTest {
                 }
             }
             val ended = SystemClock.elapsedRealtime()
-            awaitStage("post-traffic inactive refill") { cache.sizeForTest() == 1 }
+            awaitStage("post-traffic inactive refill", SETTLE_TIMEOUT_MS) { cache.sizeForTest() == 1 }
             val parked = held.read.await()
             assertEquals(FILLER_ROWS + 1, withTimeout(1_000L) { parked.rows.await() })
             val reads = runtime.reads.drop(quietBefore)
@@ -424,13 +424,14 @@ class ShortcutAccountSwitchMeasurementDeviceTest {
             ),
         )
 
-        /** Fails with [stage] when [ready] is not true within 12 s. */
+        /** Fails with [stage] when [ready] is not true within [limitMs]. */
         suspend fun awaitStage(
             stage: String,
+            limitMs: Long = 12_000L,
             ready: suspend () -> Boolean,
         ) {
             check(
-                withTimeoutOrNull(12_000L) {
+                withTimeoutOrNull(limitMs) {
                     while (!ready()) delay(50L)
                     true
                 } == true,

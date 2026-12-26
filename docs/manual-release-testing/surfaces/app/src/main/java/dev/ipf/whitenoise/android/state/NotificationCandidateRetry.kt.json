@@ -6,10 +6,19 @@
       {
         "surface": "Unreadable message notification retry",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationCandidateRetry.kt",
-        "anchor": "fun WhiteNoiseAppState.retryUnreadableCandidate(",
+        "anchor": "fun WhiteNoiseAppState.retryCandidate(",
         "test_ids": [
           "NTF-044",
-          "NTF-008"
+          "NTF-008",
+          "MSG-057"
+        ]
+      },
+      {
+        "surface": "Notification mute reads the live chat row while the list is paused",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NotificationCandidateRetry.kt",
+        "anchor": "chatsController?.chatItemForGroup(update.groupIdHex)?.let { return it.engineMuted() }",
+        "test_ids": [
+          "NTF-028"
         ]
       }
     ]

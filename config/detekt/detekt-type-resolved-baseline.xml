@@ -13,7 +13,6 @@
     <ID>MissingUseCall:AnimatedProfileAvatar.kt:groupDemand()</ID>
     <ID>MissingUseCall:AnimationAdmission.kt:AnimationAdmission$groupDemand()</ID>
     <ID>MissingUseCall:AppState.kt:WhiteNoiseAppState$takeStartupReceiptSubscription(runtime.marmot)</ID>
-    <ID>MissingUseCall:AppStateHistoryBackups.kt:NativeHistoryBackupsAccess$watchBackupRestore(account)</ID>
     <ID>MissingUseCall:AppStateNotificationContent.kt:subscribeEvents()</ID>
     <ID>MissingUseCall:AuditLogArchiveSave.kt:openOutputStream(uri, "wt")</ID>
     <ID>MissingUseCall:AuditLogShare.kt:outputStream()</ID>
@@ -71,8 +70,6 @@
     <ID>MissingUseCall:GlobalAttachmentLibraryHost.kt:rememberGlobalAttachmentOpener(appState, account, chats, library.items, viewInChat)</ID>
     <ID>MissingUseCall:GlobalAttachmentLibrarySession.kt:AccountAttachmentPager( reader = object : AccountAttachmentReader { /** Native async discovery is already off the host thread. */ override suspend fun page(cursor: AccountAttachmentCursor?): AccountAttachmentPageReadFfi { val limit = ACCOUNT_ATTACHMENT_PAGE_LIMIT return runtime.accountAttachmentHistoryPage(active, nativeQuery, limit, cursor) } /** The retained runtime and account are identical to the page owner. */ override suspend fun version() = runtime.accountAttachmentHistoryVersion(active) }, admits = query::admits, isCurrent = { appState.runtimeGeneration == generation &amp;&amp; appState.activeAccountRef == active }, resumeCount = extent?.resumeCount(query) ?: 0, )</ID>
     <ID>MissingUseCall:GlobalAttachmentOpeners.kt:GlobalAttachmentOpener(appState, active, context, scope, openFile, titleCopy)</ID>
-    <ID>MissingUseCall:HistoryBackupsScreen.kt:HistoryBackupsController(appState.historyBackupsAccess(), scope, cleanupScope = appState.mutationsScope)</ID>
-    <ID>MissingUseCall:HistoryBackupsScreen.kt:rememberHistoryBackupsController(appState)</ID>
     <ID>MissingUseCall:IsolatedAutomaticAvTransport.kt:IsolatedAutomaticAvTransport$sourceAccess()</ID>
     <ID>MissingUseCall:IsolatedAvStream.kt:IsolatedAvStream$create("media-av-audio", AvStreamProtocol.PCM_BYTES)</ID>
     <ID>MissingUseCall:IsolatedAvStream.kt:IsolatedAvStream$create("media-av-video", AvStreamProtocol.pixelCapacity(edge))</ID>
@@ -188,7 +185,6 @@
     <ID>SuspendFunInFinallySection:ConversationMediaSender.kt:ConversationMediaSender$releaseUnadoptedStagedSources</ID>
     <ID>SuspendFunInFinallySection:ConversationTimelineSession.kt:ConversationTimelineSession$closeTimeline</ID>
     <ID>SuspendFunInFinallySection:ConversationTranslationSession.kt:ConversationTranslationSession$currentCoroutineContext</ID>
-    <ID>SuspendFunInFinallySection:HistoryBackupsController.kt:HistoryBackupsController$currentCoroutineContext</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryController.kt:NotificationDeliveryController$endDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryController.kt:NotificationDeliveryController$finishNotificationDeliveryModeTransaction</ID>
     <ID>SuspendFunInFinallySection:NotificationDeliveryControllerModeOwnership.kt:endDeliveryModeTransaction</ID>
@@ -392,7 +388,7 @@
     <ID>SuspendFunSwallowedCancellation:ViewerImageDetail.kt:catch (cancelled: CancellationException) { next?.bitmap?.recycle() throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:ViewerImageDetail.kt:catch (cancelled: CancellationException) { produced?.bitmap?.recycle() throw cancelled }</ID>
     <ID>SuspendFunSwallowedCancellation:VoicePlaybackController.kt:VoicePlaybackController$catch (cancelled: CancellationException) { prepared?.runCatching { release() } // The serializer keeps newer plays out until this returns and no player is adopted, // so the route listener is ours; the loading UI is ours only while it shows this session. noisyListener.disarm() if (_state.value.sessionId == sessionId) _state.value = PlaybackState() throw cancelled }</ID>
-    <ID>SuspendFunSwallowedCancellation:VoiceRecordingController.kt:VoiceRecordingController$catch (c: CancellationException) { cleanupFailedStart(r) throw c }</ID>
+    <ID>SuspendFunSwallowedCancellation:VoiceRecordingController.kt:VoiceRecordingController$catch (c: CancellationException) { cleanupFailedStart(r, generation) throw c }</ID>
     <ID>SuspendFunSwallowedCancellation:ZapstoreAppSelfUpdateFlow.kt:ZapstoreAppSelfUpdateFlow$runCatching</ID>
     <!-- SuspendFunSwallowedCancellation / TERMINAL (3): Last step of a job whose scope only its own owner cancels, nothing stateful follows the catch. -->
     <ID>SuspendFunSwallowedCancellation:AppReviewDemo.kt:AppReviewDemo$catch (_: CancellationException) { status = ReviewDemoStatus.Failed(stage, ReviewDemoProblem.Interrupted) }</ID>

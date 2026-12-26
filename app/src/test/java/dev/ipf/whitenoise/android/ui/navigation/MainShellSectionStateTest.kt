@@ -50,6 +50,24 @@ class MainShellSectionStateTest {
         )
     }
 
+    /** A process saved on the removed History backups page reopens on Settings home after the update (#6247). */
+    @Test fun aSavedHistoryBackupsPageReopensSettingsHome() {
+        val savedState = SavedStateHandle()
+        val first = MainShellSectionState(savedState)
+        first.bind("personal", 4)
+        first.dispatchSection(ShellNavEvent.OpenSettings(SettingsDetail.Data))
+        val beforeUpdate = savedState.keys().associateWith { savedState.get<Any?>(it) }.toMutableMap()
+        beforeUpdate["main_shell_section_detail"] = "HistoryBackups"
+        beforeUpdate["main_shell_section_settings_chain"] = arrayListOf("Data", "HistoryBackups")
+
+        val restored = MainShellSectionState(SavedStateHandle(beforeUpdate))
+        restored.bind("personal", 4)
+
+        assertEquals(MainSection.Settings.name, restored.sectionName)
+        assertNull(restored.settingsDetailName)
+        assertEquals(listOf(ShellRoute.Settings(null)), restored.settingsStack)
+    }
+
     @Test fun accountReplacementCannotRestoreThePreviousAccountsDestination() {
         val route = privacyDestination()
         route.bind("work", 4)

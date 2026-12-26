@@ -69,6 +69,64 @@ class GroupRosterChangeQueueTest {
             assertTrue(queue.pending(owner).isEmpty())
         }
 
+    /** One selection of 40 people is one entry and one call, apart from the single removals and invite around it. */
+    @Test
+    fun aSelectedRemovalIsOneEntryAndNeverSharesItsCall() =
+        runBlocking {
+            val queue = GroupRosterChangeQueue()
+            val release = CompletableDeferred<Unit>()
+            val calls = mutableListOf<List<OptimisticGroupRosterMutation>>()
+            val invite = OptimisticGroupRosterMutation.Invite(listOf("ellis"))
+            val bob = OptimisticGroupRosterMutation.Remove("bob")
+            val selected = OptimisticGroupRosterMutation.RemoveSelected(List(40) { "member-$it" })
+            val carol = OptimisticGroupRosterMutation.Remove("carol")
+            val dee = OptimisticGroupRosterMutation.Remove("dee")
+            val changes = listOf(invite, bob, selected, carol, dee)
+            val running =
+                changes.map { change ->
+                    async(start = CoroutineStart.UNDISPATCHED) {
+                        queue.submit(owner, change) { turn, _ ->
+                            calls.add(turn.mutations)
+                            release.await()
+                            GroupRosterChangeResult(turn.mutations.map { it != selected })
+                        }
+                    }
+                }
+            try {
+                assertEquals(changes, queue.pending(owner))
+            } finally {
+                release.complete(Unit)
+            }
+            assertEquals(listOf(true, true, false, true, true), running.map { it.await() })
+            assertEquals(listOf(listOf(invite), listOf(bob), listOf(selected), listOf(carol, dee)), calls)
+        }
+
+    /** A selection waiting behind another change is dropped when the queue clears and never runs. */
+    @Test
+    fun clearingAnActivationDropsAWaitingSelectedRemoval() =
+        runBlocking {
+            val queue = GroupRosterChangeQueue()
+            val release = CompletableDeferred<Unit>()
+            val invite = OptimisticGroupRosterMutation.Invite(listOf("ellis"))
+            val running =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    queue.submit(owner, invite) { _, _ ->
+                        release.await()
+                        GroupRosterChangeResult(listOf(true))
+                    }
+                }
+            val selected = OptimisticGroupRosterMutation.RemoveSelected(listOf("bob", "carol"))
+            val waiting =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    queue.submit(owner, selected) { _, _ -> error("old activation ran") }
+                }
+            queue.clear()
+            assertFalse(waiting.await())
+            assertTrue(queue.pending(owner).isEmpty())
+            release.complete(Unit)
+            assertTrue(running.await())
+        }
+
     /** A person counts as being invited only in the asking account's groups, and only until the invite settles. */
     @Test
     fun groupsInvitingIsScopedToTheMemberAndAccountLifetime() =

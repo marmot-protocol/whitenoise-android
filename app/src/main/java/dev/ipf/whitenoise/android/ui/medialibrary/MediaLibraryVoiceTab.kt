@@ -46,6 +46,7 @@ import dev.ipf.whitenoise.android.state.AttachmentTransferCancelledByUserExcepti
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.automaticAttachmentDownloadSuppressed
+import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.presentFailure
 import dev.ipf.whitenoise.android.state.retryAttachmentTransfer
 import dev.ipf.whitenoise.android.state.voicePlaybackSource
@@ -73,6 +74,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.ZoneId
 
 /** Voice tab of the library. */
 @Composable
@@ -90,12 +92,13 @@ internal fun VoiceLibraryTab(
         keyOf = { "${it.messageIdHex}#${it.attachmentIndex}" },
         messageIdOf = { it.messageIdHex },
         onJumpToMessage = onJumpToMessage,
-    ) { row ->
+    ) { row, zone ->
         VoiceLibraryRow(
             row = row,
             controller = controller,
             appState = appState,
             onJumpToMessage = onJumpToMessage,
+            zone = zone,
         )
     }
 }
@@ -207,7 +210,7 @@ private suspend fun libraryClipAtTap(
     return current to onDevice
 }
 
-/** One voice row with playback. */
+/** One voice row with playback, dated in [zone]. */
 @Composable
 @Suppress("LongMethod")
 internal fun VoiceLibraryRow(
@@ -215,6 +218,7 @@ internal fun VoiceLibraryRow(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     onJumpToMessage: (String) -> Unit,
+    zone: ZoneId = rememberSharedMediaZone(),
 ) {
     val playbackTitleCopy = rememberGroupTitleCopy()
     val context = LocalContext.current
@@ -248,7 +252,7 @@ internal fun VoiceLibraryRow(
             .map { playback -> playback.key == pillKey && playback.isPlaying }
             .distinctUntilChanged()
     }.collectAsState(false)
-    val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt)
+    val recordedAtLabel = rememberRelativeTimestamp(row.recordedAt, zone)
 
     Row(
         modifier =
@@ -302,7 +306,7 @@ internal fun VoiceLibraryRow(
                 )
             },
         )
-        SenderAvatar(sender = row.sender, appState = appState)
+        SenderAvatar(sender = row.sender, controller = controller, appState = appState)
         Column(modifier = Modifier.weight(1f)) {
             EmojiLabel(
                 appState.displayName(row.sender),
@@ -464,10 +468,14 @@ private suspend fun loadOrPlayVoiceLibraryClip(
     return file
 }
 
-/** Displays a media sender through the active viewer's local contact-picture choice. */
+/**
+ * Displays a media sender through the active viewer's local contact-picture choice, which is all that shows until the
+ * chat's invite is accepted (#6279).
+ */
 @Composable
 private fun SenderAvatar(
     sender: String,
+    controller: ConversationController,
     appState: WhiteNoiseAppState,
 ) {
     Avatar(
@@ -477,5 +485,6 @@ private fun SenderAvatar(
         pictureUrl = appState.contactAvatarSource(sender),
         pictureDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = sender,
+        allowRemoteFetch = !controller.automaticMediaBlockedFor(sender),
     )
 }

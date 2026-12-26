@@ -453,6 +453,48 @@ class ProfileGroupChangeAccountEventsTest {
             assertEquals(List(2) { accepted }, checkNotNull(owner.state.value).groups.map { it.result })
         }
 
+    /** Make admin on a profile is refused while a removal of the same person is waiting on the Members page. */
+    @Test
+    fun promotionIsRefusedWhileARemovalOfTheSamePersonWaits() =
+        runBlocking {
+            val waiting = Waiting(Change.Promote, failure = null)
+            try {
+                withTimeout(BODY_TIMEOUT_MILLIS) {
+                    val owner = GroupRosterQueueOwner(ACCOUNT, GROUP_A, waiting.state.captureMemberChanges(ACCOUNT))
+                    val removalStarted = CompletableDeferred<Unit>()
+                    val finishRemoval = CompletableDeferred<Unit>()
+                    val running =
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            waiting.state.groupRosterChanges.submit(
+                                owner,
+                                OptimisticGroupRosterMutation.Remove("f5".repeat(32)),
+                            ) { _, _ ->
+                                removalStarted.complete(Unit)
+                                finishRemoval.await()
+                                GroupRosterChangeResult(listOf(true))
+                            }
+                        }
+                    val queued =
+                        launch(start = CoroutineStart.UNDISPATCHED) {
+                            waiting.state.groupRosterChanges.submit(
+                                owner,
+                                OptimisticGroupRosterMutation.Remove(PERSON),
+                            ) { _, _ -> GroupRosterChangeResult(listOf(true)) }
+                        }
+                    removalStarted.await()
+                    assertNull(waiting.state.promoteProfileInGroup(PERSON, GROUP_A, TARGET_A.title))
+                    assertTrue(waiting.sent.isEmpty())
+                    finishRemoval.complete(Unit)
+                    running.join()
+                    queued.join()
+                    assertTrue(waiting.sent.isEmpty())
+                }
+            } finally {
+                waiting.release.complete(Unit)
+                waiting.close()
+            }
+        }
+
     /** Runs [block] for an addition to two groups and for a promotion, each waiting for the first group's lock. */
     private fun forEachChange(
         failure: Throwable? = null,

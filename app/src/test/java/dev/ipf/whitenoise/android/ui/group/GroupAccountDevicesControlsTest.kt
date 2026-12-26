@@ -19,7 +19,6 @@ import dev.ipf.marmotkit.AppInvitePlanFfi
 import dev.ipf.marmotkit.AttachmentHistoryCursor
 import dev.ipf.marmotkit.AttachmentHistoryVersion
 import dev.ipf.marmotkit.AttachmentPageReadFfi
-import dev.ipf.marmotkit.BackupHistoryAvailabilityFfi
 import dev.ipf.marmotkit.ChatNotificationModeFfi
 import dev.ipf.marmotkit.ChatNotificationSettingsFfi
 import dev.ipf.marmotkit.EventsSubscription
@@ -513,12 +512,6 @@ private fun overviewRuntime(
     val attachments = GroupAttachmentFixture(emptyList())
     val runtime =
         object : MarmotInterface by native {
-            /** There are no history backups to offer in this fixture. */
-            override suspend fun backupHistoryAvailability(
-                accountRef: String,
-                groupIdHex: String,
-            ): List<BackupHistoryAvailabilityFfi> = emptyList()
-
             /** Supplies the default notification settings for the mounted chat. */
             override fun chatNotificationSettings(
                 accountRef: String,

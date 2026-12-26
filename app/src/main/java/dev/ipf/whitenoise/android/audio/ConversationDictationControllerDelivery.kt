@@ -18,7 +18,7 @@ internal fun ConversationDictationController.deliverTranscript(
         if (followUpSendBlocked(sessionId)) {
             fail(sessionId, target, ConversationDictationFailure.SendBlocked, retainedTranscript = transcript)
         } else {
-            completion.intent.commit()
+            // Preparing a send is not final: Paste and Cancel stay available until its handover commits it.
             sendTranscriptOnFinish(sessionId, target, transcript)
         }
         return
@@ -132,6 +132,10 @@ internal fun ConversationDictationController.launchGuardedDispatch(
                     ),
                 outcomes =
                     ConversationDictationCompletionDispatchOwner.DispatchOutcomes(
+                        onHandedOver = {
+                            conversationDictationDiagnostic("event=send_outcome outcome=handed_over")
+                            completion.intent.commit()
+                        },
                         onPending = {
                             conversationDictationDiagnostic("event=send_outcome outcome=pending_visible")
                             val key = ConversationDictationKey.from(target.accountRef, target.groupIdHex)
@@ -278,14 +282,22 @@ internal fun ConversationDictationController.emptyDraftForDispatch(target: Conve
         writeDraft(target.accountRef, target.groupIdHex, target.capturedDraftRevision, TextFieldValue(""))
     }.getOrNull()
 
-/** Puts the captured text back only while the composer still holds this dispatch's empty draft. */
+/**
+ * Puts the captured text back only while the composer still holds this dispatch's empty draft. A composer that
+ * stayed open keeps showing that text and saves it again with the next keystroke, so it needs no second copy.
+ */
 internal fun ConversationDictationController.restoreDraftAfterFailedDispatch(
     target: ConversationDictationTarget,
     emptiedRevision: Long?,
 ): Long? {
     val revision = emptiedRevision ?: return null
     return runCatching {
-        writeDraft(target.accountRef, target.groupIdHex, revision, target.capturedDraft)
+        val current = readDraft(target.accountRef, target.groupIdHex)
+        if (current != null && current.revision != revision && draftStillHolds(target.capturedDraft, current.value)) {
+            current.revision
+        } else {
+            writeDraft(target.accountRef, target.groupIdHex, revision, target.capturedDraft)
+        }
     }.getOrNull()
 }
 

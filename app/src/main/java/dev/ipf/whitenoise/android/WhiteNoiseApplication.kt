@@ -9,6 +9,7 @@ import androidx.work.await
 import dev.ipf.whitenoise.android.audio.DictationDiagnostics
 import dev.ipf.whitenoise.android.audio.VoicePlaybackController
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
+import dev.ipf.whitenoise.android.core.createStateForRunningScreens
 import dev.ipf.whitenoise.android.core.prewarmNativeLibrary
 import dev.ipf.whitenoise.android.diagnostics.DmCreationDiagnostics
 import dev.ipf.whitenoise.android.diagnostics.PerformanceDiagnostics
@@ -26,14 +27,12 @@ import dev.ipf.whitenoise.android.notifications.PushWakeRecoveryScheduler
 import dev.ipf.whitenoise.android.state.AppLanguageResources
 import dev.ipf.whitenoise.android.state.AttachmentTransfers
 import dev.ipf.whitenoise.android.state.BackgroundAccountWorkerRuntime
-import dev.ipf.whitenoise.android.state.HistoryBackupScheduleSignals
-import dev.ipf.whitenoise.android.state.HistoryBackupWorker
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyApplicationLanguageTag
+import dev.ipf.whitenoise.android.state.cancelRetiredPeriodicWork
 import dev.ipf.whitenoise.android.state.onChatListScreenExpected
 import dev.ipf.whitenoise.android.state.openMarmotRuntime
 import dev.ipf.whitenoise.android.state.persistedApplicationLanguageTag
-import dev.ipf.whitenoise.android.state.readHistoryBackupEnabled
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.stopPausedVoicePlayback
 import dev.ipf.whitenoise.android.ui.BuiltinEmojiSetChoices
@@ -47,7 +46,6 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -87,9 +85,6 @@ open class WhiteNoiseApplication :
         Configuration.Builder().build()
     }
     private val backgroundWorkSchedulingGate = BackgroundWorkSchedulingGate()
-    private val historyBackupSchedulingReleased = MutableStateFlow(false)
-    internal val isHistoryBackupSchedulingReleased: Boolean
-        get() = historyBackupSchedulingReleased.value
     internal val backgroundAccountWorkerRuntime by lazy {
         BackgroundAccountWorkerRuntime(
             existingRuntime = { initializedAppState()?.retentionSweepRuntimeOrNull() },
@@ -97,7 +92,7 @@ open class WhiteNoiseApplication :
         )
     }
 
-    // The scheduler reaches WorkManager only for a durable, non-exhausted wake or push-sync marker.
+    // The scheduler reaches WorkManager only for a durable push-sync marker or a wake with attempts left.
     private val pushWakeRecoveryStart =
         PushWakeRecoveryStart {
             applicationScope.launch(Dispatchers.IO) {
@@ -120,16 +115,6 @@ open class WhiteNoiseApplication :
                     .observe(this, state)
                 applicationScope.launch(Dispatchers.IO) {
                     state.retentionWakes.observe(state)
-                }
-                applicationScope.launch(Dispatchers.IO) {
-                    HistoryBackupWorker.observeAccountInventory(
-                        context = this@WhiteNoiseApplication,
-                        authoritativeAccounts = state.authoritativeAccounts,
-                        schedulingReleased = historyBackupSchedulingReleased,
-                        revisions = HistoryBackupScheduleSignals.revisions,
-                        setupEligibility = state.accountSetup.backupScheduleEligibility,
-                        readBackupEnabled = state::readHistoryBackupEnabled,
-                    )
                 }
             }
         }
@@ -169,11 +154,14 @@ open class WhiteNoiseApplication :
         createRecentEmojiRecentsOwner()
     }
 
+    // A notification or widget can be the first to use the store, while a screen is being drawn.
     private val customEmojiStoreDelegate =
         lazy {
-            CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
-                dev.ipf.whitenoise.android.ui
-                    .customEmojiDomain(this)
+            createStateForRunningScreens {
+                CustomEmojiStore(File(filesDir, CustomEmojiStore.DIRECTORY)) {
+                    dev.ipf.whitenoise.android.ui
+                        .customEmojiDomain(this)
+                }
             }
         }
     internal val customEmojiStore: CustomEmojiStore by customEmojiStoreDelegate
@@ -380,13 +368,13 @@ open class WhiteNoiseApplication :
         scope: CoroutineScope = applicationScope,
         schedule: () -> List<Operation> = {
             buildList {
+                add(cancelRetiredPeriodicWork(this@WhiteNoiseApplication))
                 AppUpdateWorker.schedule(this@WhiteNoiseApplication)?.let(::add)
             }
         },
     ) {
         // The main screen has drawn, so the interrupted-wake check no longer competes with its first frame.
         pushWakeRecoveryStart.recover()
-        historyBackupSchedulingReleased.value = true
         backgroundWorkSchedulingGate.start { reservation ->
             val scheduled = AtomicBoolean(false)
             val job =

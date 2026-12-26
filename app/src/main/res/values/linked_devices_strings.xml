@@ -50,7 +50,8 @@
     <string name="link_device_this_title">Link this device</string>
     <string name="link_device_this_detail">Join the devices already linked to this account.</string>
     <string name="link_device_add_title">Add a new device</string>
-    <string name="link_device_add_steps">On the new device, sign in and tap Link this device. Then compare the emoji here. Keep White Noise open on both devices.</string>
+    <!-- The iPhone and computer paths use those apps' own labels. White Noise for iPhone has every language here; White Noise for Linux has German, Finnish and Italian, so keep its labels in English elsewhere. -->
+    <string name="link_device_add_steps">Start linking on the new device only. Sign in there, then on Android open Settings → Account → Devices and tap Link this device. On an iPhone, open Settings → Devices and tap Link to Another Device. On a computer, open Account &amp; devices → Linked devices → Link to another device → Start linking. Keep White Noise open on both devices, with Chats showing here. When the request appears here, compare the emoji to approve it.</string>
     <string name="link_device_signer_approves">Your signer app will ask you to approve.</string>
     <string name="link_device_waiting_title">Open White Noise on another device</string>
     <string name="link_device_waiting_detail">Open White Noise on another device signed in to this account. Look for the link request there and keep both apps open.</string>
@@ -75,6 +76,8 @@
     <string name="link_device_ended_rejected">This sign-in was rejected on one of your devices.</string>
     <string name="link_device_ended_link_failed">Linking didn’t finish. The device may stay listed for a while.</string>
     <string name="link_device_action_failed">Couldn\'t complete that linking step</string>
+    <string name="link_device_lost_detail">The link was interrupted. Close the old request on your other device, then try again.</string>
+    <string name="link_device_read_failed">Couldn’t check whether this device is being linked. Nothing was cancelled.</string>
     <string name="link_device_comparison_ready">Finish linking this device.</string>
     <string name="link_device_in_progress">Linking in progress</string>
     <string name="link_request_title">Link a new device?</string>
@@ -121,7 +124,7 @@
     <string name="device_link_pending_approver_here">Keep White Noise open and stay online. This device approved the link.</string>
     <!-- %1$s is the displayed name of the device that approved the link. -->
     <string name="device_link_pending_approver_named">Keep White Noise open and stay online on %1$s, which approved the link.</string>
-    <string name="device_link_pending_approver_unknown">The approving device is unknown. Remove the pending device once linking finishes.</string>
+    <string name="device_link_pending_approver_unknown">The approving device is unknown or being removed. Remove the pending device once linking finishes.</string>
     <string name="device_link_pending_cleanup_window">Unfinished links can clear about an hour after they start.</string>
     <string name="device_link_pending_next_step">Once linking finishes, remove the device being linked. If the link clears, link the device again.</string>
     <string name="device_repair_busy">Your devices are still applying an earlier change. Try again later.</string>
@@ -147,7 +150,8 @@
     <string name="sign_in_question_new">Was this you?</string>
     <string name="sign_in_question_before">Is this device yours?</string>
     <string name="sign_in_reject_title">Someone else signed in?</string>
-    <string name="sign_in_link_there">To link it, open Settings → Account → Devices on that device and tap Link this device.</string>
+    <!-- The iPhone and computer paths use those apps' own labels. White Noise for iPhone has every language here; White Noise for Linux has German, Finnish and Italian, so keep its labels in English elsewhere. -->
+    <string name="sign_in_link_there">To link it, start on that device only. On Android, open Settings → Account → Devices and tap Link this device. On an iPhone, open Settings → Devices and tap Link to Another Device. On a computer, open Account &amp; devices → Linked devices → Link to another device → Start linking. Keep Chats open here, then compare the emoji here to approve it.</string>
     <string name="sign_in_link_here">To link it, tap Link this device above.</string>
     <string name="sign_in_previously_linked">It was linked here before.</string>
     <string name="sign_in_reject">It wasn’t me</string>
@@ -225,6 +229,7 @@
     <string name="link_consent_did_not_start">I didn’t start this</string>
     <string name="link_consent_someone_asked">Someone asked me to do this</string>
     <string name="link_consent_unlock">Unlock this phone to compare emoji</string>
+    <string name="link_consent_relocked">Locked again when White Noise left the screen. Unlock to compare emoji.</string>
     <string name="link_device_auth_title">Confirm it\'s you to link this device</string>
     <string name="device_move_auth_title">Confirm it\'s you to move this device</string>
     <string name="device_detail_remove_auth_title">Confirm it\'s you to remove this device</string>
@@ -245,6 +250,10 @@
     <string name="link_activity_ended_answered_elsewhere">Answered elsewhere</string>
     <string name="link_activity_ended_cannot_link">Could not link</string>
     <string name="link_activity_ended_update_other">App update needed</string>
-    <string name="link_activity_ended_rejected">Link request rejected</string>
+    <string name="link_request_blocked_title">Link request blocked</string>
+    <string name="link_request_blocked_title_other_profile">Link request to %1$s blocked</string>
+    <string name="link_request_blocked_reason">This sign-in was marked as not yours, or its device was removed.</string>
+    <string name="link_request_blocked_if_yours">If this is your device, remove this profile and its chats from White Noise on it. Signing out alone is not enough. Then sign in again to link it.</string>
+    <string name="link_request_blocked_if_not">If it isn’t yours, someone may have your secret key.</string>
     <string name="link_activity_ended_link_failed">Linking did not finish</string>
 </resources>

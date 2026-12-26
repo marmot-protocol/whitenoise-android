@@ -17,13 +17,30 @@ internal class AutomaticAvRequests(
 ) {
     private val files = AutomaticAvFileQueue(lane)
 
-    /** Probe one selected local file for bounded automatic metadata and an optional poster. */
+    /**
+     * Probe one selected local file for bounded automatic metadata and an optional poster, in its caller's
+     * conversation or draft [domain] if it has one. As in every request here, [wanted] replaces the time limit on
+     * the wait in line, never the one on the decode.
+     */
     fun probe(
         file: File,
         edge: Int,
         poster: Boolean,
+        domain: AutomaticAvDomain? = null,
+        wanted: (() -> Boolean)? = null,
+    ): MediaProbe? {
+        if (domain == null) return probeAlone(file, edge, poster, wanted)
+        return trustedFile(file, domain, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE), wanted)?.probe
+    }
+
+    /** Probe a file without a domain, on a worker it shares with no other file. */
+    private fun probeAlone(
+        file: File,
+        edge: Int,
+        poster: Boolean,
+        wanted: (() -> Boolean)?,
     ): MediaProbe? =
-        transport.serialized { ticket ->
+        transport.serialized(wanted = wanted) { ticket ->
             withMediaFile(ticket, file, "probe:$edge:$poster") { input ->
                 probeInput(ticket, input, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))
             }
@@ -34,8 +51,9 @@ internal class AutomaticAvRequests(
         bytes: ByteArray,
         edge: Int,
         poster: Boolean,
+        wanted: (() -> Boolean)? = null,
     ): MediaProbe? =
-        transport.serialized { ticket ->
+        transport.serialized(wanted = wanted) { ticket ->
             if (bytes.size.toLong() !in 1..MAX_MEDIA_SOURCE_BYTES) return@serialized null
             val digest = MediaDecodeReply.sha256Hex(bytes)
             mediaAttempt(ticket, "probe:$edge:$poster:$digest") {
@@ -51,9 +69,10 @@ internal class AutomaticAvRequests(
         positionMs: Long,
         edge: Int,
         playbackColors: Boolean,
+        wanted: (() -> Boolean)? = null,
     ): MediaProbe? {
         val selected = transport.activeSession()?.takeIf { positionMs in 0..MAX_MEDIA_DURATION_MS } ?: return null
-        return transport.serialized(selected) { ticket ->
+        return transport.serialized(selected, wanted = wanted) { ticket ->
             selected.sources.withMediaUriInput(resolver, uri) { input ->
                 ticket.deadline = android.os.SystemClock.elapsedRealtime() + MediaDecodePolicy.DEADLINE_MS
                 val request =
@@ -127,6 +146,7 @@ internal class AutomaticAvRequests(
         file: File,
         domain: AutomaticAvDomain,
         request: MediaDecodeRequest,
+        wanted: (() -> Boolean)? = null,
     ): AutomaticAvFileOutput? {
         val session = transport.activeSession() ?: return null
         val waveform = request.operation == MediaDecodePolicy.WAVEFORM
@@ -134,11 +154,14 @@ internal class AutomaticAvRequests(
         val call = AutomaticAvFileQueue.Call(session, domain, file, request, key)
         val deadline = if (waveform) MediaDecodePolicy.WAVEFORM_DEADLINE_MS else MediaDecodePolicy.DEADLINE_MS
         return files.await(call) {
-            val result = transport.serialized(session, deadline, request = call) { ticket -> queuedInput(ticket, call) }
+            val result =
+                transport.serialized(session, deadline, request = call, wanted = wanted) { ticket ->
+                    queuedInput(ticket, call)
+                }
             val outcome = if (result == null && !call.stranded) files.awaitOutcome(call, deadline) else null
             when {
                 result != null -> result
-                call.stranded || outcome?.retry == true -> retryAlone(session, deadline, call)
+                call.stranded || outcome?.retry == true -> retryAlone(session, deadline, call, wanted)
                 transport.activeSession() === session -> outcome?.output
                 else -> null.also { outcome?.output?.discard() }
             }
@@ -150,8 +173,9 @@ internal class AutomaticAvRequests(
         session: IsolatedAutomaticAvTransport.Session,
         deadline: Long,
         call: AutomaticAvFileQueue.Call,
+        wanted: (() -> Boolean)?,
     ): AutomaticAvFileOutput? =
-        transport.serialized(session, deadline, afterRetirement = true) { ticket ->
+        transport.serialized(session, deadline, afterRetirement = true, wanted = wanted) { ticket ->
             withFileOutput(ticket, call) { selected ->
                 val reply = transport.exchange(ticket, selected)?.single()
                 ticket.workerRefused = reply?.refused == true

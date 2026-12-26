@@ -27,9 +27,12 @@ import dev.ipf.whitenoise.android.state.SignInReviewController
 import dev.ipf.whitenoise.android.state.SignInReviewFailure
 import dev.ipf.whitenoise.android.state.SignInReviewNative
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.appearedAt
 import dev.ipf.whitenoise.android.state.deviceGroupRefusal
 import dev.ipf.whitenoise.android.state.markSignInMine
 import dev.ipf.whitenoise.android.state.presentFailure
+import dev.ipf.whitenoise.android.state.rememberRejectedSignIn
+import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -116,12 +119,18 @@ internal class RuntimeSignInReview(
     /** Checks the relays for sign-ins now. */
     override suspend fun checkSignIns(accountRef: String) = io { checkSignIns(accountRef) }
 
-    /** Answers one sign-in. */
+    /** Answers one sign-in, and keeps when a rejected one appeared for the notice its link requests raise. */
     override suspend fun answerSignIn(
         accountRef: String,
         slotIdHex: String,
         response: SignInResponseFfi,
-    ) = io { answerSignIn(accountRef, slotIdHex, response) }
+    ) {
+        val rejecting = response == SignInResponseFfi.REJECT
+        // Read before the answer, because MDK stops listing the sign-in. Not knowing the date never blocks the answer.
+        val listed = if (rejecting) runCatchingCancellable { unrecognizedSignIns(accountRef) }.getOrNull() else null
+        io { answerSignIn(accountRef, slotIdHex, response) }
+        listed.appearedAt(slotIdHex)?.let { appState.rememberRejectedSignIn(accountRef, slotIdHex, it) }
+    }
 
     /** Reads the open compromise warning. */
     override suspend fun compromiseWarning(accountRef: String) = io { compromiseWarning(accountRef) }

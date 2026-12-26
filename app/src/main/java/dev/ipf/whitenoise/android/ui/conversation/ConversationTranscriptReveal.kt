@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.hasKnownTranscriptPresentation
 import dev.ipf.whitenoise.android.state.isWithheld
 
@@ -45,6 +46,15 @@ internal fun conversationTranscriptReadyToReveal(
     !initialSearchRevealPending &&
         initialPresentationCommitted &&
         (notificationOpenRequestId == 0L || transcriptPresentationKnown)
+
+/**
+ * Whether the rows the list rests on may count as read. A first search landing hides them, and it can end before the
+ * list has measured the window it loaded, while the layout still names the hidden rows.
+ */
+internal fun ConversationNavigationState.restingRowsAreReadable(
+    viewport: ConversationTimelineViewport,
+    timeline: List<TimelineMessage>,
+): Boolean = initialSearchReveal == null || (!initialSearchRevealPending && viewport.hasMeasuredTimeline(timeline))
 
 /** Accepts an empty conversation only after its authoritative timeline and route state settle. */
 internal fun conversationAuthoritativeEmptyPresentationReady(

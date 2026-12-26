@@ -222,6 +222,8 @@ class DeviceManagementContentTest {
             )
             assertNull(state.toast)
         }
+        // The Devices list still shows this approver as being removed, so the dialog may not call it merely unknown.
+        compose.onNodeWithText("unknown or being removed", substring = true).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.device_link_pending_approver_unknown)).assertIsDisplayed()
         compose.onNodeWithText(context.getString(R.string.ok)).performClick()
         compose.onNodeWithText(context.getString(R.string.device_action_link_pending)).assertDoesNotExist()

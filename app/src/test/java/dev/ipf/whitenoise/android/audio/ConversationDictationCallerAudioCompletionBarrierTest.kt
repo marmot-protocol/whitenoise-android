@@ -91,6 +91,18 @@ class ConversationDictationCallerAudioCompletionBarrierTest {
         assertEquals(1, fixture.deliveryCount)
     }
 
+    /** An owner that took the outcome another way hears nothing more once its audio closes. */
+    @Test
+    fun aRetiredBarrierDropsTheDeliveryThatStillWaits() {
+        val fixture = BarrierFixture()
+
+        fixture.deliver()
+        fixture.barrier.retire()
+        fixture.closeFeed()
+
+        assertFalse(fixture.delivered)
+    }
+
     /** Exactly-once state belongs to one generation and cannot suppress the next generation. */
     @Test
     fun aNewRecognitionGenerationOwnsANewFence() {

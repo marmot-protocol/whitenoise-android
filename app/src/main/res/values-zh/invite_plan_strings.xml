@@ -25,6 +25,7 @@
     <string name="group_invite_plan_failed_welcome_too_large">%1$s — 邀请对于其中继器过大</string>
     <string name="group_invite_plan_failed_event_too_large">%1$s — 群组更改对于中继器过大</string>
     <string name="group_invite_plan_failed_upload">%1$s — 无法上传邀请数据</string>
+    <string name="error_invite_upload_failed">无法上传邀请数据，因此未发送邀请。请稍后再试。</string>
     <string name="group_invite_plan_failed_no_relay">%1$s — 没有可用的中继器</string>
     <string name="group_invite_plan_failed_not_admin">%1$s — 需要管理员权限</string>
     <string name="group_invite_plan_failed_group_unavailable">%1$s — 群组已不可用</string>

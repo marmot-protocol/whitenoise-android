@@ -50,7 +50,7 @@
     <string name="link_device_this_title">Vincular este dispositivo</string>
     <string name="link_device_this_detail">Únete a los dispositivos ya vinculados a esta cuenta.</string>
     <string name="link_device_add_title">Añadir un dispositivo nuevo</string>
-    <string name="link_device_add_steps">En el dispositivo nuevo, inicia sesión y toca «Vincular este dispositivo». Después compara aquí los emojis. Mantén White Noise abierto en ambos dispositivos.</string>
+    <string name="link_device_add_steps">Inicia la vinculación solo en el dispositivo nuevo. Inicia sesión en él. En Android, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un iPhone, abre Configuración → Dispositivos y toca «Vincular a otro dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén White Noise abierto en ambos dispositivos, con Conversaciones a la vista en este. Cuando la solicitud aparezca aquí, compara los emojis para aprobarla.</string>
     <string name="link_device_signer_approves">Tu app de firma te pedirá que lo apruebes.</string>
     <string name="link_device_waiting_title">Abre White Noise en otro dispositivo</string>
     <string name="link_device_waiting_detail">Abre White Noise en otro dispositivo donde hayas iniciado sesión con esta cuenta. Busca allí la solicitud de vinculación y mantén abiertas ambas aplicaciones.</string>
@@ -75,6 +75,8 @@
     <string name="link_device_ended_rejected">Este inicio de sesión fue rechazado en uno de tus dispositivos.</string>
     <string name="link_device_ended_link_failed">La vinculación no terminó. Es posible que el dispositivo siga en la lista durante un tiempo.</string>
     <string name="link_device_action_failed">No se pudo completar ese paso de la vinculación</string>
+    <string name="link_device_lost_detail">La vinculación se interrumpió. Cierra la solicitud anterior en tu otro dispositivo y vuelve a intentarlo.</string>
+    <string name="link_device_read_failed">No se pudo comprobar si este dispositivo se está vinculando. No se canceló nada.</string>
     <string name="link_device_comparison_ready">Termina de vincular este dispositivo.</string>
     <string name="link_device_in_progress">Vinculación en curso</string>
     <string name="link_request_title">¿Vincular un dispositivo nuevo?</string>
@@ -120,7 +122,7 @@
     <string name="device_action_link_pending">Aún no se puede eliminar el dispositivo</string>
     <string name="device_link_pending_approver_here">Mantén White Noise abierto y sigue en línea. Este dispositivo aprobó la vinculación.</string>
     <string name="device_link_pending_approver_named">Abre White Noise y sigue en línea en %1$s, que aprobó la vinculación.</string>
-    <string name="device_link_pending_approver_unknown">No se sabe qué dispositivo aprobó la vinculación. Cuando termine, elimina el dispositivo pendiente.</string>
+    <string name="device_link_pending_approver_unknown">El dispositivo que aprobó la vinculación es desconocido o se está eliminando. Cuando termine, elimina el dispositivo pendiente.</string>
     <string name="device_link_pending_cleanup_window">Las vinculaciones sin terminar pueden borrarse alrededor de una hora después del inicio.</string>
     <string name="device_link_pending_next_step">Cuando termine la vinculación, elimina el dispositivo que se está vinculando. Si se borra la vinculación, vuelve a vincularlo.</string>
     <string name="device_repair_busy">Tus dispositivos aún están aplicando un cambio anterior. Inténtalo de nuevo más tarde.</string>
@@ -146,7 +148,7 @@
     <string name="sign_in_question_new">¿Fuiste tú?</string>
     <string name="sign_in_question_before">¿Este dispositivo es tuyo?</string>
     <string name="sign_in_reject_title">¿Inició sesión otra persona?</string>
-    <string name="sign_in_link_there">Para vincularlo, abre Configuración → Perfil → Dispositivos en ese dispositivo y toca «Vincular este dispositivo».</string>
+    <string name="sign_in_link_there">Para vincularlo, empieza solo en ese dispositivo. En Android, abre Configuración → Perfil → Dispositivos y toca «Vincular este dispositivo». En un iPhone, abre Configuración → Dispositivos y toca «Vincular a otro dispositivo». En un ordenador, abre Account &amp; devices → Linked devices → Link to another device → Start linking. Mantén abierta aquí la pantalla Conversaciones y después compara aquí los emojis para aprobarlo.</string>
     <string name="sign_in_link_here">Para vincularlo, toca «Vincular este dispositivo» más arriba.</string>
     <string name="sign_in_previously_linked">Ya estuvo vinculado aquí.</string>
     <string name="sign_in_reject">No fui yo</string>
@@ -224,6 +226,7 @@
     <string name="link_consent_did_not_start">Yo no inicié esto</string>
     <string name="link_consent_someone_asked">Alguien me pidió que lo hiciera</string>
     <string name="link_consent_unlock">Desbloquea este teléfono para comparar los emojis</string>
+    <string name="link_consent_relocked">Se bloqueó de nuevo porque White Noise salió de la pantalla. Desbloquea para comparar los emojis.</string>
     <string name="link_device_auth_title">Confirma tu identidad para vincular este dispositivo</string>
     <string name="device_move_auth_title">Confirma tu identidad para mover este dispositivo</string>
     <string name="device_detail_remove_auth_title">Confirma tu identidad para eliminar este dispositivo</string>
@@ -244,6 +247,10 @@
     <string name="link_activity_ended_answered_elsewhere">Respondida en otro lugar</string>
     <string name="link_activity_ended_cannot_link">No se pudo vincular</string>
     <string name="link_activity_ended_update_other">Se necesita actualizar la aplicación</string>
-    <string name="link_activity_ended_rejected">Solicitud de vinculación rechazada</string>
+    <string name="link_request_blocked_title">Solicitud de vinculación bloqueada</string>
+    <string name="link_request_blocked_title_other_profile">Solicitud de vinculación a %1$s bloqueada</string>
+    <string name="link_request_blocked_reason">Este inicio de sesión se marcó como no tuyo o se eliminó su dispositivo.</string>
+    <string name="link_request_blocked_if_yours">Si es tu dispositivo, elimina en él este perfil y sus chats de White Noise. No basta con cerrar sesión. Después vuelve a iniciar sesión para vincularlo.</string>
+    <string name="link_request_blocked_if_not">Si no es tuyo, alguien podría tener tu clave privada.</string>
     <string name="link_activity_ended_link_failed">La vinculación no se completó</string>
 </resources>
