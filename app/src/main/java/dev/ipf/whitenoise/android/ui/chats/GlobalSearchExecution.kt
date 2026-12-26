@@ -6,10 +6,6 @@ import dev.ipf.whitenoise.android.core.canonicalChatListGroupId
 import dev.ipf.whitenoise.android.core.chatListItemTitle
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.loadedChats
-import dev.ipf.whitenoise.android.state.markOf
-import dev.ipf.whitenoise.android.state.peopleKnownFrom
-import dev.ipf.whitenoise.android.state.picturesOfPeopleIn
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
 import java.time.ZoneId
 import java.util.Locale
@@ -120,25 +116,21 @@ internal fun globalSearchFilterOptions(
     }
 
 /**
- * Everyone who writes in the chats in scope, the user first. They are known from those chats, so someone whom every
- * chat withholds shows initials (#6279), also when the filter is open over a chat that the user is in.
+ * Everyone who writes in the chats in scope, the user first. They are known from those chats, so each row asks the
+ * scope's own permission (#6279), also when the filter is open over a chat that the user is in.
  */
 private fun globalSearchSenders(
     appState: WhiteNoiseAppState,
     scope: GlobalSearchFilterScope,
 ): List<WhiteNoisePickerItem> =
     with(scope) {
-        val known = appState.peopleKnownFrom(senderChats + appState.loadedChats(accountRef), accountRef)
-        val pictures = appState.picturesOfPeopleIn(senderChats, accountRef, followed::contains)
         globalSearchSenderIds(senderChats, selfId)
             .map { hex ->
                 val isSelf = hex.equals(selfId, ignoreCase = true)
-                val mark = appState.markOf(hex, known, followed::contains, accountRef)
                 WhiteNoisePickerItem.person(
                     accountIdHex = hex,
                     title = if (isSelf) selfLabel else appState.contactDisplayNameCached(accountRef, hex),
                     avatarUrl = appState.contactAvatarSource(hex, accountRef),
-                    allowRemoteAvatarFetch = isSelf || mark?.withheldByChatIdHex == null,
                     pictures = pictures,
                 )
             }.sortedWith(

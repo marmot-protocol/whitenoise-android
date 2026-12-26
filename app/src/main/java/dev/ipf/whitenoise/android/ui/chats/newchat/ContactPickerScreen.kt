@@ -36,7 +36,6 @@ import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.picturesOf
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.ProvideLookalikeRows
 import dev.ipf.whitenoise.android.ui.common.SectionHeader
@@ -185,7 +184,7 @@ internal fun ContactPickerScreen(
                 accountIdHex = appState::accountIdHexForMention,
             )
         }
-    val (selectedHexes, pinSelection, matches) = rememberContactPickerMatches(appState, selection, directory, query)
+    val (selectedHexes, pinSelection, matches) = rememberContactPickerMatches(selection, directory, query)
     val canConfirm = (allowEmptyConfirm || selection.isNotEmpty()) && !busy
     // Selected (N) narrows the list to the picked people; an emptied selection returns to the whole list.
     var showSelectedFilter by rememberSelectedFilterState(
@@ -471,10 +470,9 @@ private fun eligibleContactSelection(
         selected.filter { member -> excludedIds.none { it.equals(member.accountIdHex, ignoreCase = true) } }
     }
 
-/** Memoizes normalized selected hexes and marked directory rows excluding pinned picks when browsing. */
+/** Memoizes normalized selected hexes and directory rows excluding pinned picks when browsing. */
 @Composable
 private fun rememberContactPickerMatches(
-    appState: WhiteNoiseAppState,
     selection: List<RecipientSearch.Candidate>,
     directory: List<RecipientSearch.Candidate>,
     query: String,
@@ -484,10 +482,9 @@ private fun rememberContactPickerMatches(
             selection.mapTo(HashSet(selection.size)) { it.accountIdHex.lowercase(Locale.ROOT) }
         }
     val pinSelection = query.isBlank() && selectedHexes.isNotEmpty()
-    val people = rememberKnownFromChats(appState, directory)
     val matches =
-        remember(people, pinSelection, selectedHexes) {
-            if (pinSelection) people.withoutPickedMembers(selectedHexes) else people
+        remember(directory, pinSelection, selectedHexes) {
+            if (pinSelection) directory.withoutPickedMembers(selectedHexes) else directory
         }
     return Triple(selectedHexes, pinSelection, matches)
 }
@@ -542,7 +539,6 @@ private fun LazyListScope.contactPickerSelectedRows(
                         appState.contactAvatarSource(hex)
                             ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
                     },
-                    appState.picturesOf(member),
                 ),
             modifier = profileModifier,
             index = index,

@@ -103,7 +103,7 @@ private fun NewGroupRecipientAccountScreen(
     val people =
         rememberNewGroupPickerPeople(
             appState = appState,
-            matches = rememberKnownFromChats(appState, matches),
+            matches = matches,
             addressFallback = addressFallback,
             addressResultLabel = addressResultLabel,
             followedLabel = followedLabel,

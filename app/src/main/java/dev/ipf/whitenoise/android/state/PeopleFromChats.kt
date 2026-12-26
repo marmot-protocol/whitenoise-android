@@ -1,8 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.core.PicturePermission
-import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
-import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.withholdsPictures
 import java.util.Locale
 
@@ -23,85 +21,12 @@ internal fun WhiteNoiseAppState.loadedChats(accountRef: String?): List<ChatListI
     return list.items + list.archivedItems
 }
 
-/** What the user's chats say about each person's picture, by account in lower case. */
-internal typealias KnownPeople = Map<String, RecipientSearch.KnownFromChats>
-
-/**
- * Everyone [accountRef] knows from [chats], with what those chats say about their picture (#6279):
- * it is withheld while every one of them withholds its own.
- */
-internal fun WhiteNoiseAppState.peopleKnownFrom(
-    chats: List<ChatListItem>,
-    accountRef: String? = activeAccountRef,
-): KnownPeople {
-    val people = HashMap<String, RecipientSearch.KnownFromChats>()
-    chats.forEach { chat ->
-        val withheld = chatListAvatarFetchEligibility(chat, accountRef).picturesWithheld
-        val mark = RecipientSearch.KnownFromChats(chat.group.groupIdHex.takeIf { withheld })
-        chat.forEachKnownPerson { person ->
-            val key = person.personKey()
-            if (withheld) people.putIfAbsent(key, mark) else people[key] = mark
-        }
-    }
-    return people
-}
-
-/**
- * This list with everyone marked whom the active account knows only from chats, as [known] says. A person the user
- * follows, looked up, or gave a nickname or a photo of their own keeps no mark.
- */
-internal fun List<RecipientSearch.Candidate>.markedWith(
-    known: KnownPeople,
-    appState: WhiteNoiseAppState,
-    isFollowed: (String) -> Boolean,
-): List<RecipientSearch.Candidate> =
-    map { person ->
-        val key = person.accountIdHex.personKey()
-        val otherwiseKnown = person.isLookedUp || person.isFollowing
-        val mark = appState.markOf(key, known, isFollowed).takeUnless { otherwiseKnown }
-        if (mark == person.knownFromChats) person else person.copy(knownFromChats = mark)
-    }
-
-/** What the chats say about [person], or null for someone the user follows or gave a nickname or a photo. */
-internal fun WhiteNoiseAppState.markOf(
-    person: String,
-    known: KnownPeople,
-    isFollowed: (String) -> Boolean,
-    accountRef: String? = activeAccountRef,
-): RecipientSearch.KnownFromChats? {
-    val key = person.personKey()
-    return known[key].takeUnless { isFollowed(key) || hasOwnDetails(key, accountRef) }
-}
-
 /** Whether the user gave [person] a nickname or a photo, which is a reason of its own to show them. */
 private fun WhiteNoiseAppState.hasOwnDetails(
     person: String,
     accountRef: String?,
 ): Boolean =
-    contactNicknameFor(accountRef, person) != null ||
-        PrivateContactAvatarLoader.isPrivate(contactAvatarSource(person, accountRef))
-
-/** The permission for [candidate]'s picture, or null when the place that lists them decides. */
-internal fun WhiteNoiseAppState.picturesOf(candidate: RecipientSearch.Candidate): PicturePermission? =
-    when {
-        candidate.knownFromChats != null -> picturesOfPeopleIn(emptyList())
-        candidate.isLookedUp -> LookedUpPictures
-        else -> null
-    }
-
-/** The permission for people of [chats], which can hold more than the loaded ones. */
-internal fun WhiteNoiseAppState.picturesOfPeopleIn(
-    chats: List<ChatListItem>,
-    accountRef: String? = activeAccountRef,
-    isFollowed: (String) -> Boolean = nobody,
-): PicturePermission =
-    PeoplePictures(
-        appState = this,
-        accountRef = accountRef,
-        others = chats,
-        strangers = false,
-        isFollowed = isFollowed,
-    )
+    contactNicknameFor(accountRef, person) != null || contactDetails.privatePicture(person, accountRef) != null
 
 /**
  * The pictures of someone the user looked up by name, key, code or link. They load whatever the chats say (#6279), so
@@ -114,38 +39,36 @@ internal object LookedUpPictures : PicturePermission {
 
 /**
  * The permission for people who are shown without a chat of their own, which the whole app draws under unless a place
- * names another one (#6279). The user's own accounts load, and so does anyone they follow or gave a nickname or a
- * photo. For everyone else the loaded chats of [accountRef] and [others] decide, and one that lets its pictures load is
- * enough. [strangers] is the answer for a person whom none of these chats knows, and it is no in a list that was made
- * from chats, because the chat can be gone by now.
+ * names another one (#6279). A picture needs a reason to load: it is of the user's own account, or of someone they
+ * follow or gave a nickname or a photo, or one of the loaded chats of [accountRef] and [others] knows the person and
+ * lets its pictures load. There is no reason for a person whom none of these chats knows. MDK also stores the profiles
+ * of people from chats that are deleted, that the list has not loaded, or that belong to another account, so not
+ * knowing someone can mean that they are from a chat the user left.
+ *
+ * Asking only reads what the app already holds. It never looks anyone up.
  */
 internal class PeoplePictures(
     private val appState: WhiteNoiseAppState,
     private val accountRef: String?,
-    private val others: List<ChatListItem> = emptyList(),
-    private val strangers: Boolean = true,
+    private val others: () -> List<ChatListItem> = noChats,
     private val isFollowed: (String) -> Boolean = nobody,
 ) : PicturePermission {
     /** Whether the user knows [owner] apart from the chats, or a chat that knows them lets their picture load. */
     override fun allows(owner: String?): Boolean {
-        if (owner == null) return strangers
-        return appState.ownsProfile(owner) ||
-            isFollowed(owner.personKey()) ||
-            appState.hasOwnDetails(owner, accountRef) ||
-            chatsAllow(owner)
+        val person = owner?.personKey() ?: return false
+        return appState.ownsProfile(person) ||
+            isFollowed(person) ||
+            appState.hasOwnDetails(person, accountRef) ||
+            aChatAllows(person)
     }
 
-    /** Whether one of the chats that know [owner] may have its pictures requested right now. */
-    private fun chatsAllow(owner: String): Boolean {
-        var known = false
-        (appState.loadedChats(accountRef) + others).forEach { chat ->
-            if (!chat.knows(owner)) return@forEach
-            known = true
-            val chatPictures = ChatPictures(appState, accountRef, chat.group.groupIdHex)
-            if (!chat.group.withholdsPictures && chatPictures.allows(owner)) return true
+    /** Whether one of the chats that know [person] may have its pictures requested right now. */
+    private fun aChatAllows(person: String): Boolean =
+        (appState.loadedChats(accountRef).asSequence() + others()).any { chat ->
+            chat.knows(person) &&
+                !chat.group.withholdsPictures &&
+                ChatPictures(appState, accountRef, chat.group.groupIdHex).allows(person)
         }
-        return strangers && !known
-    }
 
     /** The same lists give the same permission, so a row that is drawn again keeps the picture it waits for. */
     override fun equals(other: Any?): Boolean =
@@ -153,21 +76,28 @@ internal class PeoplePictures(
             other.appState === appState &&
             other.accountRef == accountRef &&
             other.others === others &&
-            other.strangers == strangers &&
             other.isFollowed == isFollowed
 
     /** Only the account, because equal permissions share it. */
     override fun hashCode(): Int = accountRef.hashCode()
 }
 
-/** Whether [person] is one of [forEachKnownPerson]. */
+/**
+ * Whether [person], in lower case, is one of [forEachKnownPerson], or the one MDK presents a direct chat as. That name
+ * is there with the row, before the members are read.
+ */
 private fun ChatListItem.knows(person: String): Boolean {
-    forEachKnownPerson { if (it.trim().equals(person, ignoreCase = true)) return true }
+    if (memberSnapshot?.foldedMemberIds?.contains(person) == true) return true
+    if (presentationOtherMemberAccount?.personKey() == person) return true
+    forEachKnownPerson { if (it.personKey() == person) return true }
     return false
 }
 
 /** Follows nobody, for a place that has read whom the user follows already. */
 private val nobody: (String) -> Boolean = { false }
+
+/** No chats besides the loaded ones. */
+private val noChats: () -> List<ChatListItem> = { emptyList() }
 
 /** Account references compare trimmed and in lower case. */
 private fun String.personKey(): String = trim().lowercase(Locale.ROOT)

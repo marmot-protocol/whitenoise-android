@@ -24,11 +24,11 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.picturesOf
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
-import dev.ipf.whitenoise.android.ui.common.LocalPicturePermission
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.picturesOf
 
 /** Scrollable review body holding destination rows (with optional role switches) and member rows. */
 @Composable
@@ -89,7 +89,7 @@ internal fun GroupMemberReviewRow(
         val stacked = groupReviewStacked(maxWidth) || person.official
         val identity: @Composable (Modifier) -> Unit = { modifier ->
             val content: @Composable RowScope.() -> Unit = {
-                GroupReviewPersonAvatar(appState, member, person, GroupReviewAvatarSize)
+                GroupReviewPersonAvatar(member, person, GroupReviewAvatarSize)
                 Column(Modifier.weight(1f)) {
                     GroupReviewPersonText(person, memberRole, copyable = false)
                 }
@@ -208,14 +208,14 @@ internal fun GroupReviewAvatar(
     )
 }
 
-/** The reviewed person's public picture, or initials while the chats they are known from withhold it (#6279). */
+/** The reviewed person's public picture, or initials while there is no reason to load it (#6279). */
 @Composable
 internal fun GroupReviewPersonAvatar(
-    appState: WhiteNoiseAppState,
     member: RecipientSearch.Candidate,
     person: GroupReviewPerson,
     size: Dp,
 ) {
+    val pictures = picturesOf(member)
     Avatar(
         person.publicName ?: person.identifier,
         member.accountIdHex,
@@ -223,7 +223,7 @@ internal fun GroupReviewPersonAvatar(
         pictureUrl = person.picture,
         pictureDomain = AvatarImageLoader.publicProfiles(),
         followedAccount = member.accountIdHex,
-        allowRemoteFetch = member.mayRequestPicture,
-        permission = appState.picturesOf(member) ?: LocalPicturePermission.current,
+        allowRemoteFetch = pictures?.mayRequest(member.accountIdHex) != false,
+        permission = pictures,
     )
 }

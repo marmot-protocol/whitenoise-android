@@ -30,7 +30,9 @@ internal data class ChatPictures(
 
     /**
      * Whether any record of this chat withholds its pictures, because MDK reports a departure to each of them on its
-     * own. A join that MDK has not confirmed is the [page]'s to judge while it is open, and the chat list's otherwise.
+     * own. A [page] that has closed keeps its last no: it can have heard of a departure before the chat list, and only
+     * the downloads it left behind still ask here, because whatever is drawn later has a permission of its own. A join
+     * that MDK has not confirmed is the [page]'s to judge while it is open, and the chat list's otherwise.
      */
     fun isWithheld(): Boolean {
         val lists = appState.attachedChatList
@@ -41,7 +43,7 @@ internal data class ChatPictures(
             listed == true
     }
 
-    /** The [page] while it is open. A closed page hears of no change any more, so the chat list decides. */
+    /** The [page] while it is open. A closed page hears of no change any more, so only the chat list can say yes. */
     private val openPage: ConversationController?
         get() = page?.takeUnless { it.controllerCleared }
 
@@ -67,27 +69,35 @@ internal fun WhiteNoiseAppState.ownsProfile(owner: String?): Boolean =
     }
 
 /**
- * The permission for a profile. [personHex]'s pictures belong to the [chat] it was opened from, and so do everyone's
- * while that person's key is still being read. A profile of no chat was looked up, so its person always loads. Other
- * people on the profile follow [others].
+ * The permission for a profile. [personHex]'s pictures follow [person], and so do everyone's while that person's key is
+ * still being read. Other people on the profile follow [others].
  */
 internal data class ProfilePictures(
-    val chat: ChatPictures?,
+    val person: PicturePermission,
     val personHex: String?,
     val others: PicturePermission,
 ) : PicturePermission {
-    /** Whether the chat of this profile lets [owner]'s picture load, or [others] for anyone but its person. */
+    /** Whether [person] lets [owner]'s picture load, or [others] for anyone but the person of this profile. */
     override fun allows(owner: String?): Boolean {
         val someoneElse = personHex != null && !personHex.equals(owner, ignoreCase = true)
-        return if (someoneElse) others.allows(owner) else chat?.allows(owner) != false
+        return if (someoneElse) others.allows(owner) else person.allows(owner)
     }
 }
 
-/** The pictures of the chat a profile was opened from. [conversation] is the open page, if it shows that chat. */
-internal fun WhiteNoiseAppState.chatPictures(
-    invite: ProfileInviteContext,
+/**
+ * The permission for the person of a profile that was opened from [origin]: the chat it names, or [people] for a list.
+ * Without an origin the user looked the person up. [conversation] is the open page, if it shows that chat.
+ */
+internal fun WhiteNoiseAppState.picturesFrom(
+    origin: ProfileInviteContext?,
     conversation: ConversationController?,
-): ChatPictures = ChatPictures(this, invite.accountRef, invite.groupIdHex, conversation?.takeIf { it.shows(invite) })
+    people: PicturePermission,
+): PicturePermission =
+    when {
+        origin == null -> LookedUpPictures
+        origin.groupIdHex == null -> people
+        else -> ChatPictures(this, origin.accountRef, origin.groupIdHex, conversation?.takeIf { it.shows(origin) })
+    }
 
 /** Whether this page shows the chat [invite] names. */
 internal fun ConversationController.shows(invite: ProfileInviteContext): Boolean =

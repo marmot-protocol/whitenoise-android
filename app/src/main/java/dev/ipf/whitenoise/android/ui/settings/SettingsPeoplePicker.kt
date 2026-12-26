@@ -4,13 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.loadedChats
-import dev.ipf.whitenoise.android.state.markedWith
-import dev.ipf.whitenoise.android.state.peopleKnownFrom
-import dev.ipf.whitenoise.android.state.picturesOfPeopleIn
 import dev.ipf.whitenoise.android.ui.chats.newchat.deriveRecipientCandidates
-import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.WhiteNoisePickerItem
+import dev.ipf.whitenoise.android.ui.common.rememberPicturesOfPeopleIn
 import java.util.Locale
 
 /**
@@ -31,31 +27,19 @@ internal fun rememberSettingsPeople(
             deriveRecipientCandidates(chats, activeHex, appState::displayName, appState::npubForDisplay)
         }
     // Someone these chats withhold can still be in another loaded chat, an archived one for example.
-    val known =
-        remember(appState, owner, chats, appState.chatListItems, appState.archivedChatListItems) {
-            appState.peopleKnownFrom(chats + appState.loadedChats(owner))
-        }
-    val followed = LocalFollowedPeople.current
-    val pictures =
-        remember(appState, owner, chats, followed) {
-            appState.picturesOfPeopleIn(chats, isFollowed = followed::contains)
-        }
-    val people =
-        remember(appState, candidates, known, followed, revision) {
-            candidates.markedWith(known, appState, followed::contains)
-        }
+    val pictures = rememberPicturesOfPeopleIn(appState, chats)
     val blocks = appState.runtimeMirrors.blocks
-    return remember(appState, owner, people, revision, blocks.accountRef, blocks.revision, blocks.available) {
-        people.map { person ->
+    return remember(candidates, revision, pictures, blocks.accountRef, blocks.revision, blocks.available) {
+        candidates.map { person ->
             val hex = person.accountIdHex
             WhiteNoisePickerItem.person(
                 id = hex.lowercase(Locale.ROOT),
                 title = person.displayName,
                 accountIdHex = hex,
                 avatarUrl = appState.contactAvatarSource(hex, owner),
-                allowRemoteAvatarFetch = person.mayRequestPicture && !blocks.isBlockedOrUnresolved(owner, hex),
+                allowRemoteAvatarFetch = !blocks.isBlockedOrUnresolved(owner, hex),
                 searchNpub = person.npub,
-                pictures = pictures.takeIf { person.knownFromChats != null },
+                pictures = pictures,
             )
         }
     }

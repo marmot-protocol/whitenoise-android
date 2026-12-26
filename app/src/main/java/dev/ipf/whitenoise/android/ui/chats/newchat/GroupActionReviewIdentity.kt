@@ -48,7 +48,7 @@ internal fun GroupReviewPersonIdentity(
 ) {
     val person = rememberGroupReviewPerson(appState, member)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        GroupReviewPersonAvatar(appState, member, person, 48.dp)
+        GroupReviewPersonAvatar(member, person, 48.dp)
         GroupReviewPersonText(person, role)
     }
 }

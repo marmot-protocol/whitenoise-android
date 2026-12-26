@@ -19,7 +19,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
@@ -35,15 +34,11 @@ import dev.ipf.whitenoise.android.ui.testing.performanceTestTag
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
-/**
- * Display-only projection; the candidate retains native identity and direct-chat provenance. [pictures] is the
- * permission for a person known only from chats.
- */
+/** Display-only projection; the candidate retains native identity and direct-chat provenance. */
 internal data class NewMessagePerson(
     val candidate: RecipientSearch.Candidate,
     val subtitle: String?,
     val avatarUrl: String?,
-    val pictures: PicturePermission? = null,
 )
 
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */

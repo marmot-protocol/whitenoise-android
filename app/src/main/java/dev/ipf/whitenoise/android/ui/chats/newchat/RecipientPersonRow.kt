@@ -13,10 +13,12 @@ import dev.ipf.whitenoise.android.ui.common.FollowedPeople
 import dev.ipf.whitenoise.android.ui.common.LocalFollowedPeople
 import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
 import dev.ipf.whitenoise.android.ui.common.lookalikeSecondaryContent
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.picturesOf
 
 /**
- * The picker supplies its actions and status. Only the recipient's account identifies an official profile. Someone
- * known only from chats that withhold their pictures shows initials (#6279).
+ * The picker supplies its actions and status. Only the recipient's account identifies an official profile. The person
+ * shows initials until [picturesOf] has a reason to load their picture (#6279).
  */
 @Composable
 internal fun RecipientPersonRow(
@@ -44,14 +46,15 @@ internal fun RecipientPersonRow(
     // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
     val pendingFollow =
         candidate.isFollowing && followedAccount != null && LocalFollowedPeople.current === FollowedPeople.None
-    WithPicturePermission(person.pictures) {
+    val pictures = picturesOf(candidate)
+    WithPicturePermission(pictures) {
         PersonRow(
             title = candidate.displayName,
             subtitle = key.subtitle,
             avatarSeed = candidate.accountIdHex,
             avatarUrl = person.avatarUrl,
             avatarDomain = AvatarImageLoader.publicProfiles(),
-            allowRemoteAvatarFetch = candidate.mayRequestPicture,
+            allowRemoteAvatarFetch = pictures?.mayRequest(candidate.accountIdHex) != false,
             officialAccount = candidate.accountIdHex,
             publicKey = key.publicKey,
             publicKeyInTitle = key.inTitle,
@@ -100,8 +103,9 @@ internal fun WhiteNoiseAppState.ownsRecipientPicker(
         !wipeInProgress
 
 /**
- * Keep the row origin and discovery context while a missing display key resolves off the main thread. The profile of
- * someone known only from chats that withhold their pictures opens as part of such a chat (#6279).
+ * Keep the row origin and discovery context while a missing display key resolves off the main thread. The profile
+ * follows the same rule for its pictures as the row (#6279): someone the user looked up loads, a page that belongs to a
+ * chat keeps that chat as the origin, and for everyone else the profile names a list of people as its origin.
  */
 internal fun WhiteNoiseAppState.presentCandidateProfile(
     candidate: RecipientSearch.Candidate,
@@ -127,11 +131,10 @@ internal fun WhiteNoiseAppState.presentCandidateProfile(
         }
 
     if (!isCurrent()) return
-    val chat = candidate.knownFromChats?.withheldByChatIdHex
-    if (chat == null) {
+    if (candidate.isLookedUp || pendingProfileSheet.openingInvite != null) {
         open()
     } else {
-        val invite = ProfileInviteContext(activeAccountRef, chat, withheldAtOpening = true)
-        pendingProfileSheet.openedFrom(invite, ::open)
+        val list = ProfileInviteContext(activeAccountRef, groupIdHex = null, withheldAtOpening = true)
+        pendingProfileSheet.openedFrom(list, ::open)
     }
 }

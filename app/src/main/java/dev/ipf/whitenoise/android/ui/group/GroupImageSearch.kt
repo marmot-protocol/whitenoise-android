@@ -171,10 +171,7 @@ internal fun ImageSearchPreview(
 ) {
     when (presentation) {
         ImagePreviewPresentation.Avatar ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Avatar(
                     title = title,
                     seed = seed,
@@ -182,6 +179,8 @@ internal fun ImageSearchPreview(
                     pictureUrl = previewUrl,
                     publicUrl = true,
                     pictureDomain = dev.ipf.whitenoise.android.media.MediaTrustDomain.Unique,
+                    // The user picked this address here, and it is nobody's profile picture, so no chat decides.
+                    permission = null,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(

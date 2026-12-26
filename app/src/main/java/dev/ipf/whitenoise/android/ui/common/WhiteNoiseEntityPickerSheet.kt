@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -255,8 +256,11 @@ internal fun WhiteNoisePickerRow(
             avatarSeed = item.avatarSeed,
             officialAccount = item.officialAccount,
             avatarUrl = item.avatarUrl,
-            allowRemoteAvatarFetch = item.allowRemoteAvatarFetch,
-            avatarDomain = MediaTrustDomain.Unique,
+            allowRemoteAvatarFetch =
+                item.allowRemoteAvatarFetch && item.pictures?.mayRequest(item.officialAccount) != false,
+            // A person's published picture loads for the account that looks at it, or MDK would not be asked at all.
+            avatarDomain =
+                if (item.officialAccount != null) AvatarImageLoader.publicProfiles() else MediaTrustDomain.Unique,
             modifier = modifier.then(interaction).semantics { collectionItemInfo = CollectionItemInfo(index, 1, 0, 1) },
             enabled = item.enabled,
             selectionIndicator = if (multiple && onSelect != null) ToggleableState(checked) else null,
@@ -266,7 +270,7 @@ internal fun WhiteNoisePickerRow(
 
 /**
  * One selectable entity: a stable id, its display title and an avatar identity. [pictures] is the permission for a
- * person known only from chats.
+ * person who is listed because of a chat. Its row asks it what to draw, so the item needs no copy of the answer.
  */
 data class WhiteNoisePickerItem(
     val id: String,

@@ -6,11 +6,12 @@ import dev.ipf.marmotkit.SelfMembershipFfi
 /**
  * The chat a profile was opened from (#6279): its account, its group, and whether the chat withheld its pictures then,
  * as an unanswered invitation or a chat the user left or was removed from. It travels with that presentation like
- * [ProfileGroupContext], so a profile opened from a search, a link or a code carries none.
+ * [ProfileGroupContext], so a profile opened from a lookup, a link or a code carries none. [groupIdHex] is null for a
+ * list of people, where whatever the user knows the person from decides.
  */
 internal data class ProfileInviteContext(
     val accountRef: String?,
-    val groupIdHex: String,
+    val groupIdHex: String?,
     val withheldAtOpening: Boolean,
 )
 
@@ -48,6 +49,7 @@ internal fun WhiteNoiseAppState.holdsInvitePictures(
     invite: ProfileInviteContext,
     conversation: ConversationController?,
 ): Boolean {
+    val groupIdHex = invite.groupIdHex ?: return invite.withheldAtOpening
     val page = conversation?.takeIf { it.shows(invite) }
     if (page != null) {
         val confirmed = page.inviteConfirmationAuthority.isConfirmed(page.group)
@@ -55,7 +57,7 @@ internal fun WhiteNoiseAppState.holdsInvitePictures(
         return page.withholdsPictures || (invite.withheldAtOpening && !joined)
     }
     val row =
-        attachedChatList.forAccount(invite.accountRef)?.currentChatListItemForPreWarm(invite.groupIdHex)
+        attachedChatList.forAccount(invite.accountRef)?.currentChatListItemForPreWarm(groupIdHex)
             ?: return invite.withheldAtOpening
     return chatListAvatarFetchEligibility(row, invite.accountRef).picturesWithheld ||
         (invite.withheldAtOpening && !row.group.isJoined())

@@ -7,7 +7,6 @@ import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.picturesOf
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
 /** Uses the latest identity details, with a shortened key when no search subtitle is supplied. */
@@ -22,7 +21,6 @@ internal fun groupPickerPerson(
     ),
     subtitle,
     selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
-    appState.picturesOf(candidate),
 )
 
 /**
@@ -118,5 +116,4 @@ internal fun listedPerson(
         subtitle,
         appState.contactAvatarSource(candidate.accountIdHex)
             ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
-        appState.picturesOf(candidate),
     )
