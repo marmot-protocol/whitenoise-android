@@ -1,18 +1,25 @@
 package dev.ipf.whitenoise.android.ui.onboarding
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -83,6 +90,8 @@ internal fun OnboardingContent(
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
     signingInState: MutableState<Boolean> = remember { mutableStateOf(signingInBusy || loggingInWithAmber) },
     onSignInCancelled: () -> Unit = {},
+    onOpenNetworkProxy: (() -> Unit)? = null,
+    @StringRes networkProxyLabelRes: Int? = null,
 ) {
     var signingIn by signingInState
     val busy = creatingIdentity || signingInBusy || loggingInWithAmber || reactivatingAccountLabel != null
@@ -112,6 +121,16 @@ internal fun OnboardingContent(
             onLoginWithAmber = onLoginWithAmber,
             onUseRemoteSigner = onUseRemoteSigner,
             groupSignerOptions = true,
+            topBarActions = {
+                if (onOpenNetworkProxy != null) {
+                    OnboardingNetworkProxyAction(
+                        enabled = !busy,
+                        labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
+                        onClick = onOpenNetworkProxy,
+                        tag = "onboarding.sign_in.network_proxy",
+                    )
+                }
+            },
         )
     } else {
         WelcomeScreen(
@@ -128,6 +147,8 @@ internal fun OnboardingContent(
             onRecoverSavedAccount = onRecoverSavedAccount,
             offlineErrorVisible = offlineErrorVisible,
             onOfflineRetry = onOfflineRetry,
+            onOpenNetworkProxy = onOpenNetworkProxy,
+            networkProxyLabelRes = networkProxyLabelRes,
         )
     }
 }
@@ -147,18 +168,16 @@ internal fun WelcomeScreen(
     offlineErrorVisible: Boolean,
     onOfflineRetry: () -> Unit,
     onBack: (() -> Unit)? = null,
+    onOpenNetworkProxy: (() -> Unit)? = null,
+    @StringRes networkProxyLabelRes: Int? = null,
+    contentWindowInsets: WindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout),
 ) {
-    val contentWindowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = contentWindowInsets,
         topBar = {
-            // The bar is absent on first run, so the shared bar slot keeps the top inset for the content and
-            // places app banners below the bar when there is one (#3312).
             ScaffoldTopBarWithNoticeSlot(contentWindowInsets) {
-                if (onBack != null) {
-                    WhiteNoiseTopBar(title = stringResource(R.string.add_profile), onBack = onBack)
-                }
+                WelcomeTopBarContent(onBack, onOpenNetworkProxy, busy, networkProxyLabelRes, contentWindowInsets)
             }
         },
     ) { contentPadding ->
@@ -261,6 +280,79 @@ internal fun OnboardingOfflineNotice(
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
         TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) { Text(stringResource(R.string.retry)) }
+    }
+}
+
+/** Top bar content for [WelcomeScreen]: shows Add profile back bar or pre-login Network & proxy trigger. */
+@Suppress("FunctionNaming")
+@Composable
+private fun WelcomeTopBarContent(
+    onBack: (() -> Unit)?,
+    onOpenNetworkProxy: (() -> Unit)?,
+    busy: Boolean,
+    @StringRes networkProxyLabelRes: Int?,
+    contentWindowInsets: WindowInsets,
+) {
+    if (onBack != null) {
+        WhiteNoiseTopBar(title = stringResource(R.string.add_profile), onBack = onBack)
+    } else if (onOpenNetworkProxy != null) {
+        WelcomeNetworkProxyBar(
+            enabled = !busy,
+            labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
+            onOpenNetworkProxy = onOpenNetworkProxy,
+            contentWindowInsets = contentWindowInsets,
+        )
+    }
+}
+
+/** Pre-login top action giving direct access to Tor/SOCKS5 settings before any sign-in traffic. */
+@Suppress("FunctionNaming")
+@Composable
+private fun WelcomeNetworkProxyBar(
+    enabled: Boolean,
+    @StringRes labelRes: Int,
+    onOpenNetworkProxy: () -> Unit,
+    contentWindowInsets: WindowInsets,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(contentWindowInsets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(horizontal = WhiteNoiseSpacing.Related, vertical = 4.dp),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OnboardingNetworkProxyAction(
+            enabled = enabled,
+            labelRes = labelRes,
+            onClick = onOpenNetworkProxy,
+            tag = "onboarding.welcome.network_proxy",
+        )
+    }
+}
+
+/** Compact top-bar button that opens pre-login Network & proxy settings from Welcome or Sign in. */
+@Suppress("FunctionNaming")
+@Composable
+internal fun OnboardingNetworkProxyAction(
+    enabled: Boolean,
+    @StringRes labelRes: Int,
+    onClick: () -> Unit,
+    tag: String,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.testTag(tag),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_dns),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(labelRes))
     }
 }
 

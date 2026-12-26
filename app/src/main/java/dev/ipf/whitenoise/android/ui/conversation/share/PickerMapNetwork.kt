@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.share
 
 import android.content.Context
+import dev.ipf.whitenoise.android.core.applyAppNetworkPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,6 +74,7 @@ internal class PickerMapRequestPolicy : Interceptor {
 internal fun pickerMapHttpClient(): OkHttpClient =
     OkHttpClient
         .Builder()
+        .applyAppNetworkPolicy()
         .cache(null)
         // A redirect would skip the request policy, so it fails instead.
         .followRedirects(false)

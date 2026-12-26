@@ -1,0 +1,91 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "NetworkProxyScreen",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "fun NetworkProxyScreen(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxyScreenContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "fun NetworkProxyScreenContent(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "NetworkProxyScreenEffects",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "fun NetworkProxyScreenEffects(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:network_proxy_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.network_proxy_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:network_proxy_onion_note",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.network_proxy_onion_note",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_saved_active",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.network_proxy_saved_active",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_saving",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.network_proxy_saving",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_section_connection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.network_proxy_section_connection",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_section_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.network_proxy_section_details",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.save",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+        "anchor": "R.string.save",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

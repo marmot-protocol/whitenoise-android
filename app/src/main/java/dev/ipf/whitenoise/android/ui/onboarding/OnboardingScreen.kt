@@ -15,6 +15,8 @@ import dev.ipf.whitenoise.android.core.IdentityEntryInput
 import dev.ipf.whitenoise.android.state.IdentityImportOutcome
 import dev.ipf.whitenoise.android.state.WarmResumeRenderedSurface
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.networkPolicyGateway
+import dev.ipf.whitenoise.android.state.networkProxySummaryRes
 import dev.ipf.whitenoise.android.state.randomProfilePseudonym
 import dev.ipf.whitenoise.android.state.recordProductObservation
 import dev.ipf.whitenoise.android.state.recoverSavedProfileSetup
@@ -26,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.common.clearSensitiveClipboard
 import dev.ipf.whitenoise.android.ui.devices.UnlinkedProfileRemovalDialog
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerEntry
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerFlow
+import dev.ipf.whitenoise.android.ui.settings.NetworkProxyScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -102,6 +105,7 @@ internal fun OnboardingScreen(
     val keyField = signInField.key
     var inFlightAction by remember { mutableStateOf(OnboardingAction.Idle) }
     var remoteSigner by remember { mutableStateOf<RemoteSignerEntry?>(null) }
+    var networkProxyOpen by remember { mutableStateOf(false) }
     val signingInState = remember { mutableStateOf(onBackFromSignIn != null) }
     var importErrorRes by remember { mutableStateOf<Int?>(null) }
     var recoveryConsentVisible by remember { mutableStateOf(false) }
@@ -114,6 +118,7 @@ internal fun OnboardingScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val amberSignerAvailable = rememberAmberSignerAvailable(appState)
+    val networkProxyLabelRes = rememberOnboardingNetworkProxyLabelRes(appState, networkProxyOpen)
     val savedAccounts = onboardingSavedAccounts(appState)
 
     // Shared by the sign-in attempt and the acknowledged recovery: the busy
@@ -188,99 +193,149 @@ internal fun OnboardingScreen(
         )
     }
 
-    remoteSigner?.let { entry ->
-        RemoteSignerFlow(
-            appState,
-            onClose = { remoteSigner = null },
-            onFinished = {
+    val signUp = appState.profileSignUpForPresentation
+    if (networkProxyOpen) {
+        NetworkProxyScreen(appState, onBack = { networkProxyOpen = false }, handleSystemBack = true)
+    } else if (remoteSigner != null || signUp != null) {
+        OnboardingSubflow(
+            appState = appState,
+            remoteSigner = remoteSigner,
+            signUp = signUp,
+            hasActiveNetwork = hasActiveNetwork,
+            onCloseRemoteSigner = { remoteSigner = null },
+            onFinishedRemoteSigner = {
                 signInField.replaceText("")
                 remoteSigner = null
             },
-            entry = entry,
         )
-        return
+    } else {
+        OnboardingContent(
+            signInField = signInField,
+            signingInState = signingInState,
+            onSignInCancelled = { onBackFromSignIn?.invoke() },
+            onOpenNetworkProxy = { networkProxyOpen = true },
+            networkProxyLabelRes = networkProxyLabelRes,
+            creatingIdentity = false,
+            signingInBusy = inFlightAction == OnboardingAction.Importing,
+            importErrorRes = importErrorRes,
+            onIdentityChange = {
+                if (keyField.text.toString() != it) signInField.replaceText(it)
+                importErrorRes = null
+                unlinkedProfile = null
+                // Editing the field ends the attempt the acknowledgement belonged to,
+                // so the key it held must not outlive it.
+                recoveryConsentedFor = null
+            },
+            onImportErrorChange = { importErrorRes = it },
+            onCreateIdentity = {
+                if (inFlightAction == OnboardingAction.Idle && appState.retainedAccountReactivationRef == null) {
+                    appState.beginProfileSignUp()
+                }
+            },
+            onImportIdentity = { _ -> startSignInAction(OnboardingAction.Importing) },
+            recoveryConsentVisible = recoveryConsentVisible,
+            // The engine needs the same nsec again, so the already-entered value is
+            // reused from the field rather than stashed anywhere new — it leaves
+            // memory with the rest of the onboarding state.
+            onRecoveryConsentConfirm = {
+                val value = keyField.text.toString().trim()
+                if (recoveryConsentVisible && value.isNotEmpty()) {
+                    recoveryConsentVisible = false
+                    recoveryConsentedFor = value
+                    runStep { currentKey -> recoveryStepFor(appState.recoverIncompleteIdentitySetup(currentKey)) }
+                }
+            },
+            // Declining reaches no engine call at all: only the prompt closes, and
+            // the entered key and sign-in button stay exactly as they were.
+            onRecoveryConsentDismiss = {
+                recoveryConsentVisible = false
+                importErrorRes = R.string.sign_in_error_setup_recovery_declined
+            },
+            loggingInWithAmber = inFlightAction == OnboardingAction.AmberLogin,
+            amberSignInStage = appState.amberSignInStage,
+            amberSignerAvailable = amberSignerAvailable,
+            onLoginWithAmber = { startSignInAction(OnboardingAction.AmberLogin) },
+            onUseRemoteSigner = { entry ->
+                if (inFlightAction == OnboardingAction.Idle) remoteSigner = entry
+            },
+            savedAccounts = savedAccounts,
+            reactivatingAccountLabel = appState.retainedAccountReactivationRef,
+            onContinueWithSavedAccount = appState::reactivateRetainedAccount,
+            onRecoverSavedAccount = { accountRef ->
+                if (inFlightAction == OnboardingAction.Idle) {
+                    val selectionEpoch = appState.accountSwitchHandoff.capture()
+                    inFlightAction = OnboardingAction.Importing
+                    appState.launchMutation {
+                        try {
+                            // The consent covered removing an unlinked account or recovering setup.
+                            if (savedAccounts.any { it.label == accountRef && it.unlinked }) {
+                                val removed = appState.removeUnlinkedAccount(accountRef)
+                                if (!removed) appState.present(R.string.unlinked_account_remove_failed)
+                            } else {
+                                appState.recoverSavedProfileSetup(accountRef, selectionEpoch)
+                            }
+                        } finally {
+                            inFlightAction = OnboardingAction.Idle
+                        }
+                    }
+                }
+            },
+        )
     }
-    val signUp = appState.profileSignUpForPresentation
-    if (signUp != null) {
+}
+
+/** Loads the compact pre-login proxy badge label whenever a non-direct network policy is active or pending. */
+@Composable
+private fun rememberOnboardingNetworkProxyLabelRes(
+    appState: WhiteNoiseAppState,
+    refreshKey: Boolean,
+): Int? {
+    val context = LocalContext.current
+    val labelRes by
+        produceState<Int?>(initialValue = null, context, appState, refreshKey) {
+            value =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        val gateway = networkPolicyGateway(context, appState)
+                        val summary =
+                            networkProxySummaryRes(
+                                gateway.installedStatus(),
+                                gateway.loadSavedPolicy(),
+                                gateway.isRestartPending(),
+                            )
+                        summary.takeIf { it != R.string.network_proxy_summary_off }
+                    }.getOrNull()
+                }
+        }
+    return labelRes
+}
+
+/** Hosts the active remote-signer or sign-up full-screen onboarding flow. */
+@Suppress("FunctionNaming", "LongParameterList")
+@Composable
+private fun OnboardingSubflow(
+    appState: WhiteNoiseAppState,
+    remoteSigner: RemoteSignerEntry?,
+    signUp: SignUpController?,
+    hasActiveNetwork: () -> Boolean,
+    onCloseRemoteSigner: () -> Unit,
+    onFinishedRemoteSigner: () -> Unit,
+) {
+    if (remoteSigner != null) {
+        RemoteSignerFlow(
+            appState,
+            onClose = onCloseRemoteSigner,
+            onFinished = onFinishedRemoteSigner,
+            entry = remoteSigner,
+        )
+    } else if (signUp != null) {
         SignUpScreen(
             signUp,
             hasActiveNetwork,
             randomName = appState::randomProfilePseudonym,
             onBack = { appState.dismissProfileSignUp() },
         )
-        return
     }
-
-    OnboardingContent(
-        signInField = signInField,
-        signingInState = signingInState,
-        onSignInCancelled = { onBackFromSignIn?.invoke() },
-        creatingIdentity = false,
-        signingInBusy = inFlightAction == OnboardingAction.Importing,
-        importErrorRes = importErrorRes,
-        onIdentityChange = {
-            if (keyField.text.toString() != it) signInField.replaceText(it)
-            importErrorRes = null
-            unlinkedProfile = null
-            // Editing the field ends the attempt the acknowledgement belonged to,
-            // so the key it held must not outlive it.
-            recoveryConsentedFor = null
-        },
-        onImportErrorChange = { importErrorRes = it },
-        onCreateIdentity = {
-            if (inFlightAction == OnboardingAction.Idle && appState.retainedAccountReactivationRef == null) {
-                appState.beginProfileSignUp()
-            }
-        },
-        onImportIdentity = { _ -> startSignInAction(OnboardingAction.Importing) },
-        recoveryConsentVisible = recoveryConsentVisible,
-        // The engine needs the same nsec again, so the already-entered value is
-        // reused from the field rather than stashed anywhere new — it leaves
-        // memory with the rest of the onboarding state.
-        onRecoveryConsentConfirm = {
-            val value = keyField.text.toString().trim()
-            if (recoveryConsentVisible && value.isNotEmpty()) {
-                recoveryConsentVisible = false
-                recoveryConsentedFor = value
-                runStep { currentKey -> recoveryStepFor(appState.recoverIncompleteIdentitySetup(currentKey)) }
-            }
-        },
-        // Declining reaches no engine call at all: only the prompt closes, and
-        // the entered key and sign-in button stay exactly as they were.
-        onRecoveryConsentDismiss = {
-            recoveryConsentVisible = false
-            importErrorRes = R.string.sign_in_error_setup_recovery_declined
-        },
-        loggingInWithAmber = inFlightAction == OnboardingAction.AmberLogin,
-        amberSignInStage = appState.amberSignInStage,
-        amberSignerAvailable = amberSignerAvailable,
-        onLoginWithAmber = { startSignInAction(OnboardingAction.AmberLogin) },
-        onUseRemoteSigner = { entry ->
-            if (inFlightAction == OnboardingAction.Idle) remoteSigner = entry
-        },
-        savedAccounts = savedAccounts,
-        reactivatingAccountLabel = appState.retainedAccountReactivationRef,
-        onContinueWithSavedAccount = appState::reactivateRetainedAccount,
-        onRecoverSavedAccount = { accountRef ->
-            if (inFlightAction == OnboardingAction.Idle) {
-                val selectionEpoch = appState.accountSwitchHandoff.capture()
-                inFlightAction = OnboardingAction.Importing
-                appState.launchMutation {
-                    try {
-                        // The consent covered one of two things: removing an unlinked account, or recovering setup.
-                        if (savedAccounts.any { it.label == accountRef && it.unlinked }) {
-                            val removed = appState.removeUnlinkedAccount(accountRef)
-                            if (!removed) appState.present(R.string.unlinked_account_remove_failed)
-                        } else {
-                            appState.recoverSavedProfileSetup(accountRef, selectionEpoch)
-                        }
-                    } finally {
-                        inFlightAction = OnboardingAction.Idle
-                    }
-                }
-            }
-        },
-    )
 }
 
 /**

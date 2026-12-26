@@ -269,9 +269,8 @@ internal fun settingsDetailParent(detail: SettingsDetail): SettingsDetail? =
         SettingsDetail.NotificationSounds,
         SettingsDetail.NotificationDelivery,
         -> SettingsDetail.Notifications
-        SettingsDetail.DiagnosticsImprovements,
-        SettingsDetail.BlockedUsers,
-        -> SettingsDetail.DevicePrivacy
+        SettingsDetail.DiagnosticsImprovements, SettingsDetail.BlockedUsers, SettingsDetail.NetworkProxy ->
+            SettingsDetail.DevicePrivacy
         SettingsDetail.Help,
         SettingsDetail.LearnWhiteNoise,
         SettingsDetail.Support,

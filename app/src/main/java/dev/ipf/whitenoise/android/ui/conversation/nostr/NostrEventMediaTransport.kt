@@ -1,20 +1,19 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
 import dev.ipf.whitenoise.android.core.HostSafety
+import dev.ipf.whitenoise.android.core.applyAppNetworkPolicy
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
 import java.io.IOException
-import java.net.Proxy
 import java.util.concurrent.TimeUnit
 
 /** Platform streaming adapter: every request and redirect remains on a validated public HTTPS path. */
 internal val nostrMediaHttpClient: OkHttpClient by lazy {
     OkHttpClient
         .Builder()
-        .proxy(Proxy.NO_PROXY)
-        .dns(PublicMediaDns())
+        .applyAppNetworkPolicy(PublicMediaDns())
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         // Media3 buffers the stream and cancels it with player lifecycle; idle reads remain bounded.

@@ -351,6 +351,22 @@
         "test_ids": [
           "SEC-027"
         ]
+      },
+      {
+        "surface": "setting:network_proxy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.network_proxy_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "string:network_proxy_section_network",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.network_proxy_section_network",
+        "test_ids": [
+          "SEC-031"
+        ]
       }
     ],
     "source_coverage": [
@@ -451,6 +467,14 @@
         "anchor": "R.string.explanation_privacy_external_files",
         "test_ids": [
           "SEC-027"
+        ]
+      },
+      {
+        "surface": "R.string.explanation_privacy_network_proxy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/DevicePrivacyScreen.kt",
+        "anchor": "R.string.explanation_privacy_network_proxy",
+        "test_ids": [
+          "SEC-031"
         ]
       }
     ]

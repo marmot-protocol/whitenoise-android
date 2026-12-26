@@ -13,6 +13,15 @@ name: settings-privacy
 - tapOn: "Privacy & security"
 - assertVisible:
     id: "privacy.device_protection.group"
+- scrollUntilVisible:
+    element:
+      text: "Network & proxy"
+    direction: DOWN
+- tapOn: "Network & proxy"
+- assertVisible:
+    id: "network_proxy.mode_group"
+- tapOn: "Back"
+- assertVisible: "Privacy & security"
 - tapOn: "Back"
 - assertVisible: "Settings"
 - tapOn: "Back"

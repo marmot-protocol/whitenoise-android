@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.net.DnsResolver
 import android.net.InetAddresses
 import android.os.CancellationSignal
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -29,6 +30,7 @@ internal suspend fun resolveKeyPackageDeletionHost(
     when {
         InetAddresses.isNumericAddress(host) -> arrayOf(InetAddresses.parseNumericAddress(host))
         ':' in host -> null
+        AppNetworkPolicy.currentRoute().skipsLocalRelayDns -> null
         else -> resolveKeyPackageDeletionAddressFamilies(host, query)
     }
 

@@ -1,0 +1,573 @@
+package dev.ipf.whitenoise.android.ui.settings
+
+import android.app.Application
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.NetworkCheckOutcomeFfi
+import dev.ipf.marmotkit.NetworkModeFfi
+import dev.ipf.marmotkit.NetworkPolicyFfi
+import dev.ipf.marmotkit.NetworkPolicySaveFfi
+import dev.ipf.marmotkit.NetworkStatusFfi
+import dev.ipf.marmotkit.NotificationSettingsFfi
+import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.notifications.NativePushCapability
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.ErrorPresentation
+import dev.ipf.whitenoise.android.state.NetworkPolicyController
+import dev.ipf.whitenoise.android.state.NetworkPolicyGateway
+import dev.ipf.whitenoise.android.state.NetworkProxyOption
+import dev.ipf.whitenoise.android.state.NetworkProxyUiState
+import dev.ipf.whitenoise.android.state.ORBOT_DEFAULT_ENDPOINT
+import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.setDefaultDisappearingMessagesSeconds
+import dev.ipf.whitenoise.android.state.signInTestAppState
+import dev.ipf.whitenoise.android.ui.common.STARTUP_RESET_NETWORK_POLICY_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.STARTUP_RETRY_TEST_TAG
+import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
+import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
+import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
+import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
+import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+
+/** Visual and layout coverage for Tor (Orbot) and SOCKS5 proxy UI, pre-login entry, push hint, and recovery. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
+    /** Renders Tor (Orbot) mode with Orbot installed and a successful Tor probe on AMOLED. */
+    @Test fun torOrbotConnectedAmoled() {
+        val tor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = tor, saved = tor, orbotInstalled = true),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = tor,
+                        savedStatus = tor,
+                        selectedOption = NetworkProxyOption.TorOrbot,
+                        orbotInstalled = true,
+                        checkOutcome = NetworkCheckOutcomeFfi.TOR,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.orbot_action").assertIsDisplayed()
+        composeRule.onNodeWithTag("network_proxy.check_result").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/network_proxy_tor_orbot_amoled.png")
+    }
+
+    /** Renders Tor (Orbot) mode in Light theme when Orbot is not installed. */
+    @Test fun torOrbotMissingLight() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = direct, saved = direct, orbotInstalled = false),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = direct,
+                        selectedOption = NetworkProxyOption.TorOrbot,
+                        orbotInstalled = false,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = false) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.orbot_action").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/network_proxy_tor_orbot_light.png")
+    }
+
+    /** Renders Custom SOCKS5 with a saved numeric endpoint and credentials-saved caption on AMOLED. */
+    @Test fun customSocks5SavedCredentialsAmoled() {
+        val custom = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", true, true)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = custom, saved = custom, orbotInstalled = false),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = custom,
+                        savedStatus = custom,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                        customTorEgress = true,
+                        savedAuthenticated = true,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.endpoint_field").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/network_proxy_custom_socks5_amoled.png")
+    }
+
+    /** Renders the Restart required callout and one-tap restart action on AMOLED. */
+    @Test fun restartRequiredAmoled() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val tor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = direct, saved = tor, orbotInstalled = true),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = tor,
+                        selectedOption = NetworkProxyOption.TorOrbot,
+                        orbotInstalled = true,
+                        restartRequired = true,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.restart_button").assertIsDisplayed().assertIsEnabled()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/network_proxy_restart_required_amoled.png")
+    }
+
+    /** Verifies RTL and 200% font scale layout of the Network & proxy screen on AMOLED. */
+    @Test fun restartRequiredRtlLargeAmoled() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val tor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = direct, saved = tor, orbotInstalled = true),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = tor,
+                        selectedOption = NetworkProxyOption.TorOrbot,
+                        orbotInstalled = true,
+                        restartRequired = true,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f, rtl = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.restart_button").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/network_proxy_rtl_200_amoled.png")
+    }
+
+    /** Verifies the pre-login Network & proxy action on Welcome keeps Sign in/Sign up anchored at bottom. */
+    @Test fun welcomeWithPreLoginNetworkProxyEntryAmoled() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                WelcomeScreen(
+                    busy = false,
+                    creatingIdentity = false,
+                    onSignIn = {},
+                    onSignUp = {},
+                    savedAccounts = emptyList(),
+                    reactivatingAccountLabel = null,
+                    onContinueWithSavedAccount = {},
+                    onRecoverSavedAccount = {},
+                    offlineErrorVisible = false,
+                    onOfflineRetry = {},
+                    onOpenNetworkProxy = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding.welcome.network_proxy").assertIsDisplayed().assertIsEnabled()
+        composeRule.assertWelcomeActionsAtBottom()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/welcome_network_proxy_amoled.png")
+    }
+
+    /** Verifies Push notifications remains available with the privacy hint when a proxy is active. */
+    @Test fun notificationDeliveryPushProxyHintAmoled() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val pushSettings = NotificationSettingsFfi("account", "11".repeat(32), true, nativePushEnabled = true)
+        val fakeMarmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "notificationSettings" -> pushSettings
+                    "toString" -> "PushHintFakeMarmot"
+                    else -> null
+                }
+            } as MarmotInterface
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { "11".repeat(32) },
+                accounts = emptyList(),
+                activeAccountRef = "account",
+                initialMarmotRuntime = AppMarmotRuntime("/tmp/push-hint", fakeMarmot),
+                nativePushCapabilityResolver = { NativePushCapability.Available },
+            )
+        state.notificationDelivery.nativePushCapabilityCache.capability = NativePushCapability.Available
+        state.notificationDelivery.backgroundConnectionEnabled = false
+        state.notificationDelivery.localNotificationSettings = pushSettings
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NotificationDeliveryScreen(
+                    appState = state,
+                    onBack = {},
+                    proxyActiveOverride = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("notification-delivery.fcm").assertIsDisplayed()
+        composeRule.onNodeWithTag("notification-delivery.proxy-hint").performScrollTo().assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/notification_delivery_push_proxy_hint_amoled.png")
+    }
+
+    /** Verifies StartupFailureScreen offers Switch to direct & retry on fail-closed proxy errors. */
+    @Test fun startupFailureNetworkPolicyRecoveryAmoled() {
+        val error =
+            ErrorPresentation(
+                message = AppText.Resource(R.string.network_proxy_startup_failure_message),
+                report = "White Noise error report\noperation=NETWORK_POLICY_UNAVAILABLE",
+                retryable = true,
+                networkPolicyRecovery = true,
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                StartupFailureScreen(
+                    title = "White Noise couldn't start",
+                    error = error,
+                    onResetNetworkPolicy = {},
+                    onRetry = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(STARTUP_RESET_NETWORK_POLICY_TEST_TAG).assertIsDisplayed().assertIsEnabled()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/startup_failure_network_policy_recovery_amoled.png")
+    }
+
+    /** Verifies proxy username and password fields are excluded from Android saved instance state. */
+    @Test fun proxyCredentialsAreExcludedFromSavedInstanceState() {
+        val custom = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway = StaticNetworkPolicyGateway(installed = custom, saved = custom, orbotInstalled = false),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = custom,
+                        savedStatus = custom,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                    ),
+            )
+        val restorationTester = StateRestorationTester(composeRule)
+        restorationTester.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.username_field").performScrollTo().performTextInput("proxyuser")
+        composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("secret-pass")
+        composeRule.waitForIdle()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule
+            .onNodeWithTag("network_proxy.username_field")
+            .performScrollTo()
+            .assertTextEquals("Username (optional)", "")
+        composeRule
+            .onNodeWithTag("network_proxy.password_field")
+            .performScrollTo()
+            .assertTextEquals("Password (optional)", "")
+    }
+
+    /** Verifies StartupFailureRoute resets the saved policy before invoking bootstrap retry. */
+    @Test fun startupFailureRouteResetsPolicyBeforeRetryingBootstrap() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+            )
+        val error =
+            ErrorPresentation(
+                message = AppText.Resource(R.string.network_proxy_startup_failure_message),
+                report = "White Noise error report\noperation=NETWORK_POLICY_UNAVAILABLE",
+                retryable = true,
+                networkPolicyRecovery = true,
+            )
+        val events = mutableListOf<String>()
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                StartupFailureRoute(
+                    title = "White Noise couldn't start",
+                    appState = state,
+                    error = error,
+                    onShareDiagnostics = null,
+                    resetPolicy = {
+                        events += "reset"
+                        Result.success(Unit)
+                    },
+                    onRetryBootstrap = { events += "retry" },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(STARTUP_RESET_NETWORK_POLICY_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("reset", "retry"), events)
+    }
+
+    /** Verifies StartupFailureRoute retry keeps running on the parent scope after Failed leaves composition. */
+    @Test fun startupFailureRouteRetrySurvivesRouteDisposalOnParentScope() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = null,
+            )
+        val error =
+            ErrorPresentation(
+                message = AppText.Resource(R.string.network_proxy_startup_failure_message),
+                report = "White Noise error report\noperation=NETWORK_POLICY_UNAVAILABLE",
+                retryable = true,
+                networkPolicyRecovery = false,
+            )
+        var showFailure by mutableStateOf(true)
+        var retryCompleted = false
+        composeRule.setContent {
+            val parentScope = rememberCoroutineScope()
+            ShotsTheme(darkTheme = true, amoled = true) {
+                if (showFailure) {
+                    StartupFailureRoute(
+                        title = "White Noise couldn't start",
+                        appState = state,
+                        error = error,
+                        onShareDiagnostics = null,
+                        retryScope = parentScope,
+                        onRetryBootstrap = {
+                            showFailure = false
+                            kotlinx.coroutines.yield()
+                            retryCompleted = true
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(STARTUP_RETRY_TEST_TAG).performClick()
+        composeRule.waitForIdle()
+        assertEquals(false, showFailure)
+        assertEquals(true, retryCompleted)
+    }
+
+    /** Verifies first-run Chats -> Sign in exposes the pre-login Network & proxy action through OnboardingRoute. */
+    @Test fun onboardingRouteExposesNetworkProxyOnFirstRunSignIn() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val engine = RecordingIdentityLoginCalls(loginFails = { error("unexpected sign-in") })
+        val state = signInTestAppState(app, engine)
+        state.firstRunChats.updateNickname("Apricot Heron")
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                OnboardingRoute(state)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(app.getString(R.string.first_run_sign_in_existing)).performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("onboarding.sign_in.network_proxy").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.list").assertIsDisplayed()
+    }
+
+    /** Verifies WelcomeScreen's pre-login Network & proxy action stays below top and inside side window insets. */
+    @Test fun welcomeNetworkProxyBarRespectsTopAndHorizontalWindowInsets() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                WelcomeScreen(
+                    busy = false,
+                    creatingIdentity = false,
+                    onSignIn = {},
+                    onSignUp = {},
+                    savedAccounts = emptyList(),
+                    reactivatingAccountLabel = null,
+                    onContinueWithSavedAccount = {},
+                    onRecoverSavedAccount = {},
+                    offlineErrorVisible = false,
+                    onOfflineRetry = {},
+                    onOpenNetworkProxy = {},
+                    contentWindowInsets = WindowInsets(left = 24.dp, top = 48.dp, right = 24.dp, bottom = 0.dp),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val proxyBounds =
+            composeRule.onNodeWithTag("onboarding.welcome.network_proxy").fetchSemanticsNode().boundsInRoot
+        val topInsetPx = with(composeRule.density) { 48.dp.toPx() }
+        val sideInsetPx = with(composeRule.density) { 24.dp.toPx() }
+        val maxRightPx = rootBounds.right - sideInsetPx
+        org.junit.Assert.assertTrue(
+            "Expected proxy button top (${proxyBounds.top}) >= top inset ($topInsetPx)",
+            proxyBounds.top >= topInsetPx - 0.5f,
+        )
+        org.junit.Assert.assertTrue(
+            "Expected proxy button right (${proxyBounds.right}) <= maxRight ($maxRightPx)",
+            proxyBounds.right <= maxRightPx + 0.5f,
+        )
+    }
+
+    /** Verifies a disappearing-timer write captured for one profile does not overwrite another after a switch. */
+    @Test fun disappearingDefaultWriteForPreviousProfileDoesNotOverwriteNewActiveProfile() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val state =
+            WhiteNoiseAppState(
+                context = app,
+                draftStore = DraftStore.forContext(app),
+                accountIdHexResolver = { null },
+                accounts = emptyList(),
+                activeAccountRef = "acct-b",
+            )
+        state.defaultDisappearingMessagesPreferences.setDuration("acct-a", 3_600L)
+        state.defaultDisappearingMessagesPreferences.setDuration("acct-b", 86_400L)
+        // Captured callback for acct-a fires after activeAccountRef moved to acct-b.
+        val applied = state.setDefaultDisappearingMessagesSeconds(seconds = 604_800L, accountRef = "acct-a")
+        assertEquals(false, applied)
+        assertEquals(3_600L, state.defaultDisappearingMessagesPreferences.durationFor("acct-a"))
+        assertEquals(86_400L, state.defaultDisappearingMessagesPreferences.durationFor("acct-b"))
+    }
+
+    /** Verifies saving credentials clears both fields while keeping the saved-and-active confirmation visible. */
+    @Test fun savingCredentialsClearsBothFieldsAndKeepsSavedConfirmation() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway =
+                    StaticNetworkPolicyGateway(
+                        installed = direct,
+                        saved = direct,
+                        orbotInstalled = false,
+                        saveOutcome = NetworkPolicySaveFfi.INSTALLED,
+                    ),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = direct,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {}, handleSystemBack = true)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.username_field").performScrollTo().performTextInput("alice")
+        composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("secret")
+        composeRule.onNodeWithTag("network_proxy.save_button").performClick()
+        composeRule.waitForIdle()
+
+        composeRule
+            .onNodeWithTag("network_proxy.username_field")
+            .performScrollTo()
+            .assertTextEquals("Username (optional)", "")
+        composeRule
+            .onNodeWithTag("network_proxy.password_field")
+            .performScrollTo()
+            .assertTextEquals(
+                "Password (optional)",
+                "Credentials are saved. Re-enter both to keep or change them.",
+                "",
+            )
+        composeRule
+            .onNodeWithTag("network_proxy.list")
+            .performScrollToNode(hasTestTag("network_proxy.saved_confirmation"))
+        composeRule.onNodeWithTag("network_proxy.saved_confirmation").assertIsDisplayed()
+    }
+
+    private class StaticNetworkPolicyGateway(
+        private var installed: NetworkStatusFfi?,
+        private var saved: NetworkStatusFfi?,
+        private val orbotInstalled: Boolean,
+        private val saveOutcome: NetworkPolicySaveFfi = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+    ) : NetworkPolicyGateway {
+        override suspend fun installedStatus(): NetworkStatusFfi? = installed
+
+        override suspend fun loadSavedPolicy(): NetworkStatusFfi? = saved
+
+        override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
+            val status =
+                if (policy.mode == NetworkModeFfi.OFF) {
+                    NetworkStatusFfi(NetworkModeFfi.OFF, null, authenticated = false, torEgress = false)
+                } else {
+                    NetworkStatusFfi(
+                        mode = NetworkModeFfi.REQUIRED,
+                        proxyEndpoint = policy.proxyEndpoint,
+                        authenticated = policy.username.isNotEmpty() && policy.password.isNotEmpty(),
+                        torEgress = policy.torEgress,
+                    )
+                }
+            saved = status
+            if (saveOutcome == NetworkPolicySaveFfi.INSTALLED) installed = status
+            return saveOutcome
+        }
+
+        override suspend fun checkPolicy(policy: NetworkPolicyFfi) = NetworkCheckOutcomeFfi.TOR
+
+        override suspend fun isOrbotInstalled(): Boolean = orbotInstalled
+
+        override fun openOrbot(): Boolean = true
+
+        override fun openOrbotDownload(): Boolean = true
+
+        override suspend fun restartProcess() = Unit
+    }
+}

@@ -8890,6 +8890,22 @@
       "bindings": [],
       "remaining": "The warning requires a group member whose own device is out of date, which needs a second installation. GRP-044 covers the warning icon, its reason and OK. GroupMemberListViewScreenshotTest covers them on the real Members page.",
       "second_device": ["GRP-044"]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "symbol": "NetworkProxyScreen",
+      "bindings": [
+        {
+          "case": "settings-privacy",
+          "selector": {
+            "id": "network_proxy.mode_group"
+          },
+          "scope": "Network & proxy screen opened from Privacy & security, asserting the proxy mode selector group and Back.",
+          "opened_by": {
+            "text": "Network & proxy"
+          }
+        }
+      ]
     }
   ]
 }

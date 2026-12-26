@@ -282,6 +282,8 @@ open class WhiteNoiseApplication :
             .attach(this)
         dev.ipf.whitenoise.android.core.AvatarPreWarmPolicy
             .attach(this)
+        dev.ipf.whitenoise.android.core.AppNetworkPolicy
+            .attach(this)
         DictationDiagnostics.attach(this)
         DmCreationDiagnostics.attach(this)
         StartupDiagnostics.bind(this)

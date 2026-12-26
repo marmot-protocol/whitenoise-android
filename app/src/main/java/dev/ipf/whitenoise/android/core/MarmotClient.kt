@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.MarmotOptions
 import dev.ipf.marmotkit.marmotDeploymentWhiteNoise
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnosticStage
 import dev.ipf.whitenoise.android.diagnostics.StartupDiagnostics
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -19,6 +20,9 @@ internal object MarmotClientRootGate {
 
     /** Foreground construction publishes its client before a waiting preflight checks for reuse. */
     suspend fun <T> withLease(block: suspend () -> T): T = mutex.withLock { block() }
+
+    /** Blocking lease for off-main pre-client policy reads so they never race client startup for the root lock. */
+    fun <T> withBlockingLease(block: () -> T): T = runBlocking { withLease { block() } }
 }
 
 class MarmotClient(
