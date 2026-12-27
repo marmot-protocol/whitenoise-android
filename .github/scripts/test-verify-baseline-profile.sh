@@ -23,22 +23,23 @@ def dex(types, methods, tail):
 def class_record(dex, *steps):
     return struct.pack(f"<{2 + len(steps)}H", dex, len(steps), *steps)
 
-# A method record is a DEX file number, its size, flags (7: hot, startup and later), two bits
-# per method, and an index step with an empty inline cache for each hot method.
-def method_record(dex, count, *steps, cache=0):
-    bits = bytes((2 * count + 7) // 8)
+# A method record is a DEX file number, its size, flags (7: hot, startup and later), one bit per
+# method for each flag but hot, and an index step with an empty inline cache for each hot method.
+def method_record(dex, count, *steps, cache=0, flags=7):
+    bits = bytes((bin(flags & ~1).count("1") * count + 7) // 8)
     hot = b"".join(struct.pack("<2H", step, cache) for step in steps)
-    return struct.pack("<HIH", dex, 2 + len(bits) + len(hot), 7) + bits + hot
+    return struct.pack("<HIH", dex, 2 + len(bits) + len(hot), flags) + bits + hot
 
 CLASSES = class_record(0, 0, 2) + class_record(1, 1)
 METHODS = method_record(0, 5, 1, 3) + method_record(1, 4, 3)
 
-def profile(dexes, version=b"015", compressed=True, classes=CLASSES, methods=METHODS):
+def profile(dexes, version=b"015", compressed=True, classes=CLASSES, methods=METHODS, tail=b""):
     body = struct.pack("<H", len(dexes))
     for name, data in dexes.items():
         counts = (struct.unpack_from("<I", data, at)[0] for at in (0x40, 0x58))
         key = name.encode()
         body += struct.pack("<IIIH", zlib.crc32(data), *counts, len(key)) + key
+    body += tail
     # DEX files, classes and methods, in that order.
     table, content = struct.pack("<I", 3), b""
     for kind, data in ((0, body), (2, classes), (3, methods)):
@@ -76,13 +77,18 @@ write("no-main-dex", profile({"classes2.dex": shipped["classes2.dex"]}), shipped
 write("dex-section-second", good[:12] + good[28:44] + good[12:28] + good[44:], shipped)
 write("dex-section-twice", good[:28] + struct.pack("<I", 0) + good[32:], shipped)
 # Each section is stored correctly, but Android cannot use the records inside it.
+write("dex-section-tail", profile(shipped, tail=b"\0"), shipped)
 write("text-classes", profile(shipped, classes=b"classes"), shipped)
 write("text-methods", profile(shipped, methods=b"methods"), shipped)
 write("class-dex-unknown", profile(shipped, classes=CLASSES + class_record(2, 0)), shipped)
 write("class-out-of-range", profile(shipped, classes=class_record(0, 1, 2)), shipped)
+write("class-twice", profile(shipped, classes=class_record(0, 1, 0)), shipped)
 write("no-class-listed", profile(shipped, classes=class_record(0)), shipped)
 write("method-dex-unknown", profile(shipped, methods=METHODS + method_record(2, 4, 0)), shipped)
 write("method-out-of-range", profile(shipped, methods=method_record(0, 5, 1, 4)), shipped)
+write("method-twice", profile(shipped, methods=method_record(0, 5, 1, 0)), shipped)
+write("boot-method-flags", profile(shipped, methods=method_record(0, 5, 1, flags=15)), shipped)
+write("hot-flag-missing", profile(shipped, methods=method_record(0, 5, 1, flags=6)), shipped)
 write("method-record-short", profile(shipped, methods=METHODS[:-2]), shipped)
 plain = profile(shipped, compressed=False)
 write("damaged-plain-methods", plain[:-4] + b"\xff" * 4, shipped)
@@ -167,9 +173,14 @@ expect_bad_install_profile text-classes "requires a buffer"
 expect_bad_install_profile text-methods "requires a buffer"
 expect_bad_install_profile class-dex-unknown "a class record names DEX file 2 of 2"
 expect_bad_install_profile class-out-of-range "class 3 is not in its DEX file"
+expect_bad_install_profile dex-section-tail "unexpected data at its end"
+expect_bad_install_profile class-twice "a class is listed twice"
 expect_bad_install_profile no-class-listed "lists no classes of classes.dex"
 expect_bad_install_profile method-dex-unknown "a method record names DEX file 2 of 2"
 expect_bad_install_profile method-out-of-range "method 5 is not in its DEX file"
+expect_bad_install_profile method-twice "a method is listed twice"
+expect_bad_install_profile boot-method-flags "has flags 0xf, which apps cannot use"
+expect_bad_install_profile hot-flag-missing "hot methods without the hot flag"
 expect_bad_install_profile method-record-short "has a wrong size"
 expect_bad_install_profile damaged-plain-methods "unexpected inline caches"
 expect_bad_install_profile method-inline-cache "unexpected inline caches"

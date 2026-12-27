@@ -14,8 +14,9 @@ ASSET = "assets/art-profile/baseline.prof"
 FORMAT = b"pro\x00015\x00"
 # Section types. A profile without classes or methods gives Android nothing to compile.
 DEX_FILES, CLASSES, METHODS = 0, 2, 3
-# The method flag that makes Android compile a method.
+# The method flag that makes Android compile a method, and all flags an app may use: hot, startup and later.
 HOT_METHOD = 1
+APP_METHOD_FLAGS = 7
 
 
 class ProfileError(Exception):
@@ -58,11 +59,15 @@ def profile_dexes(data):
             raise ProfileError("the list of DEX files is cut off")
         dexes[name.decode()] = (checksum, types, methods)
         position += length
+    if position != len(data):
+        raise ProfileError("the list of DEX files has unexpected data at its end")
     return dexes
 
 
 def check_indexes(diffs, limit, what):
-    """Raise unless the running total of diffs, which is how profiles store indexes, stays below limit."""
+    """Raise unless diffs, the steps between the stored indexes, always rise and stay below limit."""
+    if 0 in diffs[1:]:
+        raise ProfileError(f"a {what} is listed twice")
     index = sum(diffs)
     if diffs and index >= limit:
         raise ProfileError(f"{what} {index} is not in its DEX file, which has {limit}")
@@ -89,12 +94,16 @@ def check_methods(data, dexes):
         dex, size, flags = struct.unpack_from("<HIH", data, position)
         if dex >= len(dexes):
             raise ProfileError(f"a method record names DEX file {dex} of {len(dexes)}")
+        if flags & ~APP_METHOD_FLAGS:
+            raise ProfileError(f"the method record of DEX file {dex} has flags {flags:#x}, which apps cannot use")
         methods = dexes[dex][2]
         # One bit per method for each flag except "hot", whose methods are listed after the bitmap.
-        bitmap = ((flags & ~HOT_METHOD).bit_count() * methods + 7) // 8
+        bitmap = (bin(flags & ~HOT_METHOD).count("1") * methods + 7) // 8
         start, end = position + 8 + bitmap, position + 6 + size
         if start > end or end > len(data) or (end - start) % 4:
             raise ProfileError(f"the method record of DEX file {dex} has a wrong size")
+        if start != end and not flags & HOT_METHOD:
+            raise ProfileError(f"the method record of DEX file {dex} lists hot methods without the hot flag")
         pairs = struct.unpack_from(f"<{(end - start) // 2}H", data, start)
         # The build writes no inline caches, so the second number of each pair is always 0.
         if any(pairs[1::2]):
