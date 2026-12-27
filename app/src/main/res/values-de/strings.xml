@@ -89,7 +89,7 @@
     <string name="retry">Erneut versuchen</string>
     <string name="creating_identity_title">Identität wird erstellt</string>
     <string name="sign_in">Anmelden</string>
-    <string name="sign_in_secret_key_help">Geben Sie Ihren geheimen Nostr-Schlüssel ein, um eine vorhandene Identität auf diesem Gerät zu verwenden.</string>
+    <string name="sign_in_secret_key_help">Gib deinen privaten Nostr-Schlüssel ein, um eine vorhandene Identität auf diesem Gerät zu verwenden.</string>
     <string name="nostr_nsec">Privaten Schlüssel eingeben</string>
     <string name="back">Zurück</string>
     <string name="open_settings">Einstellungen öffnen</string>
@@ -776,7 +776,7 @@
     <string name="republish">Schlüsselpakete aktualisieren</string>
     <string name="published">Veröffentlicht</string>
     <string name="no_key_packages_found">Keine Schlüsselpakete gefunden</string>
-    <string name="no_key_packages_found_help">Lokal ist nichts zwischengespeichert und von der Relay-Liste dieses Kontos wurden keine Schlüsselpaket-Ereignisse zurückgegeben. Versuchen Sie &quot;Neu veröffentlichen&quot;.</string>
+    <string name="no_key_packages_found_help">Lokal ist nichts zwischengespeichert und von der Relay-Liste dieses Kontos wurden keine Schlüsselpaket-Ereignisse zurückgegeben. Versuchen Sie &quot;Neues Schlüsselpaket veröffentlichen&quot;.</string>
     <string name="retained_key_packages_not_published_help">Zurückbehaltenes lokales Material wird automatisch verwaltet und nicht veröffentlicht.</string>
     <string name="delete_key_package_question">Schlüsselpaket löschen?</string>
     <string name="delete_key_package_help">Veröffentlicht ein Löschereignis und entfernt es aus dem lokalen Cache.</string>
@@ -1554,11 +1554,11 @@
     <string name="wipe_outcome_local_wipe_incomplete">Lokale Daten nur unvollständig gelöscht</string>
     <string name="wipe_media_ownership_unknown">Einige Cache-Dateien lassen sich keinem Profil zuordnen. Verschlüsselte Medien, Vorschaubilder oder temporäre Sprach-, Video-, Dokument-, Anhangs-, Zwischenablage- oder Upload-Dateien sind noch auf diesem Gerät.</string>
     <string name="wipe_media_cleanup_failed">Einige lokale Mediendateien oder Freigabeberechtigungen konnten nicht entfernt werden.</string>
-    <string name="export_nsec">nsec exportieren</string>
-    <string name="share_secret_key">Geheimschlüssel teilen</string>
+    <string name="export_nsec">Privaten Schlüssel exportieren</string>
+    <string name="share_secret_key">Privaten Schlüssel teilen</string>
     <string name="signed_out">Abgemeldet</string>
     <string name="toast_couldnt_sign_in_account">Anmeldung am Konto fehlgeschlagen</string>
-    <string name="toast_couldnt_export_nsec">Geheimschlüssel konnte nicht exportiert werden</string>
+    <string name="toast_couldnt_export_nsec">Privater Schlüssel konnte nicht exportiert werden</string>
     <string name="sign_out_and_wipe_confirm_instruction">Gib zur Bestätigung %1$s ein.</string>
     <string name="sign_out_and_wipe_confirm_title">Dieses Konto löschen?</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Nachrichten und Gruppen-Verschlüsselungsdaten.</string>
@@ -1739,7 +1739,7 @@
     <string name="amber_identity_already_added">Dieses Konto wurde bereits zu White Noise hinzugefügt. Wähle es in der Kontoauswahl aus.</string>
     <string name="toast_amber_sign_in_cancelled">Anmeldung mit Signer-App abgebrochen</string>
     <string name="onboarding_sign_up">Registrieren</string>
-    <string name="sign_in_error_public_key">Das ist ein öffentlicher Schlüssel. Gib deinen geheimen Schlüssel (nsec) ein, um dich anzumelden.</string>
+    <string name="sign_in_error_public_key">Das ist ein öffentlicher Schlüssel. Gib deinen privaten Schlüssel (nsec) ein, um dich anzumelden.</string>
     <string name="sign_in_error_setup_retry">Die Kontoeinrichtung wurde nicht abgeschlossen. Tippe erneut auf Anmelden, um sie fortzusetzen.</string>
     <string name="sign_in_error_setup_key_package_retry">Die Kontoeinrichtung wird noch abgeschlossen. Tippe erneut auf Anmelden, um sie zu beenden.</string>
     <string name="sign_in_error_setup_unexpected_state">Unerwarteter Kontozustand, die Anmeldung wurde gestoppt. Es wurde nichts geändert.</string>
@@ -2418,8 +2418,8 @@
     <string name="support_contact_explainer">Stelle dem Team, das White Noise entwickelt, eine Frage, melde ein Problem oder teile Feedback.</string>
     <string name="support_relays_attention">Profil-Relays benötigen Aufmerksamkeit</string>
     <string name="support_open_relays">Relays öffnen</string>
-    <string name="support_relays_review">Prüfe die Empfangs-Relay-Liste dieses Profils.</string>
-    <string name="support_receiving_relay_required">Füge zuerst ein Empfangs-Relay hinzu und veröffentliche es.</string>
+    <string name="support_relays_review">Prüfe die Posteingangs-Relay-Liste dieses Profils.</string>
+    <string name="support_receiving_relay_required">Füge zuerst ein Posteingangs-Relay hinzu und veröffentliche es.</string>
     <string name="support_relays_loading">Relay-Konfiguration dieses Profils wird geprüft…</string>
     <string name="support_relays_unavailable">Relays konnten nicht geprüft werden. Wiederhole es oder öffne Relays.</string>
     <string name="app_self_update_remind_later">Update ausblenden</string>

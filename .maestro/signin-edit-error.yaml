@@ -28,7 +28,7 @@ name: signin-edit-error
 - inputText: "another-invalid-input"
 - hideKeyboard
 - assertNotVisible: "That doesn't look like a valid nsec or npub key."
-- assertVisible: "Enter your Nostr secret key to use an existing identity on this device."
+- assertVisible: "Enter your Nostr private key to use an existing identity on this device."
 - tapOn:
     id: "onboarding.sign_in.action"
 - assertVisible: "That doesn't look like a valid nsec or npub key."
@@ -37,7 +37,7 @@ name: signin-edit-error
     id: "onboarding.sign_in.action"
     enabled: false
 - assertNotVisible: "That doesn't look like a valid nsec or npub key."
-- assertVisible: "Enter your Nostr secret key to use an existing identity on this device."
+- assertVisible: "Enter your Nostr private key to use an existing identity on this device."
 - tapOn: "Back"
 - assertVisible: "Sign up"
 - assertVisible: "Sign in"

@@ -26,6 +26,104 @@ class LocalizationResourceTest {
         assertTrue("User-visible strings use login/logout terminology: $offendingKeys", offendingKeys.isEmpty())
     }
 
+    /** Guards Support and inbox guidance against retired receiving-relay phrasing across shipped locales. */
+    @Test
+    fun defaultAndItalianStringsAvoidRetiredReceivingRelayTerminology() {
+        val resDir =
+            listOf(File("src/main/res"), File("app/src/main/res"))
+                .first { it.exists() }
+        val retiredEnglish = Regex("\\breceiving relays?\\b", RegexOption.IGNORE_CASE)
+        val englishStrings = parseStringsResource(File(resDir, "values")).strings
+        val offendingEnglish = englishStrings.filterValues { retiredEnglish.containsMatchIn(it) }.keys
+        assertTrue(
+            "Default English strings use retired receiving-relay phrasing: $offendingEnglish",
+            offendingEnglish.isEmpty(),
+        )
+        val publishNewLabel = englishStrings.getValue("developer_publish_new")
+        assertTrue(
+            "no_key_packages_found_help must cite developer_publish_new ($publishNewLabel)",
+            englishStrings.getValue("no_key_packages_found_help").contains(publishNewLabel),
+        )
+        val retiredItalian = Regex("\\brelay di ricezione\\b", RegexOption.IGNORE_CASE)
+        val offendingItalian =
+            parseStringsResource(File(resDir, "values-it"))
+                .strings
+                .filterValues { retiredItalian.containsMatchIn(it) }
+                .keys
+        assertTrue(
+            "Italian strings use retired receiving-relay phrasing: $offendingItalian",
+            offendingItalian.isEmpty(),
+        )
+        assertLocalizedSupportRelayTerminology(resDir)
+        assertChineseKeyAndSignInTerminology(resDir)
+    }
+
+    /** Ensures Support relay strings stay internally consistent with each locale's relay term. */
+    private fun assertLocalizedSupportRelayTerminology(resDir: File) {
+        val supportRelayKeys =
+            listOf(
+                "support_relays_attention",
+                "support_open_relays",
+                "support_relays_review",
+                "support_receiving_relay_required",
+                "support_relays_loading",
+                "support_relays_unavailable",
+            )
+        val spanishStrings = parseStringsResource(File(resDir, "values-es")).strings
+        val spanishRelays = Regex("\\brelays?\\b", RegexOption.IGNORE_CASE)
+        val spanishRetired = Regex("recepci", RegexOption.IGNORE_CASE)
+        val spanishRele = Regex("(?<!\\p{L})relés?(?!\\p{L})", RegexOption.IGNORE_CASE)
+        listOf("support_relays_review", "support_receiving_relay_required").forEach { key ->
+            val value = spanishStrings.getValue(key)
+            assertTrue("Spanish $key must use relé/relés: $value", !spanishRelays.containsMatchIn(value))
+            assertTrue("Spanish $key must name relé/relés: $value", spanishRele.containsMatchIn(value))
+            assertTrue("Spanish $key must avoid recepción: $value", !spanishRetired.containsMatchIn(value))
+            assertTrue("Spanish $key must cite bandeja de entrada: $value", value.contains("bandeja de entrada", true))
+        }
+        val forbiddenByLocale =
+            listOf(
+                Triple("values-pt", Regex("relés?", RegexOption.IGNORE_CASE), "Portuguese Support must use relays"),
+                Triple("values-ru", Regex("ретранслятор", RegexOption.IGNORE_CASE), "Russian Support must use реле"),
+                Triple("values-zh", Regex("中继(?!器)"), "Simplified Chinese Support must use 中继器"),
+                Triple("values-b+zh+Hant", Regex("中繼(?!站)"), "Traditional Chinese Support must use 中繼站"),
+            )
+        forbiddenByLocale.forEach { (localeDir, forbidden, message) ->
+            val strings = parseStringsResource(File(resDir, localeDir)).strings
+            supportRelayKeys.forEach { key ->
+                val value = strings.getValue(key)
+                assertTrue("$message ($key): $value", !forbidden.containsMatchIn(value))
+            }
+        }
+    }
+
+    /** Ensures Chinese key-package and Traditional Chinese sign-in copy match locale terminology. */
+    private fun assertChineseKeyAndSignInTerminology(resDir: File) {
+        val zhStrings = parseStringsResource(File(resDir, "values-zh")).strings
+        listOf("support_relays_review", "support_receiving_relay_required").forEach { key ->
+            val value = zhStrings.getValue(key)
+            assertTrue("Simplified Chinese $key must use 收件箱中继器: $value", value.contains("收件箱中继器"))
+        }
+        assertTrue(
+            "Simplified Chinese no_key_packages_found_help must cite developer_publish_new",
+            zhStrings.getValue("no_key_packages_found_help").contains(zhStrings.getValue("developer_publish_new")),
+        )
+        val zhHantStrings = parseStringsResource(File(resDir, "values-b+zh+Hant")).strings
+        listOf("support_relays_review", "support_receiving_relay_required").forEach { key ->
+            val value = zhHantStrings.getValue(key)
+            assertTrue("Traditional Chinese $key must use 收件匣中繼站: $value", value.contains("收件匣中繼站"))
+        }
+        assertTrue(
+            "Traditional Chinese no_key_packages_found_help must cite developer_publish_new",
+            zhHantStrings
+                .getValue("no_key_packages_found_help")
+                .contains(zhHantStrings.getValue("developer_publish_new")),
+        )
+        listOf("onboarding_enter_private_key", "sign_in_secret_key_help").forEach { key ->
+            val value = zhHantStrings.getValue(key)
+            assertTrue("Traditional Chinese $key must use 私鑰 instead of 私密金鑰: $value", !value.contains("私密金鑰"))
+        }
+    }
+
     @Test
     fun localizedStringFilesHaveTheSameKeysAsDefaultEnglish() {
         val resDir =

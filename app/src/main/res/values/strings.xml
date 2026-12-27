@@ -94,7 +94,7 @@
     <string name="error_loaded_content_kept">Couldn\'t load more. Your messages are still available; retry when you\'re ready.</string>
     <string name="creating_identity_title">Creating identity</string>
     <string name="sign_in">Sign in</string>
-    <string name="sign_in_secret_key_help">Enter your Nostr secret key to use an existing identity on this device.</string>
+    <string name="sign_in_secret_key_help">Enter your Nostr private key to use an existing identity on this device.</string>
     <string name="nostr_nsec">Nostr nsec</string>
     <string name="back">Back</string>
     <string name="open_settings">Open settings</string>
@@ -1028,10 +1028,10 @@
     <string name="wipe_outcome_local_wipe_incomplete">Local data wipe incomplete</string>
     <string name="export_nsec">Export private key</string>
     <string name="raw_key_export_auth_title">Authenticate to access your private key</string>
-    <string name="share_secret_key">Share secret key</string>
+    <string name="share_secret_key">Share private key</string>
     <string name="signed_out">Signed out</string>
     <string name="toast_couldnt_sign_in_account">Couldn\'t sign in to account</string>
-    <string name="toast_couldnt_export_nsec">Couldn\'t export secret key</string>
+    <string name="toast_couldnt_export_nsec">Couldn\'t export private key</string>
     <string name="wipe">Wipe</string>
     <string name="wipe_media_ownership_unknown">Some cached files have no profile owner. Encrypted media, thumbnails, or temporary voice, video, document, attachment, paste or upload files remain on this device.</string>
     <string name="wipe_media_cleanup_failed">Some local media files or sharing permissions could not be removed.</string>
@@ -1105,7 +1105,7 @@
     <string name="republish">Republish</string>
     <string name="published">Published</string>
     <string name="no_key_packages_found">No key packages found</string>
-    <string name="no_key_packages_found_help">Nothing cached locally and no key package events were returned from this account\'s relay list. Try &quot;Publish New&quot;.</string>
+    <string name="no_key_packages_found_help">Nothing cached locally and no key package events were returned from this account\'s relay list. Try &quot;Publish new key package&quot;.</string>
     <string name="retained_key_packages_not_published_help">Retained local material is managed automatically and not published.</string>
     <string name="delete_key_package_question">Delete key package?</string>
     <string name="delete_key_package_help">Publishes a deletion event and clears it from the local cache.</string>
@@ -2039,7 +2039,7 @@
     <string name="toast_couldnt_login_amber">Couldn’t sign in with signer app</string>
     <string name="amber_identity_already_added">This account is already added to White Noise. Select it in the account switcher.</string>
     <string name="toast_amber_sign_in_cancelled">Signer app sign-in cancelled</string>
-    <string name="sign_in_error_public_key">That\'s a public key. Enter your secret key (nsec) to sign in.</string>
+    <string name="sign_in_error_public_key">That\'s a public key. Enter your private key (nsec) to sign in.</string>
     <string name="sign_in_error_setup_retry">Account setup didn\'t finish. Tap sign in again to resume it.</string>
     <string name="sign_in_error_setup_key_package_retry">Account setup is still finishing. Tap sign in again to complete it.</string>
     <string name="sign_in_error_setup_unexpected_state">Unexpected account state, so sign-in stopped. Nothing was changed.</string>
@@ -2613,8 +2613,8 @@
     <string name="support_contact_explainer">Ask a question, report a problem or share feedback with the people building White Noise.</string>
     <string name="support_relays_attention">Profile relays need attention</string>
     <string name="support_open_relays">Open relays</string>
-    <string name="support_relays_review">Review this profile’s receiving relay list.</string>
-    <string name="support_receiving_relay_required">Add and publish a receiving relay first.</string>
+    <string name="support_relays_review">Review this profile’s inbox relay list.</string>
+    <string name="support_receiving_relay_required">Add and publish an inbox relay first.</string>
     <string name="support_relays_loading">Checking this profile’s relay configuration…</string>
     <string name="support_relays_unavailable">Couldn’t check relays. Retry or open Relays.</string>
     <string name="app_self_update_remind_later">Dismiss update</string>

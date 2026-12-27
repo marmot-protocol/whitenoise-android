@@ -7,5 +7,5 @@
     <!-- Short warning for accounts that claim White Noise or Marmot branding without an official public key. -->
     <string name="brand_impersonation_warning_title">Unofficial account</string>
     <!-- Warning body shown on profiles and invitations when an unverified account mimics White Noise, Marmot, or support. -->
-    <string name="brand_impersonation_warning_body">Not an official White Noise or Marmot account. Official support will never message you first or ask for your nsec or to link a device.</string>
+    <string name="brand_impersonation_warning_body">Not an official White Noise or Marmot account. Official support will never message you first or ask for your private key or to link a device.</string>
 </resources>
