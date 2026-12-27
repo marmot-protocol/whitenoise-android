@@ -4229,8 +4229,10 @@ class WhiteNoiseAppState private constructor(
 
     fun refreshNotificationBatteryPolicy() = notificationDelivery.refreshNotificationBatteryPolicy()
 
-    @Suppress("MaxLineLength")
-    internal suspend fun setNotificationDeliveryMode(mode: NotificationDeliveryMode): Boolean = notificationDelivery.setNotificationDeliveryMode(mode)
+    internal suspend fun setNotificationDeliveryMode(mode: NotificationDeliveryMode): Boolean =
+        notificationDelivery.setNotificationDeliveryMode(mode).also { changed ->
+            if (changed) markDefaultNotificationsEnableAttempted()
+        }
 
     @Suppress("MaxLineLength")
     suspend fun setBackgroundConnectionEnabled(enabled: Boolean): Boolean = notificationDelivery.setBackgroundConnectionEnabled(enabled)
@@ -4298,6 +4300,8 @@ class WhiteNoiseAppState private constructor(
         val mode = if (pushAvailable) NotificationDeliveryMode.Fcm else NotificationDeliveryMode.Local
         refreshLocalNotificationPermission()
         return notificationDelivery.modeCanRun(mode, explicit = true) &&
+            !defaultNotificationsEnableAttempted &&
+            activeAccountRef != null &&
             notificationDelivery.applyDefaultDeliveryMode(mode, pushAvailable) {
                 (!defaultNotificationsEnableAttempted).also { if (it) markDefaultNotificationsEnableAttempted() }
             }

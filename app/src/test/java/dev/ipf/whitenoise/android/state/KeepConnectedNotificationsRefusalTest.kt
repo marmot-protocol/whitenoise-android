@@ -4,6 +4,11 @@ import android.Manifest
 import android.app.NotificationManager
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -22,6 +27,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.CoroutineContext
 
 /**
  * Taking White Noise's notifications away while the app is open stops a running Keep connected, and the choice
@@ -253,6 +260,126 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                 fixture.close()
             }
         }
+
+    /**
+     * When two automatic Local setups enter together (such as permission grant plus its effect), a second call whose
+     * availability read finishes after the first call is admitted must not open a delivery transaction that cancels
+     * the first call before Keep connected starts.
+     */
+    @Test
+    @Config(sdk = [31])
+    fun secondDefaultSetupReadFinishingAfterAdmissionDoesNotCancelTheFirst() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val fixture =
+                fixture(
+                    platform = platform,
+                    nativeEnabled = false,
+                    initialLocalEnabled = false,
+                    fcmAvailable = false,
+                )
+            try {
+                fixture.bootstrap()
+                switchNotifications(on = true)
+                val secondReadResumed = CompletableDeferred<Runnable>()
+                val gate = HoldSecondDispatchDispatcher(secondReadResumed)
+                val second = async(gate) { fixture.appState.enableDefaultNotificationsIfReady() }
+                val resumeSecond = withTimeout(2_000L) { secondReadResumed.await() }
+
+                val first = async { fixture.appState.enableDefaultNotificationsIfReady() }
+                awaitStart(fixture, platform)
+
+                // First call is admitted and awaiting service acknowledgement; resume the second call's post-read step.
+                resumeSecond.run()
+                val secondResult =
+                    fixture.runWithMainLooperPumping { withTimeoutOrNull(2_000L) { second.await() } }
+                assertEquals("second call must exit without opening a transaction", false, secondResult)
+
+                fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
+                assertTrue("first admitted call must still complete and start Keep connected", first.await())
+                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+                assertFalse(
+                    "automatic setup preserves an intentionally disabled account setting",
+                    fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled,
+                )
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /**
+     * When automatic Push setup is queued behind the delivery-mode lock and the person explicitly picks Local in
+     * Settings, Local supersedes Push and settles initial setup so relaunching the app keeps Local selected.
+     */
+    @Test
+    fun explicitLocalWinningOverQueuedDefaultPushRemainsSelectedAfterRelaunch() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val firstLaunch = fixture(platform = platform, nativeEnabled = false, fcmAvailable = true)
+            try {
+                firstLaunch.bootstrap()
+                val modeMutex = firstLaunch.appState.notificationDelivery.notificationDeliveryModeMutex
+                modeMutex.lock()
+                val defaultPush: Deferred<Boolean>
+                val explicitLocal: Deferred<Boolean>
+                try {
+                    defaultPush = async { firstLaunch.appState.enableDefaultNotificationsIfReady() }
+                    firstLaunch.runWithMainLooperPumping {
+                        withTimeout(2_000L) {
+                            while (!firstLaunch.appState.notificationDeliveryModeBusy) yield()
+                        }
+                    }
+                    explicitLocal =
+                        async(start = CoroutineStart.UNDISPATCHED) {
+                            firstLaunch.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Local)
+                        }
+                } finally {
+                    modeMutex.unlock()
+                }
+                awaitStart(firstLaunch, platform)
+                firstLaunch.acknowledgeNativePushFallbackRuntime(platform.starts.last())
+                assertFalse("explicit Local must supersede queued default Push", defaultPush.await())
+                assertTrue("explicit Local must succeed", explicitLocal.await())
+                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+                assertEquals(NotificationDeliveryMode.Local, firstLaunch.appState.notificationDeliveryMode())
+            } finally {
+                firstLaunch.close()
+            }
+
+            val relaunchPlatform = RecordingNativePushFallbackPlatform(context)
+            val relaunch = fixture(platform = relaunchPlatform, nativeEnabled = false, fcmAvailable = true)
+            try {
+                relaunch.bootstrap()
+                assertFalse(
+                    "default setup must not re-run after an explicit Local choice settled initial setup",
+                    relaunch.appState.enableDefaultNotificationsIfReady(),
+                )
+                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+                assertEquals(NotificationDeliveryMode.Local, relaunch.appState.notificationDeliveryMode())
+                assertTrue(relaunch.upsertedPushRegistrations.isEmpty())
+                assertFalse(relaunch.notificationSettings(ACCOUNT_A).nativePushEnabled)
+            } finally {
+                relaunch.close()
+            }
+        }
+
+    /** Runs the first dispatch immediately and holds the second dispatch (post-IO resumption) in [heldSecond]. */
+    private class HoldSecondDispatchDispatcher(
+        private val heldSecond: CompletableDeferred<Runnable>,
+    ) : CoroutineDispatcher() {
+        private val firstDispatched = AtomicBoolean(false)
+
+        override fun dispatch(
+            context: CoroutineContext,
+            block: Runnable,
+        ) {
+            if (firstDispatched.compareAndSet(false, true)) {
+                block.run()
+            } else if (!heldSecond.complete(block)) {
+                block.run()
+            }
+        }
+    }
 
     /** Runs automatic default setup once, confirms Local starts without turning local rendering back on. */
     private suspend fun assertDefaultSetupRunsOnceWithoutEnablingLocal(
