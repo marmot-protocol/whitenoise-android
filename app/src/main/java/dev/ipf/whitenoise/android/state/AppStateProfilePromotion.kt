@@ -75,9 +75,9 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                 if (error !is GroupChangeDeclinedException) {
                     if (canShowReply()) {
                         notice = presentProfilePromotionFailure(account, groupId, target, error, canShowReply)
-                    } else if (!visible()) {
-                        reportHidden()
                     }
+                    // The account can leave view while the failure handler reads the group again.
+                    if (notice == null && !visible()) reportHidden()
                 }
                 notice != null
             }

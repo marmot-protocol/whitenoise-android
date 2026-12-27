@@ -13,6 +13,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Additional profile member-change coverage for hidden failure queue ordering and pending-removal conflict. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,6 +36,38 @@ class ProfileGroupChangeAccountEventExtraTest {
                     assertNull(waiting.state.transientNotice)
                 }
             } finally {
+                waiting.release.complete(Unit)
+                waiting.close()
+            }
+        }
+
+    /** Switching during the recovery read must still name the original account and group exactly once. */
+    @Test
+    fun switchingDuringPromotionReadbackReportsTheHiddenFailure() =
+        runBlocking {
+            val waiting = ProfileGroupChangeWaiting(ProfileGroupChangeKind.Promote, IllegalStateException("synthetic"))
+            val reading = CompletableDeferred<Unit>()
+            val resume = CountDownLatch(1)
+            try {
+                withTimeout(PROFILE_CHANGE_BODY_TIMEOUT_MILLIS) {
+                    waiting.onReadback = {
+                        reading.complete(Unit)
+                        resume.await(PROFILE_CHANGE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+                    }
+                    waiting.start()
+                    waiting.release.complete(Unit)
+                    waiting.awaitIdle { reading.isCompleted }
+                    waiting.state.switchTo(PROFILE_CHANGE_OTHER)
+                    resume.countDown()
+                    waiting.finish()
+                    assertEquals(waiting.allSent, waiting.sent.toList())
+                    assertEquals(waiting.hiddenFailure(), waiting.state.toast)
+                    assertNull(waiting.state.transientNotice)
+                    waiting.state.clearToast()
+                    assertNull(waiting.state.toast)
+                }
+            } finally {
+                resume.countDown()
                 waiting.release.complete(Unit)
                 waiting.close()
             }

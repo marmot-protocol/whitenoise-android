@@ -54,6 +54,9 @@ internal class ProfileGroupChangeWaiting(
     /** Runs as each attempt reaches native, before it returns. */
     @Volatile var onSent: () -> Unit = {}
 
+    /** Runs while the failed promotion waits for the group details. */
+    @Volatile var onReadback: () -> Unit = {}
+
     /** What native says about a change it did not fail. */
     @Volatile var disposition = SendAcceptDispositionFfi.PUBLISHED
     val state =
@@ -225,6 +228,10 @@ internal class ProfileGroupChangeWaiting(
                 "toString" -> "ProfileGroupChangeRuntime"
                 "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                 "groupCommitDelivery" -> null
+                "groupDetails" -> {
+                    onReadback()
+                    error("Group details unavailable")
+                }
                 "acknowledgeGroupCatchingUp" -> acknowledgements.add(args[1] as String)
                 "inviteMembersDetailed", "promoteAdminDetailed" -> {
                     val group = args[1] as String

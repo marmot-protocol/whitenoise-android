@@ -213,7 +213,7 @@ class ProfileSheetGroupNoticeTest : GroupMemberSelectionPageTest() {
                     onDismissProfile = state::clearPresentedProfile,
                     onClosePicker = {},
                 ) {
-                    ConversationScope(state, ACCOUNT_REF, "group") { Page() }
+                    ConversationScope(controller, ACCOUNT_REF, "group") { Page() }
                 }
             }
         }
