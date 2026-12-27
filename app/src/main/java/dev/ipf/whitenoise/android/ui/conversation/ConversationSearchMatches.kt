@@ -164,12 +164,14 @@ private fun loadedWindowSearchMatches(
     renderedTimeline: List<TimelineMessage>,
     query: String,
     searchConstraints: MessageSearchConstraints?,
-): List<ConversationSearchMatch> =
-    renderedTimeline.mapNotNull { item ->
-        val record = conversationSearchRecord(controller, item, System.currentTimeMillis())
+): List<ConversationSearchMatch> {
+    val ciNeedle = MessageSearch.normalize(query)
+    val nowMillis = System.currentTimeMillis()
+    return renderedTimeline.mapNotNull { item ->
+        val record = conversationSearchRecord(controller, item, nowMillis)
         if (ChatListMessageSearch.isEligibleMatch(
                 record,
-                MessageSearch.normalize(query),
+                ciNeedle,
                 searchConstraints,
                 normalizeBodyWhitespace = true,
             )
@@ -182,6 +184,7 @@ private fun loadedWindowSearchMatches(
             null
         }
     }
+}
 
 /** Prefers the history scan's matches once it lands and resolves the pinned match's position among them. */
 @Composable

@@ -43,16 +43,22 @@ object ChatListMessageSearch {
      * Case-insensitive, trimmed needle match against a whitespace-normalized
      * body, aligned with the title/preview match's substring semantics.
      * Returns false for a blank needle so callers don't have to pre-check.
+     *
+     * Collapsing whitespace cannot create or remove a match for a single word. The body is therefore normalized only
+     * for a phrase, and only when it holds the phrase's first word. [normalizeBody] is replaced only by tests.
      */
     fun bodyMatches(
         plaintext: String,
         ciNeedle: String,
         scanLimit: Int = BODY_SEARCH_SCAN_LIMIT,
+        normalizeBody: (String) -> String = ::normalizeWhitespace,
     ): Boolean {
         val normalizedNeedle = normalizeWhitespace(ciNeedle)
         if (normalizedNeedle.isEmpty()) return false
-        return normalizeWhitespace(plaintext.take(scanLimit))
-            .contains(normalizedNeedle, ignoreCase = true)
+        val scanned = plaintext.take(scanLimit)
+        val firstWord = normalizedNeedle.substringBefore(' ')
+        if (!scanned.contains(firstWord, ignoreCase = true)) return false
+        return firstWord == normalizedNeedle || normalizeBody(scanned).contains(normalizedNeedle, ignoreCase = true)
     }
 
     /**
