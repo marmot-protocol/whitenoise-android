@@ -28,7 +28,7 @@ class LoadedFolderCountsTest {
             val rows = rows("red one", "red two", "blue")
             val first = mapOf("red" to keyword(rows, "red"), "blue" to keyword(rows, "blue"))
             counts.update(request(OWNER, "first", first))
-            assertEquals(mapOf("red" to 2, "blue" to 1), counts.latest(OWNER).mapValues { it.value.chats })
+            assertEquals(mapOf("red" to 2, "blue" to 1), counts.latest(OWNER).mapValues { it.value.count.chats })
             evaluated.clear()
 
             counts.update(request(OWNER, "same", mapOf("red" to keyword(rows, "red"), "blue" to keyword(rows, "blue"))))
@@ -36,7 +36,7 @@ class LoadedFolderCountsTest {
 
             counts.update(request(OWNER, "edited", first + ("blue" to keyword(rows, "one"))))
             assertEquals("one folder walks the three rows once", List(3) { "edited" }, evaluated)
-            assertEquals(mapOf("red" to 2, "blue" to 1), counts.latest(OWNER).mapValues { it.value.chats })
+            assertEquals(mapOf("red" to 2, "blue" to 1), counts.latest(OWNER).mapValues { it.value.count.chats })
         }
 
     /** The previous counts stay readable while a round runs, and a cancelled round publishes nothing. */
@@ -49,7 +49,7 @@ class LoadedFolderCountsTest {
                 launch { counts.update(request(OWNER, name, mapOf("red" to keyword(rows(*titles), "red")))) }
                     .also { runCurrent() }
             }
-            val shown = { counts.latest(OWNER)["red"]?.chats }
+            val shown = { counts.latest(OWNER)["red"]?.count?.chats }
             start("one", arrayOf("red"))
             assertEquals("nothing is counted yet", null, shown())
             worker.runHeld()
@@ -115,7 +115,7 @@ class LoadedFolderCountsTest {
         val archived = rows(*Array(80) { "red" }).active
         val count = { rows: LoadedFolderRows ->
             evaluated.clear()
-            request(OWNER, "page", mapOf("red" to keyword(rows, "red"))).firstPageCounts().getValue("red")
+            request(OWNER, "page", mapOf("red" to keyword(rows, "red"))).firstPageCount("red")
         }
         val all = LoadedFolderRows(active, archived, null)
         assertEquals(LoadedFolderCount(50, 0, lowerBound = true, firstPageOnly = true), count(all))
@@ -123,9 +123,26 @@ class LoadedFolderCountsTest {
         assertEquals(LoadedFolderCount(80, 0), count(LoadedFolderRows(archived, emptyList(), null)))
         val unmatched = LoadedFolderRows(emptyList(), emptyList(), null, active, archived)
         assertEquals(LoadedFolderCount(0, 0, lowerBound = true, firstPageOnly = true), count(unmatched))
-        assertTrue("an unread filter with no match still has chats to count", unmatched.hasRows)
         val native = keyword(all, "red").copy(native = LoadedFolderCount(230, 4))
-        assertEquals(LoadedFolderCount(230, 4), request(OWNER, "n", mapOf("red" to native)).firstPageCounts()["red"])
+        assertEquals(LoadedFolderCount(230, 4), request(OWNER, "n", mapOf("red" to native)).firstPageCount("red"))
+    }
+
+    /**
+     * Folders that are usually empty do not flash on a large account: every archived chat fits on the page, and the
+     * page holds the newest chats, where unread ones are.
+     */
+    @Test
+    fun emptyArchivedAndUnreadFoldersAreNotKeptByTheFirstPage() {
+        val active = rows(*Array(150) { "red" }).active
+        val count = { rule: ChatFolderRule, archived: Int ->
+            val rows = LoadedFolderRows(active, archivedRows(archived), null)
+            val input = keyword(rows, "red").copy(rule = rule)
+            request(OWNER, "page", mapOf("red" to input)).firstPageCount("red")
+        }
+        assertEquals(LoadedFolderCount(0, 0), count(ChatFolderRule(archivedOnly = true, includeMuted = true), 0))
+        assertEquals(LoadedFolderCount(20, 0), count(ChatFolderRule(archivedOnly = true, includeMuted = true), 20))
+        val unread = count(ChatFolderRule(unreadOnly = true, includeMuted = true), 0)
+        assertEquals(LoadedFolderCount(0, 0, lowerBound = true), unread)
     }
 
     /** A request whose title reads are recorded as [name]. */
@@ -164,6 +181,12 @@ class LoadedFolderCountsTest {
                 )
             }
         return LoadedFolderRows(chats, emptyList(), accountIdHex = null)
+    }
+
+    /** [count] loaded archived chats. */
+    private fun archivedRows(count: Int): List<ChatListItem> {
+        val chats = rows(*Array(count) { "red" }).active
+        return chats.map { it.copy(group = it.group.copy(archived = true)) }
     }
 
     private companion object {

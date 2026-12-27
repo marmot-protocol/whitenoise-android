@@ -21,11 +21,12 @@ import dev.ipf.whitenoise.android.state.LoadedFolderRequest
 import dev.ipf.whitenoise.android.state.LoadedFolderRows
 import dev.ipf.whitenoise.android.state.LoadedFolderTitles
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.chatMemberTitleForAccount
+import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
 import dev.ipf.whitenoise.android.state.heldRowsMayMissChats
 import dev.ipf.whitenoise.android.state.nativeFolderMembership
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 import kotlinx.coroutines.flow.filterNotNull
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Folder counts as a screen may read them: MarmotKit's exact count at once, otherwise the latest evaluation of the
@@ -34,16 +35,29 @@ import kotlinx.coroutines.flow.filterNotNull
 @Stable
 internal class ChatFolderCountReader(
     private val request: LoadedFolderRequest?,
-    private val counts: List<LoadedFolderCounts>,
-    private val firstPage: Map<String, LoadedFolderCount>,
+    private val counts: LoadedFolderCounts,
 ) {
-    /** [folderId]'s count, or null until its first evaluation ends. Rows that may miss chats prove no exact count. */
+    /** [folderId]'s count, or null without such a folder. Rows that may miss chats prove no exact count. */
     fun count(folderId: String): LoadedFolderCount? {
         val input = request?.folders?.get(folderId) ?: return null
-        val latest =
-            input.native ?: firstPage[folderId]
-                ?: counts.firstNotNullOfOrNull { it.latest(request.owner)[folderId] }
+        val latest = input.native ?: loadedCount(request, folderId, input)
         return latest?.let { if (input.rowsMayMissChats) it.copy(lowerBound = true) else it }
+    }
+
+    /**
+     * The latest evaluation, which stays while a newer one runs. One that found no chat in other rows than the current
+     * ones hides no folder that they fill: the first page of the current rows decides, and also after chats were added.
+     */
+    private fun loadedCount(
+        request: LoadedFolderRequest,
+        folderId: String,
+        input: LoadedFolderInput,
+    ): LoadedFolderCount? {
+        val latest = counts.latest(request.owner)[folderId] ?: return request.firstPageCount(folderId)
+        if (latest.count.chats > 0 || latest.input == input) return latest.count
+        val page = request.firstPageCount(folderId)
+        val stillEmpty = page?.chats == 0 && !input.rows.grewSince(latest.input.rows)
+        return if (stillEmpty) latest.count else page
     }
 }
 
@@ -51,8 +65,8 @@ internal class ChatFolderCountReader(
  * Keeps [folders]' counts over [rows] current while composed. The inputs are captured here and evaluated on a worker,
  * where inputs that change during a round fold into one more round with the newest ones. Every surface of
  * [controller]'s list shares its counts, so reopening one shows them on its first frame. Rows the unread filter
- * narrowed are counted apart, and never reach a surface that counts every row. Only the first page of an account's
- * chats is counted here, until the first round over them ends, so the list's first frame already has its chips.
+ * narrowed are counted apart, and neither scope's counts stand in for the other's. Only the first page of an account's
+ * chats is counted here, for a folder without counted chats, so the list's first frame already has its chips.
  */
 @Composable
 internal fun rememberChatFolderCounts(
@@ -86,6 +100,7 @@ internal fun rememberChatFolderCounts(
         ) {
             countable?.let { counted ->
                 val account = counted.accountRef
+                val chatTitles = AccountChatTitles(appState, account, titles.copy)
                 val every = LoadedFolderInput(rows, null, emptySet(), emptySet(), accountFacts, titles = titles)
                 LoadedFolderRequest(
                     owner = counted,
@@ -95,19 +110,18 @@ internal fun rememberChatFolderCounts(
                             val input = every.copy(loadedRowsOnly = loadedRowsOnly, rowsMayMissChats = rowsMayMissChats)
                             folder.id to appState.folderInput(account, folder.id, input)
                         },
-                    displayTitle = appState.accountChatTitle(account, titles.copy),
+                    onCounted = chatTitles::requestMissingNames,
+                    displayTitle = chatTitles::title,
                 )
             }
         }
     val shared = controller?.folderMembership?.loadedCounts ?: remember { LoadedFolderCounts() }
-    val narrowed = remember(shared) { LoadedFolderCounts() }
+    // Starts empty each time the filter is turned on, so its first frame counts the chats that are unread now.
+    val narrowed = remember(shared, rows.filtered) { LoadedFolderCounts() }
     val counts = if (rows.filtered) narrowed else shared
     val current by rememberUpdatedState(request)
     LaunchedEffect(counts, request?.owner) { counts.follow(snapshotFlow { current }.filterNotNull()) }
-    val sources = remember(counts, shared) { listOf(counts, shared).distinct() }
-    val counted = request?.let { current -> sources.any { it.hasCountedRows(current.owner) } } == true
-    val firstPage = remember(request, counted) { request?.takeUnless { counted }?.firstPageCounts().orEmpty() }
-    return remember(request, sources, firstPage) { ChatFolderCountReader(request, sources, firstPage) }
+    return remember(request, counts) { ChatFolderCountReader(request, counts) }
 }
 
 /** Fills [input] with [folderId]'s stored rule, manual chats and exclusions, and MarmotKit's count when it has one. */
@@ -128,18 +142,35 @@ private fun WhiteNoiseAppState.folderInput(
 }
 
 /**
- * A chat's title as [accountRef]'s list shows it, for a worker. It names that account's own nicknames, so a switch
- * during a round cannot mix in another account's.
+ * Chat titles as [accountRef]'s list shows them, for a worker. They use that account's own nicknames, so a switch
+ * during a round cannot mix in another account's. Reading one requests nothing: a refresh runs for the account that is
+ * active when it starts, so the names a round misses are requested after it, while its account is still that one.
  */
-private fun WhiteNoiseAppState.accountChatTitle(
-    accountRef: String,
-    copy: GroupTitleCopy,
-): (ChatListItem) -> String =
-    { item ->
+private class AccountChatTitles(
+    private val appState: WhiteNoiseAppState,
+    private val accountRef: String,
+    private val copy: GroupTitleCopy,
+) {
+    private val missingNames = ConcurrentHashMap.newKeySet<String>()
+
+    /** The title of [item], from cached names only. */
+    fun title(item: ChatListItem): String =
         chatListItemTitle(
             item = item,
-            contactNickname = { contactNicknameFor(accountRef, it) },
-            memberTitle = { chatMemberTitleForAccount(accountRef, it) },
+            contactNickname = { appState.contactNicknameFor(accountRef, it) },
+            memberTitle = { member ->
+                appState.contactDisplayNameCachedOrNull(accountRef, member) ?: run {
+                    missingNames += member
+                    appState.profiles.cachedUnnamedTitle(member)
+                }
+            },
             copy = copy,
         )
+
+    /** Requests the names that were missing, unless another account is active by now. Called on the main thread. */
+    fun requestMissingNames() {
+        val missing = missingNames.toList()
+        missingNames.clear()
+        if (appState.activeAccountRef == accountRef) appState.requestProfiles(missing)
     }
+}

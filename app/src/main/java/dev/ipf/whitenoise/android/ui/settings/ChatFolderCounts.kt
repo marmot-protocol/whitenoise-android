@@ -42,10 +42,8 @@ internal fun rememberChatFolderManageItems(
             accountRef = accountRef,
             folders = folders,
             storeState = storeState,
-            rows =
-                remember(activeChats, archivedChats, accountIdHex) {
-                    LoadedFolderRows(activeChats, archivedChats, accountIdHex)
-                },
+            // Not remembered by the lists: comparing two of them would walk their rows here.
+            rows = LoadedFolderRows(activeChats, archivedChats, accountIdHex),
             loadedRowFolderIds = loadedRowIds,
             titles = LoadedFolderTitles(groupTitleCopy, profileRevision),
         )

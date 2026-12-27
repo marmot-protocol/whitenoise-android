@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderQuery
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.LoadedFolderRows
 import dev.ipf.whitenoise.android.state.LoadedFolderTitles
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatFolderSource
@@ -56,12 +57,13 @@ internal fun rememberSearchFolderContext(
     // Only keyword and smart rules match on chat titles; other rules must not recompose the caller on profile updates.
     val titleRevision = if (titleRules) appState.profileRevisionForCompose else null
     val smartFolderFacts = appState.smartFolderAccountFacts(account)
+    // Compares the lists by identity: comparing their rows would walk them here.
+    val heldRows = LoadedFolderRows(activeItems, archivedItems, account)
     val resolve: (String) -> Set<String> =
         remember(
             storeState,
             account,
-            activeItems,
-            archivedItems,
+            heldRows,
             titleCopy,
             titleRevision,
             appState.chatFolderMembership?.folders,

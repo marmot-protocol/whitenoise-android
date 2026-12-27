@@ -110,11 +110,11 @@ class ChatFolderCountThreadingTest {
         composeRule.waitForIdle()
         assertEquals("chip while the worker is held", 1, chips.singleOrNull { it.folderId == folder }?.trailingCount)
         gate.countDown()
-        awaitOnScreen { counts.hasCountedRows(owner()) }
-        val later = MainWalkList(listOf(chat("g1", unread = true), chat("g2", unread = true)))
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 1 }
+        val later = MainWalkList(moreThanAPage() + List(2) { chat("unread$it", unread = true) })
         composeRule.runOnIdle { controller.items = later }
         awaitOnScreen { chips.singleOrNull { it.folderId == folder }?.trailingCount == 2 }
-        assertEquals("later rows walked on the main thread", 0, later.mainWalks.get())
+        assertEquals("rows read past the first page on the main thread", 0, later.mainReadsPastAPage.get())
     }
 
     /**
@@ -148,7 +148,7 @@ class ChatFolderCountThreadingTest {
         assertEquals("rows read past the first page on the main thread", 0, other.mainReadsPastAPage.get())
     }
 
-    /** An unread filter that leaves no chat neither lifts the bound on the counted rows nor keeps counting them here. */
+    /** An unread filter that leaves no chat neither lifts the bound on the counted rows nor keeps counting them. */
     @Test
     fun anUnreadFilterWithNoMatchKeepsTheBound() {
         peopleFolder()
@@ -163,7 +163,138 @@ class ChatFolderCountThreadingTest {
         val later = MainWalkList(moreThanAPage())
         composeRule.runOnIdle { controller.items = later }
         awaitOnScreen { later.workerWalks.get() > 0 }
-        assertEquals("later rows walked on the main thread", 0, later.mainWalks.get())
+        assertEquals("later rows read past the first page on the main thread", 0, later.mainReadsPastAPage.get())
+    }
+
+    /**
+     * Rows that change far down a long list are not compared with the previous ones on the main thread, neither by the
+     * chips nor by Settings, although lists with the same rows are equal.
+     */
+    @Test
+    fun aLaterChangeIsNotSearchedForOnMain() {
+        val folder = peopleFolder()
+        val chats = moreThanAPage()
+        controller.items = MainWalkList(chats, equalByRows = true)
+        var chips: List<ChatFolderChipModel> = emptyList()
+        var items: List<ChatFolderManageItem> = emptyList()
+        composeRule.setContent {
+            chips = chipModels()
+            items = settingsItems()
+        }
+        awaitOnScreen { items.singleOrNull { it.id == folder }?.chatCount == chats.size }
+        val later = MainWalkList(chats.dropLast(1) + chat("changed", unread = true), equalByRows = true)
+        composeRule.runOnUiThread {
+            // Publishing the list compares it once in the controller's own state, which is not what this counts.
+            controller.items = later
+            later.mainReadsPastAPage.set(0)
+        }
+        awaitOnScreen { chips.singleOrNull { it.folderId == folder }?.trailingCount == 1 }
+        assertEquals("rows compared on the main thread", 0, later.mainReadsPastAPage.get())
+    }
+
+    /**
+     * The unread filter's first frame counts its own rows even though every chat was counted before, so a folder with
+     * only read chats leaves at once on an account whose chats all fit on the first page.
+     */
+    @Test
+    fun theUnreadFiltersFirstFrameDoesNotUseUnfilteredCounts() {
+        val folder = peopleFolder()
+        val gate = CountDownLatch(1)
+        controller.items = listOf(chat("g1"), chat("g2"))
+        var matched by mutableStateOf<List<ChatListItem>?>(null)
+        val seen = mutableListOf<Pair<Boolean, Boolean>>()
+        composeRule.setContent {
+            val chips = chipModels(matched ?: controller.items)
+            seen += (matched != null) to chips.any { it.folderId == folder }
+        }
+        val unfiltered = controller.folderMembership.loadedCounts
+        awaitOnScreen { unfiltered.latest(owner())[folder]?.count?.chats == 2 }
+        composeRule.runOnIdle { matched = MainWalkList(listOf(chat("other", peer = STRANGER)), gate) }
+        composeRule.waitForIdle()
+        assertEquals("shown in the filter's first frame", false, seen.first { it.first }.second)
+        gate.countDown()
+    }
+
+    /** A folder counted empty before shows in the first frame of the rows that fill it, while their round is held. */
+    @Test
+    fun anOlderEmptyCountHidesNoFolderThatNewRowsFill() {
+        val folder = peopleFolder()
+        val strangers = List(PAGE + 1) { chat("s$it", peer = STRANGER) }
+        controller.items = strangers
+        val counts = controller.folderMembership.loadedCounts
+        val seen = mutableListOf<Pair<Boolean, Boolean>>()
+        var filled = false
+        composeRule.setContent {
+            val shown = chipModels().any { it.folderId == folder }
+            seen += (controller.items !== strangers) to shown
+        }
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 0 }
+        val gate = CountDownLatch(1)
+        // One chat replaces another among the newest, then one is added far below the first page.
+        for (rows in listOf(listOf(chat("new")) + strangers.drop(1), strangers + chat("old"))) {
+            seen.clear()
+            composeRule.runOnIdle { controller.items = MainWalkList(rows, gate.takeUnless { filled }) }
+            composeRule.waitForIdle()
+            assertTrue("$seen", seen.first { it.first }.second)
+            filled = true
+        }
+        gate.countDown()
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 1 }
+    }
+
+    /** A title count still running after an account switch requests no profile, which would be for the new account. */
+    @Test
+    fun aRunningTitleCountRequestsNoProfileAfterASwitch() {
+        val gate = CountDownLatch(1)
+        val rows = showTitleFolderOverAnUnnamedChat(gate)
+        composeRule.runOnIdle { appState.replaceActiveAccountForTest(OTHER) }
+        composeRule.waitForIdle()
+        gate.countDown()
+        awaitOnScreen { rows.workerReads.get() >= rows.size }
+        Thread.sleep(SETTLE_MILLIS)
+        composeRule.waitForIdle()
+        assertEquals("a refresh was started", false, profileRefreshStarted(STRANGER))
+    }
+
+    /** Without a switch, the names a title count misses are requested once it ends. */
+    @Test
+    fun aTitleCountRequestsMissingNamesForItsActiveAccount() {
+        showTitleFolderOverAnUnnamedChat(CountDownLatch(0))
+        awaitOnScreen { profileRefreshStarted(STRANGER) }
+    }
+
+    /** Shows the chips of a title folder over rows past the first page, the last one a direct chat without a name. */
+    private fun showTitleFolderOverAnUnnamedChat(gate: CountDownLatch): MainWalkList {
+        val store = appState.chatFolderPreferences
+        store.foldersFor(ACCOUNT)
+        store.commitFolderDraft(ACCOUNT, null, "Title", "", emptySet(), ChatFolderRule(keyword = "zz"))
+        controller.boundAccountRef = ACCOUNT
+        val unnamed =
+            ChatListItem(
+                group = UiOtherFixtures.groupRecord("dm", "nostr-dm").copy(name = ""),
+                latest = null,
+                otherMemberAccount = STRANGER,
+                memberCount = 2,
+                memberSnapshot = null,
+                projection = UiOtherFixtures.chatListRow("dm", ""),
+            )
+        val rows = MainWalkList(moreThanAPage() + unnamed, gate)
+        controller.items = rows
+        composeRule.setContent { chipModels() }
+        awaitOnScreen { rows.workerWalks.get() > 0 }
+        return rows
+    }
+
+    /** Whether a profile refresh of [accountIdHex] was started, from the gate every refresh passes. */
+    private fun profileRefreshStarted(accountIdHex: String): Boolean {
+        val read = { owner: Any, name: String ->
+            val field = owner.javaClass.getDeclaredField(name)
+            field.apply { isAccessible = true }.get(owner)
+        }
+        val gate = checkNotNull(read(appState.profiles, "profileRefreshGate"))
+        val running = read(gate, "inFlight") as Set<*>
+        val cooling = read(gate, "retryAfterMillis") as Map<*, *>
+        return synchronized(gate) { accountIdHex in running || accountIdHex in cooling }
     }
 
     /** While a new round runs, Settings and the chips keep the counts of the previous one. */
@@ -348,15 +479,17 @@ private fun WhiteNoiseAppState.replaceRuntimeForTest() {
 
 /**
  * Rows that count each walk by thread, and hold a worker's walk until [workerGate] opens. Compared by identity, so
- * state writes do not walk them.
+ * state writes do not walk them, unless they are [equalByRows] as the app's own lists are.
  */
 private class MainWalkList(
     private val rows: List<ChatListItem>,
     private val workerGate: CountDownLatch? = null,
+    private val equalByRows: Boolean = false,
 ) : AbstractList<ChatListItem>() {
     val mainWalks = AtomicInteger()
     val mainReadsPastAPage = AtomicInteger()
     val workerWalks = AtomicInteger()
+    val workerReads = AtomicInteger()
     override val size: Int get() = rows.size
 
     /** Reads one row, counting the start of a walk. */
@@ -366,16 +499,17 @@ private class MainWalkList(
             if (index >= PAGE) mainReadsPastAPage.incrementAndGet()
         } else {
             if (index == 0) workerWalks.incrementAndGet()
+            workerReads.incrementAndGet()
             check(workerGate?.await(GATE_SECONDS, TimeUnit.SECONDS) ?: true) { "the gate never opened" }
         }
         return rows[index]
     }
 
-    /** Identity only. */
-    override fun equals(other: Any?): Boolean = this === other
+    /** Identity, or every row in turn. */
+    override fun equals(other: Any?): Boolean = this === other || equalByRows && super.equals(other)
 
-    /** Identity only. */
-    override fun hashCode(): Int = System.identityHashCode(this)
+    /** Never walks the rows. */
+    override fun hashCode(): Int = if (equalByRows) size else System.identityHashCode(this)
 
     private companion object {
         const val GATE_SECONDS = 30L

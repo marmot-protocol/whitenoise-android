@@ -408,7 +408,7 @@ class MainThreadConfinementCoverageTest {
         val offMain = update.indexOf("withContext(dispatcher)")
         assertTrue("a round must leave the caller's thread", offMain >= 0)
         assertTrue("folders must be evaluated inside that switch", update.indexOf("input.count(") > offMain)
-        val firstPage = store.functionSection("firstPageCounts")
+        val firstPage = store.functionSection("firstPageCount")
         val bound = firstPage.indexOf("input.rows.firstPage(FIRST_PAGE_ROWS)")
         assertTrue("the caller's thread may only count a bounded page", bound >= 0)
         assertTrue("the bound comes before the count", firstPage.indexOf(".count(displayTitle)") > bound)

@@ -14,7 +14,7 @@ internal data class LoadedFolderCount(
     val lowerBound: Boolean = false,
     /** A people rule still waits for the members of a loaded chat. */
     val pending: Boolean = false,
-    /** Only the first page of the loaded chats is counted yet, so no chats here does not prove the folder empty. */
+    /** Only the first page of the folder's loaded chats is counted yet, and it may hold others. */
     val firstPageOnly: Boolean = false,
 )
 
@@ -33,8 +33,10 @@ internal class LoadedFolderRows(
     /** Whether the rules match other rows than the ones counted. */
     val filtered: Boolean get() = active !== countedActive || archived !== countedArchived
 
-    /** Whether there is any chat to match or to count. */
-    val hasRows: Boolean get() = listOf(active, archived, countedActive, countedArchived).any { it.isNotEmpty() }
+    /** Whether chats were added to match or to count since the [earlier] rows. */
+    fun grewSince(earlier: LoadedFolderRows): Boolean =
+        active.size + archived.size > earlier.active.size + earlier.archived.size ||
+            countedActive.size + countedArchived.size > earlier.countedActive.size + earlier.countedArchived.size
 
     // Computed once per rows by the thread that counts them, however many folders ask.
     private val everyRow by lazy { allLoadedFolderChats(active, archived) }
@@ -66,6 +68,16 @@ internal class LoadedFolderRows(
         val counted = if (filtered) firstPageOf(countedActive, countedArchived, limit) else matched
         return LoadedFolderRows(matched.first, matched.second, accountIdHex, counted.first, counted.second)
     }
+
+    /** Whether [rule] reads the same rows from [page], which [firstPage] cut from these, as from all of them. */
+    fun sameSource(
+        page: LoadedFolderRows,
+        rule: ChatFolderRule?,
+    ): Boolean =
+        page === this ||
+            rule?.smartFilter == null &&
+            page.source(rule).size == source(rule).size &&
+            page.countedSource(rule).size == countedSource(rule).size
 
     /** At most [limit] chats of both lists together, the first ones of each. */
     private fun firstPageOf(

@@ -64,10 +64,8 @@ internal fun rememberChatFolderChipModels(
     val activeItems = controller.items
     val archivedItems = controller.archivedItems
     val accountIdHex = appState.activeAccount?.accountIdHex
-    val rows =
-        remember(matched.active, matched.archived, accountIdHex, activeItems, archivedItems) {
-            LoadedFolderRows(matched.active, matched.archived, accountIdHex, activeItems, archivedItems)
-        }
+    // Not remembered by the lists: comparing two of them would walk their rows here.
+    val rows = LoadedFolderRows(matched.active, matched.archived, accountIdHex, activeItems, archivedItems)
     val counts =
         rememberChatFolderCounts(
             appState,
