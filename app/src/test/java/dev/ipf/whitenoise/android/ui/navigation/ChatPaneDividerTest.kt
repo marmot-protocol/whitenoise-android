@@ -3,6 +3,10 @@ package dev.ipf.whitenoise.android.ui.navigation
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,8 +37,10 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
@@ -71,6 +77,7 @@ class ChatPaneDividerTest {
     private val listCompositions = mutableListOf<Any>()
     private val conversationCompositions = mutableListOf<Any>()
     private val backs = mutableListOf<String>()
+    private val rowTouches = mutableListOf<String>()
     private lateinit var view: View
 
     /** Each pane follows the finger pixel by pixel while it is held, before anything is chosen. */
@@ -142,6 +149,28 @@ class ChatPaneDividerTest {
             up()
         }
         assertAtRest(ChatPaneStop.ConversationOnly)
+    }
+
+    /** The handle takes only drags. A tap or long press on it belongs to the row or button of the pane under it. */
+    @Test fun tapsOnTheHandleReachThePaneUnderIt() {
+        mount()
+        composeRule.runOnIdle { stops.chosen = ChatPaneStop.ConversationOnly }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(CHAT_PANE_HANDLE_TAG).performTouchInput { click() }
+        composeRule.onNodeWithTag(CHAT_PANE_HANDLE_TAG).performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        assertEquals(listOf("tap", "hold"), rowTouches)
+        assertAtRest(ChatPaneStop.ConversationOnly)
+    }
+
+    /** A drag on the handle is not also a swipe on the row under it, so it cannot start a reply. */
+    @Test fun aDragOnTheHandleDoesNotSwipeThePaneUnderIt() {
+        mount()
+        composeRule.runOnIdle { stops.chosen = ChatPaneStop.ConversationOnly }
+        composeRule.waitForIdle()
+        dragHandle(release = true, 460f)
+        assertAtRest(ChatPaneStop.Both)
+        assertEquals(emptyList<String>(), rowTouches)
     }
 
     /** TalkBack gets one action for each other stop, named by what it leaves on screen, and each one works. */
@@ -286,10 +315,17 @@ class ChatPaneDividerTest {
         Column(Modifier.fillMaxSize().testTag(CONVERSATION_TAG)) {
             BasicTextField(text, { text = it }, Modifier.testTag(FIELD_TAG))
             LazyColumn(Modifier.testTag(ROWS_TAG), rememberLazyListState()) {
-                items(List(ROW_COUNT) { it }) { Text("row $it", Modifier.size(300.dp, 60.dp).testTag("row-$it")) }
+                items(List(ROW_COUNT) { it }) { Text("row $it", rowTouch().size(300.dp, 60.dp).testTag("row-$it")) }
             }
         }
     }
+
+    /** Records taps, holds and sideways swipes on a row, the touches a message takes. */
+    @Composable
+    private fun rowTouch(): Modifier =
+        Modifier
+            .draggable(rememberDraggableState { rowTouches += "swipe" }, Orientation.Horizontal)
+            .combinedClickable(onLongClick = { rowTouches += "hold" }) { rowTouches += "tap" }
 
     /** Takes the handle and moves it by [distance] pixels past the touch slop, then lets go when [release] is set. */
     private fun dragHandle(

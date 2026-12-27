@@ -4,9 +4,6 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import android.view.PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW
 import androidx.annotation.StringRes
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -21,7 +18,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,7 +27,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 
@@ -57,6 +52,7 @@ internal fun ChatPaneHandleMark(interactions: MutableInteractionSource) {
 /**
  * The part of the divider a finger can take. Dragging moves the divider in [motion] and letting go chooses the
  * nearest stop in [stops]. The area is excluded from system gestures, so at a screen edge it is not taken for Back.
+ * It lies over a pane and takes only drags, a tap or a hold goes to the button, message or row under it.
  * TalkBack gets one action for each other stop, named by what the window will then show.
  */
 @Composable
@@ -69,7 +65,6 @@ internal fun ChatPaneHandleTouchArea(
     val offered by rememberUpdatedState(panes.offered)
     val description = stringResource(R.string.chat_pane_handle)
     val resources = LocalResources.current
-    val dragState = rememberDraggableState { motion.dragBy(it, offered) }
     // A fold or a resize can remove the handle under a finger, which then never reports its release.
     DisposableEffect(motion, stops) {
         onDispose {
@@ -83,16 +78,14 @@ internal fun ChatPaneHandleTouchArea(
             .testTag(CHAT_PANE_HANDLE_TAG)
             .systemGestureExclusion()
             .pointerHoverIcon(PointerIcon(TYPE_HORIZONTAL_DOUBLE_ARROW))
-            .draggable(
-                state = dragState,
-                orientation = Orientation.Horizontal,
-                interactionSource = interactions,
-                reverseDirection = LocalLayoutDirection.current == LayoutDirection.Rtl,
-                onDragStarted = {
+            .chatPaneHandleDrag(
+                interactions = interactions,
+                onStart = {
                     motion.beginDrag()
                     stops.dragging = true
                 },
-                onDragStopped = {
+                onMove = { motion.dragBy(it, offered) },
+                onEnd = {
                     motion.endDrag(offered)?.let { stops.chosen = it }
                     stops.dragging = false
                 },
