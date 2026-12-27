@@ -33,7 +33,7 @@ internal fun unlinkSharedMediaChecked(
     revokeSharedPlaintextGrant(context, file, MediaCacheDirs.SHARED) { area, failure ->
         if (area == WIPE_PREFERENCES) persistenceFailure = failure
     }
-    if (!file.delete() && file.exists()) throw IOException("could not unlink staged attachment")
+    if (!AttachmentPlaintextCache.unlinkRetired(file)) throw IOException("could not unlink staged attachment")
     persistenceFailure?.let { throw IOException("could not persist staged grant cleanup", it) }
 }
 

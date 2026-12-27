@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Ocultar</string>
+    <string name="relay_health_dismiss_named">Ocultar: %1$s</string>
     <string name="explanation_relays_health_dismiss">Oculta este aviso por enquanto. Ele volta sozinho se piorar ou se os relays dele mudarem.</string>
     <string name="explanation_relays_health_show_dismissed">Mostra de novo os avisos de relays que você ocultou.</string>
     <string name="relay_check_history">Verificações recentes</string>
@@ -21,6 +22,11 @@
     <plurals name="relay_health_show_dismissed">
         <item quantity="one">Mostrar %1$d aviso oculto</item>
         <item quantity="other">Mostrar %1$d avisos ocultos</item>
+    </plurals>
+    <string name="relay_health_fewer_warnings">Mostrar menos avisos</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">Mostrar mais %1$d aviso</item>
+        <item quantity="other">Mostrar mais %1$d avisos</item>
     </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d verificação com falha desde %2$s</item>

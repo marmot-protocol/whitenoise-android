@@ -441,10 +441,10 @@ class SettingsPerformanceHotPathCoverageTest {
         val chatFoldersSource =
             appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFoldersScreen.kt")
         val chatFolderCountsSource =
-            appModuleSource("src/main/java/dev/ipf/whitenoise/android/ui/settings/ChatFolderCounts.kt")
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/LoadedFolderCount.kt")
         assertTrue(
-            "ChatFolderCounts must use precomputed mutedIds set",
-            "groupIdHex in mutedIds" in chatFolderCountsSource,
+            "folder counts must use the precomputed mutedIds set",
+            "groupIdHex in rows.mutedIds" in chatFolderCountsSource,
         )
         assertFalse(
             "ChatFoldersScreen must not linearly scan source.any for muted chats",

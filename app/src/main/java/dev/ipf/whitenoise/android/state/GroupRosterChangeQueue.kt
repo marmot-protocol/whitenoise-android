@@ -13,12 +13,27 @@ internal data class GroupRosterQueueOwner(
     val accountRef: String,
     val groupIdHex: String,
     val memberChanges: Long,
-)
+) {
+    // A visit owns the feedback, never the queue. Keep this out of the data class equality and hash.
+    var feedbackVisit: Long? = null
+        private set
 
+    /** Capture the presenting account visit on a fresh owner before submitting its change. */
+    fun forVisit(visit: Long): GroupRosterQueueOwner = apply { feedbackVisit = visit }
+}
+
+/**
+ * One result per queued change. [stillSending] says for each whether MDK keeps it unconfirmed, so it has not failed. A
+ * change that was never handed to MDK is not one of those, also when it was batched with one that was.
+ */
 internal data class GroupRosterChangeResult(
     val confirmed: List<Boolean>,
     val authorityUncertain: Boolean = false,
-)
+    val stillSending: List<Boolean> = confirmed.map { false },
+) {
+    /** Whether any of these changes is neither done nor still being sent. */
+    val failed: Boolean get() = confirmed.zip(stillSending).any { (done, sending) -> !done && !sending }
+}
 
 /** A running turn may still shed local invite targets until its first handoff. */
 internal class GroupRosterChangeTurn(
@@ -40,6 +55,7 @@ internal class GroupRosterChangeQueue {
     private class Ticket(
         mutation: OptimisticGroupRosterMutation,
         val waited: Boolean,
+        val onStillSending: () -> Unit,
     ) {
         var mutation by mutableStateOf(mutation)
         var inviteHandedOff by mutableStateOf(false)
@@ -69,16 +85,20 @@ internal class GroupRosterChangeQueue {
         return pendingCount < MAX_PENDING_ROSTER_CHANGES
     }
 
-    /** Publishes locally before invoking [onAdmitted]. The executor returns one outcome for every confirmed action. */
+    /**
+     * Publishes locally before invoking [onAdmitted]. The executor returns one outcome for every confirmed action, and
+     * [onStillSending] runs before this one returns when MDK keeps this very change, also one sent by an earlier entry.
+     */
     suspend fun submit(
         owner: GroupRosterQueueOwner,
         mutation: OptimisticGroupRosterMutation,
         onAdmitted: () -> Unit = {},
+        onStillSending: () -> Unit = {},
         execute: suspend (GroupRosterChangeTurn, refreshAuthority: Boolean) -> GroupRosterChangeResult,
     ): Boolean {
         if (!canAdmit(owner)) return false
         val lane = lanes.getOrPut(owner, ::Lane)
-        val ticket = Ticket(mutation, waited = lane.tickets.isNotEmpty())
+        val ticket = Ticket(mutation, waited = lane.tickets.isNotEmpty(), onStillSending)
         lane.tickets += ticket
         try {
             onAdmitted()
@@ -105,8 +125,8 @@ internal class GroupRosterChangeQueue {
                 val result = execute(turn, ticket.waited || lane.authorityUncertain)
                 check(result.confirmed.size == batch.size)
                 lane.authorityUncertain = result.authorityUncertain
-                batch.zip(result.confirmed).forEach { (item, confirmed) ->
-                    if (item.result == null) settle(lane, item, confirmed)
+                batch.forEachIndexed { index, item ->
+                    if (item.result == null) settle(lane, item, result.confirmed[index], result.stillSending[index])
                 }
             } finally {
                 val unconfirmed = batch.filter { it.result == null }
@@ -178,12 +198,14 @@ internal class GroupRosterChangeQueue {
         }
     }
 
-    /** Publishes the result, drops its optimistic ticket and wakes its original waiting caller. */
+    /** Publishes the result, drops its optimistic ticket and wakes its waiting caller, told first of a kept change. */
     private fun settle(
         lane: Lane,
         ticket: Ticket,
         outcome: Boolean,
+        stillSending: Boolean = false,
     ) {
+        if (stillSending) ticket.onStillSending()
         ticket.result = outcome
         lane.tickets.remove(ticket)
         ticket.turn.complete(Unit)

@@ -24,7 +24,7 @@ internal suspend fun NotificationDeliveryController.reconcileUnavailableNativePu
             bindings =
                 NativePushFallbackBindings(
                     ownerIsCurrent = { owner ->
-                        localNotificationPermissionGranted &&
+                        localNotificationsShown &&
                             localNotificationPresenter.canPostNotifications() &&
                             ownsNativePushFallback(owner)
                     },

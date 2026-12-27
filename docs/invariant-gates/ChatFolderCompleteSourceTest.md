@@ -8,4 +8,4 @@ A folder MarmotKit cannot query natively (people, participants, an advanced titl
 
 ## Owning primitive or boundary
 
-`state/ChatFolderCompleteSource.kt` `folderNeedsCompleteChatList`, `heldRowsPartial` and `heldRowsMayMissChats`, and `ChatFolderLiveSource.countDemand`, read by `ui/navigation/MainShellFolderEffects.kt`, `ui/chats/ChatsScreen.kt`, `ui/chats/ChatFolderChipModel.kt` and `ui/settings/ChatFolderCounts.kt`
+`state/ChatFolderCompleteSource.kt` `folderNeedsCompleteChatList`, `heldRowsPartial` and `heldRowsMayMissChats`, and `ChatFolderLiveSource.countDemand`, read by `ui/navigation/MainShellFolderEffects.kt`, `ui/chats/ChatsScreen.kt`, `ui/chats/ChatFolderChipModel.kt`, `ui/chats/ChatFolderCountReader.kt` and `ui/settings/ChatFolderCounts.kt`

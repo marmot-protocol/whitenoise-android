@@ -633,6 +633,7 @@ dev/ipf/whitenoise/android/share/ForeignContentSourceTest	0.1
 dev/ipf/whitenoise/android/share/ImportedShareDocumentBoundaryTest	0.5
 dev/ipf/whitenoise/android/share/ImportedShareShelfBehaviorTest	2.4
 dev/ipf/whitenoise/android/share/OutboundShareTest	0.1
+dev/ipf/whitenoise/android/share/OwnAttachmentSelfShareCoverageTest	0.4
 dev/ipf/whitenoise/android/share/PendingShareRequestStoreTest	0.2
 dev/ipf/whitenoise/android/share/PrivateShareStorageCommitTest	0.1
 dev/ipf/whitenoise/android/share/QrShareCardTest	3.6

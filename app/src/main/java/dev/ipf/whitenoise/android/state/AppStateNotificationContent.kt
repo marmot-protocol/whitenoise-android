@@ -877,14 +877,14 @@ internal suspend fun WhiteNoiseAppState.runMutedChatReceiptLoop(
  * follow-up after its latest request so a card not yet listed by the platform is also corrected. An in-flight
  * native read finishes before a dirty worker reads again. Failures are logged without cancelling the loop.
  */
-private fun WhiteNoiseAppState.handleNotificationContentEvent(
+internal fun WhiteNoiseAppState.handleNotificationContentEvent(
     event: MarmotEventFfi,
     readReconciliations: NotificationReadReconciliationCoordinator,
     scope: CoroutineScope,
 ) {
     removedNotificationMessages(event).forEach { message ->
         recordNotificationContentRemoval(message)
-        scope.launch {
+        mutationsScope.launchDeletedMessageCleanup {
             removeDeletedMessageMedia(message.accountRef, message.groupIdHex, message.messageIdHex)
         }
         scope.launch {

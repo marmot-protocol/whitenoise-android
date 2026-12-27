@@ -125,7 +125,7 @@ internal fun keyPackageFailureSnapshot(): OnboardingSnapshotFfi =
     )
 
 /**
- * The reported user after the inbox change: earlier steps passed, Read and write relays with the 503 relay recorded,
+ * The reported user after the inbox change: earlier steps passed, Profile relays with the 503 relay recorded,
  * and the device notice carries the same relay.
  */
 internal fun passedWithWarningsSnapshot(): OnboardingSnapshotFfi =

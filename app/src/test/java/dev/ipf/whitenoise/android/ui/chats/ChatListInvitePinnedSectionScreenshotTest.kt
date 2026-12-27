@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -17,6 +18,7 @@ import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -121,8 +123,35 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
     @Config(qualifiers = "en-w360dp-h320dp-mdpi")
     fun privateKeyReminderLeavesRoomForChatsInAShortWindow() {
         var saveRequests = 0
+        val context = ApplicationProvider.getApplicationContext<Context>()
         mount(dark = false, amoled = false, rtl = true, fontScale = 2f, recordSignUp = true) { saveRequests++ }
         rule.onNodeWithTag("chat.row.$PIN_0").assertIsDisplayed()
+        rule
+            .onNodeWithText(context.getString(R.string.private_key_reminder_save))
+            .performScrollTo()
+            .assertIsDisplayed()
+        rule.onNodeWithTag(PRIVATE_KEY_REMINDER_SAVE_TAG).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(1, saveRequests) }
+        rule.onNodeWithTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG).performScrollTo().performClick()
+        rule.onNodeWithTag(PRIVATE_KEY_REMINDER_TAG).assertDoesNotExist()
+    }
+
+    /** At 1.0x text in a short window, the full explanation, both actions, and chats remain reachable. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h320dp-mdpi")
+    fun privateKeyReminderAtNormalTextStaysUnclippedInAShortWindow() {
+        var saveRequests = 0
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        mount(dark = false, amoled = false, rtl = false, fontScale = 1f, recordSignUp = true) { saveRequests++ }
+        rule.onNodeWithTag("chat.row.$PIN_0").assertIsDisplayed()
+        rule
+            .onNodeWithText(context.getString(R.string.private_key_reminder_body))
+            .performScrollTo()
+            .assertIsDisplayed()
+        rule
+            .onNodeWithText(context.getString(R.string.private_key_reminder_save))
+            .performScrollTo()
+            .assertIsDisplayed()
         rule.onNodeWithTag(PRIVATE_KEY_REMINDER_SAVE_TAG).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, saveRequests) }
         rule.onNodeWithTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG).performScrollTo().performClick()

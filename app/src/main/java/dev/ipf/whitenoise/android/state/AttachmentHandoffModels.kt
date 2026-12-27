@@ -21,9 +21,10 @@ internal const val MAX_COORDINATOR_REMOVAL_FENCES = 512
 internal const val MAX_COORDINATOR_REBINDS = 256
 private const val VCARD_HANDOFF_MIME = "text/vcard"
 
-/** Mutable tracking record for one active handoff handle in [AttachmentHandoffCoordinator]. */
+/** Mutable tracking record for one active handoff handle, opened when [removalGeneration] was the latest removal. */
 internal data class TrackedHandoff(
     var entry: RegisteredAttachmentHandoff,
+    val removalGeneration: Long,
     var dispatched: Boolean = false,
     var dispatchSeq: Long = 0L,
 )
@@ -227,6 +228,15 @@ internal fun resolveHandoffServedMime(
             verification.openClass == AttachmentOpenClassFfi.DOCUMENT
     return if (vcardAllowed) VCARD_HANDOFF_MIME else verification.exportMime
 }
+
+/** True when this handoff belongs to [accountRef] and matches a removed/expired target set. */
+internal fun RegisteredAttachmentHandoff.isRemovedFrom(
+    accountRef: String,
+    removedIds: Set<String>,
+    removedHashes: Set<String>,
+): Boolean =
+    this.accountRef == accountRef &&
+        matchesRemovedHandoffTarget(messageIdHex, sourceMessageIdHex, ciphertextSha256, removedIds, removedHashes)
 
 /** True when any recorded message ID or ciphertext hash matches a removed/expired target set. */
 internal fun matchesRemovedHandoffTarget(

@@ -57,8 +57,10 @@ internal fun MainShellStateHolder.profileOpenGroupAction(
                     existingDirectChat = !justCreated && item.isDm(),
                 ),
             )
-        surfaceState.revealForProfileOpen(this@profileOpenGroupAction, target, focusMessageId)
+        val returnsToDetails = surfaceState.revealForProfileOpen(this@profileOpenGroupAction, target, focusMessageId)
         dispatchShellNav(ShellNavEvent.OpenConversation(target))
+        // Only now, since bringing back a hidden chat forgets the return an earlier jump left pending.
+        if (returnsToDetails) surfaceState.returnToGroupDetailsOnBack.value = true
         clearPresentedProfile()
     }
 
@@ -87,13 +89,14 @@ internal fun profileConversationReveal(
 }
 
 /**
- * Reveals an already-selected transcript before its profile open can retain detail sub-screens.
+ * Reveals an already-selected transcript before its profile open can retain detail sub-screens. Returns whether Back
+ * then goes to the details it covered.
  */
 private fun ConversationSurfaceState.revealForProfileOpen(
     holder: MainShellStateHolder,
     target: ShellRoute.Conversation,
     focusMessageId: String?,
-) {
+): Boolean {
     val decision =
         profileConversationReveal(
             current = conversationRoot(holder.shellNavigator.stack),
@@ -101,14 +104,58 @@ private fun ConversationSurfaceState.revealForProfileOpen(
             detailsOpen = showDetails.value,
             focusMessageId = focusMessageId,
         )
-    if (!decision.revealTranscript) return
+    if (!decision.revealTranscript) return false
     revealTranscript(holder)
-    returnToGroupDetailsOnBack.value = decision.returnToGroupDetails
+    returnToGroupDetailsOnBack.value = false
+    return decision.returnToGroupDetails
+}
+
+/**
+ * Shows the transcript when [event] asks for the chat that is already open but hidden, or jumps to a message in it. The
+ * chat itself was asked for, not the details it was left on. A visible chat asked for without a message stays as it is.
+ */
+internal fun MainShellStateHolder.revealRequestedTranscript(event: ShellNavEvent) {
+    val target = event.requestedConversation ?: return
+    val open = conversationRoot(shellNavigator.stack)
+    if (open?.isSameChat(target.accountRef, target.groupIdHex) != true) return
+    val hidden = paneStops.conversationHidden
+    // The support chat passes the open context on, so only another one asks for a message.
+    val jumpsToMessage =
+        event is ShellNavEvent.JumpToConversation && target.open.focusMessageId != null && target.open != open.open
+    when {
+        // The event itself replaces every screen above the chat, so the route changes once.
+        event is ShellNavEvent.CommitNotificationRoute -> if (hidden) paneStops.openSurface?.closeSettings()
+        hidden || jumpsToMessage -> revealOpenTranscript()
+    }
+    if (hidden) forgetDetailsReturn()
+}
+
+/** Brings the open chat back on its transcript when the list hides it. Beside the list the chat stays as it is. */
+internal fun MainShellStateHolder.revealHiddenConversation() {
+    if (!paneStops.conversationHidden) return
+    revealOpenTranscript()
+    forgetDetailsReturn()
+    paneStops.revealConversation()
+}
+
+/** Back from a chat that was asked for anew leaves it, instead of the details an earlier jump came from. */
+private fun MainShellStateHolder.forgetDetailsReturn() {
+    paneStops.openSurface?.returnToGroupDetailsOnBack?.value = false
+}
+
+/** Shows the open chat's transcript in place of whatever covers it. */
+internal fun MainShellStateHolder.revealOpenTranscript() {
+    paneStops.openSurface?.revealTranscript(this)
 }
 
 /** Shows the open chat's transcript in place of its details, composer settings and chat-details sub-screens. */
 internal fun ConversationSurfaceState.revealTranscript(holder: MainShellStateHolder) {
+    closeSettings()
+    holder.dispatchShellNav(ShellNavEvent.CloseChatDetailsScreens)
+}
+
+/** Closes the chat's details and composer settings, which cover its transcript without being routes. */
+private fun ConversationSurfaceState.closeSettings() {
     showDetails.value = false
     showComposerSettings.value = false
-    holder.dispatchShellNav(ShellNavEvent.CloseChatDetailsScreens)
 }

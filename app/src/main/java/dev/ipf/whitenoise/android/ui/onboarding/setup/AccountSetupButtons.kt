@@ -50,6 +50,20 @@ internal fun AccountSetupState.decisionButtons(): List<Pair<OnboardingActionFfi,
     }
 }
 
+/** Whether expanded Details currently exposes any non-pinned native action or relay reset. */
+internal val AccountSetupState.hasAlternativeActions: Boolean
+    get() {
+        if (hidesAlternativeActions) return false
+        val step = currentStep ?: return false
+        val offered =
+            orderedRelayActions(step.actions).filterNot {
+                it == OnboardingActionFfi.RETRY && routineDeviceNotice
+            }
+        val plan = actionPlan(offered)
+        val visible = listOfNotNull(plan.primary, plan.secondary).distinct()
+        return offered.any { it !in visible } || offersRelayReset
+    }
+
 /** Other native grants remain reachable under the shared Details disclosure. */
 @Composable
 internal fun SetupAlternativeActions(
@@ -66,10 +80,10 @@ internal fun SetupAlternativeActions(
             val plan = state.actionPlan(offered)
             val visible = listOfNotNull(plan.primary, plan.secondary).distinct()
             val alternatives = offered.filterNot { it in visible }
-            if (alternatives.isNotEmpty() || state.offersRelayReset()) {
+            if (alternatives.isNotEmpty() || state.offersRelayReset) {
                 Text(stringResource(R.string.setup_other_options), style = MaterialTheme.typography.titleSmall)
                 alternatives.forEach { action -> SetupOfferedAction(state, action, false, onAction, onEdit) }
-                if (state.offersRelayReset()) SetupResetRelayAction(state, onAction)
+                if (state.offersRelayReset) SetupResetRelayAction(state, onAction)
             }
         }
     }
@@ -215,11 +229,14 @@ private fun AccountSetupState.orderedRelayActions(actions: List<OnboardingAction
 }
 
 /** Reset is visible only among expanded native repair choices, before a proposal exists. */
-private fun AccountSetupState.offersRelayReset(): Boolean {
-    if (snapshot?.proposal != null) return false
-    val step = currentStep
-    return step != null && step.step in relaySetupSteps && OnboardingActionFfi.USE_RECOMMENDED_RELAYS in step.actions
-}
+private val AccountSetupState.offersRelayReset: Boolean
+    get() {
+        if (snapshot?.proposal != null) return false
+        val step = currentStep
+        return step != null &&
+            step.step in relaySetupSteps &&
+            OnboardingActionFfi.USE_RECOMMENDED_RELAYS in step.actions
+    }
 
 /** Icons describe the offered operation; a decision to skip or continue never displays a success check. */
 private fun setupActionIcon(action: OnboardingActionFfi): Int =

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Keskusteluluettelon ja keskustelun välinen jakaja</string>
+    <string name="chat_pane_show_list">Näytä vain keskusteluluettelo</string>
+    <string name="chat_pane_show_both">Näytä keskusteluluettelo ja keskustelu</string>
+    <string name="chat_pane_show_chat">Näytä vain keskustelu</string>
+</resources>

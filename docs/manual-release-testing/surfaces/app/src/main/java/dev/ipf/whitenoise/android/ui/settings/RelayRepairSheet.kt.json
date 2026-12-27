@@ -62,9 +62,9 @@
         ]
       },
       {
-        "surface": "string:nip_65",
+        "surface": "string:profile",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayRepairSheet.kt",
-        "anchor": "R.string.nip_65",
+        "anchor": "R.string.profile",
         "test_ids": [
           "SET-130"
         ]

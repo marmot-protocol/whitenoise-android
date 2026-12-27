@@ -15,38 +15,35 @@ import kotlinx.coroutines.withContext
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Applies the transport, chosen with [pushAvailable], and enables rendering only for an explicit selection. */
+/**
+ * Applies the transport, chosen with [pushAvailable], enabling rendering and permission-refusal notices only for an
+ * explicit selection. [checkSwitchNow] reads Android's app notification switch afresh before changing transports, and
+ * [onAdmitted] runs under the delivery-mode lock only after availability and ownership checks succeed (#6381).
+ */
+@Suppress("LongParameterList")
 internal suspend fun NotificationDeliveryController.applyMode(
     mode: NotificationDeliveryMode,
     enableRendering: Boolean,
     pushAvailable: Boolean = true,
+    checkSwitchNow: Boolean = enableRendering,
+    onAdmitted: (() -> Boolean)? = null,
 ): Boolean {
     val intentGeneration = beginDeliveryModeTransaction()
     if (mode == NotificationDeliveryMode.Local) nativePushFallback.invalidateAll()
     notificationDeliveryModeBusy = true
     return try {
         notificationDeliveryModeMutex.withLock {
-            if (!notificationDeliveryModeIntent.isCurrent(intentGeneration)) return@withLock false
             refreshLocalNotificationPermission()
-            if (!localNotificationPermissionGranted) {
-                host.present(R.string.toast_notification_permission_needed)
+            val canRun = modeCanRun(mode, explicit = checkSwitchNow)
+            if (!notificationDeliveryModeIntent.isCurrent(intentGeneration)) return@withLock false
+            if (!canRun) {
+                if (enableRendering) host.present(R.string.toast_notification_permission_needed)
                 return@withLock false
             }
             val owner = captureNotificationDeliveryModeOwner(intentGeneration) ?: return@withLock false
+            if (onAdmitted != null && !onAdmitted()) return@withLock false
             if (enableRendering && !ensureNotificationRenderingEnabled(owner)) return@withLock false
-            when (mode) {
-                NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner, explicit = true)
-                NotificationDeliveryMode.Local -> {
-                    if (enableRendering) {
-                        forgetReplacedPush()
-                    } else {
-                        rememberPushBeforeFallback(owner.runtime, owner.accountRefs, pushAvailable) {
-                            ownsNotificationDeliveryMode(owner)
-                        }
-                    }
-                    selectPersistentDelivery(owner)
-                }
-            }
+            applySelectedDeliveryTransport(owner, mode, enableRendering, pushAvailable)
         }
     } finally {
         try {
@@ -256,11 +253,15 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
  * demand, since the off write at the end of the cutover may never run.
  */
 @Suppress("MaxLineLength")
-internal suspend fun NotificationDeliveryController.selectPersistentDelivery(owner: NotificationDeliveryModeOwner): Boolean {
+internal suspend fun NotificationDeliveryController.selectPersistentDelivery(
+    owner: NotificationDeliveryModeOwner,
+    onConfirmed: (() -> Unit)? = null,
+): Boolean {
     val nativeDisableCommitted = AtomicBoolean(false)
     // runCatching also holds a cancellation, so the settle runs before getOrThrow rethrows it.
-    val selected = runCatching { selectPersistentTransport(owner, nativeDisableCommitted) }
+    val selected = runCatching { selectPersistentTransport(owner, nativeDisableCommitted, onConfirmed) }
     if (selected.getOrNull() != true && nativeDisableCommitted.get()) {
+        if (ownsNotificationDeliveryMode(owner)) onConfirmed?.invoke()
         withContext(NonCancellable) { settleFcmAutoInitAfterFailedSelection() }
     }
     return selected.getOrThrow()
@@ -271,6 +272,7 @@ internal suspend fun NotificationDeliveryController.selectPersistentDelivery(own
 private suspend fun NotificationDeliveryController.selectPersistentTransport(
     owner: NotificationDeliveryModeOwner,
     nativeDisableCommitted: AtomicBoolean,
+    onConfirmed: (() -> Unit)?,
 ): Boolean {
     val previousPersistent = backgroundConnectionEnabled
     return try {
@@ -279,7 +281,10 @@ private suspend fun NotificationDeliveryController.selectPersistentTransport(
                 restorePersistentPreference(owner, previousPersistent)
                 return false
             }
-        val disabled = disableNativePushForPersistentDelivery(owner, fallbackOwner, nativeDisableCommitted)
+        if (previousPersistent) onConfirmed?.invoke()
+        val disabled =
+            disableNativePushForPersistentDelivery(owner, fallbackOwner, nativeDisableCommitted, onConfirmed)
+        if (ownsNotificationDeliveryMode(owner)) onConfirmed?.invoke()
         if (!disabled && ownsNotificationDeliveryMode(owner)) {
             // Persistent delivery remains established when a per-account mutation fails; the
             // unresolved account can be retried without creating a no-transport window.
@@ -298,7 +303,10 @@ private suspend fun NotificationDeliveryController.selectPersistentTransport(
     }
 }
 
-/** Returns the exact acknowledged service owner or leaves both transports unchanged on rejection. */
+/**
+ * Returns the exact acknowledged service owner or leaves both transports unchanged on rejection. A switch-off read
+ * that lands meanwhile also rejects it, so a pause that ran first is never undone (#6381).
+ */
 @Suppress("MaxLineLength")
 internal suspend fun NotificationDeliveryController.establishPersistentMode(modeOwner: NotificationDeliveryModeOwner): NativePushFallbackOwner? {
     val owner = captureNativePushFallbackOwner() ?: return null
@@ -306,7 +314,7 @@ internal suspend fun NotificationDeliveryController.establishPersistentMode(mode
         nativePushFallback.establishPersistentDelivery(
             owner = owner,
             ownerIsCurrent = {
-                ownsNotificationDeliveryMode(modeOwner) && ownsNativePushFallback(owner)
+                localNotificationsShown && ownsNotificationDeliveryMode(modeOwner) && ownsNativePushFallback(owner)
             },
             publishEnabled = {
                 if (ownsNotificationDeliveryMode(modeOwner) && ownsNativePushFallback(owner)) {
@@ -333,6 +341,7 @@ private suspend fun NotificationDeliveryController.disableNativePushForPersisten
     modeOwner: NotificationDeliveryModeOwner,
     fallbackOwner: NativePushFallbackOwner,
     nativeDisableCommitted: AtomicBoolean,
+    onCutoverSurvivesRollback: (() -> Unit)?,
 ): Boolean {
     return nativePushSyncMutex.withLock {
         for (account in modeOwner.accountRefs) {
@@ -352,6 +361,7 @@ private suspend fun NotificationDeliveryController.disableNativePushForPersisten
                 }
             if (!ownsNotificationDeliveryMode(modeOwner) || settings.nativePushEnabled) return@withLock false
             if (account == modeOwner.activeAccountRef) localNotificationSettings = settings
+            onCutoverSurvivesRollback?.invoke()
             clearPushRegistrationForNotificationDeliveryOwnerLocked(modeOwner, account)
             if (!ownsNotificationDeliveryMode(modeOwner)) return@withLock false
         }

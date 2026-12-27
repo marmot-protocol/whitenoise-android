@@ -8,7 +8,8 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TwoPaneChatLayout.kt",
         "anchor": "fun TwoPaneChatFrame(",
         "test_ids": [
-          "AXY-005"
+          "AXY-005",
+          "AXY-028"
         ]
       },
       {
@@ -25,6 +26,22 @@
         "anchor": "R.string.conversation_pane_placeholder",
         "test_ids": [
           "AXY-005"
+        ]
+      },
+      {
+        "surface": "ChatPaneBackScope",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TwoPaneChatLayout.kt",
+        "anchor": "fun ChatPaneBackScope(",
+        "test_ids": [
+          "AXY-028"
+        ]
+      },
+      {
+        "surface": "ChatPaneSettleEffect",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/TwoPaneChatLayout.kt",
+        "anchor": "fun ChatPaneSettleEffect(",
+        "test_ids": [
+          "AXY-028"
         ]
       }
     ]

@@ -8,6 +8,40 @@ import org.junit.Test
 class ProfileRefreshGateTest {
     private val gate = ProfileRefreshGate(retryCooldownMillis = 1_000L)
 
+    /** A late failure must preserve the new account's full hydrated cooldown for the same profile. */
+    @Test
+    fun previousOwnerFailureCannotShortenHydratedCooldown() {
+        val first = ProfileRefreshOwner("a", 1L)
+        val second = ProfileRefreshOwner("b", 2L)
+        var active = first
+        val refreshes = ProfileRefreshPolicy.createGate { it == active }
+        assertTrue(refreshes.tryStart("peer", 0L, first))
+        active = second
+        assertTrue(refreshes.tryStart("peer", 1L, second))
+        refreshes.finish("peer", 2L, hydrated = true, owner = second)
+        refreshes.finish("peer", 3L, failed = true, owner = first)
+
+        assertFalse(refreshes.tryStart("peer", 3L + 120_000L, second))
+        assertTrue(refreshes.tryStart("peer", 2L + 1_800_000L, second))
+    }
+
+    /** A stale miss releases its reservation without counting toward the next owner's backoff. */
+    @Test
+    fun staleMissLeavesFirstRetryAtTwoMinutes() {
+        val first = ProfileRefreshOwner("a", 1L)
+        val second = ProfileRefreshOwner("b", 2L)
+        var active = first
+        val refreshes = ProfileRefreshPolicy.createGate { it == active }
+        assertTrue(refreshes.tryStart("peer", 0L, first))
+        active = second
+        refreshes.finish("peer", 1L, owner = first)
+
+        assertTrue(refreshes.tryStart("peer", 2L, second))
+        refreshes.finish("peer", 3L, owner = second)
+        assertTrue(refreshes.tryStart("peer", 3L + 120_000L, second))
+        assertTrue(refreshes.tryStart("peer", 3L + 120_000L, first))
+    }
+
     @Test
     fun concurrentRefreshIsDeduplicated() {
         assertTrue(gate.tryStart("alice", nowMillis = 100L))

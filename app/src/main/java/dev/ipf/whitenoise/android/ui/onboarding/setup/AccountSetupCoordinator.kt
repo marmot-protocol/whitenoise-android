@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.discoveryRelaysFor
 import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
@@ -305,6 +306,7 @@ internal class AccountSetupCoordinator(
                                 notice,
                             )
                         },
+                        accountDisplayName = { app.profiles.accountDisplayNameCachedOrNull(account) },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }

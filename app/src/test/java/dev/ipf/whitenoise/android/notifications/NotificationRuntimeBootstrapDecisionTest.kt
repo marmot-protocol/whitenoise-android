@@ -393,13 +393,40 @@ class NotificationRuntimeBootstrapDecisionTest {
                 snapshot =
                     idleSnapshot.copy(
                         attemptedStartId = 20,
-                        latestStartId = 21,
+                        latestStartId = 20,
                         pendingPushWakeGeneration = 3L,
                         completedPushWakeGeneration = 2L,
                         pendingUserOwnedStart = true,
                     ),
             ),
         )
+    }
+
+    /** A start that came after the boundary changed gets a round of its own and stays user-owned if it was (#6381). */
+    @Test
+    fun aStartAfterTheRecoveryBoundaryChangedGetsItsOwnRound() {
+        val boundary = NotificationRuntimeSupervisionOutcome.RecoveryBoundaryChanged(attempts = 1)
+        for (kept in listOf(false, true)) {
+            assertEquals(
+                "Keep connected may run: $kept",
+                NotificationRuntimeBootstrapDecision(
+                    action = NotificationRuntimeBootstrapAction.Continue,
+                    completedPushWakeGeneration = 2L,
+                    pendingUserOwnedStart = true,
+                ),
+                decide(
+                    outcome = boundary,
+                    snapshot =
+                        idleSnapshot.copy(
+                            attemptedStartId = 20,
+                            latestStartId = 21,
+                            completedPushWakeGeneration = 2L,
+                            pendingUserOwnedStart = true,
+                            backgroundConnectionEnabled = kept,
+                        ),
+                ),
+            )
+        }
     }
 
     private fun decide(

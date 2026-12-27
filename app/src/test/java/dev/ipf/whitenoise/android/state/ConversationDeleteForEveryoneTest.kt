@@ -1,11 +1,14 @@
 package dev.ipf.whitenoise.android.state
 
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
 import dev.ipf.marmotkit.SelfMembershipFfi
+import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
+import dev.ipf.whitenoise.android.media.sharedPlaintextMutex
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.GROUP_ID
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.PREVIOUS_REF
 import dev.ipf.whitenoise.android.state.ConversationActionFixtures.TARGET_ID
@@ -24,10 +27,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -44,6 +49,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.Continuation
@@ -114,6 +120,29 @@ class ConversationDeleteForEveryoneTest {
             val failure = runCatching { controller.deleteMessageResult(received(), presentFailure = false) }
             assertTrue("${failure.exceptionOrNull()}", failure.exceptionOrNull() is CancellationException)
             assertEquals(emptySet<String>(), controller.deletedMessageIds)
+        }
+
+    /** A caller cancelled as MDK reports success never sees the result, but the deleted message is still cleaned up. */
+    @Test
+    fun callerCancelledAfterMdkDeletedStillOwesCleanup() =
+        runTest {
+            DeletedMessageCleanups.clearForTesting()
+            val controller = open()
+            lateinit var caller: Job
+            nativeDelete = { caller.cancel() }
+            // Cleanup needs this lock before it can end.
+            sharedPlaintextMutex.withLock {
+                caller = launch { controller.deleteMessageResult(received(), presentFailure = false) }
+                caller.join()
+                assertEquals(1, deletes.size)
+                assertTrue("share backs are not refused after the deletion", DeletedMessageCleanups.isPending)
+            }
+            val deadline = System.nanoTime() + CLEANUP_TIMEOUT_NANOS
+            while (DeletedMessageCleanups.isPending && System.nanoTime() < deadline) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(10)
+            }
+            assertFalse("cleanup never ended", DeletedMessageCleanups.isPending)
         }
 
     /** The batch hides every admitted item before the group lock is free, even after remount. */
@@ -436,8 +465,13 @@ class ConversationDeleteForEveryoneTest {
                 state.attachConversationController(reopened)
                 try {
                     // Simulate the same signed-in label being available again before the old native callback lands.
-                    lateReply.resume(Unit)
-                    runCurrent()
+                    DeletedMessageCleanups.clearForTesting()
+                    // Cleanup needs this lock before it can end.
+                    sharedPlaintextMutex.withLock {
+                        lateReply.resume(Unit)
+                        runCurrent()
+                        assertTrue("the deleted message owes its cleanup", DeletedMessageCleanups.isPending)
+                    }
                     assertEquals(listOf(MESSAGE), deletes.map { it[2] })
                     assertFalse(oldPresentation.inFlight.value)
                     assertNull(oldPresentation.retryState.value)
@@ -612,6 +646,7 @@ class ConversationDeleteForEveryoneTest {
         val MESSAGE = "d5".repeat(32)
         val OTHER_MESSAGE = "d6".repeat(32)
         val THIRD_MESSAGE = "d7".repeat(32)
+        const val CLEANUP_TIMEOUT_NANOS = 10_000_000_000L
 
         /** A delivered chat message from another member. */
         fun received(messageId: String = MESSAGE) =

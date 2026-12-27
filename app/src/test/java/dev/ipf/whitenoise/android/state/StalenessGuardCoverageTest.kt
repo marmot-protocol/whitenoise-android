@@ -149,6 +149,8 @@ class StalenessGuardCoverageTest {
                     ),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
+                "AppProfilePresentations.kt:requestProfile" to
+                    listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to
@@ -252,7 +254,7 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:performMediaUpload" to
                     listOf("appState.trackInFlightMediaUpload", "currentCoroutineContext().ensureActive()"),
                 "ConversationControllerGroupManagement.kt:refreshManagementState" to
-                    listOf("readManagementSnapshot() == APPLIED"),
+                    listOf("refreshListedSnapshot(forMutation = false)"),
                 "ManagementSnapshotRead.kt:readManagementSnapshot" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to

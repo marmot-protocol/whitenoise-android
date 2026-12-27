@@ -8,6 +8,10 @@ import dev.ipf.marmotkit.AttachmentLocalAssetFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
+import dev.ipf.whitenoise.android.media.HandedOutAttachment
+import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
+import dev.ipf.whitenoise.android.media.exportFileName
+import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import java.io.File
@@ -42,15 +46,25 @@ internal fun validatedOpenAttachmentSource(source: File): File? =
         validatedAttachmentCacheFile(source)
     }
 
-/** Resolves the opaque-token handoff provider URI for leases or the legacy FileProvider URI for fallbacks. */
+/**
+ * Resolves the opaque-token handoff provider URI for leases or the legacy FileProvider URI for fallbacks. A fallback
+ * link is recorded with the attachment's own [fileName] and [mediaType], which can differ from the generated file name
+ * and the type the viewer is launched with, so the attachment comes back as it was sent.
+ */
 internal fun openAttachmentContentUri(
     context: Context,
     source: File,
+    fileName: String,
+    mediaType: String,
 ): Uri? =
     if (source is AttachmentHandoffFile) {
         source.handoff.uri.takeIf { source.handoff.isActive() }
     } else {
-        fileProviderUri(context.applicationContext, source)
+        fileProviderUri(context.applicationContext, source).also { uri ->
+            val verification = source.documentVerification
+            val name = verification?.exportFileName ?: fileName
+            SharedAttachmentLinks.record(uri, HandedOutAttachment(source, name, verification?.exportMime ?: mediaType))
+        }
     }
 
 /** Transfers handoff lease ownership to the coordinator once external launch succeeds. */

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -12,6 +13,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 class BackgroundConnectionBootReceiver : BroadcastReceiver() {
+    /** Restarts Keep connected after a reboot or an app update, when [canKeepConnected] allows it (#6381). */
     override fun onReceive(
         context: Context,
         intent: Intent,
@@ -25,10 +27,12 @@ class BackgroundConnectionBootReceiver : BroadcastReceiver() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         scope.launch {
             try {
-                val enabled = BackgroundConnectionPreferences.isEnabled(appContext)
+                val enabled = appContext.canKeepConnected(BackgroundConnectionPreferences.isEnabled(appContext))
                 if (!BackgroundConnectionPolicy.shouldStartFromSystemWake(action, enabled)) return@launch
                 val started = NotificationStreamForegroundService.start(appContext, ForegroundStartTrigger.SystemWake)
                 if (BuildConfig.DEBUG) Log.i("DMForegroundSvc", "system wake action=$action started=$started")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (t: Throwable) {
                 // SupervisorJob has no exception handler; an uncaught throwable here
                 // would reach the default handler and crash during the boot window.

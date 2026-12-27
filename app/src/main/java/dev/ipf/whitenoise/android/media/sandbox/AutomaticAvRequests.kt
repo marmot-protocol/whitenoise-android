@@ -39,12 +39,21 @@ internal class AutomaticAvRequests(
         edge: Int,
         poster: Boolean,
         wanted: (() -> Boolean)?,
-    ): MediaProbe? =
-        transport.serialized(wanted = wanted) { ticket ->
-            withMediaFile(ticket, file, "probe:$edge:$poster") { input ->
-                probeInput(ticket, input, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))
+    ): MediaProbe? {
+        val session = transport.activeSession() ?: return null
+        var startupTimedOut = false
+
+        fun attempt() =
+            transport.serialized(session, wanted = wanted) { ticket ->
+                if (wanted?.invoke() == false) return@serialized null
+                withMediaFile(ticket, file, "probe:$edge:$poster") { input ->
+                    probeInput(ticket, input, MediaDecodeRequest(edge, poster, MediaDecodePolicy.PROBE))
+                }.also { startupTimedOut = ticket.startupTimedOut }
             }
-        }
+
+        val result = attempt()
+        return if (startupTimedOut && wanted?.invoke() == true) attempt() else result
+    }
 
     /** Stage bounded encoded bytes for the automatic probe and retain their ownership through cleanup. */
     fun probeBytes(
@@ -156,9 +165,11 @@ internal class AutomaticAvRequests(
         return files.await(call) {
             val result =
                 transport.serialized(session, deadline, request = call, wanted = wanted) { ticket ->
-                    queuedInput(ticket, call)
+                    queuedInput(ticket, call, wanted != null)
                 }
-            val outcome = if (result == null && !call.stranded) files.awaitOutcome(call, deadline) else null
+            // The follower starts waiting before bind. Allow the leader to publish a timeout at the deadline.
+            val wait = if (wanted == null) deadline else deadline + MediaDecodePolicy.RETRY_RESERVE_MS
+            val outcome = if (result == null && !call.stranded) files.awaitOutcome(call, wait) else null
             when {
                 result != null -> result
                 call.stranded || outcome?.retry == true -> retryAlone(session, deadline, call, wanted)
@@ -176,6 +187,7 @@ internal class AutomaticAvRequests(
         wanted: (() -> Boolean)?,
     ): AutomaticAvFileOutput? =
         transport.serialized(session, deadline, afterRetirement = true, wanted = wanted) { ticket ->
+            if (wanted?.invoke() == false) return@serialized null
             withFileOutput(ticket, call) { selected ->
                 val reply = transport.exchange(ticket, selected)?.single()
                 ticket.workerRefused = reply?.refused == true
@@ -187,6 +199,7 @@ internal class AutomaticAvRequests(
     private fun queuedInput(
         ticket: Operation,
         call: AutomaticAvFileQueue.Call,
+        onScreen: Boolean,
     ): AutomaticAvFileOutput? =
         withFileOutput(ticket, call) { first ->
             val second = files.claimNext(call)
@@ -197,8 +210,8 @@ internal class AutomaticAvRequests(
                     decodePair(ticket, first, second)
                 }
             ticket.workerRefused = result?.refused == true
-            // Only a paired exchange records a first reply, and only one that ended unconfirmed returns nothing.
-            call.stranded = result == null && ticket.firstReplied
+            // A late start exposed neither file. Use the same single independent turn as a stranded leader.
+            call.stranded = result == null && (ticket.firstReplied || (onScreen && ticket.startupTimedOut))
             result?.bundle?.let { readOutput(ticket, first, it) }
         }
 

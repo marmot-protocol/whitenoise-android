@@ -3,16 +3,16 @@ name: presentation-setup-relays-edit-empty
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Account setup
-- tapOn:
-    id: setup-step-RELAYS
-- assertVisible: Read and write relays
+- assertVisible: Profile relays
 - tapOn:
     id: setup-action-EDIT_RELAYS
 - assertVisible: Change a relay before reviewing a replacement.*
-- assertVisible: wss://Custom.example.invalid/path/
+- assertVisible: Custom.example.invalid/path/
 - assertVisible:
     id: setup-editor-save
     enabled: false
+- tapOn:
+    id: setup.relay.edit_addresses
 - tapOn:
     id: setup.editor.writes
 - longPressOn:
@@ -56,9 +56,7 @@ name: presentation-setup-relays-edit-empty
     id: setup-editor-save
 - assertVisible: Change a relay before reviewing a replacement.*
 - tapOn: Cancel
-- assertVisible: Read and write relays
-- back
-- assertVisible: Account setup
+- assertVisible: Profile relays
 - back
 - assertVisible:
     id: presentation.complete

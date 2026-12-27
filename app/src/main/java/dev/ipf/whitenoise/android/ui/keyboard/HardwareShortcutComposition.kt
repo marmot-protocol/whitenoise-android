@@ -96,23 +96,32 @@ internal class ChatPaneKeyOwner {
             }
 }
 
-/** Remembers the pane key owner for a two-pane frame and reports it, with [twoPane], to the window's router. */
+/**
+ * Remembers the pane key owner and reports it to the window's router. The panes are split for the keyboard while the
+ * list is on screen in a frame of its own ([listShown]), so the conversation does not cover Chats. A conversation
+ * that is not on screen ([conversationShown]) owns no keys.
+ */
 @Composable
-internal fun rememberChatPaneKeyOwner(twoPane: Boolean): ChatPaneKeyOwner {
+internal fun rememberChatPaneKeyOwner(
+    listShown: Boolean,
+    conversationShown: Boolean = true,
+): ChatPaneKeyOwner {
     val router = currentHardwareShortcutRouter()
     val owner = remember { ChatPaneKeyOwner() }
-    val currentTwoPane by rememberUpdatedState(twoPane)
+    val currentListShown by rememberUpdatedState(listShown)
+    val currentConversationShown by rememberUpdatedState(conversationShown)
     DisposableEffect(router, owner) {
         val detach =
-            router?.attachPanes(split = { currentTwoPane }, conversationOwnsKeys = { owner.conversationOwnsKeys })
+            router?.attachPanes(
+                split = { currentListShown },
+                conversationOwnsKeys = { currentConversationShown && owner.conversationOwnsKeys },
+            )
         onDispose { detach?.invoke() }
     }
-    LaunchedEffect(twoPane) {
+    LaunchedEffect(listShown, conversationShown) {
         // A removed list pane reports no focus loss, so a new split starts with neither pane owning the keys.
-        if (!twoPane) {
-            owner.listFocused = false
-            owner.listPressedLast = null
-        }
+        if (!listShown) owner.listFocused = false
+        if (!listShown || !conversationShown) owner.listPressedLast = null
     }
     return owner
 }
