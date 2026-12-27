@@ -9,15 +9,26 @@ import dev.ipf.whitenoise.android.core.chatFolderChatIds
 import dev.ipf.whitenoise.android.core.chatListItemDisplayTitle
 import dev.ipf.whitenoise.android.state.ChatFolder
 import dev.ipf.whitenoise.android.state.ChatFolderQuery
+import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.LoadedFolderTitles
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatFolderSource
 import dev.ipf.whitenoise.android.state.folderMemberIds
 import dev.ipf.whitenoise.android.state.folderQuery
 import dev.ipf.whitenoise.android.state.smartFolderAccountFacts
 
+/** The rows an entry's folders are matched over, and the titles their rules match, for counting off the main thread. */
+internal data class SearchFolderRows(
+    val active: List<ChatListItem>,
+    val archived: List<ChatListItem>,
+    val titles: LoadedFolderTitles,
+)
+
+/** An account's folders, their members resolved on demand, and the inputs their counts are evaluated from. */
 internal data class SearchFolderContext(
     val folders: List<ChatFolder>,
+    val rows: SearchFolderRows? = null,
     val resolveChatIds: (String) -> Set<String>,
 )
 
@@ -28,8 +39,8 @@ internal fun rememberSearchFolderContext(
     controller: ChatsController,
     titleCopy: GroupTitleCopy,
     accountRef: String?,
-    activeItems: List<dev.ipf.whitenoise.android.state.ChatListItem> = controller.items,
-    archivedItems: List<dev.ipf.whitenoise.android.state.ChatListItem> = controller.archivedItems,
+    activeItems: List<ChatListItem> = controller.items,
+    archivedItems: List<ChatListItem> = controller.archivedItems,
 ): SearchFolderContext {
     val storeState by appState.chatFolderPreferences.state.collectAsState()
     val account = accountRef
@@ -79,7 +90,8 @@ internal fun rememberSearchFolderContext(
                     }.orEmpty()
             }
         }
-    return SearchFolderContext(folders, resolve)
+    val rows = SearchFolderRows(activeItems, archivedItems, LoadedFolderTitles(titleCopy, titleRevision))
+    return SearchFolderContext(folders, rows, resolve)
 }
 
 /** Memoizes the selected folder's native query with current account-wide Smart Folder facts. */

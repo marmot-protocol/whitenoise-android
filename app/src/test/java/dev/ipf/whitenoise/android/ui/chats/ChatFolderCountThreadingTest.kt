@@ -1,0 +1,297 @@
+package dev.ipf.whitenoise.android.ui.chats
+
+import android.content.Context
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.state.ChatFolderPreferences
+import dev.ipf.whitenoise.android.state.ChatFolderRule
+import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatsController
+import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
+import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.settings.ChatFolderManageItem
+import dev.ipf.whitenoise.android.ui.settings.rememberChatFolderManageItems
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Settings counts and chat-list chips evaluate loaded rows on a worker, never in composition (#6474). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "en")
+class ChatFolderCountThreadingTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private lateinit var appState: WhiteNoiseAppState
+    private lateinit var controller: ChatsController
+
+    /** Starts every case from an empty folder store and two accounts, the first one active. */
+    @Before
+    fun setUp() {
+        listOf("whitenoise.chat_folders", ChatFolderSecureStore.SECURE_PREFERENCES_NAME).forEach { name ->
+            context
+                .getSharedPreferences(name, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+        }
+        appState =
+            UiOtherFixtures.appState(
+                context,
+                ACCOUNT,
+                accounts = listOf(UiOtherFixtures.account(ACCOUNT, SELF), UiOtherFixtures.account(OTHER, OTHER_SELF)),
+            )
+        controller = ChatsController(appState)
+        appState.attachChatsController(controller)
+    }
+
+    /** Releases the controller. */
+    @After
+    fun tearDown() = controller.onCleared()
+
+    /** A Settings count over loaded rows never walks them on the main thread. */
+    @Test
+    fun settingsCountsNeverWalkRowsOnMain() {
+        val folder = peopleFolder()
+        val rows = MainWalkList(listOf(chat("g1"), chat("g2")))
+        controller.items = rows
+        var items: List<ChatFolderManageItem> = emptyList()
+        composeRule.setContent { items = settingsItems() }
+        awaitOnScreen { items.singleOrNull { it.id == folder }?.chatCount == 2 }
+        assertEquals("rows walked on the main thread", 0, rows.mainWalks.get())
+    }
+
+    /** A folder chip over loaded rows never walks them on the main thread. */
+    @Test
+    fun chipsNeverWalkRowsOnMain() {
+        val folder = peopleFolder()
+        val rows = MainWalkList(listOf(chat("g1", unread = true), chat("g2")))
+        controller.items = rows
+        var chips: List<ChatFolderChipModel> = emptyList()
+        composeRule.setContent { chips = chipModels() }
+        awaitOnScreen { chips.singleOrNull { it.folderId == folder }?.trailingCount == 1 }
+        assertEquals("rows walked on the main thread", 0, rows.mainWalks.get())
+    }
+
+    /** While a new round runs, Settings and the chips keep the counts of the previous one. */
+    @Test
+    fun previousCountsStayUntilANewRoundEnds() {
+        val folder = peopleFolder()
+        controller.items = listOf(chat("g1", unread = true))
+        val seen = mutableListOf<Pair<Int, Int?>>()
+        composeRule.setContent {
+            val settings = settingsItems().single { it.id == folder }
+            val chip = chipModels().singleOrNull { it.folderId == folder }
+            seen += settings.chatCount to chip?.trailingCount
+        }
+        awaitOnScreen { seen.lastOrNull() == 1 to 1 }
+        seen.clear()
+        val gate = CountDownLatch(1)
+        val rows = MainWalkList(listOf(chat("g1", unread = true), chat("g2", unread = true)), gate)
+        composeRule.runOnIdle { controller.items = rows }
+        awaitOnScreen { rows.workerWalks.get() > 0 }
+        composeRule.runOnIdle { assertTrue("only the previous counts show: $seen", seen.all { it == 1 to 1 }) }
+        gate.countDown()
+        awaitOnScreen { seen.lastOrNull() == 2 to 2 }
+    }
+
+    /** A count still running for one account shows neither during a switch nor after it, under a folder both have. */
+    @Test
+    fun aSwitchedAwayAccountsCountNeverShows() {
+        val store = appState.chatFolderPreferences
+        listOf(ACCOUNT, OTHER).forEach { account ->
+            store.foldersFor(account)
+            store.setFolderRule(account, GROUPS, ChatFolderRule(includeMemberPubkeys = setOf(PEER)))
+        }
+        controller.boundAccountRef = ACCOUNT
+        val gate = CountDownLatch(1)
+        val rows = MainWalkList(listOf(chat("g1", unread = true)), gate)
+        controller.items = rows
+        val seen = mutableListOf<Triple<String?, Int, Int?>>()
+        composeRule.setContent {
+            val settings = settingsItems().single { it.id == GROUPS }
+            val chip = chipModels().singleOrNull { it.folderId == GROUPS }
+            seen += Triple(appState.activeAccountRef, settings.chatCount, chip?.trailingCount)
+        }
+        awaitOnScreen { rows.workerWalks.get() > 0 }
+        composeRule.runOnIdle { appState.replaceActiveAccountForTest(OTHER) }
+        composeRule.waitForIdle()
+        gate.countDown()
+        composeRule.runOnIdle {
+            controller.items = listOf(chat("g2"), chat("g3"))
+            controller.boundAccountRef = OTHER
+        }
+        awaitOnScreen { seen.last() == Triple(OTHER, 2, 0) }
+        val other = seen.filter { it.first == OTHER }
+        assertTrue("the first account's count showed: $other", other.none { it.second == 1 || it.third == 1 })
+    }
+
+    /**
+     * Reopening Settings shows the kept counts on its first frame without counting again, and reopening it after the
+     * runtime was replaced shows only that nothing is counted yet, never the earlier runtime's count.
+     */
+    @Test
+    fun reopeningReusesCountsOnlyWithinOneRuntime() {
+        val folder = peopleFolder()
+        val rows = MainWalkList(listOf(chat("g1"), chat("g2")))
+        controller.items = rows
+        var shown by mutableStateOf(true)
+        val seen = mutableListOf<Pair<Int, Boolean>>()
+        composeRule.setContent {
+            if (shown) seen += settingsItems().single { it.id == folder }.let { it.chatCount to it.countPartial }
+        }
+        awaitOnScreen { seen.lastOrNull()?.first == 2 }
+        val exact = seen.last()
+        val reopen = { change: () -> Unit ->
+            composeRule.runOnIdle { shown = false }
+            composeRule.waitForIdle()
+            seen.clear()
+            composeRule.runOnIdle {
+                change()
+                shown = true
+            }
+            composeRule.waitForIdle()
+        }
+        val walks = rows.workerWalks.get()
+        reopen {}
+        assertEquals("the first frame shows the kept count", exact, seen.first())
+        Thread.sleep(SETTLE_MILLIS)
+        composeRule.waitForIdle()
+        assertEquals("unchanged rows are not walked again", walks, rows.workerWalks.get())
+
+        reopen { appState.replaceRuntimeForTest() }
+        assertEquals("nothing is counted for the new runtime yet", 0 to true, seen.first())
+        awaitOnScreen { seen.last() == exact }
+    }
+
+    /** Settings → Chat folders' rows for the active account. */
+    @Composable
+    private fun settingsItems(): List<ChatFolderManageItem> {
+        val store by appState.chatFolderPreferences.state.collectAsState()
+        val account = appState.activeAccountRef
+        val folders = account?.let(appState.chatFolderPreferences::foldersFor).orEmpty()
+        return rememberChatFolderManageItems(appState, account, folders, store, 0, TITLES)
+    }
+
+    /** The chat list's chips for the active account. */
+    @Composable
+    private fun chipModels(): List<ChatFolderChipModel> {
+        val store by appState.chatFolderPreferences.state.collectAsState()
+        val folders = rememberSearchFolderContext(appState, controller, TITLES, appState.activeAccountRef)
+        return rememberChatFolderChipModels(appState, controller, folders, store, selectedFolderId = null)
+    }
+
+    /** Creates a folder of every chat with [PEER], which MarmotKit has no native query for. */
+    private fun peopleFolder(): String {
+        val store = appState.chatFolderPreferences
+        store.foldersFor(ACCOUNT)
+        val rule = ChatFolderRule(includeMemberPubkeys = setOf(PEER))
+        return checkNotNull(store.commitFolderDraft(ACCOUNT, null, "People", "", emptySet(), rule)).id
+    }
+
+    /** Lets the screen recompose and the main looper run until [condition] holds. */
+    private fun awaitOnScreen(condition: () -> Boolean) {
+        repeat(500) {
+            composeRule.waitForIdle()
+            shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(10)
+        }
+        assertTrue("screen condition did not hold", condition())
+    }
+
+    private companion object {
+        const val ACCOUNT = "folder-count-account"
+        const val OTHER = "other-folder-count-account"
+        const val GROUPS = ChatFolderPreferences.SYSTEM_FOLDER_GROUPS_ID
+
+        /** Long enough for a wrongly started worker round to reach the rows. */
+        const val SETTLE_MILLIS = 200L
+        val SELF = "a".repeat(64)
+        val PEER = "b".repeat(64)
+        val OTHER_SELF = "c".repeat(64)
+        val TITLES = GroupTitleCopy("", { "" }, "Group")
+
+        /** A held group chat with [PEER] in it. */
+        fun chat(
+            groupIdHex: String,
+            unread: Boolean = false,
+        ): ChatListItem =
+            ChatListItem(
+                group = UiOtherFixtures.groupRecord(groupIdHex, "nostr-$groupIdHex"),
+                latest = null,
+                otherMemberAccount = null,
+                memberCount = 2,
+                memberSnapshot = GroupMemberSnapshot(listOf(SELF, PEER).map { StateRecords.groupMember(it) }),
+                projection =
+                    UiOtherFixtures
+                        .chatListRow(groupIdHex, "Group $groupIdHex")
+                        .copy(hasUnread = unread, unreadCount = if (unread) 1uL else 0uL),
+            )
+    }
+}
+
+/** Publishes a new native runtime generation, as a restart does. */
+@Suppress("UNCHECKED_CAST")
+private fun WhiteNoiseAppState.replaceRuntimeForTest() {
+    val field = WhiteNoiseAppState::class.java.getDeclaredField("runtimeGeneration\$delegate")
+    val generation = field.apply { isAccessible = true }.get(this) as MutableState<Int>
+    generation.value += 1
+}
+
+/**
+ * Rows that count each walk by thread, and hold a worker's walk until [workerGate] opens. Compared by identity, so
+ * state writes do not walk them.
+ */
+private class MainWalkList(
+    private val rows: List<ChatListItem>,
+    private val workerGate: CountDownLatch? = null,
+) : AbstractList<ChatListItem>() {
+    val mainWalks = AtomicInteger()
+    val workerWalks = AtomicInteger()
+    override val size: Int get() = rows.size
+
+    /** Reads one row, counting the start of a walk. */
+    override fun get(index: Int): ChatListItem {
+        if (Looper.getMainLooper().isCurrentThread) {
+            if (index == 0) mainWalks.incrementAndGet()
+        } else {
+            if (index == 0) workerWalks.incrementAndGet()
+            check(workerGate?.await(GATE_SECONDS, TimeUnit.SECONDS) ?: true) { "the gate never opened" }
+        }
+        return rows[index]
+    }
+
+    /** Identity only. */
+    override fun equals(other: Any?): Boolean = this === other
+
+    /** Identity only. */
+    override fun hashCode(): Int = System.identityHashCode(this)
+
+    private companion object {
+        const val GATE_SECONDS = 30L
+    }
+}

@@ -226,11 +226,9 @@ class ChatFolderCompleteSourceTest {
             }
             fixture.releaseComplete()
             awaitOnScreen { fixture.controller.items.size == TOTAL_ROWS }
-            composeRule.runOnIdle {
-                val row = items.single { it.id == titleFolder }
-                assertFalse(row.countPartial)
-                assertEquals(1, row.chatCount)
-            }
+            // The complete rows are counted on a worker, and the count stays a lower bound until then.
+            awaitOnScreen { !items.single { it.id == titleFolder }.countPartial }
+            composeRule.runOnIdle { assertEquals(1, items.single { it.id == titleFolder }.chatCount) }
             composeRule.runOnIdle { shown = false }
             awaitOnScreen { fixture.controller.items.size == BOUNDED_ROWS }
             awaitOnScreen { fixture.completeReleases.get() == 1 }
@@ -254,11 +252,9 @@ class ChatFolderCompleteSourceTest {
             composeRule.runOnIdle { assertTrue(items.single { it.id == titleFolder }.countPartial) }
             fixture.releaseComplete()
             awaitOnScreen { fixture.controller.items.size == TOTAL_ROWS }
-            composeRule.runOnIdle {
-                val row = items.single { it.id == titleFolder }
-                assertFalse(row.countPartial)
-                assertEquals(1, row.chatCount)
-            }
+            // The complete rows are counted on a worker, and the count stays a lower bound until then.
+            awaitOnScreen { !items.single { it.id == titleFolder }.countPartial }
+            composeRule.runOnIdle { assertEquals(1, items.single { it.id == titleFolder }.chatCount) }
         }
     }
 

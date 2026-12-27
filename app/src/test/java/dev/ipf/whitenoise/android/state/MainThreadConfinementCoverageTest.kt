@@ -396,6 +396,39 @@ class MainThreadConfinementCoverageTest {
         assertTrue("readFactsOffMain must dispatch to ioDispatcher", "withContext(ioDispatcher)" in readBody)
     }
 
+    /** Folder counts over loaded rows run on Default, and no Settings or chip source evaluates one itself (#6474). */
+    @Test
+    fun loadedFolderCountsAreEvaluatedOffMain() {
+        val store = sourceFile("LoadedFolderCounts.kt").readText()
+        assertTrue("counts must default to Default", "dispatcher: CoroutineDispatcher = Dispatchers.Default" in store)
+        val update = store.functionSection("update")
+        val offMain = update.indexOf("withContext(dispatcher)")
+        assertTrue("a round must leave the caller's thread", offMain >= 0)
+        assertTrue("folders must be evaluated inside that switch", update.indexOf("input.count(") > offMain)
+        val readers =
+            listOf(
+                "ui/settings/ChatFolderCounts.kt",
+                "ui/chats/ChatFolderChipModel.kt",
+                "ui/chats/ChatFolderCountReader.kt",
+            )
+        assertEquals(emptyList<String>(), readers.filter { evaluatesFolderRows(mainSource(it)) })
+        val chips = mainSource("ui/chats/ChatFolderChipModel.kt")
+        val bypass = chips.replace("countOf = counts::count", "countOf = { folderContext.resolveChatIds(it) }")
+        assertTrue("a resolver call in composition must be caught", evaluatesFolderRows(bypass))
+    }
+
+    /** Whether [source] matches or counts a folder's rows itself instead of reading the evaluated counts. */
+    private fun evaluatesFolderRows(source: String): Boolean =
+        listOf(
+            "chatFolderChatIds(",
+            "resolveChatIds",
+            "smartFolderMatches(",
+            "heldRowCountIsLowerBound(",
+            "memberBasedFolderPending(",
+            "engineMuted(",
+            "input.count(",
+        ).any(source::contains)
+
     private fun appStateSource(): File = sourceFile("AppState.kt")
 
     private fun widgetSource(name: String) = mainSource("widget/$name")
