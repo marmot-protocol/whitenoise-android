@@ -357,6 +357,22 @@ Always eyeball the regenerated PNGs before committing — that review is the poi
 of the check. If `verifyRoborazziDevZapstoreDebug` or `verifyRoborazziDevPlayDebug` fails on a change you did *not* intend,
 that is a caught regression: fix the UI, don't re-record.
 
+## People search
+
+In New message, New group, Add members and Share user, typing searches
+profiles already on your device. Pressing Search on the keyboard keeps your
+query on the device too.
+
+- **Search public directory (Vertex)** sends your search to Vertex.
+- **Look up on example.com** asks that domain to verify a Nostr address
+  such as `alice@example.com`. Entering just `example.com` looks up
+  `_@example.com` when you tap the action. If verification fails, you can
+  retry. White Noise won't send the address to Vertex automatically.
+
+Each tap applies to the current search. Editing the text or leaving the
+screen stops a pending lookup. Cancel stops waiting for results but can't
+recall a query that was already sent.
+
 ## GIF search
 
 Set `GIPHY_API_KEY_WN_ANDROID` in `local.properties` or the build environment
