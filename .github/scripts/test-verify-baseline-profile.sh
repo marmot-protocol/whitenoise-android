@@ -88,6 +88,9 @@ plain = profile(shipped, compressed=False)
 write("damaged-plain-methods", plain[:-4] + b"\xff" * 4, shipped)
 write("method-inline-cache", profile(shipped, methods=method_record(0, 5, 1, cache=1)), shipped)
 write("no-hot-method", profile(shipped, methods=method_record(0, 5)), shipped)
+# classes.dex is still named, but only classes2.dex has records.
+write("no-startup-classes", profile(shipped, classes=class_record(1, 1)), shipped)
+write("no-startup-methods", profile(shipped, methods=method_record(1, 4, 3)), shipped)
 PY
 
 # A small committed profile pair stands in for app/src/main/generated/baselineProfiles.
@@ -164,13 +167,15 @@ expect_bad_install_profile text-classes "requires a buffer"
 expect_bad_install_profile text-methods "requires a buffer"
 expect_bad_install_profile class-dex-unknown "a class record names DEX file 2 of 2"
 expect_bad_install_profile class-out-of-range "class 3 is not in its DEX file"
-expect_bad_install_profile no-class-listed "the profile lists no classes"
+expect_bad_install_profile no-class-listed "lists no classes of classes.dex"
 expect_bad_install_profile method-dex-unknown "a method record names DEX file 2 of 2"
 expect_bad_install_profile method-out-of-range "method 5 is not in its DEX file"
 expect_bad_install_profile method-record-short "has a wrong size"
 expect_bad_install_profile damaged-plain-methods "unexpected inline caches"
 expect_bad_install_profile method-inline-cache "unexpected inline caches"
-expect_bad_install_profile no-hot-method "the profile lists no hot methods"
+expect_bad_install_profile no-hot-method "lists no hot methods of classes.dex"
+expect_bad_install_profile no-startup-classes "lists no classes of classes.dex"
+expect_bad_install_profile no-startup-methods "lists no hot methods of classes.dex"
 # Library rules alone still produce the compiled assets, so only the merged
 # text profile shows that the app's own profile was left out.
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/library-only.txt"

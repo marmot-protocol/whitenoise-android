@@ -44,10 +44,14 @@ internal fun WhiteNoiseAppState.chatUpgradeOwner(label: String?): ChatUpgradeOwn
             ?.let { ChatUpgradeOwner(it.label, it.accountIdHex, runtimeGeneration) }
     }
 
-/** A bind or runtime replacement invalidates the entire read, even when switching back to the same account. */
+/**
+ * A bind or runtime replacement invalidates the entire read, even when switching back to the same account.
+ * [moveUnsaved] runs when the chat has a successor but the move could not be recorded.
+ */
 @Suppress("ReturnCount")
 internal suspend fun ChatsController.readChatUpgrade(
     requestedId: String,
+    moveUnsaved: () -> Unit = {},
     read: suspend (String, String) -> AppGroupRecordFfi = upgrades.read,
 ): AppGroupRecordFfi? {
     val owner = appState.chatUpgradeOwner(accountRef) ?: return null
@@ -66,19 +70,23 @@ internal suspend fun ChatsController.readChatUpgrade(
         if (!current()) return@withLookup null
         val record = runCatchingCancellable { read(owner.label, requestedId) }.getOrNull() ?: return@withLookup null
         if (current() && record.isStitchedSuccessorOf(requestedId)) {
-            appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch)
+            appState.moveChatPreferences(owner, requestedId, record.groupIdHex, cleanupEpoch, moveUnsaved)
             if (current()) upgrades.confirm(requestedId, record.groupIdHex)
         }
         record.takeIf { current() }
     }
 }
 
-/** The engine carries its own mutes. Only transfer the app's account-scoped presentation choices here. */
+/**
+ * The engine carries its own mutes. Only transfer the app's account-scoped presentation choices here.
+ * [unsaved] runs when the inventory could not record the move, which leaves it for a later attempt.
+ */
 internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     owner: ChatUpgradeOwner,
     previousId: String,
     currentId: String,
     cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
+    unsaved: () -> Unit = {},
 ): Boolean =
     withContext(Dispatchers.IO) {
         val account = owner.label
@@ -120,7 +128,10 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 remainingFailure?.let { throw it }
                 platform.isSuccess && current()
             }
-        }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
+        }.onFailure {
+            appStateDebug(it) { "chat preferences upgrade pending" }
+            if (it is ChatUpgradeUnsavedException) unsaved()
+        }.getOrDefault(false)
     }
 
 /** A removal committed while a native read was suspended invalidates both sides of that read. */
@@ -467,16 +478,25 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
             (previous.keys + choices + scoped) - current.keys
         }
     if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
-    if (inventoryUnavailable) {
+
+    /** Runs this again after a backoff, until a pass can read and save the inventory. */
+    fun retryLater() {
         appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
         upgrades.scheduleDiscoveryRetry(owner, epoch)
-    } else {
+    }
+    if (inventoryUnavailable) retryLater()
+    var moveUnsaved = false
+    for (id in candidates) {
+        readChatUpgrade(id, { moveUnsaved = true })
+        if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
+    }
+    // The inventory can be read from memory while its key is unavailable, so a failed move needs the retry as well.
+    // Only a pass that saved everything ends it; ending it earlier would restart the backoff on every attempt.
+    if (moveUnsaved) {
+        retryLater()
+    } else if (!inventoryUnavailable) {
         appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
         upgrades.cancelDiscoveryRetry()
-    }
-    for (id in candidates) {
-        if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) break
-        readChatUpgrade(id)
     }
 }
 

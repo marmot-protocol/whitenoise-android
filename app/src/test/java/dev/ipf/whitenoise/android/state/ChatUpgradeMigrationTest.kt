@@ -29,7 +29,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
@@ -97,6 +101,54 @@ class ChatUpgradeMigrationTest {
             }
             ChatFolderPreferences(context).moveChatFolders(ACCOUNT, old, head)
             assertEquals(setOf(head), ChatFolderPreferences(context).membershipFor(ACCOUNT, folder))
+        }
+
+    /**
+     * The inventory is served from memory while its key is unavailable, so discovery finds the old chat but the move
+     * cannot be saved. The backoff alone must finish it once the key is back.
+     */
+    @Test
+    fun aMoveTheInventoryCouldNotSaveIsRetriedUntilTheKeyIsBack() =
+        runTest {
+            val provider = FailableKeyProvider()
+            ChatUpgradeResources.installKeyProvider(provider)
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            app.saveAutoRead(ACCOUNT, old, true)
+            app.conversationAlertPreferences.resources.remember(ACCOUNT, listOf(old)) { true }
+            val successor = InviteAcceptanceTestData.group(false, null).copy(groupIdHex = head)
+            val chats = ChatsController(app, ACCOUNT) { _, _ -> emptyList() }
+            app.attachChatsController(chats)
+            try {
+                chats.groupRecordsById = mapOf(head to successor)
+                chats.upgrades.read = { _, id ->
+                    if (id == old) successor else InviteAcceptanceTestData.group(false, null).copy(groupIdHex = id)
+                }
+                val attempts = CopyOnWriteArrayList<Int>()
+                chats.upgrades.discoveryRetryDelayMillis = { attempt ->
+                    attempts += attempt
+                    25L
+                }
+                provider.available = false
+                chats.restoreChatUpgrades(emptyMap())
+                assertTrue(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+                assertNull(app.autoReadAt(ACCOUNT, head))
+                // A retry that fails as well keeps growing the backoff instead of starting over.
+                awaitOnMainLooper { attempts.size >= 3 }
+                assertEquals(listOf(0, 1, 2), attempts.take(3))
+
+                provider.available = true
+                awaitOnMainLooper { app.autoReadAt(ACCOUNT, head) == true }
+                awaitOnMainLooper { !app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner) }
+                assertNull(app.autoReadAt(ACCOUNT, old))
+                assertFalse(chats.upgrades.hasScheduledDiscoveryRetry())
+            } finally {
+                provider.available = true
+                app.attachChatsController(null)
+                chats.onCleared()
+                installLocalStoreTestKeys()
+            }
         }
 
     /** Transient read and write failures must leave the notification receiver able to retry. */
@@ -433,6 +485,16 @@ class ChatUpgradeMigrationTest {
         override fun secretKey(): javax.crypto.SecretKey {
             if (!available) throw java.security.ProviderException("unavailable")
             return key
+        }
+    }
+
+    /** Lets background work and delayed main-thread tasks run until [condition] holds. */
+    private fun awaitOnMainLooper(condition: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!condition()) {
+            shadowOf(RuntimeEnvironment.getApplication().mainLooper).idleFor(Duration.ofMillis(10L))
+            assertTrue("Timed out waiting for main looper condition", System.nanoTime() < deadline)
+            Thread.sleep(10L)
         }
     }
 

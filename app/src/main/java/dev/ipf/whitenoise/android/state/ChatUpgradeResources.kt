@@ -9,6 +9,12 @@ import dev.ipf.whitenoise.android.notifications.conversationChannelShortcutId
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.pinnedGroupIds
 import dev.ipf.whitenoise.android.notifications.sha256Hex
+import java.security.GeneralSecurityException
+
+/** The inventory could not be saved, for example because its Keystore key is not available yet. */
+internal class ChatUpgradeUnsavedException(
+    cause: Throwable? = null,
+) : IllegalStateException("chat upgrade inventory not saved", cause)
 
 /**
  * Reconciliation inventory for resources whose paths or platform ids are one-way hashes.
@@ -122,13 +128,22 @@ internal class ChatUpgradeResources(
         }
     }
 
-    /** Write before touching platform resources so a process death cannot orphan a channel. */
+    /**
+     * Write before touching platform resources so a process death cannot orphan a channel. A failed write throws
+     * [ChatUpgradeUnsavedException]: reads can still succeed from memory then, so only this shows that a retry is due.
+     */
     private fun save(
         account: String,
         values: Map<String, String>,
     ) {
         val prefix = sha256Hex(account) + ":"
-        check(store.putAllDurably(values.mapKeys { prefix + it.key }))
+        val saved =
+            try {
+                store.putAllDurably(values.mapKeys { prefix + it.key })
+            } catch (error: GeneralSecurityException) {
+                throw ChatUpgradeUnsavedException(error)
+            }
+        if (!saved) throw ChatUpgradeUnsavedException()
         revision++
     }
 

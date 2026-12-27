@@ -69,8 +69,8 @@ def check_indexes(diffs, limit, what):
 
 
 def check_classes(data, dexes):
-    """Read every class record as Android does; return how many classes it lists."""
-    position = total = 0
+    """Read every class record as Android does; return how many classes it lists per DEX file."""
+    position, totals = 0, [0] * len(dexes)
     while position < len(data):
         dex, count = struct.unpack_from("<2H", data, position)
         diffs = struct.unpack_from(f"<{count}H", data, position + 4)
@@ -78,13 +78,13 @@ def check_classes(data, dexes):
         if dex >= len(dexes):
             raise ProfileError(f"a class record names DEX file {dex} of {len(dexes)}")
         check_indexes(diffs, dexes[dex][1], "class")
-        total += count
-    return total
+        totals[dex] += count
+    return totals
 
 
 def check_methods(data, dexes):
-    """Read every method record as Android does; return how many hot methods it lists."""
-    position = total = 0
+    """Read every method record as Android does; return how many hot methods it lists per DEX file."""
+    position, totals = 0, [0] * len(dexes)
     while position < len(data):
         dex, size, flags = struct.unpack_from("<HIH", data, position)
         if dex >= len(dexes):
@@ -100,9 +100,9 @@ def check_methods(data, dexes):
         if any(pairs[1::2]):
             raise ProfileError(f"the method record of DEX file {dex} has unexpected inline caches")
         check_indexes(pairs[::2], methods, "method")
-        total += len(pairs) // 2
+        totals[dex] += len(pairs) // 2
         position = end
-    return total
+    return totals
 
 
 def verify(apk_path):
@@ -126,10 +126,12 @@ def verify(apk_path):
             if actual != expected:
                 raise ProfileError(f"the profile was compiled for a different {name}")
         records = list(dexes.values())
-        if not check_classes(sections[CLASSES], records):
-            raise ProfileError("the profile lists no classes")
-        if not check_methods(sections[METHODS], records):
-            raise ProfileError("the profile lists no hot methods")
+        # The release build puts the code that runs at startup in classes.dex, so that file needs records of its own.
+        startup = list(dexes).index("classes.dex")
+        if not check_classes(sections[CLASSES], records)[startup]:
+            raise ProfileError("the profile lists no classes of classes.dex")
+        if not check_methods(sections[METHODS], records)[startup]:
+            raise ProfileError("the profile lists no hot methods of classes.dex")
         return len(dexes)
 
 

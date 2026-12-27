@@ -277,7 +277,8 @@ class ChatUpgradeLocalPreferencesTest {
 
                 // Without forcing another store read or group update, the scheduled backoff updates the open timeline.
                 awaitOnMainLooper { controller.timeline.map { it.record.messageIdHex } == listOf(visibleId) }
-                assertFalse(app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner))
+                // The retry ends once the whole pass has saved, which is after the first timeline update.
+                awaitOnMainLooper { !app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner) }
                 assertFalse(chats.upgrades.hasScheduledDiscoveryRetry())
                 assertEquals(setOf(hiddenOld), app.hiddenMessageIdsInGroup(ACCOUNT, head))
                 assertTrue(app.hiddenMessageIdsInGroup(ACCOUNT, old).isEmpty())
