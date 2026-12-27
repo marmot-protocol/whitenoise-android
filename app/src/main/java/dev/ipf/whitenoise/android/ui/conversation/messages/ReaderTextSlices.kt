@@ -57,6 +57,27 @@ internal fun readerTextSlices(text: String): Sequence<ReaderTextSlice> =
 internal fun readerTextLeaves(text: String): Sequence<PlainTextLeaf> =
     readerTextSlices(text).map { PlainTextLeaf(it.leafId, text.substring(it.start, it.end), it.endsLine) }
 
+/**
+ * [text] of the leaf [leafId] with the rest of a word that begins or ends in the slices next to it, and where [text]
+ * starts in that. The [leaves] do not say whether a line ended between two slices, so the words may also be separate.
+ */
+internal fun withWordsCutBySlices(
+    leafId: String,
+    text: String,
+    leaves: Map<String, String>,
+): Pair<String, Int> {
+    val index = leafId.substringAfter("$PLAIN_LEAF_ID/", "").toIntOrNull() ?: return text to 0
+    var before = ""
+    var previous = index
+    do {
+        val slice = leaves["$PLAIN_LEAF_ID/${--previous}"].orEmpty()
+        val word = slice.takeLastWhile { !it.isWhitespace() }
+        before = word + before
+    } while (slice.isNotEmpty() && word.length == slice.length)
+    val after = leaves["$PLAIN_LEAF_ID/${index + 1}"].orEmpty().takeWhile { !it.isWhitespace() }
+    return before + text + after to before.length
+}
+
 /** Where the slice from [start] ends. The rest of the text is taken whole once no more than one character is left. */
 private fun sliceEnd(
     text: String,

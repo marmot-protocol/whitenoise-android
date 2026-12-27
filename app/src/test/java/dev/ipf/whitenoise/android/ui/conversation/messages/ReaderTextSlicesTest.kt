@@ -2,10 +2,14 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.ui.text.AnnotatedString
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.MARKDOWN_SPEAKABLE_MAX_LENGTH
+import dev.ipf.whitenoise.android.ui.conversation.media.LongPlainTextFixtures.ready
+import dev.ipf.whitenoise.android.ui.conversation.media.textAttachmentTtsEntry
 import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
 import dev.ipf.whitenoise.android.ui.plainLeavesToSpeakableProjection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -179,6 +183,44 @@ class ReaderTextSlicesTest {
         }
         assertFalse(legacyTextToSpeakableProjection("One. Two.").spans.any { it.leafId != "plain" })
     }
+
+    /** Punctuation of a link that starts in an earlier slice, or is cut in its scheme, names no sentence to read. */
+    @Test
+    fun punctuationOfALinkAcrossSlicesNamesNoSentence() {
+        val link = "https://example.invalid/"
+        val endings = ".segment Speak now.\n" + "x".repeat(4_200)
+        val cases =
+            listOf(
+                "Start. $link" + "a".repeat(4_100) + endings,
+                // Longer than a whole slice, so the slice before the tapped one has no scheme either.
+                "Start. $link" + "a".repeat(9_000) + endings,
+                // The first slice ends inside the scheme.
+                "Start. ".padEnd(4_091, 'y') + "/" + link + "a".repeat(20) + endings,
+                "Start. www.example.invalid/" + "a".repeat(4_100) + endings,
+            )
+        for (text in cases) {
+            val entry = entryOf(text)
+            val slice = readerTextSlices(text).last { it.start <= text.indexOf(".segment") }
+            val shown = text.substring(slice.start, slice.end)
+            val inLink = RenderedTextHit(slice.leafId, shown, shown.indexOf(".segment"))
+            assertNull(text.take(20), preparedHitFromRenderedHit(entry, inLink))
+            val spoken = RenderedTextHit(slice.leafId, shown, shown.indexOf("Speak"))
+            assertEquals(shown.indexOf("Speak"), preparedHitFromRenderedHit(entry, spoken)?.renderedOffset)
+        }
+    }
+
+    /** Cutting a long line takes nothing from the length that is read, while a newline between slices counts once. */
+    @Test
+    fun slicesReadAsMuchAsTheUncutText() {
+        val lines = "x".repeat(4_096) + "\n"
+        for (text in listOf("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH), "a".repeat(40_000), lines.repeat(10))) {
+            val projection = plainLeavesToSpeakableProjection(readerTextLeaves(text))
+            assertEquals(legacyTextToSpeakableProjection(text).text.length, projection.text.length)
+        }
+    }
+
+    /** What the reader hands to speech for [text]. */
+    private fun entryOf(text: String) = textAttachmentTtsEntry(ready(text).preview, "alice", "Alice", "message", 0)
 
     private companion object {
         /** Long texts with different line lengths, line ends and scripts. */

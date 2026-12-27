@@ -159,7 +159,7 @@ internal fun plainLeavesToSpeakableProjection(leaves: Sequence<PlainTextLeaf>): 
         collector.recordVisible(visible, leaf.leafId)
         source.append(MappedText.direct(visible, leaf.leafId))
         if (leaf.endsLine) source.appendSynthetic("\n")
-        budget -= visible.codePointCount(0, visible.length) + 1
+        budget -= visible.codePointCount(0, visible.length) + if (leaf.endsLine) 1 else 0
     }
     source
         .build()
