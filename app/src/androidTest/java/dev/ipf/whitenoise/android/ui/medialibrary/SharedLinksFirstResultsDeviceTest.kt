@@ -15,6 +15,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -93,6 +94,10 @@ class SharedLinksFirstResultsDeviceTest {
             compose.onNodeWithTag("shared.category.Voice").performTouchInput { click() }.assertIsSelected()
             val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
+            // Details offered Shared from the attachments, so the search for links began when Shared opened.
+            compose.waitUntil(WAIT_MS) {
+                compose.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithTag("shared.category.Links").performTouchInput { click() }.assertIsSelected()
             pages.releaseFullRead.countDown()
             compose.waitUntil(WAIT_MS) { pages.olderPageStarted.count == 0L }

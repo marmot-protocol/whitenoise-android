@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -317,6 +318,43 @@ class MediaLibraryLinkOpenCoverageTest {
         } finally {
             pages.close()
             controller.onCleared()
+        }
+    }
+
+    /** A chat with a known attachment opens Details without reading history; Shared then looks for links. */
+    @Test fun detailsReadNoHistoryWhileAnAttachmentAlreadyOffersShared() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val reads = AtomicInteger()
+        fixture.onTimelineMessages = {
+            reads.incrementAndGet()
+            recentLinkPage(group.groupIdHex).copy(hasMoreBefore = false)
+        }
+        var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            settleReads()
+            assertEquals("Details waits for the native categories", 0, reads.get())
+            composeRule.runOnIdle { categories = setOf(AttachmentCategoryFfi.IMAGE) }
+            settleReads()
+            composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
+            assertEquals("Details with an attachment", 0, reads.get())
+
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue("Shared looks for links", reads.get() > 0)
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Lets a history read that composition started reach the fixture. */
+    private fun settleReads() {
+        repeat(5) {
+            composeRule.waitForIdle()
+            Thread.sleep(50)
         }
     }
 

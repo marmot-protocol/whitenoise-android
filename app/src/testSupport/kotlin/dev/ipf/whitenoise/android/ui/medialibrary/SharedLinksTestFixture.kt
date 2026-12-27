@@ -24,11 +24,11 @@ import java.util.concurrent.atomic.AtomicInteger
 internal fun SharedLinksTestRoute(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    attachmentCategories: Set<AttachmentCategoryFfi> = emptySet(),
+    attachmentCategories: Set<AttachmentCategoryFfi>? = emptySet(),
     onJumpToMessage: (String) -> Unit,
 ) {
     var selected by remember { mutableStateOf<SharedContentCategory?>(null) }
-    val tiles = rememberSharedMediaTiles(controller, appState, selected != null)
+    val tiles = rememberSharedMediaTiles(controller, appState, selected, attachmentCategories)
     val category = selected
     if (category != null) {
         SharedContentDestination(
@@ -41,9 +41,10 @@ internal fun SharedLinksTestRoute(
             onBack = { selected = null },
             onJumpToMessage = onJumpToMessage,
         )
-    } else if (tiles.urls.isNotEmpty()) {
-        val firstCategory = tiles.sharedCategories(attachmentCategories).first()
-        TextButton(onClick = { selected = firstCategory }) { Text(stringResource(R.string.shared_content_in_chat)) }
+    } else {
+        tiles.sharedCategories(attachmentCategories).firstOrNull()?.let { first ->
+            TextButton(onClick = { selected = first }) { Text(stringResource(R.string.shared_content_in_chat)) }
+        }
     }
 }
 

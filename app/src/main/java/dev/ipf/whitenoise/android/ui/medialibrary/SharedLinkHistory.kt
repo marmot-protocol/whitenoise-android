@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
+import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -58,12 +60,18 @@ internal data class SharedHistoryLink(
     val expiresAt: ULong?,
 )
 
-/** Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit. */
+/**
+ * Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit.
+ *
+ * A chat without links makes the probe read all of its messages, so Details starts it only when [attachments] is
+ * known to be empty: any attachment category already offers Shared. Opening Shared ([openCategory]) always starts it.
+ */
 @Composable
 internal fun rememberSharedMediaTiles(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    inSharedContent: Boolean,
+    openCategory: SharedContentCategory?,
+    attachments: Set<AttachmentCategoryFfi>?,
 ): SharedMediaTiles {
     val loaded by rememberSharedMediaTilesState(controller, appState)
     val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef)
@@ -74,9 +82,17 @@ internal fun rememberSharedMediaTiles(
     val group = controller.group.groupIdHex
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
-            var openedLinks by remember(inSharedContent) { mutableStateOf(false) }
-            val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
-            links to status.copy(onOpen = { openedLinks = true })
+            val needsLinks = openCategory != null || attachments?.isEmpty() == true
+            // Once started it stays, so returning from Shared keeps the rows and their change observer.
+            var probing by remember { mutableStateOf(false) }
+            if (needsLinks) SideEffect { probing = true }
+            if (probing || needsLinks) {
+                var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
+                val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
+                links to status.copy(onOpen = { openedLinks = true })
+            } else {
+                SharedLinkRows() to null
+            }
         }
     return loaded.copy(urls = rows.urls, urlSections = rows.sections, linkStatus = status)
 }
