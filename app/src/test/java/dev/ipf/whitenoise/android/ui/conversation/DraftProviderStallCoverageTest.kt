@@ -331,7 +331,7 @@ class DraftProviderStallCoverageTest {
 
         val watchdog = stripKotlinCommentsAndStrings(appModuleSource(WATCHDOG_PATH))
         assertTrue("every bounded open starts a first-byte wait", "handle.beginOpen()" in watchdog)
-        assertTrue("watchdog limits by phase", "idleNanos(handle.isAwaitingFirstByte())" in watchdog)
+        assertTrue("watchdog limits by phase", "handle.idleRemainingNanos(limits)" in watchdog)
         val draft = stripKotlinCommentsAndStrings(appModuleSource(DRAFT_PATH))
         val stagerLimit = "providerFirstByteTimeoutMs = providerFirstByteTimeoutMs"
         assertTrue("composer stager gets the first-byte limit", stagerLimit in draft)
