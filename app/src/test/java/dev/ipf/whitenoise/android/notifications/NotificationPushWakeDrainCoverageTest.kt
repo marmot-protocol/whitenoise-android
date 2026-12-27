@@ -200,7 +200,6 @@ class NotificationPushWakeDrainCoverageTest {
             )
             val host = serviceFunctionBody("bootstrapHost")
             listOf(
-                "backgroundConnectionEnabled get() = appState.backgroundConnectionEnabled",
                 "capabilityFallbackRequests",
                 "durablePushSyncPending()",
                 "superviseRuntimeAttempt(appState, trigger)",
@@ -260,8 +259,10 @@ class NotificationPushWakeDrainCoverageTest {
                     override var completedPushWakeGeneration = 0L
                     override var pendingUserOwnedStart = false
                     override val pendingNativePushRegistrationSync = false
-                    override val backgroundConnectionEnabled = false
                     override val capabilityFallbackRequests = requests
+
+                    /** Keep connected is never chosen for this host. */
+                    override suspend fun keepConnectedMayRun() = false
 
                     override suspend fun superviseAttempt(trigger: ForegroundStartTrigger) =
                         supervisor.superviseAttempt(

@@ -1136,9 +1136,10 @@ class WhiteNoiseAppState private constructor(
 
     val appSelfUpdateState: AppSelfUpdateState get() = updates.appSelfUpdateState
 
-    private var defaultNotificationsEnableAttempted by mutableStateOf(
+    internal var defaultNotificationsEnableAttempted by mutableStateOf(
         preferences.getBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, false),
     )
+        private set
     private var defaultNotificationPermissionPromptInFlight by mutableStateOf(false)
     internal val notificationAskMoment = NotificationAskMoment(preferences)
 
@@ -1463,7 +1464,9 @@ class WhiteNoiseAppState private constructor(
                     override val wipeInProgress get() = this@WhiteNoiseAppState.wipeInProgress
                     override val pushWakeServiceOwned get() = pushWakeRecovery.pushWakeServiceOwned
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
-                    override val onLocalNotificationsAllowed = { newly: Boolean -> retryHeldBackSignInAlerts(newly) }
+                    override val onNotificationsRead = { read: LocalNotificationRead -> applyNotificationsRead(read) }
+
+                    override fun onExplicitDeliveryModeCommitted() = markDefaultNotificationsEnableAttempted()
 
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
@@ -4031,14 +4034,14 @@ class WhiteNoiseAppState private constructor(
             appLock.scheduleTtsStopAtLockBoundary()
         }
         if (shouldStartBackgroundConnectionForForeground(foreground)) {
-            notificationDelivery.resumeBackgroundConnectionService()
+            resumeBackgroundConnectionWhenShown()
         }
         if (!foreground) notificationScope.launch { refreshAppUpdateIfStale(notifyIfNewer = true) }
     }
 
     /** Restarts a retained persistent mode only while the app can render its notifications. */
     private fun shouldStartBackgroundConnectionForForeground(foreground: Boolean): Boolean =
-        foreground && backgroundConnectionEnabled && localNotificationPermissionGranted
+        foreground && backgroundConnectionEnabled && notificationDelivery.localNotificationsShown
 
     private fun dismissVisibleConversationNotifications() {
         val target =
@@ -4289,23 +4292,18 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).apply()
     }
 
-    /**
-     * Performs the one-time default delivery setup, falling back to the
-     * persistent connection whenever native push cannot be used or enabled.
-     */
+    /** Performs the one-time default delivery setup, falling back to persistent delivery when push cannot be used. */
     suspend fun enableDefaultNotificationsIfReady(): Boolean {
-        if (defaultNotificationsEnableAttempted) return false
-        activeAccountRef ?: return false
+        if (defaultNotificationsEnableAttempted || activeAccountRef == null) return false
+        val pushAvailable = nativePushCapability().isAvailable
+        val mode = if (pushAvailable) NotificationDeliveryMode.Fcm else NotificationDeliveryMode.Local
         refreshLocalNotificationPermission()
-        if (!localNotificationPermissionGranted) return false
-        markDefaultNotificationsEnableAttempted()
-        return setNotificationDeliveryMode(
-            if (nativePushCapability().isAvailable) {
-                NotificationDeliveryMode.Fcm
-            } else {
-                NotificationDeliveryMode.Local
-            },
-        )
+        return notificationDelivery.modeCanRun(mode, explicit = true) &&
+            !defaultNotificationsEnableAttempted &&
+            activeAccountRef != null &&
+            notificationDelivery.applyDefaultDeliveryMode(mode, pushAvailable) {
+                (!defaultNotificationsEnableAttempted).also { if (it) markDefaultNotificationsEnableAttempted() }
+            }
     }
 
     /** The active account's name for [accountIdHex]: its private nickname, else its network display name. */
