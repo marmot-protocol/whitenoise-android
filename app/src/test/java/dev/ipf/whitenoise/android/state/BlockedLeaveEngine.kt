@@ -59,7 +59,7 @@ internal class BlockedLeaveEngine(
     @Volatile var announcesCancellation = true
 
     /** Runs before every details read. */
-    @Volatile var beforeDetails: () -> Unit = {}
+    @Volatile var beforeDetails: suspend () -> Unit = {}
 
     /** Where the next cancellations break off with an error. Null lets them succeed. */
     @Volatile var cancelBreaksOff: CancelBreak? = null
@@ -145,7 +145,7 @@ internal class BlockedLeaveEngine(
         )
 
     /** The details snapshot, whose record and capabilities say nothing about the leave. */
-    fun details(): GroupConversationSnapshotFfi {
+    suspend fun details(): GroupConversationSnapshotFfi {
         beforeDetails()
         detailsFailure?.let { throw it }
         val snapshot = groupConversationSnapshotFixture("Timeline group", admin = true)

@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.ConversationParticipationFfi.LEFT
 import dev.ipf.marmotkit.ConversationParticipationFfi.REMOVED
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -124,11 +125,23 @@ class BlockedLeaveCancellationCoverageTest {
         val controller = openChat(engine)
         assertOffersCancelLeave(controller)
         engine.cancelBreaksOff = CancelBreak.BEFORE_THE_ANSWER_ARRIVES
+        val reading = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
         engine.beforeDetails = {
             engine.beforeDetails = {}
-            onMain { controller.refreshManagementState() }
+            reading.complete(Unit)
+            resume.await()
         }
-        assertTrue(onMain { controller.cancelBlockedLeave() })
+        val cancellation = main.async { controller.cancelBlockedLeave() }
+        try {
+            awaitConversationCondition { reading.isCompleted }
+            assertEquals(1, engine.cancellations.size)
+            assertFalse("Chat Info cannot settle a lost reply", onMain { controller.refreshManagementState() })
+            assertFalse(controller.canSendMessages)
+        } finally {
+            resume.complete(Unit)
+        }
+        assertTrue("the superseded cancellation must read again", onMain { cancellation.await() })
         assertNull(controller.lastMutationError)
         assertTrue(controller.canSendMessages)
         assertEquals(1, engine.cancellations.size)
