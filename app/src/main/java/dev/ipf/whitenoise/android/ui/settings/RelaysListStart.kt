@@ -47,12 +47,10 @@ internal fun rememberRelaysListState(vararg leading: Any?): LazyListState {
 /** True once initial relay lists and health have settled enough for a one-shot Settings Search reveal. */
 internal fun isRelaysSearchRevealReady(
     lists: AccountRelayListsFfi?,
-    refresh: RelayListRefresh,
     relayHealth: AccountRelayHealthState?,
 ): Boolean {
-    val listsSettled = lists != null || refresh == RelayListRefresh.Failed
     val healthSettled = relayHealth == null || relayHealth.health != null || relayHealth.initialReadSettled
-    return listsSettled && healthSettled
+    return lists != null && healthSettled
 }
 
 /** Publication status rows for Profile relays and Inbox relays plus manual list refresh. */

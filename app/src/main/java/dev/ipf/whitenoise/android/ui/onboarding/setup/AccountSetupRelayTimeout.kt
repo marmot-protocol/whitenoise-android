@@ -33,19 +33,28 @@ internal fun AccountSetupState.focusesRelayTimeout(): Boolean {
     return activeDecision && relayTimeout && retryFirst
 }
 
-/** Name the affected relays here and show their exact addresses in Details. */
+/** Name timed-out hosts, falling back to distinct display labels when two endpoints collide. */
 @Composable
 internal fun SetupRelayTimeoutHosts(findings: List<OnboardingFindingFfi>) {
-    findings
-        .filter { it.issue == OnboardingIssueFfi.TIMED_OUT }
-        .mapNotNull { finding -> finding.endpoint?.let { Uri.parse(it).host }?.takeIf(String::isNotBlank) }
-        .distinct()
-        .forEach { host ->
-            Text(
-                host,
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-            )
+    val endpoints =
+        findings
+            .filter { it.issue == OnboardingIssueFfi.TIMED_OUT }
+            .mapNotNull { it.endpoint?.takeIf(String::isNotBlank) }
+            .distinct()
+    val hostLabels =
+        endpoints.associateWith { endpoint ->
+            Uri.parse(endpoint).host?.takeIf(String::isNotBlank) ?: setupRelayDisplayName(endpoint)
         }
+    val labelCounts = hostLabels.values.groupingBy { it }.eachCount()
+    val displayLabels = setupRelayDisplayLabels(endpoints)
+    endpoints.forEach { endpoint ->
+        val hostLabel = hostLabels.getValue(endpoint)
+        val label = if (labelCounts[hostLabel] == 1) hostLabel else displayLabels.getValue(endpoint)
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+        )
+    }
 }
 
 internal val relaySetupSteps = setOf(OnboardingStepFfi.RELAYS, OnboardingStepFfi.INBOX_RELAYS)

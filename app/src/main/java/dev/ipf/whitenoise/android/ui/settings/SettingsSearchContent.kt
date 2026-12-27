@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -211,7 +212,7 @@ internal fun settingsSearchEligibilitySnapshot(
 
 internal val LocalSettingsSearchTarget = staticCompositionLocalOf<SettingsSearchEntry?> { null }
 internal val LocalSettingsSearchRevealConsumed = staticCompositionLocalOf { false }
-internal val LocalSettingsSearchRevealReady = staticCompositionLocalOf { true }
+internal val LocalSettingsSearchRevealReady = compositionLocalOf { true }
 internal val LocalSettingsSearchOnReveal = staticCompositionLocalOf<() -> Unit> { {} }
 internal val LocalSettingsSearchItemKey = staticCompositionLocalOf<Any?> { null }
 

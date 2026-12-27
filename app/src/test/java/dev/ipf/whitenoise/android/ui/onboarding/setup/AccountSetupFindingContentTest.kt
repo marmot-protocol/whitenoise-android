@@ -439,6 +439,23 @@ class AccountSetupFindingContentTest {
         composeRule.onNodeWithText(secure).assertExists()
     }
 
+    /** Retry-first timeout summaries keep distinct paths on the same host separate instead of collapsing them. */
+    @Test fun retryTimeoutKeepsDistinctPathsOnSameHostSeparate() {
+        val snapshot =
+            setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY, OnboardingActionFfi.EDIT_RELAYS))
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.apply {
+            status = dev.ipf.marmotkit.OnboardingStatusFfi.RETRYABLE_FAILURE
+            findings =
+                listOf(
+                    setupFinding(OnboardingIssueFfi.TIMED_OUT, "wss://relay.example/inbox"),
+                    setupFinding(OnboardingIssueFfi.TIMED_OUT, "wss://relay.example/backup"),
+                )
+        }
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("relay.example/inbox").assertExists()
+        composeRule.onNodeWithText("relay.example/backup").assertExists()
+    }
+
     /** Mounts the production screen without expanding details or submitting any native action. */
     private fun show(state: AccountSetupState) {
         composeRule.setUiOtherContent {

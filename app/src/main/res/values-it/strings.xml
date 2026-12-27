@@ -2202,7 +2202,7 @@
     <string name="setup_review_role_read">Lettura</string>
     <string name="setup_review_role_write">Scrittura</string>
     <string name="setup_review_role_both">Lettura e scrittura</string>
-    <string name="setup_review_role_inbox">Posta in arrivo</string>
+    <string name="setup_review_role_inbox">In arrivo</string>
     <string name="setup_review_role_other">Altri metadati</string>
     <string name="setup_approved_pending_title">Modifica in sospeso</string>
     <string name="setup_cancel_pending_title">Cancellazione in sospeso</string>

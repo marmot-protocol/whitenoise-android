@@ -161,7 +161,7 @@ internal fun RelaysScreen(
         onRefresh = { runRefresh { account?.let { appState.refreshAccountRelayLists(it) } } },
         onRestore = { restoreDialog = true },
         health = relayHealth?.view(healthScope, appState.mutationsScope, repair),
-        revealReady = isRelaysSearchRevealReady(lists, session.refresh, relayHealth),
+        revealReady = isRelaysSearchRevealReady(lists, relayHealth),
     )
     repair?.let { flow ->
         RelayRepairFlow(flow, busy, ownerKey = account to feedbackRuntime) { proposal, finish ->
@@ -313,7 +313,7 @@ internal fun RelaysContent(
     destination: SettingsDetail = SettingsDetail.Relays,
     health: RelayHealthView? = null,
     review: List<RelayListChange>? = null,
-    revealReady: Boolean = state.lists != null || state.refresh == RelayListRefresh.Failed,
+    revealReady: Boolean = state.lists != null,
 ) {
     val lists = state.lists
     val relays = lists?.let(::accountRelays).orEmpty()
