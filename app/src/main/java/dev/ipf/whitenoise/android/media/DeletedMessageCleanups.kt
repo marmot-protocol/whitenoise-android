@@ -1,11 +1,11 @@
 package dev.ipf.whitenoise.android.media
 
+import androidx.annotation.VisibleForTesting
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Counts deleted messages whose files are not cleaned up yet. Links to handed-out attachments do not say which
- * message they came from without a disk read, so a share back waits for all of them. After a restart, cleanup
- * starts from MDK's own removal journal instead.
+ * message they came from without a disk read, so a share back waits for all of them. A restart ends every link.
  */
 internal object DeletedMessageCleanups {
     private val pending = AtomicInteger()
@@ -20,4 +20,8 @@ internal object DeletedMessageCleanups {
     fun end() {
         pending.decrementAndGet()
     }
+
+    /** Drops counts left by an earlier test whose main looper was reset before its cleanup ended. */
+    @VisibleForTesting
+    internal fun clearForTesting() = pending.set(0)
 }

@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.media.DisplayThumbnailSource
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -13,6 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val THUMBNAIL_RECONCILIATION_BATCH = 64
 private const val CACHE_TARGET_COMPONENTS = 3
@@ -175,13 +177,44 @@ internal suspend fun WhiteNoiseAppState.sweepRemovedMessageDisplayThumbnails() {
 }
 
 /**
+ * Tracks one deletion from its native call to the cleanup it owes. The caller can be cancelled while the native result
+ * travels back to it, so the call itself is wrapped in [commit], on the thread that runs it.
+ */
+internal class MessageDeletion {
+    private val owed = AtomicBoolean()
+
+    /** Whether the message is, or may be, deleted, so its local files have to go. */
+    val owesCleanup: Boolean get() = owed.get()
+
+    /** Runs [native]. When it is cancelled midway the outcome is unknown, and the message counts as deleted. */
+    suspend fun commit(native: suspend () -> Unit) {
+        var refused = false
+        try {
+            native()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (expectedRefusal: Exception) {
+            refused = true
+            throw expectedRefusal
+        } finally {
+            if (!refused) oweCleanup()
+        }
+    }
+
+    /** Stops share backs until the cleanup of this deletion ends. */
+    fun oweCleanup() {
+        if (owed.compareAndSet(false, true)) DeletedMessageCleanups.begin()
+    }
+}
+
+/**
  * Runs [deleteNative] and fences [target]'s derivatives under the commit lock, then sweeps them from disk without
- * holding it. The caller keeps the native call in view of its authorization guard.
+ * holding it. The caller keeps the native call in view of its authorization guard, inside [MessageDeletion.commit].
  */
 internal suspend fun ConversationController.deleteMessageForEveryone(
     account: String,
     target: String,
-    deleteNative: suspend () -> Unit,
+    deleteNative: suspend MessageDeletion.() -> Unit,
 ) {
     // The fence drops the memory keys that name this message's encrypted originals, so read them first.
     val residentKeys = appState.residentMessageMediaKeys(account, group.groupIdHex, target)
@@ -190,17 +223,16 @@ internal suspend fun ConversationController.deleteMessageForEveryone(
             .launch { appState.removeDeletedMessageMedia(account, group.groupIdHex, target, residentKeys) }
             .invokeOnCompletion { DeletedMessageCleanups.end() }
     }
-    var deleted = false
+    val deletion = MessageDeletion()
     try {
         appState.withGroupCommitLock(account, group.groupIdHex) {
-            deleteNative()
-            DeletedMessageCleanups.begin()
-            deleted = true
+            deletion.deleteNative()
+            deletion.oweCleanup()
             appState.fenceMessageDisplayThumbnails(account, group.groupIdHex, target)
         }
     } finally {
-        // A committed deletion owes its cleanup even when the caller is cancelled right after it.
-        if (deleted) launchCleanup()
+        // A committed deletion owes its cleanup even when the caller is cancelled before it learns the result.
+        if (deletion.owesCleanup) launchCleanup()
     }
 }
 

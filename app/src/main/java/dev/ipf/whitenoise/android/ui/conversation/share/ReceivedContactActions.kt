@@ -268,7 +268,7 @@ private fun dispatchReceivedContactViewOrAdd(
     parsed: SharedContact,
     labels: ReceivedContactActionLabels,
 ): String? {
-    val uri = openAttachmentContentUri(context, file) ?: return labels.unavailable
+    val uri = openAttachmentContentUri(context, file, VCARD_MIME_TYPE) ?: return labels.unavailable
     val intent =
         if (action == ReceivedContactAction.View) {
             viewReceivedContactIntent(uri)

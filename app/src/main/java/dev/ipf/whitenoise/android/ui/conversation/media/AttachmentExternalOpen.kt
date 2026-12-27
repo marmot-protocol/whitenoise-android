@@ -123,8 +123,7 @@ internal fun documentHandoffExtension(
 
 private const val GENERIC_DOCUMENT_MIME = "application/octet-stream"
 
-/** The one extension rule for generated document and share copies, used to write their names and to read them. */
-internal fun isDocumentExtension(candidate: String): Boolean {
+private fun isDocumentExtension(candidate: String): Boolean {
     val bounded = candidate.length in 1..MAX_DOCUMENT_EXTENSION_LENGTH
     return bounded && candidate.all(Char::isLetterOrDigit)
 }
@@ -171,7 +170,7 @@ internal fun isActiveContentExtension(
         platformMime(normalized)?.let { isActiveContentMime(normalizeDocumentMime(it)) } == true
 }
 
-internal fun platformMimeForExtension(extension: String): String? =
+private fun platformMimeForExtension(extension: String): String? =
     runCatching {
         android.webkit.MimeTypeMap
             .getSingleton()
@@ -271,7 +270,7 @@ private suspend fun openReadyAttachment(
         ) -> OpenAttachmentResult.InstallPermissionRequired
         else ->
             try {
-                val uri = withContext(Dispatchers.IO) { openAttachmentContentUri(context, source) }
+                val uri = withContext(Dispatchers.IO) { openAttachmentContentUri(context, source, mediaType) }
                 if (uri == null) {
                     OpenAttachmentResult.MissingArtifact
                 } else {

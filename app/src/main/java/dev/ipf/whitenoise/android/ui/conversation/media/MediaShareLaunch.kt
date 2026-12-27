@@ -124,7 +124,7 @@ private fun stageSharedVideoFile(
     bodyToken: AttachmentBodyFence.Token,
 ): Pair<java.io.File, Uri> {
     val safeName = MediaPipeline.safeDisplayName(fileName)
-    val file = createSharedAttachmentFile(context, accountRef, SharedAttachmentKind.Video, safeName, mediaType)
+    val file = createSharedAttachmentFile(context, accountRef, "share", safeName)
     try {
         writeSharedMediaFile(file, source)
         recordSharedMediaMessageFile(
@@ -152,14 +152,7 @@ private fun stageSharedVideoFile(
         }
         throw failure
     }
-    val uri =
-        androidx.core.content.FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            file,
-            safeName,
-        )
-    return file to uri
+    return file to sharedAttachmentUri(context, file, safeName, mediaType)
 }
 
 internal fun launchImageShare(

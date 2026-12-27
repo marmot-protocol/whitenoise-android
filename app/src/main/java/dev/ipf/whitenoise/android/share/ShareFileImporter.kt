@@ -56,11 +56,13 @@ internal class TrustedShareSource(
     val open: () -> InputStream,
     /** Called once the share request retains the verified copy, so the producer can retire its handle. */
     val onAdmitted: () -> Unit = {},
+    /** Whether the producer still offers the file. It can be removed while the private copy is being made. */
+    val stillAdmitted: () -> Boolean = { true },
 ) {
-    /** Fails the import unless the private copy holds exactly the bytes the producer recorded. */
+    /** Fails the import unless the private copy holds exactly the bytes the producer recorded and still offers. */
     fun verify(copy: java.io.File) {
         val intact = copy.length() == size && (sha256 == null || MessageDigest.isEqual(sha256Of(copy), sha256))
-        if (!intact) throw ShareSourceUnavailable()
+        if (!intact || !stillAdmitted()) throw ShareSourceUnavailable()
     }
 }
 

@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.media.HandoffRegistrationRequest
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
 import dev.ipf.whitenoise.android.media.RegisteredAttachmentHandoff
+import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
 import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
 import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
 import dev.ipf.whitenoise.android.media.discardSharedPlaintextWipe
@@ -43,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentAttac
 import dev.ipf.whitenoise.android.ui.conversation.media.messageShareAttachmentSources
 import dev.ipf.whitenoise.android.ui.conversation.media.openAttachmentContentUri
 import dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,6 +68,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
+import java.util.concurrent.Executor
 
 /**
  * Invariant gate: a chat attachment White Noise handed to another app can be shared back into White Noise, and every
@@ -92,6 +95,8 @@ class OwnAttachmentSelfShareCoverageTest {
     /** Starts with no handed-out attachment and an empty private intake directory. */
     @Before
     fun setUp() {
+        DeletedMessageCleanups.clearForTesting()
+        SharedAttachmentLinks.clearForTesting()
         AttachmentHandoffRegistry.shared.clearForTesting()
         AttachmentHandoffProvider.registryOverride = AttachmentHandoffRegistry.shared
         AttachmentHandoffProvider.allowedRootOverride = null
@@ -101,7 +106,8 @@ class OwnAttachmentSelfShareCoverageTest {
             addExtensionMimeTypeMapping("png", "image/png")
             addExtensionMimeTypeMapping("svg", "image/svg+xml")
             addExtensionMimeTypeMapping("html", "text/html")
-            addExtensionMimeTypeMapping("bin", "application/octet-stream")
+            addExtensionMimeTypeMapping("bin", BINARY)
+            addExtensionMimeTypeMapping("apk", "application/vnd.android.package-archive")
         }
         privateRoot = Files.createTempDirectory("own-attachment-intake").toFile()
         files = PrivateShareFiles(privateRoot, "test.private-share")
@@ -134,22 +140,22 @@ class OwnAttachmentSelfShareCoverageTest {
     fun fileProviderPdfSharedBackIsImportedUnderANeutralName() =
         runBlocking<Unit> {
             val document = materialize()
-            val viewed = viewerShares(openAttachmentContentUri(context, document)!!)
+            val viewed = viewerShares(openedElsewhere(document))
             assertImported(strictImporter().import(viewed), "document.pdf", files)
             assertAccepted(viewed, "document.pdf")
 
             val verified = File(sharedDir, "${document.nameWithoutExtension}_verified.pdf")
             verified.writeBytes(PAYLOAD)
-            val verifiedUri = openAttachmentContentUri(context, verified)!!
+            val verifiedUri = openedElsewhere(verified)
             assertAccepted(viewerShares(verifiedUri), "document.pdf")
         }
 
-    /** A PDF whose name ends like an image keeps that name and its real type, and is staged as a document. */
+    /** The type comes from how the attachment was handed out, even when its name says otherwise or says nothing. */
     @Test
     fun shareSheetCopySharedBackKeepsItsNameAndType() =
         runBlocking<Unit> {
-            listOf("Lease 2026.pdf", "scan.png", "scan.svg", "page.html").forEach { name ->
-                val imported = assertAccepted(viewerShares(shareSheetCopy(name)), name)
+            listOf("Lease 2026.pdf", "scan.png", "scan.svg", "page.html", "report.apk", CYRILLIC).forEach { name ->
+                val imported = assertAccepted(viewerShares(shareSheetCopy(name), ANY_TYPE), name)
                 val shelves =
                     classifyImportedShareStreams(
                         imported.payload.streamUris,
@@ -157,39 +163,35 @@ class OwnAttachmentSelfShareCoverageTest {
                     )
                 assertEquals(name, imported.payload.streamUris, shelves.documentUris)
             }
+            val binary = shareSheetCopy("scan.png", mediaType = BINARY)
+            assertImported(ShareFileImporter(context).import(viewerShares(binary, ANY_TYPE)), "scan.png", mime = BINARY)
         }
 
-    /** A type Android has no extension for does not turn into the image or video its name suggests. */
+    /** The same holds for a copy opened in a viewer, which comes back under a neutral name. */
     @Test
-    fun unknownDeclaredTypeNamedLikeAnImageStaysADocument() =
+    fun openedCopySharedBackKeepsItsType() =
         runBlocking<Unit> {
-            val scan = shareSheetCopy("scan.png", mediaType = "application/x-scan")
-            assertEquals("application/octet-stream", context.contentResolver.getType(scan))
-            val photo = shareSheetCopy("photo.png", mediaType = "image/png")
-            assertEquals("image/png", context.contentResolver.getType(photo))
+            listOf("report.apk", CYRILLIC).forEach { name ->
+                val opened = openedElsewhere(materialize(name))
+                assertAccepted(viewerShares(opened, ANY_TYPE), "document.${name.substringAfterLast('.')}")
+            }
         }
 
-    /** The opener keeps an extension in any script, so the way back accepts it with the type the viewer was given. */
+    /** After a restart no link comes back, so a deleted message cannot either. Opening the attachment again works. */
     @Test
-    fun nonAsciiExtensionSharedBackIsImported() =
+    fun restartEndsEveryLinkUntilTheAttachmentIsOpenedAgain() =
         runBlocking<Unit> {
-            val name = "report.\u043f\u0434\u0444"
-            val opened = openAttachmentContentUri(context, materialize(name))!!
-            assertAccepted(viewerShares(opened), "document.\u043f\u0434\u0444")
-            assertAccepted(viewerShares(shareSheetCopy(name)), name)
-        }
+            val document = materialize()
+            val copy = openedElsewhere(document)
+            val handoff = handOff().uri
 
-    /** A link without a usable name gets the neutral one, never the generated name that holds an account tag. */
-    @Test
-    fun blankDisplayNameFallsBackToTheNeutralName() =
-        runBlocking<Unit> {
-            val unnamed =
-                shareSheetCopy("Lease 2026.pdf")
-                    .buildUpon()
-                    .clearQuery()
-                    .appendQueryParameter("displayName", " ")
-                    .build()
-            assertAccepted(viewerShares(unnamed), "attachment.pdf")
+            SharedAttachmentLinks.clearForTesting()
+            AttachmentHandoffRegistry.shared.clearForTesting()
+            assertTrue("the copy outlives the process", document.isFile)
+            assertRejected(copy)
+            assertRejected(handoff)
+
+            assertAccepted(viewerShares(openedElsewhere(document)), "document.pdf")
         }
 
     /** Until a recorded account wipe has deleted a copy, a new process must not take it back in. */
@@ -197,7 +199,7 @@ class OwnAttachmentSelfShareCoverageTest {
     fun copyAwaitingAccountWipeCleanupIsRejected() =
         runBlocking<Unit> {
             val survivor = materialize()
-            val uri = openAttachmentContentUri(context, survivor)!!
+            val uri = openedElsewhere(survivor)
             listOf(true, false).forEach { includeUnscoped ->
                 assertTrue(recordSharedPlaintextWipe(context, ACCOUNT, includeUnscoped))
                 assertTrue("cleanup has not run yet", survivor.isFile)
@@ -272,7 +274,7 @@ class OwnAttachmentSelfShareCoverageTest {
     fun removedOrWipedFileProviderCopyIsRejected() =
         runBlocking<Unit> {
             val held = materialize()
-            val heldUri = openAttachmentContentUri(context, held)!!
+            val heldUri = openedElsewhere(held)
             AttachmentPlaintextCache.protectPublicationFile(held)
             try {
                 AttachmentPlaintextCache.deleteNowOrOnRelease(held)
@@ -282,7 +284,7 @@ class OwnAttachmentSelfShareCoverageTest {
                 AttachmentPlaintextCache.unprotectPublicationFile(held)
             }
 
-            val wiped = openAttachmentContentUri(context, materialize())!!
+            val wiped = openedElsewhere(materialize())
             wipeSharedPlaintext(context, ACCOUNT) { area, failure -> throw AssertionError(area, failure) }
             assertRejected(wiped)
         }
@@ -292,7 +294,7 @@ class OwnAttachmentSelfShareCoverageTest {
     fun deletedMessageIsRejectedBeforeItsCleanupRuns() =
         runBlocking<Unit> {
             val document = materialize()
-            val copy = openAttachmentContentUri(context, document)!!
+            val copy = openedElsewhere(document)
             val handoff = handOff().uri
             val native = ConversationActionFixtures.native { name, _ -> error(name) }
             val state = ConversationActionFixtures.appState(native)
@@ -311,15 +313,57 @@ class OwnAttachmentSelfShareCoverageTest {
                 assertRejected(handoff)
             }
 
-            withTimeout(CLEANUP_TIMEOUT_MILLIS) {
-                while (DeletedMessageCleanups.isPending) {
-                    shadowOf(Looper.getMainLooper()).idle()
-                    delay(10)
-                }
-            }
+            awaitCleanup()
             assertFalse("cleanup removed the copy", document.exists())
             assertRejected(copy)
             assertAccepted(viewerShares(handOff().uri), "report.pdf")
+        }
+
+    /** A message deleted after its link was admitted, but before the file is opened, is not imported. */
+    @Test
+    fun messageDeletedBetweenAdmissionAndReadIsNotImported() =
+        runBlocking<Unit> {
+            val native = ConversationActionFixtures.native { name, _ -> error(name) }
+            val conversation = ConversationActionFixtures.controller(ConversationActionFixtures.appState(native))
+            listOf(openedElsewhere(materialize()), handOff().uri).forEach { uri ->
+                // Cleanup needs this lock, so the files are still there when the import opens them.
+                sharedPlaintextMutex.withLock {
+                    val importer =
+                        strictImporter(Dispatchers.Unconfined) { source ->
+                            runBlocking { conversation.deleteMessageForEveryone(ACCOUNT, MESSAGE) {} }
+                            source
+                        }
+                    val imported = importer.import(viewerShares(uri))
+                    assertEquals("$uri", listOf(ShareImportError.Unreadable), imported.payload.importErrors)
+                    assertTrue(imported.payload.streamUris.isEmpty())
+                }
+                awaitCleanup()
+            }
+        }
+
+    /** A size trim that removes a copy after a failed deletion settles it, so a fresh copy lives normally. */
+    @Test
+    fun copyMadeAfterATrimRemovedARetiredOneStaysShareable() =
+        runBlocking<Unit> {
+            val retired = materialize()
+            AttachmentPlaintextCache.deleteNowOrOnRelease(undeletable(retired))
+            assertTrue(AttachmentPlaintextCache.isRetired(retired))
+            val afterReaders = System.currentTimeMillis() + 2 * AttachmentPlaintextCache.SHARED_READER_WINDOW_MILLIS
+            AttachmentPlaintextCache.trimDirectoryToByteCap(sharedDir, maxBytes = 0L, nowMillis = afterReaders)
+            assertFalse("the trim removed the retired copy", retired.exists())
+
+            val fresh = materialize()
+            assertEquals("the fresh copy reuses the name", retired.path, fresh.path)
+            val executor = AttachmentPlaintextCache.purgeOnReleaseExecutor
+            AttachmentPlaintextCache.purgeOnReleaseExecutor = Executor(Runnable::run)
+            try {
+                AttachmentPlaintextCache.protectPublicationFile(fresh)
+                AttachmentPlaintextCache.unprotectPublicationFile(fresh)
+            } finally {
+                AttachmentPlaintextCache.purgeOnReleaseExecutor = executor
+            }
+            assertTrue("a released reader keeps the fresh copy", fresh.isFile)
+            assertAccepted(viewerShares(openedElsewhere(fresh)), "document.pdf")
         }
 
     /** A removed copy whose file could not be deleted stays refused until a later deletion succeeds. */
@@ -334,7 +378,7 @@ class OwnAttachmentSelfShareCoverageTest {
                 )
             removals.forEach { remove ->
                 val copy = materialize()
-                val uri = openAttachmentContentUri(context, copy)!!
+                val uri = openedElsewhere(copy)
                 assertAccepted(viewerShares(uri), "document.pdf")
 
                 remove(undeletable(copy))
@@ -353,7 +397,7 @@ class OwnAttachmentSelfShareCoverageTest {
         runBlocking<Unit> {
             val handoff = handOff()
             val document = materialize()
-            val copyUri = openAttachmentContentUri(context, document)!!
+            val copyUri = openedElsewhere(document)
             val neighbours = listOf("qr_card_1.png", "draft_source.pdf", "legacy.pdf", "account_x_document_1.pdf")
             // The form File.createTempFile gave before: its random part can be predicted, so it proves nothing.
             val predictable = listOf("message", "share").map { "account_${"a".repeat(64)}_${it}_1234567890.pdf" }
@@ -370,6 +414,7 @@ class OwnAttachmentSelfShareCoverageTest {
             assertRejected(Uri.parse("content://$fileAuthority/camera/${document.name}"))
             assertRejected(Uri.parse("content://$fileAuthority/shared_media/..%2Fshared_media%2F${document.name}"))
             assertRejected(copyUri.buildUpon().appendQueryParameter("other", "1").build())
+            assertRejected(copyUri.buildUpon().appendQueryParameter("displayName", "other.pdf").build())
             assertRejected(Uri.parse("file://${document.absolutePath}"))
         }
 
@@ -441,9 +486,24 @@ class OwnAttachmentSelfShareCoverageTest {
                 ),
         ) { AttachmentPlaintext.Bytes(PAYLOAD) }
 
-    /** Another app opens [uri] from our intent and shares that same URI back. */
-    private fun viewerShares(uri: Uri): ShareRequest {
-        val opened = attachmentOpenIntent(uri, PDF)
+    /** The link another app gets when [file] is opened there. */
+    private fun openedElsewhere(file: File): Uri = openAttachmentContentUri(context, file, PDF)!!
+
+    /** Runs the main looper until every deleted message is cleaned up. */
+    private suspend fun awaitCleanup() =
+        withTimeout(CLEANUP_TIMEOUT_MILLIS) {
+            while (DeletedMessageCleanups.isPending) {
+                shadowOf(Looper.getMainLooper()).idle()
+                delay(10)
+            }
+        }
+
+    /** Another app opens [uri] from our intent and shares that same URI back, calling it [mediaType]. */
+    private fun viewerShares(
+        uri: Uri,
+        mediaType: String = PDF,
+    ): ShareRequest {
+        val opened = attachmentOpenIntent(uri, mediaType)
         val send =
             Intent(Intent.ACTION_SEND).apply {
                 type = opened.type
@@ -465,11 +525,12 @@ class OwnAttachmentSelfShareCoverageTest {
         name: String,
     ): ShareRequest = ShareFileImporter(context).import(request).also { assertImported(it, name) }
 
-    /** Fails unless [imported] holds one private copy in [files] with the PDF's bytes, type and [name]. */
+    /** Fails unless [imported] holds one private copy in [files] with the PDF's bytes, the type [mime] and [name]. */
     private fun assertImported(
         imported: ShareRequest,
         name: String,
         files: PrivateShareFiles = productionFiles,
+        mime: String = PDF,
     ) {
         assertEquals(emptyList<ShareImportError>(), imported.payload.importErrors)
         val copy = imported.payload.streamUris.single()
@@ -477,18 +538,24 @@ class OwnAttachmentSelfShareCoverageTest {
         assertArrayEquals(PAYLOAD, files.resolve(copy)!!.readBytes())
         val metadata = files.metadata(copy)!!
         assertEquals(name, metadata.getString("name"))
-        assertEquals(PDF, metadata.getString("mime"))
+        assertEquals(mime, metadata.getString("mime"))
     }
 
-    /** The production admission rules, with provider callbacks that fail if one of our own URIs is ever resolved. */
-    private fun strictImporter() =
-        ShareFileImporter(
-            files,
-            { _, _ -> error("Must not query the app's own provider") },
-            { _, _ -> error("Must not open the app's own provider") },
-            isAppOwnedProvider = { ForeignContentSource.isAppOwned(context, it) },
-            trustedSource = { trustedSelfShareSource(context, it) },
-        )
+    /**
+     * The production admission rules, with provider callbacks that fail if one of our own URIs is ever resolved.
+     * [afterAdmission] runs between the lookup of a link and the read of its file.
+     */
+    private fun strictImporter(
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+        afterAdmission: (TrustedShareSource?) -> TrustedShareSource? = { it },
+    ) = ShareFileImporter(
+        files,
+        { _, _ -> error("Must not query the app's own provider") },
+        { _, _ -> error("Must not open the app's own provider") },
+        isAppOwnedProvider = { ForeignContentSource.isAppOwned(context, it) },
+        ioDispatcher = ioDispatcher,
+        trustedSource = { afterAdmission(trustedSelfShareSource(context, it)) },
+    )
 
     /** Hands out one PDF body, as MDK does for a confirmed attachment. */
     private class SingleHandoffGateway(
@@ -533,6 +600,11 @@ class OwnAttachmentSelfShareCoverageTest {
         const val ACCOUNT = "alice"
         const val LEASE = "0123456789abcdef0123456789abcdef"
         const val PDF = "application/pdf"
+        const val BINARY = "application/octet-stream"
+        const val ANY_TYPE = "*/*"
+
+        /** A PDF name whose extension Android does not know. */
+        const val CYRILLIC = "report.\u043f\u0434\u0444"
         const val CLEANUP_TIMEOUT_MILLIS = 10_000L
         val MESSAGE = "11".repeat(32)
         val PAYLOAD = "%PDF-1.7 lease agreement".encodeToByteArray()

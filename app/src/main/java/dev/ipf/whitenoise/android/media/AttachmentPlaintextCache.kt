@@ -390,6 +390,8 @@ private fun evictInOrder(
         if (evictable(entry)) {
             AttachmentPlaintextCache.beforeEvictionForTests?.invoke(entry.file)
             if (runCatching { entry.file.delete() }.getOrDefault(false)) {
+                // An earlier deletion that failed is settled now. A new file at this path must not inherit its mark.
+                if (!activePublicationPathCounts.containsKey(entry.path)) purgeOnReleasePaths -= entry.path
                 EphemeralPlaybackStore.onFileDeleted(entry.file)
                 totalBytes = (totalBytes - entry.length).coerceAtLeast(0L)
             }

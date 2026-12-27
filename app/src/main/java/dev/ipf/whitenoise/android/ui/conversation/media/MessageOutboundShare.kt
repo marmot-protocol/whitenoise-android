@@ -7,7 +7,6 @@ package dev.ipf.whitenoise.android.ui.conversation.media
 
 import android.content.Context
 import android.net.Uri
-import androidx.core.content.FileProvider
 import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.whitenoise.android.media.AttachmentBodyFence
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
@@ -368,8 +367,7 @@ private suspend fun stageShareFile(
         val safeName = safeOutboundFileName(plaintext.verification?.exportFileName ?: source.fileName)
         val expectedBytes = plaintext.size
         val mediaType = plaintext.verification?.exportMime ?: source.mediaType
-        val file =
-            createSharedAttachmentFile(context, accountRef, SharedAttachmentKind.Message, safeName, mediaType)
+        val file = createSharedAttachmentFile(context, accountRef, "message", safeName)
         try {
             AttachmentPlaintextCache.requireEntryWithinLimit(file, expectedBytes)
             AttachmentPlaintextCache.protectPublicationFile(file)
@@ -394,9 +392,7 @@ private suspend fun stageShareFile(
             // The cache file keeps its collision-safe generated name, while the
             // receiving app is told the attachment's own sanitized name, so
             // `story.pdf` arrives as `story.pdf` rather than `message_…_story.pdf`.
-            val authority = "${context.packageName}.fileprovider"
-            val uri = FileProvider.getUriForFile(context, authority, file, safeName)
-            OutboundShareStream(uri, mediaType)
+            OutboundShareStream(sharedAttachmentUri(context, file, safeName, mediaType), mediaType)
         } catch (failure: Throwable) {
             if (protectedFiles.remove(file)) AttachmentPlaintextCache.unprotectPublicationFile(file)
             runCatching { file.delete() }

@@ -53,7 +53,7 @@ class DisplayThumbnailInvalidationCoverageTest {
         val nativeDelete = commitLocked.substringAfter("deleteNative()")
         assertTrue(
             "A committed delete must stop share backs before anything else, until its cleanup ends",
-            nativeDelete.trimStart().startsWith("DeletedMessageCleanups.begin()") &&
+            nativeDelete.trimStart().startsWith("deletion.oweCleanup()") &&
                 "DeletedMessageCleanups.end()" in localDelete.substringBefore("\n}\n"),
         )
         assertTrue(
