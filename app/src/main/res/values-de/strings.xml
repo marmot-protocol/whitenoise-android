@@ -660,9 +660,9 @@
     <string name="keep_connected">Verbunden bleiben</string>
     <string name="native_push">Push-Benachrichtigungen</string>
     <string name="native_push_subtitle">Nutzt Google-Server (Firebase Cloud Messaging), um die App zu wecken, wenn das Relay neue Ereignisse hat.</string>
-    <string name="native_push_missing_server_subtitle">Nicht verfügbar: Dieser Build hat keinen Push-Server konfiguriert.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Erfordert kompatible Google Play-Dienste.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Nicht verfügbar: Firebase ist nicht konfiguriert oder konnte nicht starten.</string>
+    <string name="native_push_missing_server_subtitle">Push-Benachrichtigungen sind in diesem Build nicht verfügbar.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push-Benachrichtigungen erfordern kompatible Google Play-Dienste.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push-Benachrichtigungen sind nicht verfügbar, weil Firebase nicht konfiguriert ist oder nicht starten konnte.</string>
     <string name="notification_categories">Benachrichtigungskategorien</string>
     <string name="notification_scope_default_all_chats">Globalen Standard verwenden</string>
     <string name="notification_scope_custom_chat">Benutzerdefiniert für diesen Chat</string>
@@ -1041,7 +1041,7 @@
     <string name="private_key">Privater Schlüssel</string>
     <string name="profile_public_key_help">Teile ihn, damit andere dich finden und sich mit dir verbinden können.</string>
     <string name="profile_private_key_help">Halte ihn geheim. Wer ihn hat, steuert dein Profil, und er lässt sich nicht wiederherstellen.</string>
-    <string name="profile_private_key_use_help">Melde dich damit in anderen Nostr-Apps mit derselben Identität und demselben öffentlichen Schlüssel an. Gib ihn nur Apps, denen du ihn anvertrauen möchtest, oder bewahre ihn in einer Signer-App wie Amber auf, die für andere Apps signiert, ohne ihnen den Schlüssel zu geben.</string>
+    <string name="profile_private_key_use_help">Melde dich damit in anderen Nostr-Apps mit derselben Identität an. Gib ihn nur Apps, denen du ihn anvertrauen möchtest, oder bewahre ihn in einer Signer-App auf, die signiert, ohne Apps den Schlüssel zu geben.</string>
     <string name="public_key_copied">Öffentlicher Schlüssel kopiert</string>
     <string name="private_key_revealed">Privater Schlüssel sichtbar. Kopiere ihn mit „Kopieren“.</string>
     <string name="private_key_hidden">Privater Schlüssel verborgen</string>
@@ -1063,8 +1063,8 @@
     <string name="choose_another_location_and_try_again">Wähle einen anderen Speicherort und versuche es erneut.</string>
     <string name="key_export_expired_title">Export abgelaufen</string>
     <string name="key_export_expired_body">Starte den Export unter „Profilschlüssel“ neu. Es wurden keine Schlüsseldaten geschrieben.</string>
-    <string name="access_amber_signed_in">Mit Amber angemeldet</string>
-    <string name="access_amber_owns_key">Amber verwaltet diesen privaten Schlüssel. Backups verwaltest du in Amber.</string>
+    <string name="access_amber_signed_in">Mit einer Signer-App angemeldet</string>
+    <string name="access_amber_owns_key">Deine Signer-App verwaltet diesen privaten Schlüssel. Backups verwaltest du dort.</string>
     <string name="allow_notifications">Benachrichtigungen erlauben</string>
     <string name="allow_notifications_detail">Werde über neue Nachrichten benachrichtigt und nutze diese Optionen.</string>
     <string name="notifications_are_off">Benachrichtigungen sind aus</string>
@@ -1730,12 +1730,14 @@
     <string name="member_list_role_members">Normale Mitglieder</string>
     <string name="recent_chats">Letzte Chats</string>
     <string name="onboarding_login">Anmelden</string>
-    <string name="onboarding_login_with_amber">Mit Amber anmelden</string>
+    <string name="onboarding_login_with_amber">Mit Signer-App anmelden</string>
     <string name="onboarding_continue_as">Weiter als %1$s</string>
+    <string name="onboarding_saved_profile_continue">Weiter</string>
+    <string name="onboarding_saved_profile_remove">Profil entfernen</string>
     <string name="onboarding_offline_setup_message">Keine Internetverbindung. Verbinde dich über WLAN, mobile Daten oder ein anderes Netzwerk und versuche es erneut.</string>
-    <string name="toast_couldnt_login_amber">Anmeldung mit Amber fehlgeschlagen</string>
+    <string name="toast_couldnt_login_amber">Anmeldung mit Signer-App fehlgeschlagen</string>
     <string name="amber_identity_already_added">Dieses Konto wurde bereits zu White Noise hinzugefügt. Wähle es in der Kontoauswahl aus.</string>
-    <string name="toast_amber_sign_in_cancelled">Amber-Anmeldung abgebrochen</string>
+    <string name="toast_amber_sign_in_cancelled">Anmeldung mit Signer-App abgebrochen</string>
     <string name="onboarding_sign_up">Registrieren</string>
     <string name="sign_in_error_public_key">Das ist ein öffentlicher Schlüssel. Gib deinen geheimen Schlüssel (nsec) ein, um dich anzumelden.</string>
     <string name="sign_in_error_setup_retry">Die Kontoeinrichtung wurde nicht abgeschlossen. Tippe erneut auf Anmelden, um sie fortzusetzen.</string>
@@ -1873,7 +1875,7 @@
     <string name="more_options">Weitere Optionen</string>
 
     <string name="tts_warning_title">Externe Sprachausgabe</string>
-    <string name="tts_warning_message">Die ausgewählte Sprachausgabe ist eine separate App, die entschlüsselten Nachrichtentext an die Server des Entwicklers senden kann. Für Sprache auf dem Gerät installieren Sie RHVoice oder eSpeak NG über F-Droid oder Zapstore und wählen es in den Einstellungen.</string>
+    <string name="tts_warning_message">Diese Sprachausgabe ist eine separate App, die entschlüsselten Nachrichtentext an die Server ihres Entwicklers senden kann. Für Offline-Sprache installiere RHVoice oder eSpeak NG über F-Droid oder Zapstore und wähle sie in den Einstellungen.</string>
     <string name="tts_warning_proceed">Trotzdem sprechen</string>
     <string name="tts_settings_engine_title">Sprachausgabe</string>
     <string name="tts_settings_rate_title">Sprechgeschwindigkeit</string>
@@ -2262,7 +2264,7 @@
     <string name="setup_status_passed">Bereit</string>
     <string name="setup_status_needs_input">Handlungsbedarf</string>
     <string name="setup_status_retryable_failure">Erneut versuchen</string>
-    <string name="setup_status_waiting_for_signer">Wartet auf Amber</string>
+    <string name="setup_status_waiting_for_signer">Wartet auf Signer</string>
     <string name="setup_status_skipped">Übersprungen</string>
     <string name="setup_action_retry">Erneut versuchen</string>
     <string name="setup_action_continue_without">Nicht jetzt</string>
@@ -2273,7 +2275,7 @@
     <string name="setup_action_edit_follows">Kontaktliste bearbeiten</string>
     <string name="setup_action_approve_repair">Änderungen speichern</string>
     <string name="setup_action_cancel_repair">Vorschlag verwerfen</string>
-    <string name="setup_action_reconnect_signer">Amber erneut verbinden</string>
+    <string name="setup_action_reconnect_signer">Signer erneut verbinden</string>
     <string name="setup_action_edit_discovery_relays">Anderes Such-Relay versuchen</string>
     <string name="setup_action_continue_anyway">Dieses Gerät verwenden</string>
     <string name="setup_action_cancel_onboarding">Einrichtung abbrechen</string>
@@ -2291,7 +2293,7 @@
     <string name="setup_finding_access_restricted">Der Zugriff auf dieses Relay ist eingeschränkt.</string>
     <string name="setup_finding_no_usable_route">Es wurde keine nutzbare Relay-Verbindung gefunden.</string>
     <string name="setup_finding_publication_failed">Die Veröffentlichung wurde nicht abgeschlossen. Ein erneuter Versuch setzt den gespeicherten Vorgang fort.</string>
-    <string name="setup_finding_signer_unavailable">Amber ist nicht verfügbar. Verbinde Amber erneut, um fortzufahren.</string>
+    <string name="setup_finding_signer_unavailable">Dein Signer ist nicht verfügbar. Verbinde ihn erneut, um fortzufahren.</string>
     <string name="setup_finding_signer_rejected">Die Signierungsanfrage wurde abgelehnt. Du kannst es erneut versuchen, wenn du bereit bist.</string>
     <string name="setup_finding_record_changed">Der veröffentlichte Eintrag hat sich geändert. Prüfe das neueste Ergebnis, bevor du fortfährst.</string>
     <string name="setup_finding_interrupted">Die Einrichtung wurde unterbrochen. Du kannst den gespeicherten Schritt fortsetzen.</string>
@@ -2328,7 +2330,7 @@
     <string name="onboarding_recover_setup_title">Dieses Profil lässt sich nicht öffnen</string>
     <string name="onboarding_recover_setup_for">Einrichtung für %1$s zurücksetzen</string>
     <string name="onboarding_recover_setup_confirm">Einrichtung zurücksetzen</string>
-    <string name="onboarding_recover_setup_explanation">White Noise kann die gespeicherte Anmeldeeinrichtung für dieses Profil nicht abschließen. Beim Zurücksetzen wird diese Einrichtung gelöscht und das Profil auf diesem Gerät abgemeldet. Was bereits auf Relays veröffentlicht wurde, bleibt dort. Beim Zurücksetzen wird nichts Neues gesendet.\n\nStell vor dem Zurücksetzen sicher, dass du den privaten Schlüssel für dieses Profil oder Zugriff auf seine Signatur-App hast. Du brauchst ihn oder die App, um dich erneut anzumelden.</string>
+    <string name="onboarding_recover_setup_explanation">Die gespeicherte Anmeldeeinrichtung konnte nicht abgeschlossen werden. Beim Zurücksetzen wird diese unvollständige Einrichtung gelöscht und das Profil auf diesem Gerät abgemeldet. Relay-Daten bleiben unverändert und es wird nichts Neues veröffentlicht.\n\nStell vor dem Zurücksetzen sicher, dass du Zugriff auf den privaten Schlüssel oder die Signatur-App dieses Profils hast, um dich erneut anzumelden.</string>
     <string name="onboarding_recover_setup_success">Einrichtung gelöscht. Melde dich erneut an, um dieses Profil einzurichten.</string>
     <string name="onboarding_recover_setup_failed">Die Einrichtung konnte nicht zurückgesetzt werden. Versuch es noch einmal.</string>
     <string name="group_recovery_automatic_failed">Automatische Wiederherstellung fehlgeschlagen.</string>
@@ -2568,8 +2570,8 @@
     <string name="video_unmute">Stummschaltung aufheben</string>
     <string name="audit_upload_title">Gruppendiagnoseprotokolle teilen</string>
     <string name="audit_upload_subtitle">Teilt Gruppen-Diagnoseprotokolle für alle Profile hier.</string>
-    <string name="audit_upload_confirm_title">Gruppen-Diagnoseprotokolle mit White Noise teilen?</string>
-    <string name="audit_upload_disclosure">Gruppen-Diagnoseprotokolle aller Profile hier werden zum White-Noise-Auditdienst der Internet Privacy Foundation hochgeladen. Bereits gespeicherte Protokolle können ebenfalls hochgeladen werden. Sie können Gruppen- und Nachrichten-IDs, Relay-Adressen, Zeitstempel, pseudonyme Kontoverweise, eine Installations-ID, Gerätemodell und App-Version enthalten, nie Nachrichteninhalte oder private Schlüssel. Sie sind sensibel, dienen der Untersuchung der Zuverlässigkeit und sind von der Nutzungsfreigabe getrennt. Beim Ausschalten enden neue Aufzeichnungen und Uploads; ein laufender Upload kann noch abschließen. Bestehende Protokolle, hier oder hochgeladen, bleiben. „Abbrechen“ lässt die Freigabe aus.</string>
+    <string name="audit_upload_confirm_title">Diagnoseprotokolle teilen</string>
+    <string name="audit_upload_disclosure">• Was geteilt wird: sensible Gruppen-Diagnoseprotokolle aller Profile hier werden an den White-Noise-Auditdienst der Internet Privacy Foundation hochgeladen, um die Zuverlässigkeit zu untersuchen (geeignete gespeicherte Protokolle können ebenfalls hochgeladen werden). Sie enthalten Gruppen- und Nachrichten-IDs, Relay-Adressen, Zeitstempel, pseudonyme Kontoverweise, Installations-ID, Gerätemodell und App-Version.\n\n• Nie geteilt: Nachrichteninhalte oder private Schlüssel. Getrennt von der Nutzungsfreigabe.\n\n• Beim Ausschalten: neue Aufzeichnungen und Uploads enden (ein laufender Upload kann noch abschließen). Bestehende Protokolle, hier oder hochgeladen, bleiben. „Abbrechen“ lässt die Freigabe aus.</string>
     <string name="audit_upload_confirm">Automatisches Teilen aktivieren</string>
     <string name="audit_upload_renew">Die Freigabedetails haben sich geändert. Prüfe sie, bevor du Protokolle wieder aktivierst.</string>
     <string name="diagnostics_group_disclosure">Damit verfolgen wir fehlgeschlagene Sendungen, fehlende Nachrichten und Synchronisierungsprobleme. Personen erscheinen nur als gehashte Referenzen. Protokolle enthalten technische IDs und Mitgliedschaftsänderungen mit Zeitstempel. Nie Nachrichteninhalte, Profil- oder Gruppennamen oder private Schlüssel.</string>
