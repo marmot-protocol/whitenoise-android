@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import androidx.annotation.VisibleForTesting
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -19,6 +20,19 @@ internal object DeletedMessageCleanups {
 
     fun end() {
         pending.decrementAndGet()
+    }
+
+    /** One cleanup whose beginning and end can fall on different threads or paths. Each counts once. */
+    class Cleanup {
+        private val open = AtomicBoolean()
+
+        fun begin() {
+            if (open.compareAndSet(false, true)) DeletedMessageCleanups.begin()
+        }
+
+        fun end() {
+            if (open.compareAndSet(true, false)) DeletedMessageCleanups.end()
+        }
     }
 
     /** Drops counts left by an earlier test whose main looper was reset before its cleanup ended. */

@@ -172,9 +172,9 @@ internal fun CoroutineScope.launchDeletedMessageCleanup(cleanup: suspend () -> U
 }
 
 /** Refuses attachments shared back while [cleanup] removes the copies of expired or discarded messages. */
-internal suspend fun <T> withShareBacksRefused(cleanup: suspend () -> T): T {
+internal suspend fun withShareBacksRefused(cleanup: suspend () -> Unit) {
     DeletedMessageCleanups.begin()
-    return try {
+    try {
         cleanup()
     } finally {
         DeletedMessageCleanups.end()

@@ -263,7 +263,7 @@ internal class ShareFileImporter(
                             copyLimit < remaining -> ShareImportError.Storage
                             else -> ShareImportError.BatchTooLarge
                         }
-                    // A link that ended meanwhile is refused like one refused at intake: sharing it again cannot work.
+                    // A link that ended, or is refused while a cleanup runs, fails here as it does at intake.
                     is ShareSourceUnavailable ->
                         if (trusted?.stillAdmitted() == false) ShareImportError.Scheme else ShareImportError.Unreadable
                     else -> ShareImportError.Storage

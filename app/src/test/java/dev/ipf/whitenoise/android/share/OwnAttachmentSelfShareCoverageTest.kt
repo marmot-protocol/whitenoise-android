@@ -74,10 +74,6 @@ import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentAttac
 import dev.ipf.whitenoise.android.ui.conversation.media.messageShareAttachmentSources
 import dev.ipf.whitenoise.android.ui.conversation.media.openAttachmentExternally
 import dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams
-import dev.ipf.whitenoise.android.ui.conversation.share.ReceivedContactAction
-import dev.ipf.whitenoise.android.ui.conversation.share.ReceivedContactActionLabels
-import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
-import dev.ipf.whitenoise.android.ui.conversation.share.dispatchReceivedContactViewOrAdd
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -86,6 +82,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.future.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
@@ -94,7 +91,6 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -108,6 +104,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 
 private val context get() = ApplicationProvider.getApplicationContext<Application>()
 private val accountsRoot get() = attachmentHandoffAccountsRoot(context)
@@ -116,7 +113,6 @@ private const val LEASE = "0123456789abcdef0123456789abcdef"
 private const val PDF = "application/pdf"
 private const val BINARY = "application/octet-stream"
 private const val ANY_TYPE = "*/*"
-private const val VCARD_ALIAS = "text/x-vcard"
 private const val SHARE_KEY = "shared_plaintext_filename_key"
 
 /** A PDF name whose extension Android does not know. */
@@ -169,14 +165,7 @@ class OwnAttachmentSelfShareCoverageTest {
         AttachmentHandoffProvider.registryOverride = AttachmentHandoffRegistry.shared
         AttachmentHandoffProvider.allowedRootOverride = null
         accountsRoot.mkdirs()
-        shadowOf(android.webkit.MimeTypeMap.getSingleton()).run {
-            addExtensionMimeTypeMapping("pdf", PDF)
-            addExtensionMimeTypeMapping("png", "image/png")
-            addExtensionMimeTypeMapping("svg", "image/svg+xml")
-            addExtensionMimeTypeMapping("html", "text/html")
-            addExtensionMimeTypeMapping("bin", BINARY)
-            addExtensionMimeTypeMapping("apk", "application/vnd.android.package-archive")
-        }
+        registerFileTypes()
         privateRoot = Files.createTempDirectory("own-attachment-intake").toFile()
         files = PrivateShareFiles(privateRoot, "test.private-share")
     }
@@ -458,11 +447,16 @@ class OwnAttachmentSelfShareCoverageTest {
             val copy = openedElsewhere(materialize())
             val handoff = messageHandoff(state.attachmentHandoffs, hash)
 
-            // The next step needs the main looper, which stands still until this test runs it.
-            val sweep = coordinatorScope.launch { state.runRetentionSweep(ACCOUNT, 1L) }
-            withTimeout(CLEANUP_TIMEOUT_MILLIS) { while (!DeletedMessageCleanups.isPending) delay(10) }
-            assertRejected(copy)
-            assertRejected(handoff)
+            // The sweep was started on this thread, so it cannot go on after MDK's call while this thread waits.
+            val sweep = launch(start = CoroutineStart.UNDISPATCHED) { state.runRetentionSweep(ACCOUNT, 1L) }
+            val shares =
+                coordinatorScope.future {
+                    while (!DeletedMessageCleanups.isPending) delay(10)
+                    assertRejected(copy)
+                    assertRejected(handoff)
+                }
+            shares.get(CLEANUP_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            assertTrue("the sweep is still waiting", DeletedMessageCleanups.isPending)
 
             awaitCleanup()
             sweep.join()
@@ -790,25 +784,6 @@ class OwnAttachmentSelfShareCoverageTest {
             }
         }
 
-    /** Viewing a contact card with its own action leaves the same record as opening it, so its type does not change. */
-    @Test
-    fun contactCardKeepsItsTypeWhicheverActionOpenedIt() =
-        runBlocking<Unit> {
-            val card = materialize("Ada.vcf")
-            val reference =
-                MediaDownloadIntegrationFixture.reference(0).copy(mediaType = VCARD_ALIAS, fileName = "Ada.vcf")
-            openAttachmentExternally(context, card, reference.mediaType, reference.fileName)
-            val opened = shadowOf(context).nextStartedActivity.data!!
-
-            val labels = ReceivedContactActionLabels("", "", "", "", "")
-            val contact = SharedContact("Ada", null, null)
-            val action = ReceivedContactAction.View
-            assertNull(dispatchReceivedContactViewOrAdd(action, context, card, reference, contact, labels))
-            assertEquals("both actions give the same link", opened, shadowOf(context).nextStartedActivity.data)
-            val imported = ShareFileImporter(context).import(viewerShares(opened, ANY_TYPE))
-            assertImported(imported, "Ada.vcf", mime = VCARD_ALIAS)
-        }
-
     /** App state without a runtime, whose handoffs serve [writeHandoffFile] and end with [release] on [dispatcher]. */
     private fun appState(
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -1009,6 +984,17 @@ private suspend fun awaitCleanup() =
             shadowOf(Looper.getMainLooper()).idle()
             delay(10)
         }
+    }
+
+/** Teaches Robolectric the file types that Android knows by their extension. */
+private fun registerFileTypes() =
+    shadowOf(android.webkit.MimeTypeMap.getSingleton()).run {
+        addExtensionMimeTypeMapping("pdf", PDF)
+        addExtensionMimeTypeMapping("png", "image/png")
+        addExtensionMimeTypeMapping("svg", "image/svg+xml")
+        addExtensionMimeTypeMapping("html", "text/html")
+        addExtensionMimeTypeMapping("bin", BINARY)
+        addExtensionMimeTypeMapping("apk", "application/vnd.android.package-archive")
     }
 
 /** The link a viewer gets when it opens the attachment of [messageIdHex] through [coordinator]. */

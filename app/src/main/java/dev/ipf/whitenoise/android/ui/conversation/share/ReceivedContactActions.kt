@@ -245,7 +245,7 @@ private suspend fun executeReceivedContactAction(
             val parsed = withContext(Dispatchers.IO) { validatedReceivedVCard(file) }
             if (!ownerCurrent()) return null
             if (parsed == null) return labels.invalid
-            dispatchReceivedContactViewOrAdd(action, context, file, reference, parsed, labels)
+            dispatchReceivedContactViewOrAdd(action, context, file, reference, parsed, labels, ownerCurrent)
         } finally {
             file.releaseHandoffIfUndispatched()
         }
@@ -260,20 +260,27 @@ private suspend fun executeReceivedContactAction(
     }
 }
 
-/** Resolves the handoff or FileProvider URI for a validated vCard and launches the view/add intent. */
+/**
+ * Resolves the handoff or FileProvider URI for a validated vCard and launches the view/add intent, unless
+ * [ownerCurrent] says the card's screen changed meanwhile.
+ */
 @Suppress("LongParameterList") // One launch needs the file, its attachment, the parsed card and the outcome labels.
-internal fun dispatchReceivedContactViewOrAdd(
+internal suspend fun dispatchReceivedContactViewOrAdd(
     action: ReceivedContactAction,
     context: Context,
     file: File,
     reference: MediaAttachmentReferenceFfi,
     parsed: SharedContact,
     labels: ReceivedContactActionLabels,
+    ownerCurrent: () -> Boolean,
 ): String? {
-    // The link keeps the attachment's own type, as any other open of this file records it.
+    // The link keeps the attachment's own type, as any other open of this file records it. Recording it reads the disk.
     val uri =
-        openAttachmentContentUri(context, file, reference.fileName, reference.mediaType)
-            ?: return labels.unavailable
+        withContext(Dispatchers.IO) {
+            openAttachmentContentUri(context, file, reference.fileName, reference.mediaType)
+        }
+    if (!ownerCurrent()) return null
+    if (uri == null) return labels.unavailable
     val intent =
         if (action == ReceivedContactAction.View) {
             viewReceivedContactIntent(uri)
