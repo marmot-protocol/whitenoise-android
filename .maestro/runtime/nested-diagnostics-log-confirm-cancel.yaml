@@ -18,8 +18,8 @@ name: nested-diagnostics-log-confirm-cancel
 - assertVisible:
     id: "diagnostics.choices.group"
 - tapOn: "Share group diagnostic logs"
-- assertVisible: "Share group diagnostic logs with White Noise[?]"
+- assertVisible: "Share diagnostic logs"
 - tapOn: "Cancel"
 - assertVisible:
     id: "diagnostics.choices.group"
-- assertNotVisible: "Share group diagnostic logs with White Noise[?]"
+- assertNotVisible: "Share diagnostic logs"

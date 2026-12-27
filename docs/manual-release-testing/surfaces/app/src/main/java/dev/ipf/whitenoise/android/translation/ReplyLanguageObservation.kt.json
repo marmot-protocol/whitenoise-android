@@ -12,6 +12,24 @@
           "SET-033"
         ]
       }
+    ],
+    "source_coverage": [
+      {
+        "surface": "A cleared transcript removes its translation from memory",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ReplyLanguageObservation.kt",
+        "anchor": "fun ConversationController.finishedTranscript(",
+        "test_ids": [
+          "MED-126"
+        ]
+      },
+      {
+        "surface": "A voice message's translation and its button choice after paging far away and back",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ReplyLanguageObservation.kt",
+        "anchor": "private fun ConversationTranslationSession.discard(",
+        "test_ids": [
+          "MED-126"
+        ]
+      }
     ]
   },
   "discovery_exceptions": []

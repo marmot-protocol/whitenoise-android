@@ -224,8 +224,8 @@
     <string name="leave_and_delete_message">Poistutaanko tästä ryhmästä ja poistetaanko sen historia tältä laitteelta?</string>
     <string name="toast_left_chat_delete_failed">Poistuit ryhmästä. Paikallinen poisto epäonnistui.</string>
     <string name="group_reset_action">Nollaa ja odota uutta kutsua</string>
-    <string name="group_reset_dialog_title">Nollataanko tämä ryhmä?</string>
-    <string name="group_reset_dialog_message">Poistaa tämän ryhmän historian ja salaustilan tältä laitteelta. Mitään ei lähetetä. Liittyäksesi uudelleen tarvitset uuden kutsun, jonka ylläpitäjä on luonut nollauksen jälkeen.</string>
+    <string name="group_reset_dialog_title">Nollaa ryhmä</string>
+    <string name="group_reset_dialog_message">Poistaa tämän ryhmän viestit tältä laitteelta. Mitään ei lähetetä. Liittyäksesi takaisin tarvitset uuden kutsun, jonka ylläpitäjä luo nollauksen jälkeen.</string>
     <string name="group_reset_confirm">Nollaa</string>
     <string name="toast_group_reset_done">Ryhmä nollattiin. Se tulee uudelleen näkyviin, kun uusi kutsu saapuu.</string>
     <string name="toast_group_reset_already_waiting">Tämä ryhmä odottaa jo uutta kutsua.</string>
@@ -436,6 +436,8 @@
     <string name="mention_picker_member">Mainitse %1$s</string>
     <string name="mentioned_you">Sinut mainittiin</string>
     <string name="invite_pending">Kutsu odottaa: %1$s</string>
+    <string name="invite_pending_plain">Kutsu odottaa</string>
+    <string name="group_management_pending_invitations">Odottavat kutsut</string>
     <string name="member_removal_pending">Poisto odottaa: %1$s</string>
     <string name="latest_group_error">Viimeisin ryhmävirhe: %1$s</string>
     <string name="actions">Toiminnot</string>
@@ -837,9 +839,9 @@
     <string name="keep_connected">Pidä yhteys päällä</string>
     <string name="native_push">Push-ilmoitukset</string>
     <string name="native_push_subtitle">Käyttää Googlen palvelimia (Firebase Cloud Messaging) herättämään sovelluksen, kun releellä on uusia tapahtumia.</string>
-    <string name="native_push_missing_server_subtitle">Ei käytettävissä: tähän koontiversioon ei ole määritetty push-palvelinta.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Vaatii yhteensopivat Google Play -palvelut.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Ei käytettävissä: Firebasea ei ole määritetty tai sen käynnistys epäonnistui.</string>
+    <string name="native_push_missing_server_subtitle">Push-ilmoitukset eivät ole käytettävissä tässä koontiversiossa.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push-ilmoitukset vaativat yhteensopivat Google Play -palvelut.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push-ilmoitukset eivät ole käytettävissä, koska Firebasea ei ole määritetty tai sen käynnistys epäonnistui.</string>
     <string name="notification_categories">Ilmoitusluokat</string>
     <string name="notification_scope_default_all_chats">Käytä yleistä oletusta</string>
     <string name="notification_scope_custom_chat">Mukautettu tälle keskustelulle</string>
@@ -875,7 +877,7 @@
     <string name="preview">Esikatselu</string>
     <string name="no_active_account_period">Ei aktiivista tiliä.</string>
     <string name="about">Tietoja</string>
-    <string name="nip_05">NIP-05-osoite</string>
+    <string name="nip_05">Nostr-osoite</string>
     <string name="profile_picture_hint">Julkinen HTTPS-kuvan URL</string>
     <string name="profile_picture_invalid">Vain julkiset HTTPS-kuvien URL-osoitteet ovat sallittuja.</string>
     <string name="profile_picture_edit">Muokkaa profiilikuvaa</string>
@@ -1230,6 +1232,7 @@
     <string name="toast_group_roster_changed">Ryhmän jäsenyys muuttui. Tarkista ryhmä ja yritä uudelleen.</string>
     <string name="toast_group_member_changes_busy">Odota, että jäsenmuutos valmistuu.</string>
     <string name="toast_group_member_change_unconfirmed">Muutosta ei ole vahvistettu. Päivitä jäsenluettelo ennen uutta yritystä.</string>
+    <string name="toast_member_change_check_group">Tarkista ennen uutta yritystä: %1$s (tili: %2$s).</string>
     <string name="toast_keep_one_admin">Säilytä yksi ylläpitäjä</string>
     <string name="toast_promote_before_removing_admin">Ylennä toinen jäsen ylläpitäjäksi ennen kuin poistat tältä ylläpitäjän oikeudet.</string>
     <string name="toast_admin_added">Ylläpitäjä lisätty</string>
@@ -1277,7 +1280,7 @@
     <string name="onboarding_recover_setup_title">Profiilia ei voi avata</string>
     <string name="onboarding_recover_setup_for">Nollaa profiilin %1$s käyttöönotto</string>
     <string name="onboarding_recover_setup_confirm">Nollaa käyttöönotto</string>
-    <string name="onboarding_recover_setup_explanation">White Noise ei voi jatkaa tämän profiilin tallennettua käyttöönottoa loppuun. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa profiilin ulos tältä laitteelta. Releissä jo julkaistut tiedot jäävät sinne. Nollaus ei lähetä mitään uutta.\n\nVarmista ennen nollausta, että sinulla on profiilin yksityinen avain tai pääsy sen allekirjoitussovellukseen. Tarvitset jommankumman kirjautuaksesi uudelleen sisään.</string>
+    <string name="onboarding_recover_setup_explanation">Tallennettua käyttöönottoa ei voitu viimeistellä. Nollaus tyhjentää keskeneräisen käyttöönoton ja kirjaa tämän profiilin ulos tältä laitteelta. Releiden tiedot säilyvät ennallaan, eikä mitään uutta julkaista.\n\nVarmista ennen nollausta, että sinulla on pääsy tämän profiilin yksityiseen avaimeen tai allekirjoitussovellukseen uudelleenkirjautumista varten.</string>
     <string name="onboarding_recover_setup_success">Käyttöönotto nollattu. Kirjaudu uudelleen sisään ottaaksesi profiilin käyttöön.</string>
     <string name="onboarding_recover_setup_failed">Käyttöönoton nollaus ei onnistunut. Yritä uudelleen.</string>
     <string name="group_recovery_automatic_failed">Automaattinen palautus epäonnistui.</string>
@@ -1367,8 +1370,8 @@
     <string name="choose_another_location_and_try_again">Valitse toinen sijainti ja yritä uudelleen.</string>
     <string name="key_export_expired_title">Vienti vanheni</string>
     <string name="key_export_expired_body">Aloita vienti uudelleen kohdasta Profiili &gt; Avaimet. Avaintietoja ei kirjoitettu.</string>
-    <string name="access_amber_signed_in">Kirjauduttu Amberilla</string>
-    <string name="access_amber_owns_key">Amber säilyttää tämän yksityisen avaimen. Hallitse varmuuskopioita Amberissa.</string>
+    <string name="access_amber_signed_in">Kirjauduttu allekirjoitussovelluksella</string>
+    <string name="access_amber_owns_key">Allekirjoitussovelluksesi säilyttää tämän yksityisen avaimen. Hallitse varmuuskopioita siellä.</string>
     <string name="allow_notifications">Salli ilmoitukset</string>
     <string name="allow_notifications_detail">Saat ilmoitukset uusista viesteistä ja voit käyttää näitä asetuksia.</string>
     <string name="notifications_are_off">Ilmoitukset ovat pois päältä</string>
@@ -1701,6 +1704,7 @@
     <string name="transcribe_audio">Litteroi</string>
     <string name="audio_transcription_working">Litteroidaan nauhoitetta tällä laitteella…</string>
     <string name="audio_transcription_generated">Luotu litterointi · ei lähettäjän tekstiä</string>
+    <string name="audio_transcription_translated">Käännetty litterointi · ei lähettäjän tekstiä</string>
     <string name="audio_transcription_android_version">Nauhoitteiden litterointi vaatii Android 13:n tai uudemman.</string>
     <string name="audio_transcription_provider_missing">Asenna Offline Speech to Text ja ota puhemalli käyttöön, niin voit litteroida nauhoitteita tällä laitteella.</string>
     <string name="audio_transcription_provider_outdated">Päivitä Offline Speech to Text versioon 0.21.0 tai uudempaan. Aiempia versioita ei ole hyväksytty pelkkien nauhoitteiden litterointiin.</string>
@@ -1928,12 +1932,14 @@
     <string name="recent_chats">Viimeaikaiset keskustelut</string>
     <string name="onboarding_login">Kirjaudu sisään</string>
     <string name="onboarding_sign_up">Rekisteröidy</string>
-    <string name="onboarding_login_with_amber">Kirjaudu sisään Amberilla</string>
+    <string name="onboarding_login_with_amber">Kirjaudu allekirjoitussovelluksella</string>
     <string name="onboarding_continue_as">Jatka käyttäjänä %1$s</string>
+    <string name="onboarding_saved_profile_continue">Jatka</string>
+    <string name="onboarding_saved_profile_remove">Poista profiili</string>
     <string name="onboarding_offline_setup_message">Ei internetyhteyttä. Muodosta yhteys Wi-Fin, mobiilidatan tai muun verkon kautta ja yritä uudelleen.</string>
-    <string name="toast_couldnt_login_amber">Amberilla ei voitu kirjautua sisään</string>
+    <string name="toast_couldnt_login_amber">Allekirjoitussovelluksella ei voitu kirjautua sisään</string>
     <string name="amber_identity_already_added">Tämä tili on jo lisätty White Noiseen. Valitse se tilinvaihtimesta.</string>
-    <string name="toast_amber_sign_in_cancelled">Amber-kirjautuminen peruttu</string>
+    <string name="toast_amber_sign_in_cancelled">Allekirjoitussovelluksen kirjautuminen peruttu</string>
     <string name="sign_in_error_public_key">Tämä on julkinen avain. Kirjaudu sisään syöttämällä salainen avaimesi (nsec).</string>
     <string name="sign_in_error_setup_retry">Tilin käyttöönotto jäi kesken. Jatka sitä napauttamalla Kirjaudu sisään uudelleen.</string>
     <string name="sign_in_error_setup_key_package_retry">Tilin käyttöönotto on vielä kesken. Viimeistele se napauttamalla Kirjaudu sisään uudelleen.</string>
@@ -2071,7 +2077,7 @@
     <string name="chat_bubble_colors_global_amoled_detail">AMOLEDin ääriviivojen värit. Kuplat pysyvät sisältä puhtaan mustina.</string>
     <string name="more_options">Lisää vaihtoehtoja</string>
     <string name="tts_warning_title">Ulkoinen tekstistä puheeksi -moottori</string>
-    <string name="tts_warning_message">Valittu tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat puheen laitteella, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
+    <string name="tts_warning_message">Tämä tekstistä puheeksi -moottori on erillinen sovellus, joka voi lähettää salauksesta puretun viestitekstin kehittäjänsä palvelimille. Jos haluat offline-puheen, asenna RHVoice tai eSpeak NG F-Droidista tai Zapstoresta ja valitse se Asetuksissa.</string>
     <string name="tts_warning_proceed">Puhu silti</string>
     <string name="tts_settings_engine_title">Moottori</string>
     <string name="tts_settings_rate_title">Puhenopeus</string>
@@ -2670,8 +2676,8 @@
     <string name="photo_editor_original_edited">Muokatut kuvat käyttävät korkeaa laatua. Alkuperäinen kuva säilytetään jatkomuokkausta varten.</string>
     <string name="audit_upload_title">Jaa ryhmien diagnostiikkalokit</string>
     <string name="audit_upload_subtitle">Jakaa kaikkien tämän laitteen profiilien ryhmien diagnostiikkalokit.</string>
-    <string name="audit_upload_confirm_title">Jaetaanko ryhmien diagnostiikkalokit White Noiselle?</string>
-    <string name="audit_upload_disclosure">Kaikkien tämän laitteen profiilien ryhmien diagnostiikkalokit lähetetään White Noisen audit-keräimeen, jota ylläpitää Internet Privacy Foundation. Myös jo tallennettuja lokeja voidaan lähettää. Ne voivat sisältää ryhmien ja viestien tunnuksia, releiden osoitteita, aikaleimoja, pseudonyymejä tiliviittauksia, asennustunnuksen, laitemallin ja sovellusversion, mutta eivät koskaan viestien sisältöä tai yksityisiä avaimia. Lokit ovat arkaluonteisia, niitä käytetään luotettavuuden selvittämiseen, ja ne ovat erillään käyttötietojen jakamisesta. Poistaminen käytöstä lopettaa uuden tallennuksen ja lähetykset. Käynnissä oleva lähetys voi vielä valmistua. Olemassa olevat lokit, täällä tai lähetetyt, säilyvät. Peruuta pitää jakamisen pois päältä.</string>
+    <string name="audit_upload_confirm_title">Jaa diagnostiikkalokit</string>
+    <string name="audit_upload_disclosure">• Mitä jaetaan: arkaluonteiset ryhmien diagnostiikkalokit kaikista tämän laitteen profiileista lähetetään Internet Privacy Foundationin ylläpitämään White Noisen audit-keräimeen luotettavuuden selvittämiseksi (myös soveltuvia tallennettuja lokeja voidaan lähettää). Ne sisältävät ryhmien ja viestien tunnuksia, releiden osoitteita, aikaleimoja, pseudonyymejä tiliviittauksia, asennustunnuksen, laitemallin ja sovellusversion.\n\n• Ei koskaan jaeta: viestien sisältöä tai yksityisiä avaimia. Erillään käyttötietojen jakamisesta.\n\n• Käytöstä poistaminen: lopettaa uuden tallennuksen ja lähetykset (käynnissä oleva lähetys voi vielä valmistua). Olemassa olevat lokit, täällä tai lähetetyt, säilyvät. Peruuta pitää jakamisen pois päältä.</string>
     <string name="audit_upload_confirm">Ota automaattinen jakaminen käyttöön</string>
     <string name="audit_upload_renew">Jakamisen ehdot ovat muuttuneet. Tarkista ne ennen kuin otat lokit uudelleen käyttöön.</string>
     <string name="diagnostics_group_disclosure">Käytämme näitä epäonnistuneiden lähetysten, puuttuvien viestien ja synkronointiongelmien jäljittämiseen. Ihmiset näkyvät vain tiivisteviittauksina. Lokit sisältävät kyllä teknisiä tunnuksia ja aikaleimattuja jäsenyysmuutoksia. Ne eivät koskaan sisällä viestien sisältöä, profiilien tai ryhmien nimiä eikä yksityisiä avaimia.</string>
@@ -2843,6 +2849,7 @@
     </plurals>
     <string name="group_change_invite_anyway">Kutsu silti</string>
     <string name="group_action_acting_account">Toiminnon suorittava tili</string>
+    <string name="group_action_account_role">Tili</string>
     <string name="group_action_local_nickname">Paikallinen lempinimi: %1$s</string>
     <plurals name="group_action_groups_count">
         <item quantity="one">%1$d ryhmä</item>
@@ -2965,7 +2972,7 @@
     <string name="settings_search_alias_date_time_format">ajan muoto|päivämäärän muoto|kello|12 tunnin|24 tunnin|AM/PM</string>
     <string name="invited_as_account">Kutsuttu tilinä %1$s</string>
     <string name="notification_reacted_hidden">reagoi viestiin</string>
-    <string name="profile_private_key_use_help">Sen avulla voit kirjautua muihin Nostr-sovelluksiin samalla identiteetillä ja samalla julkisella avaimella. Anna se vain sovelluksille, joihin luotat, tai säilytä sitä allekirjoitussovelluksessa, kuten Amberissa, joka allekirjoittaa muiden sovellusten puolesta antamatta niille avainta.</string>
+    <string name="profile_private_key_use_help">Kirjaudu sillä muihin Nostr-sovelluksiin samalla identiteetillä. Anna se vain sovelluksille, joihin luotat sen säilyttämisessä, tai pidä se allekirjoitussovelluksessa, joka allekirjoittaa antamatta sovelluksille avainta.</string>
     <string name="conversation_pane_placeholder">Valitse keskustelu</string>
     <string name="notification_preview_full">Nimi ja viesti</string>
     <string name="notification_preview_full_detail">Näyttää lähettäjän ja viestin tekstin</string>
@@ -3136,7 +3143,7 @@
     <string name="group_management_title">Ryhmän hallinta</string>
     <string name="group_policy_section">Ryhmän käytännöt</string>
     <string name="group_policy_admin_only_hint">Vain ylläpitäjät voivat muuttaa ryhmän käytäntöjä.</string>
-    <string name="group_reset_device_only_subtitle">Tyhjentää historian ja salaustilan vain tältä laitteelta</string>
+    <string name="group_reset_device_only_subtitle">Poistaa tämän ryhmän viestit vain tältä laitteelta</string>
     <string name="chat_abandon_device_only_subtitle">Poistaa tämän keskustelun vain tältä laitteelta; mitään ei lähetetä</string>
     <string name="profile_mute_in_group_subtitle">Piilota ilmoitukset häneltä tässä ryhmässä</string>
     <string name="profile_muted_in_group_subtitle">Ilmoitukset häneltä on piilotettu tässä ryhmässä</string>

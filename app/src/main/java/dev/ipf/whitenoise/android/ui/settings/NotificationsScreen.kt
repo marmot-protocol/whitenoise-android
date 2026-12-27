@@ -340,7 +340,6 @@ internal fun NotificationDeliverySelector(
         modifier =
             Modifier
                 .selectableGroup()
-                .padding(top = WhiteNoiseSpacing.Section)
                 .testTag("notification-delivery.choices"),
     ) {
         if (capability?.isAvailable == true) {

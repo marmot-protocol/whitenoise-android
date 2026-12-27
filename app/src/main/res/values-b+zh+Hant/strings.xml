@@ -167,8 +167,8 @@
     <string name="leave_and_delete_message">退出此群組並從此裝置刪除聊天記錄？</string>
     <string name="toast_left_chat_delete_failed">已退出群組，但本機刪除失敗。</string>
     <string name="group_reset_action">重設並等待新邀請</string>
-    <string name="group_reset_dialog_title">要重設此群組嗎？</string>
-    <string name="group_reset_dialog_message">清除這個群組在此裝置上的歷史紀錄與加密狀態，不會傳送任何內容。要重新加入，你需要管理員在重設後建立的新邀請。</string>
+    <string name="group_reset_dialog_title">重設群組</string>
+    <string name="group_reset_dialog_message">清除這個群組在此裝置上的訊息，不會傳送任何內容。若要重新加入，你需要管理員在重設後建立的新邀請。</string>
     <string name="group_reset_confirm">重設</string>
     <string name="toast_group_reset_done">群組已重設。收到新邀請後會重新出現。</string>
     <string name="toast_group_reset_already_waiting">此群組已在等待新的邀請。</string>
@@ -353,6 +353,8 @@
     <string name="large_group_invite_warning_message">在擁有 1000 位或更多成員的群組中，其他邀請可能無法可靠送達。</string>
     <string name="large_group_invite_confirm_message">在擁有 1000 位或更多成員的群組中，其他邀請可能無法可靠送達。您仍可繼續。</string>
     <string name="invite_pending">邀請待處理：%1$s</string>
+    <string name="invite_pending_plain">邀請待處理</string>
+    <string name="group_management_pending_invitations">待處理的邀請</string>
     <string name="member_removal_pending">移除待處理：%1$s</string>
     <string name="latest_group_error">最新群組錯誤：%1$s</string>
     <string name="actions">行動</string>
@@ -638,9 +640,9 @@
     <string name="keep_connected">保持連線</string>
     <string name="native_push">推播通知</string>
     <string name="native_push_subtitle">中繼有新事件時，使用 Google 伺服器（Firebase Cloud Messaging）喚醒應用程式。</string>
-    <string name="native_push_missing_server_subtitle">無法使用：此構建版本未設定推播伺服器。</string>
-    <string name="native_push_google_play_unavailable_subtitle">需要相容的 Google Play 服務。</string>
-    <string name="native_push_firebase_unavailable_subtitle">無法使用：Firebase 未設定或啟動失敗。</string>
+    <string name="native_push_missing_server_subtitle">推播通知在此構建版本中無法使用。</string>
+    <string name="native_push_google_play_unavailable_subtitle">推播通知需要相容的 Google Play 服務。</string>
+    <string name="native_push_firebase_unavailable_subtitle">由於 Firebase 未設定或啟動失敗，推播通知無法使用。</string>
     <string name="notification_categories">通知類別</string>
     <string name="notification_scope_default_all_chats">使用全域預設設定</string>
     <string name="notification_scope_custom_chat">為此聊天自訂</string>
@@ -676,7 +678,7 @@
     <string name="preview">預覽</string>
     <string name="no_active_account_period">沒有使用中的帳號。</string>
     <string name="about">關於</string>
-    <string name="nip_05">NIP-05 位址</string>
+    <string name="nip_05">Nostr 位址</string>
     <string name="nsec_or_npub">輸入您的私鑰</string>
     <string name="white_noise_logo">White Noise 標誌</string>
     <string name="identity_entry_error_invalid_key">這看起來不是有效的 nsec 或 npub 金鑰。</string>
@@ -948,6 +950,7 @@
     <string name="toast_group_roster_changed">群組成員已變更。請檢查群組並再試一次。</string>
     <string name="toast_group_member_changes_busy">請等待一項成員變更完成。</string>
     <string name="toast_group_member_change_unconfirmed">變更尚未確認。請重新整理成員清單後再試。</string>
+    <string name="toast_member_change_check_group">請先在帳號 %2$s 中查看 %1$s，再重試。</string>
     <string name="toast_keep_one_admin">保留一名管理員</string>
     <string name="toast_promote_before_removing_admin">在刪除該管理員之前晉升另一名成員。</string>
     <string name="toast_admin_added">管理員已新增</string>
@@ -1013,7 +1016,7 @@
     <string name="private_key">私鑰</string>
     <string name="profile_public_key_help">分享此金鑰，讓他人能找到並聯繫你。</string>
     <string name="profile_private_key_help">請保密。擁有它的人可控制你的個人檔案，且無法找回。</string>
-    <string name="profile_private_key_use_help">用它以相同身分和公鑰登入其他 Nostr 應用程式。只將它交給你信任能保管它的應用程式，或將它保存在 Amber 等簽署器應用程式中，由簽署器為其他應用程式簽署，而不向它們提供私鑰。</string>
+    <string name="profile_private_key_use_help">用它以相同身分登入其他 Nostr 應用程式。只將它交給你信任能保管它的應用程式，或保存在簽署應用程式中，讓其代為簽署而不向應用程式交出私鑰。</string>
     <string name="public_key_copied">公鑰已複製</string>
     <string name="private_key_revealed">私鑰已顯示。使用「複製」取得。</string>
     <string name="private_key_hidden">私鑰已隱藏</string>
@@ -1035,8 +1038,8 @@
     <string name="choose_another_location_and_try_again">請選擇其他位置後重試。</string>
     <string name="key_export_expired_title">匯出已過期</string>
     <string name="key_export_expired_body">請從「個人資料金鑰」重新開始匯出。未寫入任何金鑰資料。</string>
-    <string name="access_amber_signed_in">已透過 Amber 登入</string>
-    <string name="access_amber_owns_key">Amber 持有此私鑰。請在 Amber 中管理備份。</string>
+    <string name="access_amber_signed_in">已透過簽署應用程式登入</string>
+    <string name="access_amber_owns_key">你的簽署應用程式持有此私鑰。請在其中管理備份。</string>
     <string name="allow_notifications">允許通知</string>
     <string name="allow_notifications_detail">接收新訊息通知，並使用這些選項。</string>
     <string name="notifications_are_off">通知已關閉</string>
@@ -1370,6 +1373,7 @@
     <string name="transcribe_audio">轉寫</string>
     <string name="audio_transcription_working">正在此裝置上轉寫錄音…</string>
     <string name="audio_transcription_generated">自動產生的轉寫文字 · 並非傳送者撰寫的文字</string>
+    <string name="audio_transcription_translated">翻譯後的轉寫文字 · 並非傳送者撰寫的文字</string>
     <string name="audio_transcription_android_version">轉寫錄音需要 Android 13 或更新版本。</string>
     <string name="audio_transcription_provider_missing">請安裝 Offline Speech to Text 並設定語音模型，以便在此裝置上轉寫錄音。</string>
     <string name="audio_transcription_provider_outdated">請將 Offline Speech to Text 更新至 0.21.0 或更新版本。早期版本尚未通過僅轉寫現有錄音的功能驗證。</string>
@@ -1680,12 +1684,14 @@
     <string name="member_list_role_members">一般成員</string>
     <string name="recent_chats">最近的聊天</string>
     <string name="onboarding_login">登入</string>
-    <string name="onboarding_login_with_amber">使用 Amber 登入</string>
+    <string name="onboarding_login_with_amber">使用簽署應用程式登入</string>
     <string name="onboarding_continue_as">以 %1$s 身分繼續</string>
+    <string name="onboarding_saved_profile_continue">繼續</string>
+    <string name="onboarding_saved_profile_remove">移除個人檔案</string>
     <string name="onboarding_offline_setup_message">沒有網際網路連線。請使用 Wi-Fi、行動數據或其他網路連線，然後重試。</string>
-    <string name="toast_couldnt_login_amber">無法使用 Amber 登入</string>
+    <string name="toast_couldnt_login_amber">無法使用簽署應用程式登入</string>
     <string name="amber_identity_already_added">此帳號已新增至 White Noise。請在帳號切換器中選取。</string>
-    <string name="toast_amber_sign_in_cancelled">已取消 Amber 登入</string>
+    <string name="toast_amber_sign_in_cancelled">已取消簽署應用程式登入</string>
     <string name="onboarding_sign_up">註冊</string>
     <string name="sign_in_error_public_key">這是公鑰。請輸入你的私鑰（nsec）登入。</string>
     <string name="sign_in_error_setup_retry">帳號設定未完成。請再次點按登入以繼續設定。</string>
@@ -1819,7 +1825,7 @@
     <string name="more_options">更多選項</string>
 
     <string name="tts_warning_title">外部文字轉語音引擎</string>
-    <string name="tts_warning_message">所選文字轉語音引擎是獨立應用程式，可能會將解密後的訊息文字傳送到其開發者的伺服器。若要在本機朗讀，請從 F-Droid 或 Zapstore 安裝 RHVoice 或 eSpeak NG，並在設定中選擇。</string>
+    <string name="tts_warning_message">此文字轉語音引擎是獨立應用程式，可能會將解密後的訊息文字傳送到其開發者的伺服器。若需離線朗讀，請從 F-Droid 或 Zapstore 安裝 RHVoice 或 eSpeak NG 並在設定中選擇。</string>
     <string name="tts_warning_proceed">仍要朗讀</string>
     <string name="tts_settings_engine_title">引擎</string>
     <string name="tts_settings_rate_title">語速</string>
@@ -2182,7 +2188,7 @@
     <string name="setup_status_passed">已就緒</string>
     <string name="setup_status_needs_input">需要處理</string>
     <string name="setup_status_retryable_failure">重試</string>
-    <string name="setup_status_waiting_for_signer">等待 Amber</string>
+    <string name="setup_status_waiting_for_signer">等待簽署應用程式</string>
     <string name="setup_status_skipped">已略過</string>
     <string name="setup_action_retry">重試</string>
     <string name="setup_action_continue_without">暫時略過</string>
@@ -2193,7 +2199,7 @@
     <string name="setup_action_edit_follows">編輯追蹤清單</string>
     <string name="setup_action_approve_repair">儲存變更</string>
     <string name="setup_action_cancel_repair">捨棄方案</string>
-    <string name="setup_action_reconnect_signer">重新連線 Amber</string>
+    <string name="setup_action_reconnect_signer">重新連線簽署應用程式</string>
     <string name="setup_action_edit_discovery_relays">嘗試其他探索中繼站</string>
     <string name="setup_action_continue_anyway">使用此裝置</string>
     <string name="setup_action_cancel_onboarding">取消設定</string>
@@ -2211,7 +2217,7 @@
     <string name="setup_finding_access_restricted">對此中繼站的存取受到限制。</string>
     <string name="setup_finding_no_usable_route">未找到可用的中繼站路由。</string>
     <string name="setup_finding_publication_failed">發布未完成。重試將繼續已儲存的操作。</string>
-    <string name="setup_finding_signer_unavailable">Amber 無法使用。請重新連線以繼續。</string>
+    <string name="setup_finding_signer_unavailable">你的簽署應用程式無法使用。請重新連線以繼續。</string>
     <string name="setup_finding_signer_rejected">簽章請求已遭拒絕。準備好後可以重試。</string>
     <string name="setup_finding_record_changed">已發布的紀錄發生了變化。請先查看最新結果，再繼續操作。</string>
     <string name="setup_finding_interrupted">設定已中斷。你可以繼續已儲存的步驟。</string>
@@ -2248,7 +2254,7 @@
     <string name="onboarding_recover_setup_title">無法開啟此個人檔案</string>
     <string name="onboarding_recover_setup_for">重設 %1$s 的登入設定</string>
     <string name="onboarding_recover_setup_confirm">重設設定</string>
-    <string name="onboarding_recover_setup_explanation">White Noise 無法完成這個個人檔案先前儲存的登入設定。重設會清除這些設定，並在這部裝置上登出該個人檔案。已發佈到中繼站的內容會保留在那裡，重設不會傳送新內容。\n\n重設前，請確認你仍持有此個人檔案的私鑰，或可使用對應的簽署應用程式。你需要用其中一種方式重新登入。</string>
+    <string name="onboarding_recover_setup_explanation">先前儲存的登入設定未能完成。重設會清除這項未完成的設定，並在這部裝置上登出這個個人檔案。中繼站上的資料保持不變，也不會發佈任何新內容。\n\n重設前，請確認你仍可存取此個人檔案的私鑰或簽署應用程式，以便重新登入。</string>
     <string name="onboarding_recover_setup_success">已清除登入設定。請重新登入以設定此個人檔案。</string>
     <string name="onboarding_recover_setup_failed">無法重設登入設定。請再試一次。</string>
     <string name="group_recovery_automatic_failed">自動還原失敗。</string>
@@ -2484,8 +2490,8 @@
     <string name="video_unmute">取消靜音</string>
     <string name="audit_upload_title">分享群組診斷日誌</string>
     <string name="audit_upload_subtitle">分享此處所有個人檔案的群組診斷日誌。</string>
-    <string name="audit_upload_confirm_title">與 White Noise 分享群組診斷日誌？</string>
-    <string name="audit_upload_disclosure">此處所有個人檔案的群組診斷日誌會上傳到由 Internet Privacy Foundation 營運的 White Noise 稽核資料收集服務。已儲存的日誌也可能被上傳。日誌可能包含群組與訊息 ID、中繼位址、時間戳記、化名帳戶參照、安裝 ID、裝置型號和應用程式版本，絕不包含訊息內容或私密金鑰。它們屬於敏感資料，用於調查可靠性問題，並與使用情況分享相互獨立。關閉會停止新的記錄和上傳；進行中的上傳可能會完成。現有日誌（無論在此處或已上傳）都會保留。取消則維持分享關閉。</string>
+    <string name="audit_upload_confirm_title">分享診斷日誌</string>
+    <string name="audit_upload_disclosure">• 分享內容：此處所有個人檔案的敏感群組診斷日誌會上傳到由 Internet Privacy Foundation 營運的 White Noise 稽核資料收集服務，用於調查可靠性問題（符合條件的已儲存日誌也可能上傳）。其中包括群組與訊息 ID、中繼位址、時間戳記、化名帳戶參照、安裝 ID、裝置型號和應用程式版本。\n\n• 絕不分享：訊息內容或私密金鑰。與使用情況分享相互獨立。\n\n• 關閉後：停止新的記錄和上傳（進行中的上傳可能會完成）。現有日誌（無論在此處或已上傳）都會保留。取消則維持分享關閉。</string>
     <string name="audit_upload_confirm">啟用自動分享</string>
     <string name="audit_upload_renew">分享說明已變更。重新開啟日誌前請先查看。</string>
     <string name="diagnostics_group_disclosure">我們用它們排查傳送失敗、訊息遺失和同步問題。成員僅以雜湊參照顯示。日誌包含技術 ID 和帶時間戳記的成員變更。從不包含訊息內容、個人資料或群組名稱以及私密金鑰。</string>
@@ -2691,6 +2697,7 @@
     <string name="starting_as">以此身分發起</string>
     <string name="starting_as_account">以 %1$s 的身分發起</string>
     <string name="group_action_acting_account">執行操作的帳號</string>
+    <string name="group_action_account_role">帳號</string>
     <string name="group_action_local_nickname">本機暱稱：%1$s</string>
     <string name="group_action_public_key_hex">公開金鑰（十六進位）</string>
     <string name="group_action_account_label">本機帳號標籤：%1$s</string>
@@ -2981,7 +2988,7 @@
     <string name="group_management_title">群組管理</string>
     <string name="group_policy_section">群組原則</string>
     <string name="group_policy_admin_only_hint">只有管理員可以變更群組原則。</string>
-    <string name="group_reset_device_only_subtitle">僅清除此裝置上的歷史記錄與加密狀態</string>
+    <string name="group_reset_device_only_subtitle">僅清除此裝置上的這個群組訊息</string>
     <string name="chat_abandon_device_only_subtitle">僅在此裝置上移除此聊天，不會傳送任何內容</string>
     <string name="profile_mute_in_group_subtitle">隱藏對方在此群組中的通知</string>
     <string name="profile_muted_in_group_subtitle">已隱藏對方在此群組中的通知</string>
