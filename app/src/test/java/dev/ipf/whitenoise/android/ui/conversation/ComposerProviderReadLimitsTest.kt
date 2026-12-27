@@ -136,6 +136,28 @@ class ComposerProviderReadLimitsTest {
             assertEquals(ProviderReadResult.Completed("opened"), result)
         }
 
+    /** A provider that blocks every open gets one first-byte wait for the whole read, not a new one each time. */
+    @Test
+    fun repeatedSlowOpensShareOneFirstByteWait() =
+        runBlocking {
+            val opened = AtomicInteger()
+            val result =
+                runBoundedProviderRead(
+                    timeoutMs = REOPEN_IDLE_MS,
+                    firstByteTimeoutMs = REOPEN_FIRST_BYTE_MS,
+                ) { handle ->
+                    repeat(REOPENS) {
+                        handle.beginOpen()
+                        Thread.sleep(REOPEN_DELAY_MS)
+                        handle.markByteRead()
+                        opened.incrementAndGet()
+                    }
+                }
+
+            assertEquals("the opens must share the first-byte limit", ProviderReadResult.TimedOut, result)
+            assertTrue("opened ${opened.get()} times", opened.get() < REOPENS)
+        }
+
     /** A provider call outside an open, such as a type or size query, keeps the idle limit. */
     @Test
     fun stalledQueryOutsideAnOpenKeepsIdleLimit() =
@@ -329,6 +351,12 @@ class ComposerProviderReadLimitsTest {
         /** Longer than a [WAIT_SECONDS] stall, so a read wrongly held to this limit completes instead of timing out. */
         const val FIRST_BYTE_TIMEOUT_MS = 15_000L
         const val LONG_TIMEOUT_MS = 10_000L
+
+        /** Each open stays inside the first-byte limit alone, and all of them together take three of it. */
+        const val REOPEN_IDLE_MS = 100L
+        const val REOPEN_FIRST_BYTE_MS = 1_500L
+        const val REOPEN_DELAY_MS = 750L
+        const val REOPENS = 6
 
         /** More than 60 idle limits of bytes, each pause well inside one limit. */
         const val TRICKLE_IDLE_MS = 250L
