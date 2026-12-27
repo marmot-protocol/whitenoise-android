@@ -18,7 +18,7 @@ abstract class AddInstallProfile extends DefaultTask {
     @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
     abstract DirectoryProperty getMergedAssets()
 
-    /** AGP writes one .dm file for each profile format. */
+    /** Outputs of AGP's profile task, with one .dm file for each profile format. */
     @InputFiles @PathSensitive(PathSensitivity.NONE)
     abstract ConfigurableFileCollection getDexMetadata()
 
@@ -30,14 +30,15 @@ abstract class AddInstallProfile extends DefaultTask {
 
     @TaskAction
     void add() {
-        def profiles = dexMetadata.files.collect { file ->
+        def dmFiles = dexMetadata.asFileTree.matching { include("**/*.dm") }.files
+        def profiles = dmFiles.collect { file ->
             new ZipFile(file).withCloseable { zip ->
                 def entry = zip.getEntry("primary.prof")
                 entry == null ? new byte[0] : zip.getInputStream(entry).withCloseable { it.bytes }
             }
         }.findAll { it.length > FORMAT.length && Arrays.equals(Arrays.copyOf(it, FORMAT.length), FORMAT) }
         if (profiles.size() != 1) {
-            throw new GradleException("Expected one Android 12+ Baseline Profile in ${dexMetadata.files}, found ${profiles.size()}")
+            throw new GradleException("Expected one Android 12+ Baseline Profile in ${dmFiles}, found ${profiles.size()}")
         }
         fileSystem.sync {
             from(mergedAssets)
@@ -59,7 +60,7 @@ def playBundle = providers.gradleProperty("whitenoise.playBundle").getOrElse("fa
         def name = variant.name.capitalize()
         def addInstallProfile = tasks.register("add${name}InstallProfile", AddInstallProfile) {
             // AGP registers this task after the variant callbacks run.
-            dexMetadata.from({ tasks.named("compile${name}ArtProfile").get().outputs.files.asFileTree.matching { include("**/*.dm") } })
+            dexMetadata.from({ tasks.named("compile${name}ArtProfile") })
         }
         variant.artifacts.use(addInstallProfile)
             .wiredWithDirectories({ it.mergedAssets }, { it.outputAssets })

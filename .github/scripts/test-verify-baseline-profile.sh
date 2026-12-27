@@ -19,15 +19,19 @@ def dex(types, methods, tail):
     struct.pack_into("<I", data, 0x58, methods)
     return bytes(data) + tail
 
-def profile(dexes, version=b"015", compressed=True):
+def profile(dexes, version=b"015", compressed=True, methods=b"methods"):
     body = struct.pack("<H", len(dexes))
     for name, data in dexes.items():
-        types, methods = (struct.unpack_from("<I", data, at)[0] for at in (0x40, 0x58))
+        counts = (struct.unpack_from("<I", data, at)[0] for at in (0x40, 0x58))
         key = name.encode()
-        body += struct.pack("<IIIH", zlib.crc32(data), types, methods, len(key)) + key
-    stored = zlib.compress(body) if compressed else body
-    header = struct.pack("<4I", 0, 28, len(stored), len(body) if compressed else 0)
-    return b"pro\0" + version + b"\0" + struct.pack("<I", 1) + header + stored
+        body += struct.pack("<IIIH", zlib.crc32(data), *counts, len(key)) + key
+    # DEX files, classes and methods, in that order.
+    table, content = struct.pack("<I", 3), b""
+    for kind, data in ((0, body), (2, b"classes"), (3, methods)):
+        stored = zlib.compress(data) if compressed and data else data
+        table += struct.pack("<4I", kind, 60 + len(content), len(stored), len(data) if compressed else 0)
+        content += stored
+    return b"pro\0" + version + b"\0" + table + content
 
 def write(name, asset, dexes):
     with zipfile.ZipFile(f"{sys.argv[1]}/{name}.apk", "w") as apk:
@@ -44,7 +48,12 @@ write("app", good, shipped)
 write("app-uncompressed-section", profile(shipped, compressed=False), shipped)
 write("no-install-profile", None, shipped)
 write("old-format", profile(shipped, version=b"010"), shipped)
-write("truncated", good[:40], shipped)
+write("truncated-table", good[:20], shipped)
+# The DEX records still match, but the methods at the end are cut off, missing or damaged.
+write("truncated-methods", good[:-4], shipped)
+write("no-methods", profile(shipped, methods=b""), shipped)
+write("wrong-method-size", good[:56] + struct.pack("<I", 99) + good[60:], shipped)
+write("damaged-methods", good[:-4] + b"\0\0\0\0", shipped)
 # The profile of an earlier build: same names and counts, one DEX file with other bytes.
 write("stale-dex", good, {**shipped, "classes2.dex": dex(2, 4, b"TWO")})
 write("missing-dex", good, {"classes.dex": shipped["classes.dex"]})
@@ -111,7 +120,11 @@ expect_success "$tmp_dir/app-uncompressed-section.apk"
 # Android skips each of these without an error, so the app would install uncompiled.
 expect_bad_install_profile no-install-profile "missing from the APK"
 expect_bad_install_profile old-format "wrong profile format"
-expect_bad_install_profile truncated "unreadable profile"
+expect_bad_install_profile truncated-table "requires a buffer"
+expect_bad_install_profile truncated-methods "section 3 is cut off"
+expect_bad_install_profile no-methods "the profile lists no methods"
+expect_bad_install_profile wrong-method-size "section 3 has 7 bytes, expected 99"
+expect_bad_install_profile damaged-methods "incorrect data check"
 expect_bad_install_profile stale-dex "compiled for a different classes2.dex"
 expect_bad_install_profile missing-dex "names classes2.dex, which is not in the APK"
 expect_bad_install_profile no-main-dex "does not cover classes.dex"

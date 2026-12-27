@@ -4,18 +4,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.SharedPreferences
 import android.content.pm.ShortcutManager
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
+import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.PinnedConversationNavigation
 import dev.ipf.whitenoise.android.notifications.PinnedConversationTokens
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
+import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
 import dev.ipf.whitenoise.android.notifications.pinnedGroupIds
 import dev.ipf.whitenoise.android.notifications.setPinnedConversationTestKey
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -76,8 +77,14 @@ class ChatUpgradeResourceCacheTest {
 
             val provider = newProcess()
             val app = coldAppState()
-            app.indexLegacyAlertGroups(accounts) { error("a settled account must not read its chat list") }
+            // Startup survives a failed read, so a throwing callback would go unnoticed.
+            val reads = mutableListOf<String>()
+            app.indexLegacyAlertGroups(accounts) { account ->
+                reads += account
+                emptyList()
+            }
 
+            assertEquals(emptyList<String>(), reads)
             assertEquals(1, provider.uses)
             val resources = app.conversationAlertPreferences.resources
             accounts.forEach {
@@ -127,20 +134,32 @@ class ChatUpgradeResourceCacheTest {
     /** A write that never reached the disk is not served from memory, whether it added or removed entries. */
     @Test
     fun failedWriteLeavesTheStoredInventoryReadable() {
-        newProcess()
-        val disk = ProcessContext(context)
-        val resources = ChatUpgradeResources(disk)
-        resources.remember("acct-a", listOf("aa")) { true }
+        val stored = mapOf("aa" to "aa")
+        val writes =
+            listOf<(ChatUpgradeResources) -> Unit>(
+                { assertThrows(IllegalStateException::class.java) { it.remember("acct-a", listOf("bb")) { true } } },
+                { assertEquals(false, it.remove { true }) },
+            )
+        writes.forEach { failingWrite ->
+            newProcess()
+            val prefs = InMemorySharedPreferences()
+            val storage = context.overrideSharedPreferences("chat_upgrade_resources.keystore") { prefs }
+            val resources = ChatUpgradeResources(storage)
+            resources.remember("acct-a", listOf("aa")) { true }
 
-        disk.failNextCommit = true
-        assertThrows(IllegalStateException::class.java) { resources.remember("acct-a", listOf("bb")) { true } }
-        assertEquals(mapOf("aa" to "aa"), resources.entries("acct-a"))
-        assertEquals(mapOf("aa" to "aa"), ChatUpgradeResources(context).entries("acct-a"))
+            prefs.failNextCommit = true
+            failingWrite(resources)
+            assertEquals(1, prefs.failedCommitCalls)
+            assertEquals(stored, resources.entries("acct-a"))
 
-        disk.failNextCommit = true
-        assertEquals(false, resources.remove { true })
-        assertEquals(mapOf("aa" to "aa"), resources.entries("acct-a"))
-        assertEquals(mapOf("aa" to "aa"), afterRestart().entries("acct-a"))
+            // Undoing the change fails too, so only the disk still has the old inventory.
+            prefs.failCommits = true
+            failingWrite(resources)
+            assertEquals(3, prefs.failedCommitCalls)
+            prefs.restart()
+            newProcess()
+            assertEquals(stored, ChatUpgradeResources(storage).entries("acct-a"))
+        }
     }
 
     private fun newProcess() = CountingKeyProvider().also(ChatUpgradeResources::installKeyProvider)
@@ -185,33 +204,11 @@ class ChatUpgradeResourceCacheTest {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
-    /**
-     * Its own application context, so app state reuses nothing from an earlier "process".
-     * Like Android, a failed commit reports false but has already changed the preferences in memory.
-     */
+    /** Its own application context, so app state reuses nothing from an earlier "process". */
     private class ProcessContext(
         base: Context,
     ) : ContextWrapper(base) {
-        var failNextCommit = false
-
-        private fun takeFailure() = failNextCommit.also { failNextCommit = false }
-
         override fun getApplicationContext(): Context = this
-
-        override fun getSharedPreferences(
-            name: String,
-            mode: Int,
-        ): SharedPreferences {
-            val backing = super.getSharedPreferences(name, mode)
-            return object : SharedPreferences by backing {
-                override fun edit(): SharedPreferences.Editor {
-                    val editor = backing.edit()
-                    return object : SharedPreferences.Editor by editor {
-                        override fun commit(): Boolean = editor.commit() && !takeFailure()
-                    }
-                }
-            }
-        }
     }
 
     private companion object {

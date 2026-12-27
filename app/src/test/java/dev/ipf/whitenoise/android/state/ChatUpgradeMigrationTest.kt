@@ -103,16 +103,7 @@ class ChatUpgradeMigrationTest {
     @Test
     fun notificationSessionRetriesUnavailableInventoryAndFailedMove() =
         runTest {
-            val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
-            val provider =
-                object : SecureStoreKeyProvider {
-                    @Volatile var available = true
-
-                    override fun secretKey(): javax.crypto.SecretKey {
-                        if (!available) throw java.security.ProviderException("unavailable")
-                        return key
-                    }
-                }
+            val provider = FailableKeyProvider()
             try {
                 // Saved by an earlier process, so this one has nothing cached when the key is unavailable.
                 ChatUpgradeResources.installKeyProvider(localStoreTestKey(0))
@@ -142,6 +133,62 @@ class ChatUpgradeMigrationTest {
                 }
                 assertEquals(listOf(old, old), reads)
                 assertEquals(setOf(old), resources.predecessors(OTHER_ACCOUNT, head))
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
+
+    /** The inventory stays readable from memory when its key fails, but nothing moves before the move is saved. */
+    @Test
+    fun unavailableKeyStopsANewMoveEvenWhenTheInventoryIsInMemory() =
+        runTest {
+            val provider = FailableKeyProvider()
+            ChatUpgradeResources.installKeyProvider(provider)
+            try {
+                val app = appState()
+                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+                val resources = app.conversationAlertPreferences.resources
+                resources.remember(ACCOUNT, listOf(old)) { true }
+                app.saveAutoRead(ACCOUNT, old, true)
+
+                provider.available = false
+                assertFalse(app.moveChatPreferences(owner, old, head))
+                assertEquals(mapOf(old to old), resources.entries(ACCOUNT))
+                assertEquals(true, app.autoReadAt(ACCOUNT, old))
+                assertNull(app.autoReadAt(ACCOUNT, head))
+
+                provider.available = true
+                assertTrue(app.moveChatPreferences(owner, old, head))
+                assertEquals(true, app.autoReadAt(ACCOUNT, head))
+                assertTrue(resources.pending(ACCOUNT).isEmpty())
+            } finally {
+                installLocalStoreTestKeys()
+            }
+        }
+
+    /** A move saved earlier may continue without the key, but stays pending until its completion is saved. */
+    @Test
+    fun recordedMoveStaysPendingUntilTheKeyReturns() =
+        runTest {
+            val provider = FailableKeyProvider()
+            ChatUpgradeResources.installKeyProvider(provider)
+            try {
+                val app = appState()
+                val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+                val resources = app.conversationAlertPreferences.resources
+                app.saveAutoRead(ACCOUNT, old, true)
+                assertEquals(head, resources.begin(ACCOUNT, old, head) { true })
+
+                provider.available = false
+                app.moveChatPreferences(owner, old, head)
+                assertEquals(setOf(old), resources.pending(ACCOUNT))
+                assertEquals(true, app.autoReadAt(ACCOUNT, head))
+
+                provider.available = true
+                app.saveAutoRead(ACCOUNT, head, false)
+                assertTrue(app.moveChatPreferences(owner, old, head))
+                assertEquals(false, app.autoReadAt(ACCOUNT, head))
+                assertTrue(resources.pending(ACCOUNT).isEmpty())
             } finally {
                 installLocalStoreTestKeys()
             }
@@ -375,6 +422,18 @@ class ChatUpgradeMigrationTest {
             assertEquals(setOf(old, head), appState().chatPreferenceIds(ACCOUNT, emptyList()))
             assertTrue(app.chatPreferenceIds(OTHER_ACCOUNT, emptyList()).isEmpty())
         }
+
+    /** A key that can become unavailable, like Android Keystore after a fault. */
+    private class FailableKeyProvider : SecureStoreKeyProvider {
+        private val key = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+
+        @Volatile var available = true
+
+        override fun secretKey(): javax.crypto.SecretKey {
+            if (!available) throw java.security.ProviderException("unavailable")
+            return key
+        }
+    }
 
     /** Saves [account]'s Read messages aloud choice for chat [group]. */
     private suspend fun WhiteNoiseAppState.saveAutoRead(

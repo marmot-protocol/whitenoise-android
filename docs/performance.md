@@ -1459,8 +1459,9 @@ Release and `benchmarkRelease` APKs carry the compiled profile twice:
   applies it after the app starts. Android compiles the app later in a
   background job.
 - `assets/art-profile/baseline.prof`: the Android installer reads it and
-  compiles the app during installation. This covers APK installs from a file,
-  Zapstore, or the in-app updater.
+  compiles the app during installation. Only a direct install on the emulator
+  was measured. Installs from Zapstore and the in-app updater should benefit
+  too, but they have not been measured.
 
 Android 15's ART installer code reads `assets/art-profile/baseline.prof`, and
 newer ART code checks for Android 15 or later. Android 14's ART source has no
@@ -1477,8 +1478,9 @@ bundle omits it because Google Play delivers its own profile.
 
 Android ignores the file without an error if the format is wrong or DEX
 checksums do not match. `scripts/verify-baseline-profile.sh` fails on a missing
-file, wrong format, or checksum mismatch. CI runs it on the shipping R8 APKs.
-`scripts/prepare-production-release.sh` runs it on the production APK.
+file, wrong format, damaged or incomplete profile data, or checksum mismatch.
+CI runs it on the shipping R8 APKs. `scripts/release.sh` runs it on every
+release APK it produces, both staging and production.
 
 ## Compose compiler reports
 
