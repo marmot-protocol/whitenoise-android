@@ -46,20 +46,20 @@ internal fun validatedOpenAttachmentSource(source: File): File? =
 
 /**
  * Resolves the opaque-token handoff provider URI for leases or the legacy FileProvider URI for fallbacks. A fallback
- * link is recorded with [mediaType], so the attachment can come back. Its file name holds an account tag, so
- * recipients of that share see a neutral name.
+ * link is recorded with the attachment's own [fileName] and [mediaType], which can differ from the generated file name
+ * and the type the viewer is launched with, so the attachment comes back as it was sent.
  */
 internal fun openAttachmentContentUri(
     context: Context,
     source: File,
+    fileName: String,
     mediaType: String,
 ): Uri? =
     if (source is AttachmentHandoffFile) {
         source.handoff.uri.takeIf { source.handoff.isActive() }
     } else {
         fileProviderUri(context.applicationContext, source).also { uri ->
-            val neutralName = "document.${source.extension}"
-            SharedAttachmentLinks.record(uri, HandedOutAttachment(source, neutralName, mediaType))
+            SharedAttachmentLinks.record(uri, HandedOutAttachment(source, fileName, mediaType))
         }
     }
 

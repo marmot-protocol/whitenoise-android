@@ -245,7 +245,7 @@ private suspend fun executeReceivedContactAction(
             val parsed = withContext(Dispatchers.IO) { validatedReceivedVCard(file) }
             if (!ownerCurrent()) return null
             if (parsed == null) return labels.invalid
-            dispatchReceivedContactViewOrAdd(action, context, file, parsed, labels)
+            dispatchReceivedContactViewOrAdd(action, context, file, reference.fileName, parsed, labels)
         } finally {
             file.releaseHandoffIfUndispatched()
         }
@@ -261,14 +261,16 @@ private suspend fun executeReceivedContactAction(
 }
 
 /** Resolves the handoff or FileProvider URI for a validated vCard and launches the view/add intent. */
+@Suppress("LongParameterList") // One launch needs the file, its name, the parsed card and the outcome labels.
 private fun dispatchReceivedContactViewOrAdd(
     action: ReceivedContactAction,
     context: Context,
     file: File,
+    fileName: String,
     parsed: SharedContact,
     labels: ReceivedContactActionLabels,
 ): String? {
-    val uri = openAttachmentContentUri(context, file, VCARD_MIME_TYPE) ?: return labels.unavailable
+    val uri = openAttachmentContentUri(context, file, fileName, VCARD_MIME_TYPE) ?: return labels.unavailable
     val intent =
         if (action == ReceivedContactAction.View) {
             viewReceivedContactIntent(uri)

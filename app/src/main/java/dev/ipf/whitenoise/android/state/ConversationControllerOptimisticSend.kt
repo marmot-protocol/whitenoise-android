@@ -55,6 +55,7 @@ internal fun ConversationController.discardOptimisticSend(
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)
+    if (discarded != null) removeWithdrawnSendCopies(tempId)
     activeUploadKeys.remove(optimisticKey)
     // The draft still holds what a discarded send was built from, so the shelf it was hidden from reads it again.
     if (ownedDraftAttachments) recordStoredDraftConsumption()
@@ -77,6 +78,14 @@ internal fun ConversationController.discardOptimisticSend(
         appState.dismissSendFailureNotice(sendFailureAttempt(optimisticKey))
     }
     publishTimelineFromIndexes()
+}
+
+/** Deletes the copies of a dropped send's attachments that another app received, as deleting a message does. */
+private fun ConversationController.removeWithdrawnSendCopies(tempId: String) {
+    val account = conversationAccountRef ?: return
+    appState.mutationsScope.launchDeletedMessageCleanup {
+        appState.purgeRemovedMessagePlayback(account, group.groupIdHex, setOf(tempId))
+    }
 }
 
 /** Clears optimistic tracking and superseded temporary read/retention anchors once a send reconciles. */

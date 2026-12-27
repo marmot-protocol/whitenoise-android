@@ -221,13 +221,15 @@ internal suspend fun openAttachmentExternally(
             else -> null
         }
     if (refusal != null) return refusal
+    val attachmentMediaType = verification?.exportMime ?: mediaType
+    val attachmentName = verification?.exportFileName ?: fileName
     return withContext(Dispatchers.IO) { validatedOpenAttachmentSource(source) }
         ?.let { completeSource ->
             val classification =
                 withContext(Dispatchers.IO) {
                     classifyAttachmentOpen(
-                        mediaType = verification?.exportMime ?: mediaType,
-                        fileName = verification?.exportFileName ?: fileName,
+                        mediaType = attachmentMediaType,
+                        fileName = attachmentName,
                         selfUpdateEnabled = selfUpdateEnabled,
                         isValidAndroidPackage = { isValidAndroidPackage(completeSource) },
                     )
@@ -238,6 +240,7 @@ internal suspend fun openAttachmentExternally(
                         context = context,
                         source = completeSource,
                         mediaType = classification.mediaType,
+                        contentUri = { openAttachmentContentUri(context, it, attachmentName, attachmentMediaType) },
                         selfUpdateEnabled = selfUpdateEnabled,
                         sdkInt = sdkInt,
                         canRequestPackageInstalls = canRequestPackageInstalls,
@@ -250,10 +253,13 @@ internal suspend fun openAttachmentExternally(
         ?: OpenAttachmentResult.MissingArtifact
 }
 
+/** Launches [source] as the inert [mediaType]; [contentUri] resolves the link the viewer gets. */
+@Suppress("LongParameterList") // The launch type, link and permission hooks stay explicit for testing.
 private suspend fun openReadyAttachment(
     context: Context,
     source: java.io.File,
     mediaType: String,
+    contentUri: (java.io.File) -> Uri?,
     selfUpdateEnabled: Boolean,
     sdkInt: Int,
     canRequestPackageInstalls: () -> Boolean,
@@ -270,7 +276,7 @@ private suspend fun openReadyAttachment(
         ) -> OpenAttachmentResult.InstallPermissionRequired
         else ->
             try {
-                val uri = withContext(Dispatchers.IO) { openAttachmentContentUri(context, source, mediaType) }
+                val uri = withContext(Dispatchers.IO) { contentUri(source) }
                 if (uri == null) {
                     OpenAttachmentResult.MissingArtifact
                 } else {

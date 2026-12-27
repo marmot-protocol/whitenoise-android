@@ -29,6 +29,11 @@ internal object SharedAttachmentLinks {
 
     fun find(uri: Uri): HandedOutAttachment? = links[uri]
 
+    /** Drops the links to an earlier copy at the path of [file], so a new copy there does not revive them. */
+    fun forget(file: File) {
+        links.values.removeIf { it.file.path == file.path }
+    }
+
     /** Forgets every link, as a process restart does. */
     @VisibleForTesting
     internal fun clearForTesting() = links.clear()

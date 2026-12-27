@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
@@ -189,6 +190,7 @@ private suspend fun publishNewDocumentArtifact(
                 requireCurrentDocumentBody(bodyToken)
                 documentIo("attachment cache publication aborted")
             }
+            SharedAttachmentLinks.forget(artifact)
             recordSharedMediaMessageFile(
                 context = context,
                 file = artifact,

@@ -147,7 +147,11 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
     }
 }
 
-/** Runs the [cleanup] a deleted message owes and refuses attachments shared back until it ends. */
+/**
+ * Runs the [cleanup] a deleted message owes and refuses attachments shared back until it ends. Call it on a scope
+ * that lives as long as the app: an account wipe stops the event listener, and another account's removal still has
+ * to finish.
+ */
 internal fun CoroutineScope.launchDeletedMessageCleanup(cleanup: suspend () -> Unit) {
     DeletedMessageCleanups.begin()
     launch { cleanup() }.invokeOnCompletion { DeletedMessageCleanups.end() }

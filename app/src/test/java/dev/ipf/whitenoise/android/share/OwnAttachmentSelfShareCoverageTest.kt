@@ -11,7 +11,13 @@ import dev.ipf.marmotkit.AttachmentKindFfi
 import dev.ipf.marmotkit.AttachmentLocalTargetFfi
 import dev.ipf.marmotkit.AttachmentOpenClassFfi
 import dev.ipf.marmotkit.AttachmentVerificationFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
+import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineRemoveReasonFfi
 import dev.ipf.whitenoise.android.FileProviderStrategyCacheRule
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentHandoffProvider
@@ -37,12 +43,18 @@ import dev.ipf.whitenoise.android.state.HandoffTransferControl
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.MessageHandoffRequest
 import dev.ipf.whitenoise.android.state.NativeAttachmentTarget
+import dev.ipf.whitenoise.android.state.NotificationReadReconciliationCoordinator
+import dev.ipf.whitenoise.android.state.OptimisticSendDiscard
 import dev.ipf.whitenoise.android.state.PendingAttachment
+import dev.ipf.whitenoise.android.state.RetainedMediaUpload
 import dev.ipf.whitenoise.android.state.deleteMessageForEveryone
+import dev.ipf.whitenoise.android.state.discardOptimisticSend
+import dev.ipf.whitenoise.android.state.handleNotificationContentEvent
+import dev.ipf.whitenoise.android.ui.conversation.media.OpenAttachmentResult
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentOpenIntent
 import dev.ipf.whitenoise.android.ui.conversation.media.materializeDocumentAttachmentSource
 import dev.ipf.whitenoise.android.ui.conversation.media.messageShareAttachmentSources
-import dev.ipf.whitenoise.android.ui.conversation.media.openAttachmentContentUri
+import dev.ipf.whitenoise.android.ui.conversation.media.openAttachmentExternally
 import dev.ipf.whitenoise.android.ui.conversation.media.stageMessageShareStreams
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -137,17 +149,17 @@ class OwnAttachmentSelfShareCoverageTest {
 
     /** A PDF without an MDK handoff, such as one still sending, is opened through FileProvider and also comes back. */
     @Test
-    fun fileProviderPdfSharedBackIsImportedUnderANeutralName() =
+    fun fileProviderPdfSharedBackIsImportedUnderItsOwnName() =
         runBlocking<Unit> {
             val document = materialize()
             val viewed = viewerShares(openedElsewhere(document))
-            assertImported(strictImporter().import(viewed), "document.pdf", files)
-            assertAccepted(viewed, "document.pdf")
+            assertImported(strictImporter().import(viewed), "report.pdf", files)
+            assertAccepted(viewed, "report.pdf")
 
             val verified = File(sharedDir, "${document.nameWithoutExtension}_verified.pdf")
             verified.writeBytes(PAYLOAD)
             val verifiedUri = openedElsewhere(verified)
-            assertAccepted(viewerShares(verifiedUri), "document.pdf")
+            assertAccepted(viewerShares(verifiedUri), "report.pdf")
         }
 
     /** The type comes from how the attachment was handed out, even when its name says otherwise or says nothing. */
@@ -167,14 +179,31 @@ class OwnAttachmentSelfShareCoverageTest {
             assertImported(ShareFileImporter(context).import(viewerShares(binary, ANY_TYPE)), "scan.png", mime = BINARY)
         }
 
-    /** The same holds for a copy opened in a viewer, which comes back under a neutral name. */
+    /** The same holds for a copy opened in a viewer, also when the viewer is given a harmless type instead. */
     @Test
-    fun openedCopySharedBackKeepsItsType() =
+    fun openedCopySharedBackKeepsItsNameAndType() =
         runBlocking<Unit> {
-            listOf("report.apk", CYRILLIC).forEach { name ->
-                val opened = openedElsewhere(materialize(name))
-                assertAccepted(viewerShares(opened, ANY_TYPE), "document.${name.substringAfterLast('.')}")
+            listOf("Lease 2026.pdf", "scan.svg", "page.html", CYRILLIC).forEach { name ->
+                val opened = openInViewer(materialize(name), name)
+                val harmless = name.endsWith(".svg") || name.endsWith(".html")
+                assertEquals(name, if (harmless) "text/plain" else PDF, opened.type)
+                assertAccepted(viewerShares(opened.data!!, ANY_TYPE), name)
             }
+        }
+
+    /** Save can write a swept copy again at the same path. That does not bring back the link a viewer still has. */
+    @Test
+    fun copyWrittenAgainDoesNotReviveAnOldLink() =
+        runBlocking<Unit> {
+            val swept = materialize()
+            val old = openedElsewhere(swept)
+            assertTrue(swept.delete())
+
+            val saved = materialize()
+            assertEquals("the new copy reuses the path", swept.path, saved.path)
+            assertRejected(old)
+
+            assertAccepted(viewerShares(openedElsewhere(saved)), "report.pdf")
         }
 
     /** After a restart no link comes back, so a deleted message cannot either. Opening the attachment again works. */
@@ -191,7 +220,7 @@ class OwnAttachmentSelfShareCoverageTest {
             assertRejected(copy)
             assertRejected(handoff)
 
-            assertAccepted(viewerShares(openedElsewhere(document)), "document.pdf")
+            assertAccepted(viewerShares(openedElsewhere(document)), "report.pdf")
         }
 
     /** Until a recorded account wipe has deleted a copy, a new process must not take it back in. */
@@ -208,7 +237,7 @@ class OwnAttachmentSelfShareCoverageTest {
             }
 
             assertTrue(recordSharedPlaintextWipe(context, "bob", includeUnscoped = false))
-            assertAccepted(viewerShares(uri), "document.pdf")
+            assertAccepted(viewerShares(uri), "report.pdf")
             assertTrue(discardSharedPlaintextWipe(context, "bob", includeUnscoped = false))
         }
 
@@ -303,7 +332,7 @@ class OwnAttachmentSelfShareCoverageTest {
             val refused =
                 runCatching { conversation.deleteMessageForEveryone(ACCOUNT, MESSAGE) { throw IOException("refused") } }
             assertTrue(refused.exceptionOrNull() is IOException)
-            assertAccepted(viewerShares(copy), "document.pdf")
+            assertAccepted(viewerShares(copy), "report.pdf")
 
             // Cleanup needs this lock before it can remove a shared copy.
             sharedPlaintextMutex.withLock {
@@ -341,6 +370,52 @@ class OwnAttachmentSelfShareCoverageTest {
             }
         }
 
+    /** Another member's deletion is cleaned up although an account wipe has already stopped the event listener. */
+    @Test
+    fun remotelyDeletedMessageIsRejectedAfterTheListenerStops() =
+        runBlocking<Unit> {
+            val document = materialize()
+            val copy = openedElsewhere(document)
+            val native = ConversationActionFixtures.native { name, _ -> error(name) }
+            val stopped = CoroutineScope(Dispatchers.IO).apply { cancel() }
+
+            ConversationActionFixtures.appState(native).handleNotificationContentEvent(
+                messageRemoved(MESSAGE),
+                NotificationReadReconciliationCoordinator(stopped, 0L) { _, _ -> },
+                stopped,
+            )
+            assertRejected(copy)
+
+            awaitCleanup()
+            assertFalse("cleanup removed the copy", document.exists())
+            assertRejected(copy)
+        }
+
+    /** Withdrawing a send that is still pending also ends the link its attachment was shared with. */
+    @Test
+    fun withdrawnSendIsRejected() =
+        runBlocking<Unit> {
+            val native = ConversationActionFixtures.native { name, _ -> error(name) }
+            val conversation = ConversationActionFixtures.controller(ConversationActionFixtures.appState(native))
+            val pending = PendingAttachment(PAYLOAD, PDF, "report.pdf")
+            val upload = RetainedMediaUpload(attachments = listOf(pending), caption = null)
+            conversation.retainedMediaUploads.put("msg:$PENDING_MESSAGE", upload)
+            val copy = shareSheetCopy("report.pdf", messageIdHex = PENDING_MESSAGE)
+            val other = shareSheetCopy("other.pdf", messageIdHex = MESSAGE)
+            assertAccepted(viewerShares(copy), "report.pdf")
+
+            conversation.discardOptimisticSend(
+                "msg:$PENDING_MESSAGE",
+                PENDING_MESSAGE,
+                OptimisticSendDiscard.CANCELLED,
+            )
+            assertRejected(copy)
+
+            awaitCleanup()
+            assertRejected(copy)
+            assertAccepted(viewerShares(other), "other.pdf")
+        }
+
     /** A size trim that removes a copy after a failed deletion settles it, so a fresh copy lives normally. */
     @Test
     fun copyMadeAfterATrimRemovedARetiredOneStaysShareable() =
@@ -363,7 +438,7 @@ class OwnAttachmentSelfShareCoverageTest {
                 AttachmentPlaintextCache.purgeOnReleaseExecutor = executor
             }
             assertTrue("a released reader keeps the fresh copy", fresh.isFile)
-            assertAccepted(viewerShares(openedElsewhere(fresh)), "document.pdf")
+            assertAccepted(viewerShares(openedElsewhere(fresh)), "report.pdf")
         }
 
     /** A removed copy whose file could not be deleted stays refused until a later deletion succeeds. */
@@ -379,7 +454,7 @@ class OwnAttachmentSelfShareCoverageTest {
             removals.forEach { remove ->
                 val copy = materialize()
                 val uri = openedElsewhere(copy)
-                assertAccepted(viewerShares(uri), "document.pdf")
+                assertAccepted(viewerShares(uri), "report.pdf")
 
                 remove(undeletable(copy))
                 assertTrue("the deletion failed", copy.isFile)
@@ -461,11 +536,16 @@ class OwnAttachmentSelfShareCoverageTest {
     private suspend fun shareSheetCopy(
         name: String,
         mediaType: String = PDF,
+        messageIdHex: String? = null,
     ): Uri =
         stageMessageShareStreams(
             context,
             ACCOUNT,
-            messageShareAttachmentSources(emptyList(), listOf(PendingAttachment(PAYLOAD, mediaType, name))),
+            messageShareAttachmentSources(
+                emptyList(),
+                listOf(PendingAttachment(PAYLOAD, mediaType, name)),
+                messageIdHex,
+            ),
         ) { AttachmentPlaintext.Bytes(PAYLOAD) }
             .streams
             .single()
@@ -487,7 +567,33 @@ class OwnAttachmentSelfShareCoverageTest {
         ) { AttachmentPlaintext.Bytes(PAYLOAD) }
 
     /** The link another app gets when [file] is opened there. */
-    private fun openedElsewhere(file: File): Uri = openAttachmentContentUri(context, file, PDF)!!
+    private suspend fun openedElsewhere(file: File): Uri = openInViewer(file, "report.pdf").data!!
+
+    /** Opens the PDF attachment [name], held in [file], and returns the intent its viewer is started with. */
+    private suspend fun openInViewer(
+        file: File,
+        name: String,
+    ): Intent {
+        assertEquals(OpenAttachmentResult.Opened, openAttachmentExternally(context, file, PDF, name))
+        return shadowOf(context).nextStartedActivity
+    }
+
+    /** The event MDK sends when [messageIdHex] is removed for [ACCOUNT]. */
+    private fun messageRemoved(messageIdHex: String): MarmotEventFfi =
+        MarmotEventFfi.ProjectionUpdated(
+            RuntimeProjectionUpdateFfi(
+                accountIdHex = "account-hex",
+                accountLabel = ACCOUNT,
+                update =
+                    TimelineProjectionUpdateFfi(
+                        groupIdHex = "ab".repeat(16),
+                        messages = emptyList(),
+                        changes = listOf(TimelineMessageChangeFfi.Remove(messageIdHex, REMOVED)),
+                        chatListRow = null,
+                        chatListTrigger = ChatListUpdateTriggerFfi.SNAPSHOT_REFRESH,
+                    ),
+            ),
+        )
 
     /** Runs the main looper until every deleted message is cleaned up. */
     private suspend fun awaitCleanup() =
@@ -606,6 +712,8 @@ class OwnAttachmentSelfShareCoverageTest {
         /** A PDF name whose extension Android does not know. */
         const val CYRILLIC = "report.\u043f\u0434\u0444"
         const val CLEANUP_TIMEOUT_MILLIS = 10_000L
+        const val PENDING_MESSAGE = "7f3c2f0e-6a0b-4c2e-9c55-0d1f2a3b4c5d"
+        val REMOVED = TimelineRemoveReasonFfi.entries.first { it != TimelineRemoveReasonFfi.NO_LONGER_MATCHES_QUERY }
         val MESSAGE = "11".repeat(32)
         val PAYLOAD = "%PDF-1.7 lease agreement".encodeToByteArray()
         val PDF_VERIFICATION =
