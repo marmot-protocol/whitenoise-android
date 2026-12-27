@@ -215,19 +215,28 @@ def exit_records(code, dump, zone):
     """Read every record of `dumpsys activity exit-info`. Android 11, 16 and 17 break the lines at other places."""
     if code != 0 or not dump.lstrip().startswith("ACTIVITY MANAGER PROCESS EXIT INFO") or "DUMP TIMEOUT" in dump:
         raise Result("DUMP UNREADABLE", f"exit code {code}, it begins with: {dump.strip()[:120] or 'nothing'}")
+    history = r"Historical Process Exit for (?:uid|userId)=(\d+)"
     for line in dump.splitlines():
         heading = line.strip()
+        if heading and (heading.startswith("Historical Process Exit") or "Historical Process Exit".startswith(heading)):
+            if not re.fullmatch(history, heading):
+                raise Result("DUMP UNREADABLE", "a history heading is incomplete.")
         if heading and (heading.startswith("ApplicationExitInfo") or "ApplicationExitInfo".startswith(heading)):
             if not re.fullmatch(r"ApplicationExitInfo #\d+:", heading):
                 raise Result("DUMP UNREADABLE", "an exit record heading is incomplete.")
     records = []
-    for section in re.split(r"Historical Process Exit for \w+=", dump)[1:]:
-        filed_under = re.match(r"\d*", section)[0]
-        for block in re.split(r"ApplicationExitInfo #\d+:", section)[1:]:
+    sections = re.split(r"(?m)^[ \t]*" + history + r"[ \t]*$", dump)
+    if "ApplicationExitInfo" in sections[0]:
+        raise Result("DUMP UNREADABLE", "an exit record has no history heading.")
+    for filed_under, section in zip(sections[1::2], sections[2::2]):
+        blocks = re.split(r"(?m)^[ \t]*ApplicationExitInfo #\d+:", section)[1:]
+        if not blocks:
+            raise Result("DUMP UNREADABLE", "a history section has no exit records.")
+        for block in blocks:
             found = [re.search(pattern, block, re.M) for pattern in (
                 r"\bpid=(\d+)", r"\brealUid=(\d+)", r"\bprocess=(\S+)", r"\breason=(\d+)",
                 r"\bdescription=(.*?)(?: state=|$)", r"\btimestamp=(\S+ \S+)")]
-            if not filed_under or not all(found):
+            if not all(found):
                 raise Result("DUMP UNREADABLE", "a record in it is cut off or has an unknown layout.")
             *values, stamp = [match[1] for match in found]
             time = datetime.strptime(stamp + zone, "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
