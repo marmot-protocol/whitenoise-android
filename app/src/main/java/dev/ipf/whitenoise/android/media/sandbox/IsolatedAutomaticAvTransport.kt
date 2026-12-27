@@ -469,9 +469,10 @@ internal class IsolatedAutomaticAvTransport(
         latch: CountDownLatch,
         ticket: Operation,
         startup: Boolean = false,
-    ): Boolean = latch.await(remaining(ticket), TimeUnit.MILLISECONDS).also { ready ->
-        if (startup && !ready) ticket.startupTimedOut = true
-    }
+    ): Boolean =
+        latch.await(remaining(ticket), TimeUnit.MILLISECONDS).also { ready ->
+            if (startup && !ready) ticket.startupTimedOut = true
+        }
 
     /** Preserve source-specific refusal tracking for the single-input callers. */
     internal fun exchange(
@@ -505,7 +506,6 @@ internal class IsolatedAutomaticAvTransport(
             identify(selected, target)
             if (!await(selected.identityReady, ticket, startup = true)) return null
             if (!selected.identityAccepted || !current(ticket)) return null
-
             // Only the calibrated READY permits selected-descriptor admission.
             if (admittedTarget(selected, ticket) == null) return null
             target.send(
