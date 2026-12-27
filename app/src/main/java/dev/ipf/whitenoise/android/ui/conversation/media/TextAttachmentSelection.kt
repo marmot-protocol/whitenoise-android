@@ -18,7 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import dev.ipf.whitenoise.android.ui.MarkdownMessageBody
 import dev.ipf.whitenoise.android.ui.common.publicSelectionClipboard
-import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderSelectablePlainText
+import dev.ipf.whitenoise.android.ui.common.transformingFieldClipboard
+import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderPlainTextDocument
 import dev.ipf.whitenoise.android.ui.conversation.messages.ReaderTextSelectionController
 import dev.ipf.whitenoise.android.ui.conversation.messages.readerTextSelectionLongPress
 import dev.ipf.whitenoise.android.ui.conversation.messages.rememberReaderTextSelectionController
@@ -73,10 +74,9 @@ internal fun TextAttachmentSelectableContent(
                 ttsSentenceActions = speech?.sentenceActions,
                 deferLinkActivation = speech?.deferLinkActivation,
             )
-        } ?: ReaderSelectablePlainText(
+        } ?: ReaderPlainTextDocument(
             text = preview.text,
             onSelectableTextLayoutChanged = selection.selectableTextLayoutReporter,
-            leafId = "plain",
             highlightResolver = speech?.highlight,
             highlightStyle = speech?.style,
             sentenceLayoutReporter = speech?.layoutReporter,
@@ -88,8 +88,16 @@ internal fun TextAttachmentSelectableContent(
     val movableContent =
         remember(selection, preview.text, preview.markdownDocument) { movableContentOf { latestContent() } }
     if (selection.active) {
-        CompositionLocalProvider(publicSelectionClipboard()) {
-            SelectionContainer(state = selection.selectionState) { movableContent() }
+        val isPlainText = preview.markdownDocument?.blocks.isNullOrEmpty()
+        // Compose joins the selected texts with newlines, which a line that spans two slices does not have.
+        CompositionLocalProvider(
+            transformingFieldClipboard(selection) { copied ->
+                if (isPlainText) selection.selectedText(copied) else null
+            },
+        ) {
+            CompositionLocalProvider(publicSelectionClipboard()) {
+                SelectionContainer(state = selection.selectionState) { movableContent() }
+            }
         }
     } else {
         movableContent()

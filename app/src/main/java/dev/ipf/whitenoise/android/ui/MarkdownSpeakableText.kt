@@ -136,13 +136,33 @@ private val legacySpeakableNostrBech32 =
     )
 private const val LEGACY_MIN_BECH32_LENGTH = 40
 
+/** One rendered part of a plain text. [endsLine] when a newline follows it, which no part shows. */
+internal data class PlainTextLeaf(
+    val leafId: String,
+    val text: String,
+    val endsLine: Boolean = false,
+)
+
 /** Last-resort plain projection uses one stable visible leaf. */
 internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProjection {
+    val leaf = PlainTextLeaf("plain", text)
+    return plainLeavesToSpeakableProjection(sequenceOf(leaf))
+}
+
+/** Speaks consecutive parts of one plain text as that text, with every span mapped to the part that shows it. */
+internal fun plainLeavesToSpeakableProjection(leaves: Sequence<PlainTextLeaf>): SpeakableTextProjection {
     val collector = SpeakableCollector()
-    val visible = markdownSafeDisplayText(text, MARKDOWN_SPEAKABLE_MAX_LENGTH)
-    collector.recordVisible(visible, "plain")
-    MappedText
-        .direct(visible, leafId = "plain")
+    val source = MappedTextBuilder()
+    var budget = MARKDOWN_SPEAKABLE_MAX_LENGTH
+    leaves.takeWhile { budget > 0 }.forEach { leaf ->
+        val visible = markdownSafeDisplayText(leaf.text, budget)
+        collector.recordVisible(visible, leaf.leafId)
+        source.append(MappedText.direct(visible, leaf.leafId))
+        if (leaf.endsLine) source.appendSynthetic("\n")
+        budget -= visible.codePointCount(0, visible.length) + 1
+    }
+    source
+        .build()
         .lines()
         .forEach { line ->
             if (!collector.exhausted) {

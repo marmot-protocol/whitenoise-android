@@ -1,0 +1,137 @@
+package dev.ipf.whitenoise.android.ui.conversation.messages
+
+import androidx.compose.ui.text.AnnotatedString
+import dev.ipf.whitenoise.android.ui.EmojiShortcodes
+import dev.ipf.whitenoise.android.ui.legacyTextToSpeakableProjection
+import dev.ipf.whitenoise.android.ui.plainLeavesToSpeakableProjection
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Slices cover a long plain text exactly, whatever its lines and characters are. */
+class ReaderTextSlicesTest {
+    /** Text that fits the first layout keeps its one leaf and its ID. */
+    @Test
+    fun shortTextIsOnePlainLeaf() {
+        for (text in listOf("", "One line.", "a\r\nb\n", "x".repeat(8_192))) {
+            assertEquals(
+                listOf(ReaderTextSlice("plain", 0, text.length, endsLine = false)),
+                readerTextSlices(text).toList(),
+            )
+        }
+    }
+
+    /** Every character is in one slice, apart from the newlines slices end at, and no slice is empty or oversized. */
+    @Test
+    fun slicesRebuildTheSource() {
+        for ((name, text) in longTexts) {
+            val slices = readerTextSlices(text).toList()
+            assertTrue(name, slices.size > 1)
+            assertEquals(name, slices.size, slices.map { it.leafId }.distinct().size)
+            assertTrue(name, slices.all { it.end - it.start in 1..4_097 })
+            val rebuilt = slices.joinToString("") { text.substring(it.start, it.end) + if (it.endsLine) "\n" else "" }
+            assertEquals(name, text, rebuilt)
+        }
+    }
+
+    /** A cut inside a line never separates a surrogate pair or a combining mark from its base character. */
+    @Test
+    fun longLinesAreCutBetweenVisibleCharacters() {
+        // One leading character moves every pair and every sequence across the slice length.
+        for (unit in listOf("\uD83D\uDE00", "e\u0301", "e\u0301\u0323\u0308")) {
+            for (lead in listOf("", "a", "ab", "abc")) {
+                val text = lead + unit.repeat(20_000 / unit.length)
+                val cuts = readerTextSlices(text).drop(1).map { it.start }.toList()
+                assertTrue(cuts.isNotEmpty())
+                assertTrue(cuts.all { (it - lead.length) % unit.length == 0 })
+            }
+        }
+    }
+
+    /** A character sequence longer than a slice stays whole. */
+    @Test
+    fun oversizedCombiningSequenceStaysWhole() {
+        val sequence = "e" + "\u0301".repeat(6_000)
+        val text = sequence + " plain text".repeat(1_000)
+        assertTrue(readerTextSlices(text).first().end >= sequence.length)
+    }
+
+    /** CRLF is never cut in half: a slice ends with the carriage return only where its newline follows. */
+    @Test
+    fun carriageReturnStaysWithItsNewline() {
+        val text = "A line of a Windows file.\r\n".repeat(2_000)
+        val slices = readerTextSlices(text).toList()
+        assertTrue(slices.dropLast(1).all { it.endsLine && text[it.end - 1] == '\r' })
+        assertEquals("\r\n", text.takeLast(2))
+        assertTrue(text.substring(slices.last().start).endsWith("\r\n"))
+    }
+
+    /** Selected fragments join into the source text, with a newline only where the source has one. */
+    @Test
+    fun selectedFragmentsJoinIntoTheSource() {
+        for ((name, text) in longTexts) {
+            val document = AnnotatedString(text)
+            val contents = readerTextSlices(text).map { it.contentOf(document) }.toList()
+            assertEquals(name, text, joinSelectedFragments(contents))
+            val partial = listOf(contents[0].subSequence(2, contents[0].length), contents[1].subSequence(0, 7))
+            val expected = text.substring(2, readerTextSlices(text).elementAt(1).start + 7)
+            assertEquals(name, expected, joinSelectedFragments(partial))
+        }
+        // Separate texts of a Markdown document are still separate lines.
+        assertEquals("a\nb", joinSelectedFragments(listOf(AnnotatedString("a"), AnnotatedString("b"))))
+    }
+
+    /** A code fence that opens in an earlier slice still keeps its shortcodes literal. */
+    @Test
+    fun codeSpanAcrossSlicesKeepsShortcodesLiteral() {
+        val text = "```\n" + "code line\n".repeat(1_500) + ":marmot:\n```\n" + "text\n".repeat(10) + ":marmot:"
+        val document = EmojiShortcodes.annotate(AnnotatedString(text))
+        val emoji =
+            readerTextSlices(text)
+                .map { it.contentOf(document) }
+                .sumOf { it.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, it.length).size }
+        assertEquals(1, emoji)
+    }
+
+    /** Speech says the same words as before, and every spoken span names the slice and offset that shows it. */
+    @Test
+    fun speechKeepsItsTextAndMapsEverySpanToItsSlice() {
+        for ((name, text) in longTexts) {
+            val slices = readerTextSlices(text).associateBy { it.leafId }
+            val projection = plainLeavesToSpeakableProjection(readerTextLeaves(text))
+            assertEquals(name, legacyTextToSpeakableProjection(text).text, projection.text)
+            assertTrue(
+                name,
+                projection.spans
+                    .map { it.leafId }
+                    .distinct()
+                    .size > 1,
+            )
+            for (span in projection.spans) {
+                val offset = slices.getValue(span.leafId).start
+                assertEquals(
+                    name,
+                    text.substring(offset + span.visibleStart, offset + span.visibleEnd),
+                    projection.text.substring(span.spokenStart, span.spokenEnd),
+                )
+            }
+        }
+        assertFalse(legacyTextToSpeakableProjection("One. Two.").spans.any { it.leafId != "plain" })
+    }
+
+    private companion object {
+        /** Long texts with different line lengths, line ends and scripts. */
+        val longTexts =
+            mapOf(
+                "log" to (1..900).joinToString("\n") { "12:0${it % 10}:15 I/Relay($it): round $it done. Next." },
+                "windows" to (1..900).joinToString("\r\n", postfix = "\r\n") { "Line $it ends the Windows way." },
+                "blank lines" to "\n".repeat(5_000) + "End." + "\n".repeat(5_000) + "Tail.\n",
+                "json" to "{\"key\":12345,\"other\":true},".repeat(900),
+                "words" to "Long words, all in one line. ".repeat(900),
+                "unbroken" to "QUJDREVGR0hJSktM".repeat(900),
+                "emoji" to "\uD83D\uDE00 smile \uD83D\uDC4D\uD83C\uDFFD. ".repeat(900),
+                "short then long" to "abc\n" + "x".repeat(9_000) + "\nend",
+            )
+    }
+}

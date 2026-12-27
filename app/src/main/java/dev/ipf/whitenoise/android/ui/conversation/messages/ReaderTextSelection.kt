@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -43,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.markdownLinkDestinationAt
 import dev.ipf.whitenoise.android.ui.ttsSentenceAccessibilityActions
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -108,12 +110,25 @@ internal class ReaderTextSelectionController(
         }
     }
 
+    /**
+     * Seeds the pending press a frame after activation, and again after each layout change until it lands. Layout
+     * changes never restart the wait, because a long file still adds text in every frame.
+     */
+    suspend fun seedPendingSelectionWhenLaidOut() {
+        while (active && pendingPosition != null) {
+            val attempted = layoutRevision
+            // SelectionState can only resolve a range after the newly mounted
+            // SelectionContainer has registered the reader's selectable leaves.
+            withFrameNanos { }
+            seedPendingSelection()
+            if (pendingPosition != null) snapshotFlow { layoutRevision }.first { it != attempted }
+        }
+    }
+
     /** Returns native selected fragments, falling back to the full reader text. */
     fun selectedText(fullText: String): String =
         if (active) {
-            selectionState.selectedTexts
-                .joinToString(separator = "\n", transform = AnnotatedString::text)
-                .ifEmpty { fullText }
+            joinSelectedFragments(selectionState.selectedTexts).ifEmpty { fullText }
         } else {
             fullText
         }
@@ -144,16 +159,9 @@ internal fun rememberReaderTextSelectionController(
     if (existing != null) return existing
     val selectionState = rememberSelectionState()
     val controller = remember(contentKey, selectionState) { ReaderTextSelectionController(selectionState) }
-    val layoutRevision = controller.layoutRevision
     val selectedTexts = controller.selectionState.selectedTexts
 
-    LaunchedEffect(controller.active, layoutRevision, controller.pendingPosition) {
-        if (!controller.active || controller.pendingPosition == null) return@LaunchedEffect
-        // SelectionState can only resolve a range after the newly mounted
-        // SelectionContainer has registered the reader's selectable leaves.
-        withFrameNanos { }
-        controller.seedPendingSelection()
-    }
+    LaunchedEffect(controller.active, controller.pendingPosition) { controller.seedPendingSelectionWhenLaidOut() }
     LaunchedEffect(controller.active, controller.pendingPosition, selectedTexts) {
         // Native Copy dismisses the platform selection. Mirror that dismissal
         // in the dormant/active wrapper so the next Back closes the reader
@@ -192,6 +200,7 @@ internal val LocalReaderPreparationDispatcher = staticCompositionLocalOf<Corouti
 /** Prepared plain text together with the inputs it was built from, so a stale result is never shown. */
 private class PreparedPlainText(
     val text: String,
+    val source: AnnotatedString?,
     val leafId: String?,
     val sentenceActions: TtsSentenceActions?,
     val annotated: AnnotatedString,
@@ -202,23 +211,27 @@ private class PreparedPlainText(
 @Composable
 private fun rememberPreparedPlainText(
     text: String,
+    source: AnnotatedString?,
     leafId: String?,
     sentenceActions: TtsSentenceActions?,
 ): PreparedPlainText? {
     val dispatcher = LocalReaderPreparationDispatcher.current
-    val prepared by produceState<PreparedPlainText?>(null, text, leafId, sentenceActions, dispatcher) {
+    val prepared by produceState<PreparedPlainText?>(null, text, source, leafId, sentenceActions, dispatcher) {
         value =
             withContext(dispatcher) {
-                val annotated = EmojiShortcodes.annotate(AnnotatedString(text))
+                val annotated = source ?: EmojiShortcodes.annotate(AnnotatedString(text))
                 val choices = sentenceActions?.choices?.invoke(leafId.orEmpty(), annotated.text).orEmpty()
-                PreparedPlainText(text, leafId, sentenceActions, annotated, choices)
+                PreparedPlainText(text, source, leafId, sentenceActions, annotated, choices)
             }
     }
     // produceState keeps the previous value while a new one is prepared, so use it only for the same text.
-    return prepared?.takeIf { it.text == text }
+    return prepared?.takeIf { it.text == text && it.source == source }
 }
 
-/** Reports a plain-text layout so native selection can seed the pressed word. */
+/**
+ * Reports a plain-text layout so native selection can seed the pressed word. [annotated] is the same text with emoji
+ * already marked, for a caller that shows only a part of a document.
+ */
 @Composable
 @Suppress("LongParameterList") // Optional speech hooks keep existing plain reader callers source-compatible.
 internal fun ReaderSelectablePlainText(
@@ -229,12 +242,14 @@ internal fun ReaderSelectablePlainText(
     highlightStyle: TtsReadAloudHighlightStyle? = null,
     sentenceLayoutReporter: TtsSentenceLayoutReporter? = null,
     sentenceActions: TtsSentenceActions? = null,
+    annotated: AnnotatedString? = null,
+    modifier: Modifier = Modifier,
 ) {
     val key = remember(text, leafId) { leafId ?: Any() }
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var coordinates by remember(text) { mutableStateOf<LayoutCoordinates?>(null) }
-    val prepared = rememberPreparedPlainText(text, leafId, sentenceActions)
-    val rendered = prepared?.annotated ?: AnnotatedString(text)
+    val prepared = rememberPreparedPlainText(text, annotated, leafId, sentenceActions)
+    val rendered = prepared?.annotated ?: annotated ?: AnnotatedString(text)
     val highlight = prepared?.let { highlightResolver?.invoke(leafId.orEmpty(), rendered.text) }
     // Annotation depends only on the text, so toggling speech actions (selection start) never re-renders it.
     val choices = prepared?.takeIf { it.leafId == leafId && it.sentenceActions === sentenceActions }?.choices
@@ -262,7 +277,7 @@ internal fun ReaderSelectablePlainText(
         inlineContent = EmojiShortcodes.content(),
         style = MaterialTheme.typography.bodyLarge,
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .then(
                     if (highlightStyle != null) {
