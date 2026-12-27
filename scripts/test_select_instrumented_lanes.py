@@ -46,8 +46,10 @@ class SelectInstrumentedLanesTest(unittest.TestCase):
     def test_recipient_lookup_changes_run_connected_smoke_only(self):
         """Each picker and lookup owner can independently affect cancellation during recreation."""
         directory = 'app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/'
-        for name in ('NewChatFlow.kt', 'NewGroupRecipientPickerScreen.kt', 'ContactPickerScreen.kt',
-                     'RecipientLookup.kt', 'RecipientResolution.kt', 'RecipientDirectorySearch.kt',
+        for name in ('NewChatFlow.kt', 'NewMessagePresentation.kt', 'ContactPickerScreen.kt',
+                     'NewGroupRecipientPickerScreen.kt', 'NewGroupRecipientContent.kt',
+                     'RecipientSearchField.kt', 'RecipientLookupSection.kt', 'RecipientLookup.kt',
+                     'RecipientResolution.kt', 'RecipientDirectorySearch.kt', 'RecipientUserSearch.kt',
                      'RecipientSearchSource.kt'):
             with self.subTest(name=name):
                 path = directory + name
