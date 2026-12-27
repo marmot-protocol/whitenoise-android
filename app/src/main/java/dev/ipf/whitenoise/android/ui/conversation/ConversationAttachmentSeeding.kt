@@ -14,6 +14,7 @@ import dev.ipf.whitenoise.android.state.trackComposerAttachmentPrompt
 import dev.ipf.whitenoise.android.ui.conversation.share.VCARD_MIME_TYPE
 import dev.ipf.whitenoise.android.ui.conversation.share.attachedVCardContact
 import dev.ipf.whitenoise.android.ui.conversation.share.formatContactShareText
+import dev.ipf.whitenoise.android.ui.conversation.share.isStandaloneAgentMentionCaption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -59,7 +60,13 @@ internal suspend fun ConversationMediaSender.seedPreparedAttachments(
         // A caption the user typed wins over the generated one.
         val contact = withContext(Dispatchers.Default) { attachedVCardContact(attachment) }
         val itemAttachment = if (contact == null) attachment else attachment.copy(mediaType = VCARD_MIME_TYPE)
-        val itemCaption = userCaption ?: contact?.let(::formatContactShareText)
+        val itemCaption =
+            when {
+                userCaption == null -> contact?.let(::formatContactShareText)
+                contact != null && isStandaloneAgentMentionCaption(userCaption) ->
+                    "$userCaption\n${formatContactShareText(contact)}"
+                else -> userCaption
+            }
         queueStagedRow(
             listOf(itemAttachment),
             itemCaption,

@@ -68,6 +68,25 @@ internal object AgentItemSanitizer {
         maxLength: Int,
     ): String? = raw?.let { singleLine(it, maxLength) }?.takeIf(String::isNotEmpty)
 
+    /**
+     * Sanitizes a wire setting option or value by removing unsafe control/bidi characters and capping length while
+     * preserving significant leading or trailing spaces so distinct tokens (such as folder paths) stay intact.
+     */
+    fun wireValueOrNull(
+        raw: String?,
+        maxLength: Int,
+    ): String? {
+        if (raw.isNullOrEmpty()) return null
+        val stripped = ProfileSanitizer.stripUnsafe(raw)
+        val flattened =
+            buildString(stripped.length) {
+                for (ch in stripped) {
+                    append(if (ch == '\r' || ch == '\n' || ch == '\t') ' ' else ch)
+                }
+            }
+        return flattened.takeIf(String::isNotBlank)?.let { capWithEllipsis(it, maxLength) }
+    }
+
     /** Sanitizes a multi-line body field (prose, prompts, commands, diffs, output), keeping safe newlines. */
     fun multiline(
         raw: String,

@@ -30,6 +30,7 @@ internal data class AgentModelChange(
     val status: AgentModelChangeStatus = AgentModelChangeStatus.Pending,
     val followUpTurnRowId: String? = null,
     val confirmedVersion: Long? = null,
+    val displayValue: String = value,
 ) {
     /** Checks whether a pending choice outlived its confirmation window. */
     fun timedOut(now: Long): Boolean = status == AgentModelChangeStatus.Pending && now >= expiresAt
@@ -63,7 +64,12 @@ internal data class AgentModelSession(
     val version: Long,
     /** Whether this session may receive unaddressed group prompts. */
     val answersUnaddressed: Boolean = false,
+    /** Human-readable display label for [model] when published via `option_labels`. */
+    val modelLabel: String? = model,
 ) {
+    /** Display label for [model], falling back to the raw wire model id. */
+    val displayModel: String? get() = modelLabel ?: model
+
     /** True when this session is the one the choice targets and reports its model. */
     fun reports(change: AgentModelChange): Boolean =
         rowId == change.target.rowId &&
@@ -197,6 +203,7 @@ internal fun TimelineMessageRecordFfi.currentAgentModelSession(turn: TimelineMes
         activeTurnRowId,
         item.version.toLong(),
         body.answersUnaddressed,
+        body.reportedModelLabel,
     )
 }
 
@@ -211,6 +218,9 @@ internal const val AGENT_ANSWERS_SETTING_ID = "answers"
 
 internal val AgentItemBody.Session.reportedModel: String?
     get() = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value
+
+internal val AgentItemBody.Session.reportedModelLabel: String?
+    get() = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.displayValue
 
 /** Ignores malformed or unsupported model receipt bodies. */
 private fun parseAgentModelBody(fields: String): AgentItemBody? =
