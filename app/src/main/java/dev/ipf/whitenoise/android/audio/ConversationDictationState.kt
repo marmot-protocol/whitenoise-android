@@ -43,6 +43,8 @@ internal data class ConversationDictationTarget(
 /** A non-null choice requires translation, even while the target language is unset. */
 internal data class ConversationDictationTranslationChoice(
     val target: String?,
+    /** The person edited this translation, so dictated text joins the original and waits for their choice. */
+    val edited: Boolean = false,
 )
 
 internal class ConversationDictationTranslationBinding(

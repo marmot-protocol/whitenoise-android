@@ -30,7 +30,7 @@ internal class ComposerTextState(
     initial: TextFieldValue,
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
-    private val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
+    internal val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
 ) : MessageRevisionEditor {
     private var contentRevision = 0L
     override val contentGeneration: Long get() = contentRevision
@@ -108,6 +108,7 @@ internal class ComposerTextState(
             text = valueState.value.text,
             source = this,
             contentRevision = contentRevision,
+            translationEdit = unsavedEdits.translation,
         )
 
     /**
@@ -152,6 +153,7 @@ internal class ComposerTextState(
     fun clearAccepted(token: ComposerAcceptanceToken): Boolean {
         if (!token.isCurrentFor(this, valueState.value.text, contentRevision)) return false
         updateValue(TextFieldValue(""))
+        unsavedEdits.translationSent(token.translationEdit)
         animatedSendCollapse = false
         collapseFlight = null
         collapsedBySend = true

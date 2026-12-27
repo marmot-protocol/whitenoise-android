@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 
 /** A composer that can show the text of one message edit. */
 internal interface MessageRevisionEditor {
@@ -46,6 +48,19 @@ internal class ConversationUnsavedEdits(
 
     /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
     var group by mutableStateOf<GroupEditDraft?>(null)
+
+    /** The outgoing translation the person changed by hand, or null while Send uses the engine's own text. */
+    var translation by mutableStateOf<ComposerTranslationEdit?>(null)
+
+    /** Drops [sent], the translation edit a finished send delivered, unless the person changed it since. */
+    fun translationSent(sent: ComposerTranslationEdit?) {
+        if (translation == sent) translation = null
+    }
+
+    /** Takes private keys out of the edited translation, as the secret warning does for the draft. */
+    fun stripTranslationSecrets() {
+        translation = translation?.let { it.copy(text = OutgoingSecretDetector.stripSecrets(it.text)) }
+    }
 
     /**
      * Makes [editor] the composer whose text is kept, and returns what was typed so far in the edit of [id]. The

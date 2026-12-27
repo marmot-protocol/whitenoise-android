@@ -9,6 +9,7 @@ internal fun ConversationDictationController.deliverTranscript(
     target: ConversationDictationTarget,
     transcript: String,
 ) {
+    keepForEditedTranslation(target)
     // A pressed Paste or Send sets this, and so does the silence timer from the choice stored
     // for automatic completion. Everything else — restoration, a target captured before that
     // setting existed — pastes into the draft rather than sending on its own.
@@ -35,6 +36,17 @@ internal fun ConversationDictationController.deliverTranscript(
         result = completion.paste(draftOperation(sessionId, target, transcript)),
         logAccepted = true,
     )
+}
+
+/**
+ * Turns Send into Paste while a hand-edited translation is waiting. The dictated text belongs to the original, which
+ * the edit then no longer matches, so sending either of them has to be the person's next choice.
+ */
+private fun ConversationDictationController.keepForEditedTranslation(target: ConversationDictationTarget) {
+    if (target.outgoingTranslation?.edited != true) return
+    if (requestedDeliveryMode != ConversationDictationDeliveryMode.SendOnFinish) return
+    conversationDictationDiagnostic("event=send_outcome outcome=retained reason=edited_translation")
+    completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
 }
 
 /** An already recovered insertion is replaced once and completes only after its fenced write succeeds. */

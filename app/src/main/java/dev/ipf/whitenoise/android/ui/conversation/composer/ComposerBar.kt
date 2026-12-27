@@ -84,7 +84,6 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.composerToolbarShown
 import dev.ipf.whitenoise.android.translation.ComposerTranslationNotice
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
-import dev.ipf.whitenoise.android.translation.rememberComposerTranslation
 import dev.ipf.whitenoise.android.ui.ComposerEmojiLibrary
 import dev.ipf.whitenoise.android.ui.common.LocalControlHandoffEndpointCurrent
 import dev.ipf.whitenoise.android.ui.common.LocalFinishControlMorph
@@ -193,9 +192,13 @@ internal fun ComposerBar(
     editingInitialText: String? = null,
     onCancelEdit: () -> Unit = {},
     appState: WhiteNoiseAppState? = null,
+    // #1206: shared so the long-message reader's composer and the main composer
+    // don't keep divergent text/edit state. Defaults to a private per-instance
+    // state, preserving standalone behavior for any other caller.
+    textState: ComposerTextState = rememberComposerTextState(draftKey, initialDraft),
     // Translate mode for this draft; tests supply their own state to drive Send without the offline engine.
     composerTranslation: ComposerTranslationState? =
-        appState?.let { rememberComposerTranslation(it, draftAccountRef, draftGroupIdHex, replyingTo?.messageIdHex) },
+        textState.rememberTranslation(appState, draftAccountRef, draftGroupIdHex, replyingTo),
     onCustomizeToolbar: (() -> Unit)? = null,
     // Group @-mention picker (#414): candidates the picker filters over, and
     // whether this conversation is a group (the picker is suppressed in DMs —
@@ -237,10 +240,6 @@ internal fun ComposerBar(
     onKeyboardRestoreFromCustomInputFailed: () -> Unit = {},
     recentEmojis: List<String> = emptyList(),
     onEmojiUsed: (String) -> Unit = {},
-    // #1206: shared so the long-message reader's composer and the main composer
-    // don't keep divergent text/edit state. Defaults to a private per-instance
-    // state, preserving standalone behavior for any other caller.
-    textState: ComposerTextState = rememberComposerTextState(draftKey, initialDraft),
     // Hoisted so the conversation screen can dismiss the sheet on an outside
     // tap; defaults to a private instance for other call sites.
     attachmentSheetState: ComposerAttachmentSheetState = rememberAttachmentState(),
@@ -667,7 +666,7 @@ internal fun ComposerBar(
         // Translate mode sends only a current translation of this exact text, never the source text instead.
         val outgoing = translation.outgoingForSubmission(acceptanceToken.text) ?: return@submit
         val sendsAttachments = hasPendingAttachments && editingMessageId == null
-        if (!composerSendGoesOut(acceptanceToken.text, sendsAttachments, attachmentSendEnabled())) return@submit
+        if (!composerSendGoesOut(outgoing, sendsAttachments, attachmentSendEnabled())) return@submit
         val recipientPreview = modelCheck.recipientPreview
         if (modelCheck.refuses(outgoing) || !modelCheck.admitsTap(outgoing, textState)) return@submit
         val prompt = modelCheck.submissionFor(outgoing, acceptanceToken.text, recipientPreview) ?: return@submit
@@ -1067,12 +1066,19 @@ internal fun ComposerBar(
                     ComposerDraftTranslationSync(it, textState, dictationInComposer)
                     ComposerTranslationNotice(it)
                 }
+                // Closes input that competes with a suggestion list or the translation without raising the keyboard.
+                val closeOtherInput = {
+                    composerEmojiPickerOpen = false
+                    composerEmojiPickerRequested = false
+                    attachmentSheetState.dismiss()
+                }
                 val accessoryContent =
                     sendAccessoryContent(
                         baseAccessoryContent,
                         activeTranslation,
                         textState,
                         dictationInComposer,
+                        closeOtherInput,
                     )
                 val commandsSuppressed = {
                     composerCommandsSuppressed(
@@ -1085,12 +1091,6 @@ internal fun ComposerBar(
                 }
                 ComposerAgentCommandLifecycle(agentCommandState, textState, commandsSuppressed()) {
                     applyComposerFieldValue(it)
-                }
-                // Closes input that competes with a suggestion list without raising the keyboard.
-                val closeOtherInput = {
-                    composerEmojiPickerOpen = false
-                    composerEmojiPickerRequested = false
-                    attachmentSheetState.dismiss()
                 }
                 ComposerSuggestions(
                     textState,
@@ -1116,10 +1116,9 @@ internal fun ComposerBar(
                     dictationGroupIdHex,
                     recordingVoice = voicePhase != VoiceComposerPhase.Idle,
                 )
-                val draftBlank by remember(textState) {
+                val draftBlank by remember(textState, translation) {
                     derivedStateOf(structuralEqualityPolicy()) {
-                        textState.valueState.value.text
-                            .isBlank()
+                        translation.nothingWritten(textState.valueState.value.text)
                     }
                 }
                 val isRecordingVoice = voicePhase.capturing
