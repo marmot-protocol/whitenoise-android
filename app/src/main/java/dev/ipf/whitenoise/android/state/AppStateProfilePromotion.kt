@@ -159,11 +159,8 @@ private fun WhiteNoiseAppState.presentProfilePromotionReply(
     val account = owner.accountRef
     val groupId = owner.groupIdHex
     if (!visible) {
-        if (reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN &&
-            (teardownRunning(account) || !mayAskAboutMemberChange(account))
-        ) {
-            reportHidden()
-        }
+        // Returning to the account does not restore the visit that could show the pending notice.
+        if (reply == SendAcceptDispositionFfi.COMPLETION_UNKNOWN) reportHidden()
         return null
     }
     return when (reply) {

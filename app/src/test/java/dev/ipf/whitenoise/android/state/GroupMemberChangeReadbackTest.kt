@@ -5,6 +5,8 @@ import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -192,6 +194,63 @@ class GroupMemberChangeReadbackTest {
             assertNull(controller.appState.promoteProfileInGroup(ANA, "group"))
             assertFailed(controller, R.string.toast_couldnt_update_admin)
         }
+
+    /** A step-down failure belongs to the visit that requested it, even after returning to that account. */
+    @Test
+    fun stepDownFailureAfterReturningNamesTheAccountAndGroup() {
+        assertRoleFailureAfterReturning(transfer = false, grantLanded = false)
+    }
+
+    /** A failed grant must not be reported as a partial transfer. */
+    @Test
+    fun transferFailureAfterReturningNamesTheAccountAndGroup() {
+        assertRoleFailureAfterReturning(transfer = true, grantLanded = false)
+    }
+
+    /** Once the grant succeeds, the warning must say that only the step-down failed. */
+    @Test
+    fun partialTransferAfterReturningKeepsTheGrant() {
+        assertRoleFailureAfterReturning(transfer = true, grantLanded = true)
+    }
+
+    /** Hold the failing native operation until a new visit to the same account has started. */
+    private fun assertRoleFailureAfterReturning(
+        transfer: Boolean,
+        grantLanded: Boolean,
+    ) = changing { native, controller ->
+        val entered = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        native.onRole = { id, admin ->
+            if (grantLanded && admin) {
+                native.setRole(id, admin)
+            } else {
+                entered.complete(Unit)
+                resume.await()
+                throw MarmotKitException.Runtime("synthetic")
+            }
+        }
+        val result =
+            async {
+                if (transfer) controller.transferAdmin(controller.person(ANA)) else controller.stepDownAsAdmin()
+            }
+        entered.await()
+        val state = controller.appState
+        state.visitAnotherAccountForTest()
+        resume.complete(Unit)
+        assertFalse(result.await())
+        val title =
+            if (grantLanded) R.string.toast_granted_but_couldnt_step_down else R.string.toast_couldnt_update_admin
+        assertEquals(AppText.Resource(title), state.toast?.title)
+        val detail = AppText.Resource(R.string.toast_member_change_check_group, listOf("Test Group", "alice"))
+        assertEquals(detail, state.toast?.detail)
+        assertEquals(grantLanded, ANA in native.admins)
+        assertTrue("alice" in native.admins)
+        assertEquals(if (grantLanded) 2 else 1, native.roleCalls.size)
+        assertNull(controller.lastMutationError)
+        assertNull(state.transientNotice)
+        state.clearToast()
+        assertNull(state.toast)
+    }
 
     /** A late readback never posts a notice into a new visit. Hidden errors must name their account. */
     @Test

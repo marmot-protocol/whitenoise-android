@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -45,6 +46,16 @@ class ProfileGroupChangeAccountEventExtraTest {
     @Test
     fun returningBeforePromotionFailsNamesTheAccountAndGroup() {
         assertPromotionFailureAfterSwitch(returnToAccount = true) { hold -> onSent = hold }
+    }
+
+    /** An unknown outcome after a round trip needs a named warning, never confirmation or another send. */
+    @Test
+    fun returningBeforeAnUnknownPromotionNamesTheAccountAndGroup() {
+        assertPromotionFailureAfterSwitch(returnToAccount = true) { hold ->
+            failure = null
+            disposition = SendAcceptDispositionFfi.COMPLETION_UNKNOWN
+            onSent = hold
+        }
     }
 
     /** Switching during the recovery read must still name the original account and group exactly once. */
