@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation.messages
 
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.PlainTextLeaf
 import java.text.BreakIterator
@@ -79,7 +80,9 @@ private fun softBreak(
         (limit downTo start + SLICE_LENGTH / 2).firstOrNull {
             isSeparator(text[it - 1]) && characters.isBoundary(it - start)
         }
-    val boundary = separator ?: beforeShortcode(text, start, start + characters.preceding(SLICE_LENGTH + 1))
+    val cut = start + characters.preceding(SLICE_LENGTH + 1)
+    // No slice starts inside a shortcode, so reading on from this one finds the same ones as reading the whole text.
+    val boundary = separator ?: EmojiShortcodes.startOfShortcodeAcross(text, start, cut) ?: cut
     if (boundary > start) return boundary
     // One character sequence fills the whole slice. Splitting it would change what it shows, so it stays whole.
     characters.setText(text.substring(start))
@@ -87,27 +90,19 @@ private fun softBreak(
     return if (next == BreakIterator.DONE) text.length else start + next
 }
 
-/** [cut], or the start of the emoji shortcode it would split. Only a run of them longer than half a slice is cut. */
-private fun beforeShortcode(
-    text: String,
+/**
+ * Where the shortcode starts that a cut at [cut] would split, or null without one. Reads [text] from [start], which
+ * is in no shortcode, to at most one shortcode past the cut.
+ */
+internal fun EmojiShortcodes.startOfShortcodeAcross(
+    text: CharSequence,
     start: Int,
     cut: Int,
-): Int {
-    var end = cut
-    while (end > start + SLICE_LENGTH / 2) {
-        val opening = (end - 1 downTo start).firstOrNull { !isShortcodeCharacter(text[it]) } ?: return end
-        val closing = (end until text.length).firstOrNull { !isShortcodeCharacter(text[it]) } ?: return end
-        val splitsShortcode =
-            text[opening] == ':' && text[closing] == ':' && closing - opening - 1 in 1..EmojiShortcodes.MAX_CODE_LENGTH
-        if (!splitsShortcode) return end
-        end = opening
-    }
-    return cut
+): Int? {
+    val end = minOf(text.length, cut + EmojiShortcodes.MAX_CODE_LENGTH + 1)
+    val last = shortcodePattern.scanAll(text.subSequence(start, end)).firstOrNull { start + it.range.last >= cut }
+    return last?.let { start + it.range.first }?.takeIf { it < cut }
 }
-
-/** Characters between the colons of an emoji shortcode. */
-private fun isShortcodeCharacter(character: Char): Boolean =
-    character in 'a'..'z' || character in 'A'..'Z' || character in '0'..'9' || character == '_' || character == '-'
 
 /** Characters a long line can be cut after without separating a word or an emoji shortcode. */
 private fun isSeparator(character: Char): Boolean = character.isWhitespace() || character == ',' || character == ';'

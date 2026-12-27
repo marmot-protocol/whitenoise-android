@@ -105,7 +105,7 @@ internal object EmojiShortcodes {
 
     val builtins: List<String> = definitions.keys.toList()
 
-    private val shortcodePattern = Regex(":[A-Za-z0-9_-]{1,$MAX_CODE_LENGTH}:")
+    internal val shortcodePattern = Regex(":[A-Za-z0-9_-]{1,$MAX_CODE_LENGTH}:")
 
     // appendInlineContent's tag is internal to Compose; read it back once.
     internal val inlineContentTag =

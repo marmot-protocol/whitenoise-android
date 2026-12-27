@@ -99,16 +99,59 @@ class ReaderTextSlicesTest {
     fun shortcodeInAnUnbrokenLineStaysWhole() {
         // Every position from just before the slice length to just after it.
         for (lead in 4_080..4_100) {
-            for (code in listOf(":marmot:", ":wn:marmot:")) {
-                val text = "x".repeat(lead) + code + "x".repeat(5_000)
+            // The second code of two that share a colon is none for the renderer, which reads them in order.
+            for ((codes, code) in listOf(":marmot:" to ":marmot:", ":wn:marmot:" to ":wn:")) {
+                val text = "x".repeat(lead) + codes + "x".repeat(5_000)
                 val slices = readerTextSlices(text).toList()
                 assertEquals(text, slices.joinToString("") { text.substring(it.start, it.end) })
                 val holding = slices.count { code in text.substring(it.start, it.end) }
-                assertEquals("$code after $lead characters", 1, holding)
+                assertEquals("$code of $codes after $lead characters", 1, holding)
             }
         }
-        val colons = ":a".repeat(9_000)
-        assertEquals(colons, readerTextSlices(colons).joinToString("") { colons.substring(it.start, it.end) })
+    }
+
+    /** Shortcodes that share their colons are cut only between the ones the renderer finds. */
+    @Test
+    fun noCutSplitsAShortcodeOfALongChain() {
+        val chains =
+            listOf(
+                ":" + "marmot:".repeat(1_500),
+                ":a".repeat(9_000),
+                ":wn:marmot:".repeat(1_500),
+                "10:12:33".repeat(2_000),
+            )
+        for (chain in chains) {
+            for (lead in 0..8) {
+                val text = "x".repeat(lead) + chain
+                val document = EmojiShortcodes.annotate(AnnotatedString(text))
+                val shown = document.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, text.length)
+                val cuts = readerTextSlices(text).drop(1).map { it.start }.toList()
+                assertTrue(cuts.isNotEmpty())
+                for (cut in cuts) {
+                    val split = shown.filter { it.start < cut && cut < it.end }
+                    assertEquals("cut at $cut after $lead characters of ${chain.take(12)}", emptyList<Any>(), split)
+                    assertEquals(null, EmojiShortcodes.startOfShortcodeAcross(text, 0, cut))
+                }
+            }
+        }
+    }
+
+    /** Looking for a shortcode at a cut reads no further than the longest one could reach. */
+    @Test
+    fun theSearchForAShortcodeIsBounded() {
+        var furthest = 0
+        val text = "x".repeat(4_000) + ":" + "a".repeat(500_000)
+        val recording =
+            object : CharSequence by text {
+                override fun get(index: Int): Char = text[index].also { furthest = maxOf(furthest, index) }
+
+                override fun subSequence(
+                    startIndex: Int,
+                    endIndex: Int,
+                ) = text.subSequence(startIndex, endIndex).also { furthest = maxOf(furthest, endIndex - 1) }
+            }
+        assertEquals(null, EmojiShortcodes.startOfShortcodeAcross(recording, 0, 4_096))
+        assertTrue("read up to $furthest", furthest <= 4_096 + EmojiShortcodes.MAX_CODE_LENGTH)
     }
 
     /** Speech says the same words as before, and every spoken span names the slice and offset that shows it. */
