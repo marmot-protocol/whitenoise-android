@@ -73,8 +73,8 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onAllNodesWithTag(RELAY_REPAIR_TAG).assertCountEquals(1)
         val firstRelay = composeRule.onNodeWithTag("relays.row.$WORKING").getBoundsInRoot()
         org.junit.Assert.assertTrue(
-            "Expected first relay visible inside 780dp viewport with 5 warnings, was ${firstRelay.top}",
-            firstRelay.top < 780.dp,
+            "Expected first relay inside 780dp with 5 warnings, was ${firstRelay.top}..${firstRelay.bottom}",
+            firstRelay.bottom <= 780.dp,
         )
     }
 

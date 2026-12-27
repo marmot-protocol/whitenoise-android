@@ -42,8 +42,8 @@ class RelayHealthGuidanceScreenshotTest : ShotsComposeTest() {
         captureList("relay_health_count_warning_light.png", ShotsLook.Light)
         val firstRelay = composeRule.onNodeWithTag("relays.row.$WORKING").getBoundsInRoot()
         org.junit.Assert.assertTrue(
-            "Expected first relay visible inside 780dp viewport with count warning, was ${firstRelay.top}",
-            firstRelay.top < 780.dp,
+            "Expected first relay inside 780dp with count warning, was ${firstRelay.top}..${firstRelay.bottom}",
+            firstRelay.bottom <= 780.dp,
         )
     }
 

@@ -337,13 +337,6 @@ internal fun RelaysContent(
                     )
                 }
             }
-            item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
-            item(key = "search.Relays.3") {
-                SettingsGroup(modifier = Modifier.testTag("relay.publication.group")) {
-                    relayPublicationRows(state, onRefresh)
-                }
-            }
-            item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
             accountRelaysHeading(relays.size.takeIf { lists != null }, health, busy)
             item(key = "search.Relays.6") {
                 SettingsGroup(
@@ -381,6 +374,13 @@ internal fun RelaysContent(
                 }
             }
             accountRelaysFooter()
+            item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
+            item(key = "search.Relays.3") {
+                SettingsGroup(modifier = Modifier.testTag("relay.publication.group")) {
+                    relayPublicationRows(state, onRefresh)
+                }
+            }
+            item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
             if (review == null) {
                 relayRestoreSection(lists != null && !busy, defaultsInUse, onRestore)
             }
