@@ -136,18 +136,31 @@ class RetentionSweepForwardCleanupOrderTest {
                     marmotRuntime = AppMarmotRuntime("test", marmot),
                     marmotIoDispatcher = io,
                 )
-            val store = ForwardTestPendingStore()
+            val backing = ForwardTestPendingStore()
+            val loads = AtomicInteger(0)
+            val store =
+                object : PendingForwardRequestStore by backing {
+                    override fun load(): PendingForwardRequest? {
+                        loads.incrementAndGet()
+                        return backing.load()
+                    }
+                }
             appState.forwardRequestPersistence.override(SerializedPendingForwardRequestStore(store))
             val controller = openChat(appState, nowMillis)
             try {
-                store.save(forwardExpiringAt(controller, deadlineSeconds = NOW_MILLIS / 1_000L + 2L))
-                awaitConversationCondition { controller.timeline.size == 1 && sweeps.get() == 1 }
+                backing.save(forwardExpiringAt(controller, deadlineSeconds = NOW_MILLIS / 1_000L + 2L))
+                awaitConversationCondition {
+                    controller.timeline.size == 1 && sweeps.get() == 1 && loads.get() >= 1
+                }
+                pumpMainLooper(steps = 10)
                 nowMillis.set(NOW_MILLIS + 5_000L)
-                controller.signalForegroundSweepScheduleChanged()
-                awaitConversationCondition { sweeps.get() == 2 }
+                awaitConversationCondition {
+                    if (sweeps.get() < 2) controller.signalForegroundSweepScheduleChanged()
+                    sweeps.get() == 2
+                }
                 controller.onCleared()
                 report.countDown()
-                val cleared = runCatching { awaitConversationCondition { store.current == null } }.isSuccess
+                val cleared = runCatching { awaitConversationCondition { backing.current == null } }.isSuccess
                 assertTrue("a chat closed during its sweep must still clear the expired forward", cleared)
             } finally {
                 report.countDown()

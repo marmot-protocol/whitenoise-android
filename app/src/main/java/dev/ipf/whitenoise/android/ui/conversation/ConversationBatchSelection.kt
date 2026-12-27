@@ -31,7 +31,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
-import java.util.UUID
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -401,7 +400,7 @@ internal fun BatchForwardSheetHost(
     }
     if (payloads == null || !liveValid) return
     val mediaCacheRevision by appState.mediaCacheRevision.collectAsState()
-    val requestId = remember(payloads) { UUID.randomUUID().toString() }
+    val requestId = rememberBatchForwardRequestId(controller, actionStates)
     LaunchedEffect(requestId) { actionStates.forwardRequestId.value = requestId }
     val awaitingNative =
         actionStates.hasUnsettledNativeSlot(

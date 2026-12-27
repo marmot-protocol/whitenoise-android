@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -12,6 +13,7 @@ import dev.ipf.whitenoise.android.state.isCapturedTextSourceGoneLive
 import dev.ipf.whitenoise.android.ui.conversation.messages.LocalForwardNativeFreshnessIntervalMs
 import dev.ipf.whitenoise.android.ui.conversation.messages.combineRestoredSubmitChecks
 import dev.ipf.whitenoise.android.ui.conversation.messages.payloadsNeedNativeSubmitVerification
+import java.util.UUID
 
 /**
  * The open batch's captured payloads without any text whose source live state shows gone (#6383), or null when
@@ -35,6 +37,19 @@ internal fun rememberBatchForwardPayloads(
     }
     return kept
 }
+
+/**
+ * Keeps one stable request id for an open batch picker across payload reductions so persistence replaces the same
+ * entry and Send or Close always clears it (#6383).
+ */
+@Composable
+internal fun rememberBatchForwardRequestId(
+    controller: ConversationController,
+    actionStates: ConversationBatchActionStates,
+): String =
+    remember(controller.boundAccountRef, controller.group.groupIdHex) {
+        actionStates.forwardRequestId.value ?: UUID.randomUUID().toString()
+    }
 
 /**
  * Confirm's checks for an open batch: native media verification when its media needs it, then the captured-text gate

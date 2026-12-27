@@ -7,11 +7,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.TimelineEditSummaryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.ForwardMessagePayload
 import dev.ipf.whitenoise.android.ui.common.ClipboardCopier
 import dev.ipf.whitenoise.android.ui.conversation.BatchForwardSnapshotEffect
@@ -26,6 +28,7 @@ import dev.ipf.whitenoise.android.ui.conversation.projectSelectableMessages
 import dev.ipf.whitenoise.android.ui.conversation.rememberConversationBatchSelectionUiState
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,13 +89,16 @@ class BatchForwardTextSourceGateTest {
     }
 
     /**
-     * MDK no longer holds text A while the chat still shows it. Confirm does not send A: the picker drops it, and the
-     * next Confirm forwards B alone.
+     * MDK no longer holds text A while the chat still shows it. Confirm does not send A: the picker drops it under
+     * the same request id, persists B alone immediately, and clears the persisted entry once Send finishes.
      */
     @Test
     fun aTextMdkNoLongerHoldsIsCaughtAtConfirm() {
         val mdk = ConcurrentHashMap(mapOf(A_ID to RECORD_A, B_ID to RECORD_B))
         val batch = openBatchPicker(mdk)
+        composeRule.waitUntil(timeoutMillis = 5_000) { batch.persistedTexts() == listOf(TEXT_A, TEXT_B) }
+        val initialRequestId = requireNotNull(batch.store.current?.requestId)
+
         mdk.remove(A_ID)
         confirm()
         composeRule.waitForIdle()
@@ -104,12 +110,43 @@ class BatchForwardTextSourceGateTest {
         if (firstForward == null) {
             composeRule.waitUntil(timeoutMillis = 5_000) {
                 batch.actionStates.forwardSnapshot.value
-                    ?.texts() == listOf(TEXT_B)
+                    ?.texts() == listOf(TEXT_B) &&
+                    batch.persistedTexts() == listOf(TEXT_B)
             }
+            assertEquals("reduction must keep the same request id", initialRequestId, batch.store.current?.requestId)
+            assertEquals(listOf(DESTINATION), batch.store.current?.selectedGroupIds)
             confirm()
         }
         val forward = awaitForwardStarted(batch.conversation)
         assertEquals("only B may be forwarded", 1, forward.targets.single().totalMessages)
+        composeRule.waitUntil(timeoutMillis = 5_000) { batch.store.current == null }
+        assertNull("sending the reduced batch must clear persistence", batch.store.current)
+    }
+
+    /**
+     * Closing the batch picker after Confirm drops deleted text A clears the persisted entry under the same request
+     * id instead of stranding the original batch in storage.
+     */
+    @Test
+    fun closingAfterConfirmDropsADeletedTextClearsPersistence() {
+        val mdk = ConcurrentHashMap(mapOf(A_ID to RECORD_A, B_ID to RECORD_B))
+        val batch = openBatchPicker(mdk)
+        composeRule.waitUntil(timeoutMillis = 5_000) { batch.persistedTexts() == listOf(TEXT_A, TEXT_B) }
+        val initialRequestId = requireNotNull(batch.store.current?.requestId)
+
+        mdk.remove(A_ID)
+        confirm()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            batch.actionStates.forwardSnapshot.value
+                ?.texts() == listOf(TEXT_B) &&
+                batch.persistedTexts() == listOf(TEXT_B)
+        }
+        assertEquals("reduction must keep the same request id", initialRequestId, batch.store.current?.requestId)
+
+        val closeLabel = ApplicationProvider.getApplicationContext<Context>().getString(R.string.close)
+        composeRule.onNodeWithContentDescription(closeLabel).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { batch.store.current == null }
+        assertNull("closing the reduced batch must clear persistence", batch.store.current)
     }
 
     /**
@@ -123,7 +160,7 @@ class BatchForwardTextSourceGateTest {
                 extraRecords = listOf(RECORD_A, RECORD_B),
                 onOpenMessageWindow = { id -> mdk[id] },
             ) { emptyList() }
-        ForwardTestPendingStore.install(conversation)
+        val store = ForwardTestPendingStore.install(conversation)
         ForwardTestPendingStore.attachDestinationChats(conversation, chatsControllers, listOf(DESTINATION))
         conversation.appState.accountListLoaded = true
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -134,13 +171,14 @@ class BatchForwardTextSourceGateTest {
         val actionStates = ConversationBatchActionStates()
         mountBatchPicker(conversation, selected, actionStates)
         composeRule.runOnIdle {
-            actionStates.forwardSnapshot.value = selected.values.map { requireNotNull(it.action.forwardPayload) }
+            actionStates.forwardSnapshot.value =
+                listOf(A_ID, B_ID).map { requireNotNull(selected.getValue(it).action.forwardPayload) }
             Snapshot.sendApplyNotifications()
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("chat.row.$DESTINATION").performClick()
         composeRule.waitForIdle()
-        return OpenBatch(conversation, selected, actionStates)
+        return OpenBatch(conversation, selected, actionStates, store)
     }
 
     /** Mounts the conversation's batch forward host together with the effect that keeps its snapshot current. */
@@ -197,14 +235,18 @@ class BatchForwardTextSourceGateTest {
         return requireNotNull(conversation.appState.forwarding.state.value)
     }
 
+    /** The text bodies currently persisted in this picker's store, or null when nothing is persisted. */
+    private fun OpenBatch.persistedTexts(): List<String>? = store.current?.let { it.payloads.texts() }
+
     /** The text bodies of this list's text payloads, in order. */
     private fun List<ForwardMessagePayload>.texts() = filterIsInstance<ForwardMessagePayload.Text>().map { it.text }
 
-    /** The open batch picker's conversation, its live selection and its action states. */
+    /** The open batch picker's conversation, its live selection, its action states and its pending-forward store. */
     private class OpenBatch(
         val conversation: ConversationController,
         val selected: SnapshotStateMap<String, BatchMessageSelection>,
         val actionStates: ConversationBatchActionStates,
+        val store: ForwardTestPendingStore,
     )
 
     private companion object {
