@@ -3,12 +3,14 @@ package dev.ipf.whitenoise.android.state
 import android.app.Application
 import android.app.Service
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.PowerManager
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.media.DiskByteCache
 import dev.ipf.whitenoise.android.media.DiskByteCacheKeyProvider
 import dev.ipf.whitenoise.android.media.PersistentDisplayThumbnails
@@ -203,10 +205,23 @@ class BatteryEfficiencyInvariantsTest {
     /** Round 2: AppUpdateWorker requires battery-not-low and automaticUpdateNetworkAllowed respects Battery Saver. */
     @Test
     fun automaticUpdateChecksRespectBatteryNotLowAndPowerSaveMode() {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        shadowOf(connectivity).setDefaultNetworkActive(true)
+        val accountsDir = File(File(context.filesDir, MarmotClient.ROOT_DIRECTORY), "accounts/battery-test")
+        accountsDir.mkdirs()
         val power = context.getSystemService(PowerManager::class.java)
-        shadowOf(power).setIsPowerSaveMode(true)
-        assertFalse("Battery Saver must defer automatic update fetches", automaticUpdateNetworkAllowed(context))
-        shadowOf(power).setIsPowerSaveMode(false)
+        try {
+            shadowOf(power).setIsPowerSaveMode(false)
+            assertTrue(
+                "Eligible install with active network must allow automatic updates when Battery Saver is off",
+                automaticUpdateNetworkAllowed(context),
+            )
+            shadowOf(power).setIsPowerSaveMode(true)
+            assertFalse("Battery Saver must defer automatic update fetches", automaticUpdateNetworkAllowed(context))
+        } finally {
+            shadowOf(power).setIsPowerSaveMode(false)
+            accountsDir.deleteRecursively()
+        }
 
         if (BuildConfig.SELF_UPDATE_ENABLED) {
             AppUpdateWorker.schedule(context)?.result?.get()
