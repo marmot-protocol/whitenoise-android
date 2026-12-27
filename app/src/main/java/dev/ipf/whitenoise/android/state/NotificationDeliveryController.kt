@@ -60,6 +60,9 @@ internal interface NotificationDeliveryHost {
     /** Runs after each finished read of whether Android shows notifications, with what it found (#6381). */
     val onNotificationsRead: (LocalNotificationRead) -> Unit
 
+    /** Settles initial default setup once an explicit delivery mode is confirmed (#6381). */
+    fun onExplicitDeliveryModeCommitted() = Unit
+
     /** Signed-in signing accounts whose setup is eligible for native push registration. */
     fun nativePushAccountRefs(): List<String>
 

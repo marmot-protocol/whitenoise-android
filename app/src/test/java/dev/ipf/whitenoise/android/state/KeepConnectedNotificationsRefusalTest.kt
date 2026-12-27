@@ -309,13 +309,20 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
 
     /**
      * When automatic Push setup is queued behind the delivery-mode lock and the person explicitly picks Local in
-     * Settings, Local supersedes Push and settles initial setup so relaunching the app keeps Local selected.
+     * Settings, Local supersedes Push and settles initial setup once persistent delivery is confirmed — even when
+     * follow-up push cleanup fails — so relaunching the app keeps Local selected.
      */
     @Test
     fun explicitLocalWinningOverQueuedDefaultPushRemainsSelectedAfterRelaunch() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
-            val firstLaunch = fixture(platform = platform, nativeEnabled = false, fcmAvailable = true)
+            val firstLaunch =
+                fixture(
+                    platform = platform,
+                    nativeEnabled = false,
+                    fcmAvailable = true,
+                    onSetNative = { account, _ -> settings(account, nativeEnabled = true) },
+                )
             try {
                 firstLaunch.bootstrap()
                 val modeMutex = firstLaunch.appState.notificationDelivery.notificationDeliveryModeMutex
@@ -339,7 +346,7 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                 awaitStart(firstLaunch, platform)
                 firstLaunch.acknowledgeNativePushFallbackRuntime(platform.starts.last())
                 assertFalse("explicit Local must supersede queued default Push", defaultPush.await())
-                assertTrue("explicit Local must succeed", explicitLocal.await())
+                assertFalse("push cleanup failure returns false while keeping Local active", explicitLocal.await())
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))
                 assertEquals(NotificationDeliveryMode.Local, firstLaunch.appState.notificationDeliveryMode())
             } finally {
@@ -351,7 +358,7 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
             try {
                 relaunch.bootstrap()
                 assertFalse(
-                    "default setup must not re-run after an explicit Local choice settled initial setup",
+                    "default setup must not re-run after confirmed explicit Local settled initial setup",
                     relaunch.appState.enableDefaultNotificationsIfReady(),
                 )
                 assertTrue(BackgroundConnectionPreferences.isEnabled(context))

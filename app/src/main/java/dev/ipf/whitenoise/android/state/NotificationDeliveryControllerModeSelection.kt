@@ -43,19 +43,7 @@ internal suspend fun NotificationDeliveryController.applyMode(
             val owner = captureNotificationDeliveryModeOwner(intentGeneration) ?: return@withLock false
             if (onAdmitted != null && !onAdmitted()) return@withLock false
             if (enableRendering && !ensureNotificationRenderingEnabled(owner)) return@withLock false
-            when (mode) {
-                NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner, explicit = true)
-                NotificationDeliveryMode.Local -> {
-                    if (enableRendering) {
-                        forgetReplacedPush()
-                    } else {
-                        rememberPushBeforeFallback(owner.runtime, owner.accountRefs, pushAvailable) {
-                            ownsNotificationDeliveryMode(owner)
-                        }
-                    }
-                    selectPersistentDelivery(owner)
-                }
-            }
+            applySelectedDeliveryTransport(owner, mode, enableRendering, pushAvailable)
         }
     } finally {
         try {
@@ -265,10 +253,13 @@ private suspend fun NotificationDeliveryController.configureNativeDeliveryForAcc
  * demand, since the off write at the end of the cutover may never run.
  */
 @Suppress("MaxLineLength")
-internal suspend fun NotificationDeliveryController.selectPersistentDelivery(owner: NotificationDeliveryModeOwner): Boolean {
+internal suspend fun NotificationDeliveryController.selectPersistentDelivery(
+    owner: NotificationDeliveryModeOwner,
+    onConfirmed: (() -> Unit)? = null,
+): Boolean {
     val nativeDisableCommitted = AtomicBoolean(false)
     // runCatching also holds a cancellation, so the settle runs before getOrThrow rethrows it.
-    val selected = runCatching { selectPersistentTransport(owner, nativeDisableCommitted) }
+    val selected = runCatching { selectPersistentTransport(owner, nativeDisableCommitted, onConfirmed) }
     if (selected.getOrNull() != true && nativeDisableCommitted.get()) {
         withContext(NonCancellable) { settleFcmAutoInitAfterFailedSelection() }
     }
@@ -280,15 +271,19 @@ internal suspend fun NotificationDeliveryController.selectPersistentDelivery(own
 private suspend fun NotificationDeliveryController.selectPersistentTransport(
     owner: NotificationDeliveryModeOwner,
     nativeDisableCommitted: AtomicBoolean,
+    onConfirmed: (() -> Unit)?,
 ): Boolean {
     val previousPersistent = backgroundConnectionEnabled
+    var persistentConfirmed = false
     return try {
         val fallbackOwner =
             establishPersistentMode(owner) ?: run {
                 restorePersistentPreference(owner, previousPersistent)
                 return false
             }
+        persistentConfirmed = true
         val disabled = disableNativePushForPersistentDelivery(owner, fallbackOwner, nativeDisableCommitted)
+        if (ownsNotificationDeliveryMode(owner)) onConfirmed?.invoke()
         if (!disabled && ownsNotificationDeliveryMode(owner)) {
             // Persistent delivery remains established when a per-account mutation fails; the
             // unresolved account can be retried without creating a no-transport window.
@@ -298,11 +293,17 @@ private suspend fun NotificationDeliveryController.selectPersistentTransport(
     } catch (cancelled: CancellationException) {
         withContext(NonCancellable) {
             settleFailedPersistentDelivery(owner, previousPersistent, nativeDisableCommitted.get())
+            if (persistentConfirmed && ownsNotificationDeliveryMode(owner) && backgroundConnectionEnabled) {
+                onConfirmed?.invoke()
+            }
         }
         throw cancelled
     } catch (failure: Throwable) {
         appStateDebug(failure) { "persistent notification selection failed" }
         settleFailedPersistentDelivery(owner, previousPersistent, nativeDisableCommitted.get())
+        if (persistentConfirmed && ownsNotificationDeliveryMode(owner) && backgroundConnectionEnabled) {
+            onConfirmed?.invoke()
+        }
         false
     }
 }

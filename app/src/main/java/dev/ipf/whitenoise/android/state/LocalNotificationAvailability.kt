@@ -129,3 +129,28 @@ internal suspend fun NotificationDeliveryController.applyDefaultDeliveryMode(
         checkSwitchNow = true,
         onAdmitted = admitAttempt,
     )
+
+/** Applies the admitted transport for [owner] and settles initial setup once an explicit mode is confirmed (#6381). */
+internal suspend fun NotificationDeliveryController.applySelectedDeliveryTransport(
+    owner: NotificationDeliveryModeOwner,
+    mode: NotificationDeliveryMode,
+    enableRendering: Boolean,
+    pushAvailable: Boolean,
+): Boolean =
+    when (mode) {
+        NotificationDeliveryMode.Fcm ->
+            selectFcmDelivery(owner, explicit = true).also { committed ->
+                if (committed && enableRendering) host.onExplicitDeliveryModeCommitted()
+            }
+        NotificationDeliveryMode.Local -> {
+            if (enableRendering) {
+                forgetReplacedPush()
+            } else {
+                rememberPushBeforeFallback(owner.runtime, owner.accountRefs, pushAvailable) {
+                    ownsNotificationDeliveryMode(owner)
+                }
+            }
+            val onConfirmed = if (enableRendering) host::onExplicitDeliveryModeCommitted else null
+            selectPersistentDelivery(owner, onConfirmed = onConfirmed)
+        }
+    }

@@ -1464,6 +1464,8 @@ class WhiteNoiseAppState private constructor(
                     override val startupAccountListPending get() = !bootstrapCompleted && !accountListLoaded
                     override val onNotificationsRead = { read: LocalNotificationRead -> applyNotificationsRead(read) }
 
+                    override fun onExplicitDeliveryModeCommitted() = markDefaultNotificationsEnableAttempted()
+
                     override fun nativePushAccountRefs(): List<String> =
                         accounts
                             .filter { it.isSignedInSigningAccount() && accountSetup.eligible(it) }
@@ -4229,10 +4231,8 @@ class WhiteNoiseAppState private constructor(
 
     fun refreshNotificationBatteryPolicy() = notificationDelivery.refreshNotificationBatteryPolicy()
 
-    internal suspend fun setNotificationDeliveryMode(mode: NotificationDeliveryMode): Boolean =
-        notificationDelivery.setNotificationDeliveryMode(mode).also { changed ->
-            if (changed) markDefaultNotificationsEnableAttempted()
-        }
+    @Suppress("MaxLineLength")
+    internal suspend fun setNotificationDeliveryMode(mode: NotificationDeliveryMode): Boolean = notificationDelivery.setNotificationDeliveryMode(mode)
 
     @Suppress("MaxLineLength")
     suspend fun setBackgroundConnectionEnabled(enabled: Boolean): Boolean = notificationDelivery.setBackgroundConnectionEnabled(enabled)
