@@ -8,6 +8,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +28,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 
@@ -367,6 +370,73 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                 assertFalse(relaunch.notificationSettings(ACCOUNT_A).nativePushEnabled)
             } finally {
                 relaunch.close()
+            }
+        }
+
+    /**
+     * With initial setup pending, stopping the process after explicit Local is acknowledged and native Push disable
+     * commits must not lose the Local choice while registration cleanup is still running.
+     */
+    @Test
+    fun explicitLocalRemainsSelectedIfProcessStopsDuringPushRegistrationCleanup() =
+        runBlocking {
+            val cleanupStarted = CountDownLatch(1)
+            val releaseCleanup = CountDownLatch(1)
+            val firstPlatform = RecordingNativePushFallbackPlatform(context)
+            val firstLaunch =
+                fixture(
+                    platform = firstPlatform,
+                    nativeEnabled = true,
+                    fcmAvailable = true,
+                    onClear = {
+                        cleanupStarted.countDown()
+                        check(releaseCleanup.await(10, TimeUnit.SECONDS))
+                        completedPushRegistrationClear()
+                    },
+                )
+            var explicitLocal: Deferred<Boolean>? = null
+            var acknowledgement: Job? = null
+            try {
+                firstLaunch.bootstrap()
+                explicitLocal =
+                    async {
+                        firstLaunch.appState.setNotificationDeliveryMode(NotificationDeliveryMode.Local)
+                    }
+                awaitStart(firstLaunch, firstPlatform)
+                acknowledgement =
+                    firstLaunch.beginNativePushFallbackRuntimeAcknowledgement(firstPlatform.starts.last())
+                        ?: error("Local service acknowledgement was not accepted")
+                firstLaunch.runWithMainLooperPumping {
+                    withTimeout(5_000L) { while (cleanupStarted.count > 0L) yield() }
+                }
+                assertFalse("explicit Local call is still awaiting registration cleanup", explicitLocal.isCompleted)
+
+                val relaunchPlatform = RecordingNativePushFallbackPlatform(context)
+                val relaunch = fixture(platform = relaunchPlatform, nativeEnabled = false, fcmAvailable = true)
+                try {
+                    relaunch.bootstrap()
+                    assertFalse(
+                        "default setup must not re-run after explicit Local committed its Push disable",
+                        relaunch.appState.enableDefaultNotificationsIfReady(),
+                    )
+                    assertEquals("relaunch must not stop Keep connected", 0, relaunchPlatform.stops.get())
+                    assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+                    assertEquals(NotificationDeliveryMode.Local, relaunch.appState.notificationDeliveryMode())
+                    assertTrue(relaunch.upsertedPushRegistrations.isEmpty())
+                    assertFalse(relaunch.notificationSettings(ACCOUNT_A).nativePushEnabled)
+                } finally {
+                    relaunch.close()
+                }
+            } finally {
+                releaseCleanup.countDown()
+                explicitLocal?.cancel()
+                firstLaunch.runWithMainLooperPumping {
+                    withTimeoutOrNull(2_000L) {
+                        explicitLocal?.join()
+                        acknowledgement?.join()
+                    }
+                }
+                firstLaunch.close()
             }
         }
 

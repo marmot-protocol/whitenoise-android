@@ -261,6 +261,7 @@ internal suspend fun NotificationDeliveryController.selectPersistentDelivery(
     // runCatching also holds a cancellation, so the settle runs before getOrThrow rethrows it.
     val selected = runCatching { selectPersistentTransport(owner, nativeDisableCommitted, onConfirmed) }
     if (selected.getOrNull() != true && nativeDisableCommitted.get()) {
+        if (ownsNotificationDeliveryMode(owner)) onConfirmed?.invoke()
         withContext(NonCancellable) { settleFcmAutoInitAfterFailedSelection() }
     }
     return selected.getOrThrow()
@@ -274,15 +275,15 @@ private suspend fun NotificationDeliveryController.selectPersistentTransport(
     onConfirmed: (() -> Unit)?,
 ): Boolean {
     val previousPersistent = backgroundConnectionEnabled
-    var persistentConfirmed = false
     return try {
         val fallbackOwner =
             establishPersistentMode(owner) ?: run {
                 restorePersistentPreference(owner, previousPersistent)
                 return false
             }
-        persistentConfirmed = true
-        val disabled = disableNativePushForPersistentDelivery(owner, fallbackOwner, nativeDisableCommitted)
+        if (previousPersistent) onConfirmed?.invoke()
+        val disabled =
+            disableNativePushForPersistentDelivery(owner, fallbackOwner, nativeDisableCommitted, onConfirmed)
         if (ownsNotificationDeliveryMode(owner)) onConfirmed?.invoke()
         if (!disabled && ownsNotificationDeliveryMode(owner)) {
             // Persistent delivery remains established when a per-account mutation fails; the
@@ -293,17 +294,11 @@ private suspend fun NotificationDeliveryController.selectPersistentTransport(
     } catch (cancelled: CancellationException) {
         withContext(NonCancellable) {
             settleFailedPersistentDelivery(owner, previousPersistent, nativeDisableCommitted.get())
-            if (persistentConfirmed && ownsNotificationDeliveryMode(owner) && backgroundConnectionEnabled) {
-                onConfirmed?.invoke()
-            }
         }
         throw cancelled
     } catch (failure: Throwable) {
         appStateDebug(failure) { "persistent notification selection failed" }
         settleFailedPersistentDelivery(owner, previousPersistent, nativeDisableCommitted.get())
-        if (persistentConfirmed && ownsNotificationDeliveryMode(owner) && backgroundConnectionEnabled) {
-            onConfirmed?.invoke()
-        }
         false
     }
 }
@@ -346,6 +341,7 @@ private suspend fun NotificationDeliveryController.disableNativePushForPersisten
     modeOwner: NotificationDeliveryModeOwner,
     fallbackOwner: NativePushFallbackOwner,
     nativeDisableCommitted: AtomicBoolean,
+    onCutoverSurvivesRollback: (() -> Unit)?,
 ): Boolean {
     return nativePushSyncMutex.withLock {
         for (account in modeOwner.accountRefs) {
@@ -365,6 +361,7 @@ private suspend fun NotificationDeliveryController.disableNativePushForPersisten
                 }
             if (!ownsNotificationDeliveryMode(modeOwner) || settings.nativePushEnabled) return@withLock false
             if (account == modeOwner.activeAccountRef) localNotificationSettings = settings
+            onCutoverSurvivesRollback?.invoke()
             clearPushRegistrationForNotificationDeliveryOwnerLocked(modeOwner, account)
             if (!ownsNotificationDeliveryMode(modeOwner)) return@withLock false
         }
