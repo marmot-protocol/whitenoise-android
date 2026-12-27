@@ -22,6 +22,9 @@ private const val SOFT_BREAK_TAG = "reader-soft-break"
 /**
  * One part of a long plain text, which the reader measures on its own. A slice ends before a newline whenever it can,
  * and that newline is in no slice because the next one starts on a new line anyway. [endsLine] says so.
+ *
+ * [leafId] ends in two numbers. The first counts the newlines left out between slices so far, and the second counts
+ * the slices since the last of them, so only slices with no newline between them share the first.
  */
 internal data class ReaderTextSlice(
     val leafId: String,
@@ -42,13 +45,15 @@ internal fun readerTextSlices(text: String): Sequence<ReaderTextSlice> =
     } else {
         sequence {
             var start = 0
-            var index = 0
+            var run = 0
+            var part = 0
             while (start < text.length) {
                 val end = sliceEnd(text, start)
                 val endsLine = end < text.length && text[end] == '\n'
-                yield(ReaderTextSlice("$PLAIN_LEAF_ID/$index", start, end, endsLine))
+                yield(ReaderTextSlice("$PLAIN_LEAF_ID/$run/$part", start, end, endsLine))
                 start = if (endsLine) end + 1 else end
-                index++
+                part = if (endsLine) 0 else part + 1
+                if (endsLine) run++
             }
         }
     }
@@ -59,22 +64,24 @@ internal fun readerTextLeaves(text: String): Sequence<PlainTextLeaf> =
 
 /**
  * [text] of the leaf [leafId] with the rest of a word that begins or ends in the slices next to it, and where [text]
- * starts in that. The [leaves] do not say whether a line ended between two slices, so the words may also be separate.
+ * starts in that. A slice beyond a newline has another first number in its ID, so its words are never added.
  */
 internal fun withWordsCutBySlices(
     leafId: String,
     text: String,
     leaves: Map<String, String>,
 ): Pair<String, Int> {
-    val index = leafId.substringAfter("$PLAIN_LEAF_ID/", "").toIntOrNull() ?: return text to 0
+    if (!leafId.startsWith("$PLAIN_LEAF_ID/")) return text to 0
+    val run = leafId.substringBeforeLast('/')
+    val part = leafId.substringAfterLast('/').toInt()
     var before = ""
-    var previous = index
+    var previous = part
     do {
-        val slice = leaves["$PLAIN_LEAF_ID/${--previous}"].orEmpty()
+        val slice = leaves["$run/${--previous}"].orEmpty()
         val word = slice.takeLastWhile { !it.isWhitespace() }
         before = word + before
     } while (slice.isNotEmpty() && word.length == slice.length)
-    val after = leaves["$PLAIN_LEAF_ID/${index + 1}"].orEmpty().takeWhile { !it.isWhitespace() }
+    val after = leaves["$run/${part + 1}"].orEmpty().takeWhile { !it.isWhitespace() }
     return before + text + after to before.length
 }
 

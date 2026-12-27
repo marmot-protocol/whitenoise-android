@@ -209,6 +209,24 @@ class ReaderTextSlicesTest {
         }
     }
 
+    /** A newline between two slices ends a word, so a link beside it is found and the words across it are not in it. */
+    @Test
+    fun aNewlineBetweenSlicesSeparatesALinkFromTheWordsAcrossIt() {
+        val link = "https://example.invalid/foo.bar"
+        // The first line fills the first slice, so the second line starts the next one.
+        val afterWord = "Start. ".padEnd(4_092, 'y') + "word\n$link Speak now.\n" + "x".repeat(4_200)
+        val beforeWord = "Start. ".padEnd(4_064, 'y') + " $link\nSpeak now.\n" + "x".repeat(4_200)
+        for ((text, tapped) in listOf(afterWord, beforeWord).flatMap { listOf(it to ".bar", it to "Sp") }) {
+            val slices = readerTextSlices(text)
+            assertTrue(slices.first().endsLine)
+            val slice = slices.last { it.start <= text.indexOf(tapped) }
+            val shown = text.substring(slice.start, slice.end)
+            val tap = RenderedTextHit(slice.leafId, shown, shown.indexOf(tapped))
+            val hit = preparedHitFromRenderedHit(entryOf(text), tap)
+            assertEquals(tapped, shown.indexOf(tapped).takeIf { tapped == "Sp" }, hit?.renderedOffset)
+        }
+    }
+
     /** Cutting a long line takes nothing from the length that is read, while a newline between slices counts once. */
     @Test
     fun slicesReadAsMuchAsTheUncutText() {
