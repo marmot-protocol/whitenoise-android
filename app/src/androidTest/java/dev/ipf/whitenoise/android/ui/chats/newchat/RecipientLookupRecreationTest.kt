@@ -63,6 +63,9 @@ class RecipientLookupRecreationTest {
         rule.onNodeWithTag("people.lookup.address").performClick()
         rule.waitUntil(timeoutMillis = TIMEOUT) { source.addressLookups.isNotEmpty() }
         restoreField(picker, app)
+        // No answer was supplied. The original waiter can only exit through cancellation.
+        rule.waitUntil(timeoutMillis = TIMEOUT) { source.addressExits.isNotEmpty() }
+        assertEquals(listOf(ADDRESS), source.addressExits.toList())
         assertEquals(listOf(ADDRESS), source.addressLookups.toList())
         assertEquals(listOf(ADDRESS), source.directoryQueries.toList())
     }

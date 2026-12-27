@@ -367,13 +367,15 @@ that profile from relays.
 
 - **Search public directory (Vertex)** sends your search to Vertex.
 - **Look up on example.com** asks that domain to verify a Nostr address
-  such as `alice@example.com`. Entering just `example.com` looks up
-  `_@example.com` when you tap the action. If verification fails, you can
-  retry. White Noise won't send the address to Vertex automatically.
+  such as `alice@example.com`. For a bare domain like `example.com`, the
+  lookup uses `_@example.com`. The domain can redirect the HTTPS request to
+  another host. If the lookup succeeds, White Noise may ask relays for the
+  profile using the returned public key. If it fails, you can retry. White
+  Noise won't send the address to Vertex automatically.
 
-Each tap applies to the current search. Editing the text or leaving the
-screen stops a pending lookup. Cancel stops waiting for results but can't
-recall a query that was already sent.
+Each tap applies to the current search. If you edit the text, leave the
+screen or tap Cancel, the picker stops waiting and ignores late results.
+An HTTPS request that has already started can still finish.
 
 ## GIF search
 

@@ -17,6 +17,7 @@ internal class RecordingRecipientSearchSource(
     val directoryQueries = CopyOnWriteArrayList<String>()
     val addressLookups = CopyOnWriteArrayList<String>()
     val directoryStreams = CopyOnWriteArrayList<RecordingDirectoryStream>()
+    val addressExits = CopyOnWriteArrayList<String>()
     val addressAnswers = Channel<String?>(Channel.UNLIMITED)
 
     /** Everything that would have left the device, in either direction. */
@@ -43,7 +44,11 @@ internal class RecordingRecipientSearchSource(
     /** Records an address sent to its domain and waits for the test to answer. */
     override suspend fun resolveAddress(address: String): String? {
         addressLookups += address
-        return addressAnswers.receive()
+        return try {
+            addressAnswers.receive()
+        } finally {
+            addressExits += address
+        }
     }
 }
 
