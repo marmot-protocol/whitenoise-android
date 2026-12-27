@@ -13,6 +13,9 @@ import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
 import dev.ipf.whitenoise.android.ui.conversation.restoreCollectionOperations
 import dev.ipf.whitenoise.android.ui.conversation.resumeCollection
 import dev.ipf.whitenoise.android.ui.conversation.retryCollectionChunk
+import dev.ipf.whitenoise.android.ui.conversation.share.SharedContact
+import dev.ipf.whitenoise.android.ui.conversation.share.buildVCard
+import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedContactFromText
 import dev.ipf.whitenoise.android.ui.conversation.skipCollectionChunk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -639,6 +642,46 @@ class AttachmentCollectionOperationLifecycleIntegrationTest {
             try {
                 awaitUntil("resumed addressed collection finished") { fixture.operation == null }
                 assertEquals(listOf("@$agentNpub", "@$agentNpub"), fixture.calls.publishes)
+            } finally {
+                job.cancel()
+            }
+        }
+
+    /**
+     * A vCard sent with a standalone agent mention (blank caption or follow-up chunk) keeps both the mention and
+     * contact preview fields.
+     */
+    @Test
+    fun addressedVCardChunksKeepBothAgentMentionAndContactFields() =
+        lifecycle { fixture ->
+            val agentNpub = "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            val contact = SharedContact(name = "Ada Lovelace", phone = "+1 555 0100", email = null)
+            val vcardBytes = buildVCard(contact).toByteArray()
+            val vcardDoc =
+                Uri.parse("content://collection.test/doc/ada.vcf") to
+                    PendingAttachment(vcardBytes, "text/vcard", "ada.vcf")
+            val secondVCard = vcardDoc.copy(first = Uri.parse("content://collection.test/doc/ada2.vcf"))
+            val docs = listOf(vcardDoc, document(1), secondVCard)
+            val operation = addressedDocumentOperation(fixture, "addressed-vcard", docs, listOf(agentNpub))
+            assertTrue(fixture.registry.start(operation))
+            val run =
+                CollectionRun(
+                    operation.id,
+                    operation.accountRef,
+                    operation.groupIdHex,
+                    fixture.state.mediaUploadSessionEpoch(),
+                    caption = "@$agentNpub",
+                    preparedDocuments = docs.toMap(),
+                )
+            val job = launch { AttachmentCollectionSender { fixture.sender }.drive(run, null) }
+            try {
+                awaitUntil("addressed vcard collection finished") { fixture.operation == null }
+                val expectedVCardCaption = "@$agentNpub\nAda Lovelace\n+1 555 0100"
+                assertEquals(
+                    listOf(expectedVCardCaption, "@$agentNpub", expectedVCardCaption),
+                    fixture.calls.publishes,
+                )
+                assertEquals(contact, parseSharedContactFromText(expectedVCardCaption))
             } finally {
                 job.cancel()
             }

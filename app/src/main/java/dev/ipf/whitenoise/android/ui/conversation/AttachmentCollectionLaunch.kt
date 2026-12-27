@@ -151,14 +151,9 @@ internal fun ConversationMediaSender.startCollectionSend(
                 }
             val followUpMentions =
                 request.followUpAgentMentions.ifEmpty {
-                    appState.resolveFollowUpAgentMentions(controller, request.caption)
+                    appState.resolveFollowUpAgentMentions(controller, request.caption) ?: return@launchMutation
                 }
-            val resolvedRequest =
-                if (followUpMentions == request.followUpAgentMentions) {
-                    request
-                } else {
-                    request.copy(followUpAgentMentions = followUpMentions)
-                }
+            val resolvedRequest = request.copy(followUpAgentMentions = followUpMentions)
             val shared = SharedReadDeadline(providerReadTimeoutMs)
             val sizes = resolveCollectionItemSizes(context, resolvedRequest, shared.forSizes(resolvedRequest).leftMs)
             val operation =

@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.state.mayMentionAgent
 import dev.ipf.whitenoise.android.state.modelChangesForPrompt
 import dev.ipf.whitenoise.android.state.readAgentPromptMentions
 import dev.ipf.whitenoise.android.state.reportedModel
+import dev.ipf.whitenoise.android.state.reportedModelLabel
 import dev.ipf.whitenoise.android.ui.common.LocalKnownAgentAccounts
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
@@ -171,6 +172,7 @@ internal fun AgentSelectorRead.modelSession(): AgentModelSession? {
         activeTurnRowId,
         item.version,
         body.answersUnaddressed,
+        body.reportedModelLabel,
     )
 }
 
@@ -222,7 +224,7 @@ internal fun ComposerAgentModelStatus(
     val retry = rememberModelRetry(controller, selected, read)
     AgentModelComposerNotice(
         name = agentName,
-        model = selected.value,
+        model = selected.displayValue,
         status = selected.status,
         freshTurnRequired = freshTurnRequired,
         followUpSelected = selected.followUpTurnRowId == activeTurn && activeTurn != null,
@@ -232,7 +234,7 @@ internal fun ComposerAgentModelStatus(
             } else {
                 null
             },
-        currentModel = current?.model?.takeIf { mayPrompt },
+        currentModel = current?.displayModel?.takeIf { mayPrompt },
         onUseCurrent =
             current?.takeIf { mayPrompt }?.let { session ->
                 { progress.useCurrentModel(selected, session) }

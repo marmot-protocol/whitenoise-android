@@ -71,11 +71,12 @@ internal data class AgentSelectorAgent(
     val lastActivityAt: ULong,
 )
 
-/** The mark and exact model an agent last showed, and the session it showed them for. */
+/** The mark, wire model, and display label an agent last showed, and the session it showed them for. */
 internal data class SeenAgentMark(
     val session: String?,
     val lab: AgentLab?,
     val model: String?,
+    val modelLabel: String? = model,
 )
 
 /** A known agent of the chat, with its read overview once a read has found its session. */

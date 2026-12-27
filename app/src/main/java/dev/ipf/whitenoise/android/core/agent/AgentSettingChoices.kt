@@ -20,12 +20,12 @@ internal fun parseAgentSetting(
         setting
             .optJSONArray("options")
             .stringSequence()
-            .mapNotNull { AgentItemSanitizer.singleLineOrNull(it, MAX_AGENT_PATH_LENGTH) }
+            .mapNotNull { AgentItemSanitizer.wireValueOrNull(it, MAX_AGENT_PATH_LENGTH) }
             .take(MAX_AGENT_SETTING_OPTIONS)
             .distinct()
             .toList()
     val suggested = if (setting.isNull("options")) suggestedChoices(harness, id, model) else emptyList()
-    val value = AgentItemSanitizer.singleLineOrNull(setting.stringOrNull("value"), MAX_AGENT_PATH_LENGTH)
+    val value = AgentItemSanitizer.wireValueOrNull(setting.stringOrNull("value"), MAX_AGENT_PATH_LENGTH)
     val options = if (suggested.isEmpty()) offered else (suggested + listOfNotNull(value)).distinct()
     return AgentSessionSetting(
         id = id,

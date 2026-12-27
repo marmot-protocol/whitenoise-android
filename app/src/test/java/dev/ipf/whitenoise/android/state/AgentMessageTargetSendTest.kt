@@ -308,6 +308,54 @@ class AgentMessageTargetSendTest {
             }
         }
 
+    /** Failed native mention reads, unresolved block lists, and failed npub lookups return null instead of empty. */
+    @Test
+    fun followUpAgentMentionsReturnNullOnLookupFailuresAndRecoverOnRetry() =
+        runTest {
+            val members = listOf(viewerMember(), member(AGENT_A))
+            var failMarkdown = true
+            var failNpub = false
+            val fixture =
+                FakeMarmotFixture(
+                    members = members,
+                    onParseMarkdown = { if (failMarkdown) error("native parse failed") },
+                    onNpubLookup = { if (failNpub) "" else null },
+                )
+            val appState = testAppState(fixture)
+            appState.knownAgentAccountsStore.rememberAll(ACCOUNT, listOf(AGENT_A))
+            val controller =
+                groupController(appState, members, mutableListOf(), mutableListOf()).apply { membersVerified = true }
+            appState.attachConversationController(controller)
+            try {
+                // 1. Failed native mention read -> null (not emptyList).
+                assertNull(appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"))
+
+                // 2. Native read recovers, but npub lookup fails -> null.
+                failMarkdown = false
+                failNpub = true
+                assertNull(appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"))
+
+                // 3. Npub lookup recovers, but block list is unresolved -> null.
+                failNpub = false
+                appState.runtimeMirrors.blocks.stop()
+                assertNull(appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"))
+
+                // 4. Retry once lookups succeed -> resolves the intended agent npub.
+                appState.profiles.npubs.put(AGENT_A, AGENT_NPUB)
+                appState.runtimeMirrors.blocks.install(
+                    BlockListSnapshotFfi(revision = 2uL, users = emptyList()),
+                    accountRef = ACCOUNT,
+                )
+                assertEquals(
+                    listOf(AGENT_NPUB),
+                    appState.resolveFollowUpAgentMentions(controller, "@$AGENT_NPUB inspect"),
+                )
+            } finally {
+                appState.detachConversationController(controller)
+                controller.onCleared()
+            }
+        }
+
     /** Pending every-message changes hold typed and dictated plain text before either send path accepts it. */
     @Test
     fun pendingEveryMessageModelPreservesTypedAndDictatedDraftBeforeSessionObservation() =
@@ -613,6 +661,8 @@ class AgentMessageTargetSendTest {
     private class FakeMarmotFixture(
         var members: List<AppGroupMemberRecordFfi>,
         private val onMembersLookup: () -> Unit = {},
+        private val onParseMarkdown: () -> Unit = {},
+        private val onNpubLookup: (String?) -> String? = { null },
     ) {
         val sentTexts = mutableListOf<String>()
         val modelSessionReads = AtomicInteger()
@@ -632,13 +682,17 @@ class AgentMessageTargetSendTest {
                     "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
                     "localSendStatus" -> null
                     "timelineMessages" -> timelineMessages(args!![1] as TimelineMessageQueryFfi)
-                    "npub" ->
-                        when ((args?.firstOrNull() as? String)?.lowercase()) {
-                            AGENT_B -> AGENT_B_NPUB
-                            HUMAN -> HUMAN_NPUB
-                            else -> AGENT_NPUB
-                        }
+                    "npub" -> {
+                        val key = (args?.firstOrNull() as? String)?.lowercase()
+                        onNpubLookup(key)
+                            ?: when (key) {
+                                AGENT_B -> AGENT_B_NPUB
+                                HUMAN -> HUMAN_NPUB
+                                else -> AGENT_NPUB
+                            }
+                    }
                     "parseMarkdown" -> {
+                        onParseMarkdown()
                         val text = args!![0] as String
                         val matches =
                             listOf(AGENT_NPUB, AGENT_B_NPUB, HUMAN_NPUB)

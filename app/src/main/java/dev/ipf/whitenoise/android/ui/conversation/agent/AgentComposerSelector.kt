@@ -156,7 +156,7 @@ internal fun rememberAgentSelectorEntries(
                     slot.loading,
                     allowRemoteAvatarFetch = allowRemoteAvatar,
                     picture = picture,
-                    knownModel = shown?.model,
+                    knownModel = shown?.modelLabel,
                 )
             } else {
                 key(hex) {
@@ -181,7 +181,7 @@ internal fun rememberAgentSelectorEntries(
                         settings = agentSelectorSettings(overview, viewer, readOnly || sessionReadPending, idle),
                         allowRemoteAvatarFetch = allowRemoteAvatar,
                         picture = picture,
-                        knownModel = mark.model,
+                        knownModel = mark.modelLabel,
                     )
                 }
             }

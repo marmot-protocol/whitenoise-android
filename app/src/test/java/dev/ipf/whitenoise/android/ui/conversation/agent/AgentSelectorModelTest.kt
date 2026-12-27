@@ -213,6 +213,43 @@ class AgentSelectorModelTest {
         assertEquals("gpt-5.1", entry.modelValue)
     }
 
+    /**
+     * A refresh omitting the model setting keeps the published display label while preserving wire-value lab
+     * detection.
+     */
+    @Test
+    fun agentMarkForRetainsPublishedModelLabelAcrossRefresh() {
+        val modelSetting =
+            AgentSessionSetting(
+                id = "model",
+                label = "Model",
+                value = "gpt-6.2-sol",
+                options = listOf("gpt-6.2-sol"),
+                optionLabels = mapOf("gpt-6.2-sol" to "Sol 6.2"),
+            )
+        val first = agentMarkFor("sess-1", "codex", listOf(modelSetting))
+        assertEquals(AgentLab.OpenAi, first.lab)
+        assertEquals("gpt-6.2-sol", first.model)
+        assertEquals("Sol 6.2", first.modelLabel)
+
+        val refreshed = agentMarkFor("sess-1", "codex", emptyList(), seen = first)
+        assertEquals(AgentLab.OpenAi, refreshed.lab)
+        assertEquals("gpt-6.2-sol", refreshed.model)
+        assertEquals("Sol 6.2", refreshed.modelLabel)
+
+        val entry =
+            AgentSelectorEntry(
+                pubkeyHex = AGENT,
+                name = "Codex",
+                pictureUrl = null,
+                status = AgentStatus.Idle,
+                lab = refreshed.lab,
+                settings = emptyList(),
+                knownModel = refreshed.modelLabel,
+            )
+        assertEquals("Sol 6.2", entry.modelValue)
+    }
+
     /** A named owner limits an owner-only control to that owner; without one, the declared right alone decides. */
     @Test
     fun ownerOnlyControlsNeedBothOwnershipAndTheDeclaredRight() {

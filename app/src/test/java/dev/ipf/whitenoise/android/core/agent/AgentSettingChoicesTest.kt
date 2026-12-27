@@ -150,6 +150,29 @@ class AgentSettingChoicesTest {
         assertEquals("plan", parsedMode.displayValue)
     }
 
+    /** Distinct wire tokens differing only by trailing whitespace keep exact wire values and matching option_labels. */
+    @Test
+    fun wireOptionsPreserveTrailingWhitespaceForDistinctValuesAndLabels() {
+        val folder =
+            setting("cwd")
+                .put("label", "Folder")
+                .put("value", "/tmp/a ")
+                .put("options", JSONArray(listOf("/tmp/a", "/tmp/a ")))
+                .put(
+                    "option_labels",
+                    JSONObject()
+                        .put("/tmp/a", "Main folder")
+                        .put("/tmp/a ", "Draft folder"),
+                )
+        val parsed = read("codex", folder).single()
+        assertEquals(listOf("/tmp/a", "/tmp/a "), parsed.options)
+        assertEquals("/tmp/a ", parsed.value)
+        assertEquals(mapOf("/tmp/a" to "Main folder", "/tmp/a " to "Draft folder"), parsed.optionLabels)
+        assertEquals("Draft folder", parsed.displayValue)
+        assertEquals("Main folder", parsed.displayOption("/tmp/a"))
+        assertEquals("Folder · Draft folder", parsed.requestSummary("/tmp/a "))
+    }
+
     private fun setting(id: String) = JSONObject().put("id", id).put("label", id)
 
     private fun read(

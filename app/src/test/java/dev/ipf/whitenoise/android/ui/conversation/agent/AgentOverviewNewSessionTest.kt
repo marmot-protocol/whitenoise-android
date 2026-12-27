@@ -25,11 +25,13 @@ import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionAction
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,6 +173,54 @@ class AgentOverviewNewSessionTest {
         readOnly = readOnly,
         onOpenActivity = {},
     )
+
+    /**
+     * Keeping one composition alive across an open -> ended -> open state change updates the remembered sender so
+     * ended sessions never trigger stale model-change holds and reopened sessions track the model label.
+     */
+    @Test
+    fun rememberAgentRequestSenderTracksStateTransitionsAcrossOneComposition() {
+        val harness = AgentTranscriptHarness()
+        val state = harness.appState("Codex")
+        val controller = harness.controller(state, group = false)
+        val progress = AgentRequestProgress { 0L }
+        val labeledModel =
+            AgentSessionSetting(
+                id = "model",
+                label = "Model",
+                value = "a",
+                options = listOf("a", "b"),
+                optionLabels = mapOf("a" to "Model A", "b" to "Model B"),
+            )
+        var currentItem by mutableStateOf(
+            sessionItem().copy(
+                body = AgentItemBody.Session(settings = listOf(labeledModel)),
+            ),
+        )
+        var sender: AgentRequestSender? = null
+        try {
+            composeRule.setContent {
+                sender = rememberAgentRequestSender(currentItem, controller, state, progress)
+            }
+            composeRule.waitForIdle()
+
+            // Transition open -> ended in place while keeping the same rowId and session name.
+            currentItem = currentItem.copy(state = AgentItemState.Done)
+            composeRule.waitForIdle()
+            requireNotNull(sender).send(AgentRequest.Set("model", "b", "Model · Model B"))
+            assertNull(progress.modelChange(currentItem.agentPubkeyHex))
+
+            // Transition ended -> open in place on a fresh row so the sender is idle again.
+            currentItem = currentItem.copy(rowId = "row-session-2", state = AgentItemState.Running)
+            composeRule.waitForIdle()
+            requireNotNull(sender).send(AgentRequest.Set("model", "b", "Model · Model B"))
+            val tracked = requireNotNull(progress.modelChange(currentItem.agentPubkeyHex))
+            assertEquals("b", tracked.value)
+            assertEquals("Model B", tracked.displayValue)
+        } finally {
+            controller.onCleared()
+        }
+    }
 
     /** The activity log's row for [session]. */
     @Composable
