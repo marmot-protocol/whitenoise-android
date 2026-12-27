@@ -111,6 +111,19 @@ class LongTextSelectionTest {
         composeRule.runOnIdle { assertEquals(expected, selection.selectedText("")) }
     }
 
+    /** A selection made on the first lines stays when the prepared text, with its emoji codes marked, arrives. */
+    @Test
+    fun selectionStaysWhenPreparationEnds() {
+        val held = LongPlainTextFixtures.HeldDispatcher()
+        showBody(diagnosticLog(30 * 1024), held)
+        longPressFirstWord()
+        val before = composeRule.bodyTextNodes().size
+        composeRule.runOnIdle { held.runAll() }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.bodyTextNodes().size > before)
+        composeRule.runOnIdle { assertEquals("2026", selection.selectedText("")) }
+    }
+
     /** Copy without a selection copies the whole file at once, even while only its first lines are laid out. */
     @Test
     fun unselectedCopyIsTheWholeFileBeforeItIsLaidOut() {
@@ -150,6 +163,7 @@ class LongTextSelectionTest {
         composeRule.runOnIdle { assertTrue(selection.active) }
         composeRule.runOnIdle { text = second }
         composeRule.runOnIdle { assertFalse(selection.active) }
+        composeRule.waitUntil(10_000) { composeRule.bodyTextNodes().sumOf { it.shownText().length } == second.length }
         assertEquals(second, composeRule.bodyTextNodes().joinToString("") { it.shownText() })
     }
 

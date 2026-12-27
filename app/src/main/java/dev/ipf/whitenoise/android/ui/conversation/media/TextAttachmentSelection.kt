@@ -80,6 +80,7 @@ internal fun TextAttachmentSelectableContent(
             highlightResolver = speech?.highlight,
             highlightStyle = speech?.style,
             sentenceLayoutReporter = speech?.layoutReporter,
+            selectionActive = selection.active,
             sentenceActions = speech?.sentenceActions,
         )
     }

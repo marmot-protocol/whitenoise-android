@@ -33,7 +33,7 @@ private const val FIRST_FRAME_SLICES = 2
 /**
  * A whole plain-text file. A short one is a single text. A long one opens with its first slices only, and each later
  * frame adds one more below them, so no frame measures the whole file (#6475). Slices stay once they are added,
- * because native selection forgets the texts a lazy list disposes.
+ * because native selection forgets the texts a lazy list disposes. [selectionActive] says that text is selected.
  */
 @Composable
 @Suppress("LongParameterList") // The same optional speech hooks as the single text it is made of.
@@ -44,6 +44,7 @@ internal fun ReaderPlainTextDocument(
     highlightStyle: TtsReadAloudHighlightStyle? = null,
     sentenceLayoutReporter: TtsSentenceLayoutReporter? = null,
     sentenceActions: TtsSentenceActions? = null,
+    selectionActive: Boolean = false,
 ) {
     val first = remember(text) { readerTextSlices(text).take(FIRST_FRAME_SLICES).toList() }
     if (first.size == 1) {
@@ -55,6 +56,7 @@ internal fun ReaderPlainTextDocument(
             highlightStyle = highlightStyle,
             sentenceLayoutReporter = sentenceLayoutReporter,
             sentenceActions = sentenceActions,
+            selectionActive = selectionActive,
         )
         return
     }
@@ -72,6 +74,7 @@ internal fun ReaderPlainTextDocument(
                     highlightStyle = highlightStyle,
                     sentenceLayoutReporter = layoutRelay,
                     sentenceActions = sentenceActions,
+                    selectionActive = selectionActive,
                 )
             }
         }
@@ -144,6 +147,7 @@ private fun ReaderPlainTextSlice(
     highlightStyle: TtsReadAloudHighlightStyle?,
     sentenceLayoutReporter: TtsSentenceLayoutReporter?,
     sentenceActions: TtsSentenceActions?,
+    selectionActive: Boolean,
 ) {
     val highlightResolver by remember(highlights, slice.leafId) { highlights.resolverFor(slice.leafId) }
     ReaderSelectablePlainText(
@@ -155,6 +159,7 @@ private fun ReaderPlainTextSlice(
         sentenceLayoutReporter = sentenceLayoutReporter,
         sentenceActions = sentenceActions,
         annotated = slice.content,
+        selectionActive = selectionActive,
         modifier = Modifier.graphicsLayer(),
     )
 }

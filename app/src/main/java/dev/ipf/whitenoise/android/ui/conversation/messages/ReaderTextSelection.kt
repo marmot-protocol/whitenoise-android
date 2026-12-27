@@ -228,9 +228,29 @@ private fun rememberPreparedPlainText(
     return prepared?.takeIf { it.text == text && it.source == source }
 }
 
+/** The annotated text a reader shows, held outside snapshot state because only composition reads and writes it. */
+private class ShownText(
+    var annotated: AnnotatedString,
+)
+
+/**
+ * [newest], or the one already shown for the same [text] while a selection is active. Compose drops a selection when
+ * the annotations of a selected text change, and marking emoji codes does that a moment after a file opens (#6475).
+ */
+@Composable
+private fun rememberUnlessSelected(
+    text: String,
+    newest: AnnotatedString,
+    selectionActive: Boolean,
+): AnnotatedString {
+    val shown = remember(text) { ShownText(newest) }
+    if (!selectionActive) shown.annotated = newest
+    return shown.annotated
+}
+
 /**
  * Reports a plain-text layout so native selection can seed the pressed word. [annotated] is the same text with emoji
- * already marked, for a caller that shows only a part of a document.
+ * already marked, for a caller that shows only a part of a document. [selectionActive] keeps the shown text as it is.
  */
 @Composable
 @Suppress("LongParameterList") // Optional speech hooks keep existing plain reader callers source-compatible.
@@ -243,13 +263,15 @@ internal fun ReaderSelectablePlainText(
     sentenceLayoutReporter: TtsSentenceLayoutReporter? = null,
     sentenceActions: TtsSentenceActions? = null,
     annotated: AnnotatedString? = null,
+    selectionActive: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val key = remember(text, leafId) { leafId ?: Any() }
     var layoutResult by remember(text) { mutableStateOf<TextLayoutResult?>(null) }
     var coordinates by remember(text) { mutableStateOf<LayoutCoordinates?>(null) }
     val prepared = rememberPreparedPlainText(text, annotated, leafId, sentenceActions)
-    val rendered = prepared?.annotated ?: annotated ?: AnnotatedString(text)
+    val newest = prepared?.annotated ?: annotated ?: AnnotatedString(text)
+    val rendered = rememberUnlessSelected(text, newest, selectionActive)
     val highlight = prepared?.let { highlightResolver?.invoke(leafId.orEmpty(), rendered.text) }
     // Annotation depends only on the text, so toggling speech actions (selection start) never re-renders it.
     val choices = prepared?.takeIf { it.leafId == leafId && it.sentenceActions === sentenceActions }?.choices
