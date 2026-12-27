@@ -149,6 +149,8 @@ class StalenessGuardCoverageTest {
                     ),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
+                "AppProfilePresentations.kt:requestProfile" to
+                    listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to

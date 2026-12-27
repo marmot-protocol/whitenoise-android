@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.SmartFolderCodec
 import dev.ipf.whitenoise.android.state.SmartFolderFilter
 import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.heldRowCountIsLowerBound
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
