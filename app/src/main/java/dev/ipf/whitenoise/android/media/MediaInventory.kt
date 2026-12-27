@@ -62,43 +62,30 @@ object MediaInventory {
         val urls: List<UrlEntry>,
     )
 
-    private val recordCache = lruCache<RecordInventory>()
-    private val recordUrlCache = lruCache<List<UrlEntry>>()
-
     /** An access-ordered map that evicts its eldest entry past the record cache limit. */
-    private fun <V> lruCache(): LinkedHashMap<RecordCacheKey, V> =
-        object : LinkedHashMap<RecordCacheKey, V>(RECORD_CACHE_MAX_ENTRIES + 1, RECORD_CACHE_LOAD_FACTOR, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RecordCacheKey, V>?): Boolean {
+    private val recordCache =
+        object : LinkedHashMap<RecordCacheKey, RecordInventory>(
+            RECORD_CACHE_MAX_ENTRIES + 1,
+            RECORD_CACHE_LOAD_FACTOR,
+            true,
+        ) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<RecordCacheKey, RecordInventory>?): Boolean {
                 val maxEntries = RECORD_CACHE_MAX_ENTRIES
                 return size > maxEntries
             }
         }
 
-    /** Drops the cached per-record inventories and URL lists. */
+    /** Drops the cached per-record inventories. */
     fun clear() {
         synchronized(recordCache) { recordCache.clear() }
-        synchronized(recordUrlCache) { recordUrlCache.clear() }
     }
 
     /** Trims expendable inventory caches in response to platform memory pressure. */
     internal fun trimMemory(trim: PresentationMemoryTrim) {
         val target = if (trim == PresentationMemoryTrim.WARM) RECORD_CACHE_MAX_ENTRIES / 2 else 0
-        trimCache(recordCache, target)
-        trimCache(recordUrlCache, target)
-    }
-
-    /** Trims oldest entries from [cache] until at most [targetEntries] remain. */
-    private fun <V> trimCache(
-        cache: LinkedHashMap<RecordCacheKey, V>,
-        targetEntries: Int,
-    ) {
-        synchronized(cache) {
-            if (targetEntries <= 0) {
-                cache.clear()
-                return
-            }
-            val iterator = cache.entries.iterator()
-            while (cache.size > targetEntries && iterator.hasNext()) {
+        synchronized(recordCache) {
+            val iterator = recordCache.entries.iterator()
+            while (recordCache.size > target && iterator.hasNext()) {
                 iterator.next()
                 iterator.remove()
             }
@@ -161,9 +148,6 @@ object MediaInventory {
         )
     }
 
-    /** The URLs in [records], read through the per-record caches. */
-    fun urls(records: List<AppMessageRecordFfi>): List<UrlEntry> = records.flatMap(::cachedRecordUrls)
-
     /** The inventory for [record], built and cached on a miss. */
     private fun cachedRecordInventory(record: AppMessageRecordFfi): RecordInventory {
         val key = RecordCacheKey(record.messageIdHex, record.recordedAt, record.receivedAt)
@@ -174,16 +158,6 @@ object MediaInventory {
                 MediaReferenceSupport.parseAllImetaTags(record.tags, record.sourceEpoch ?: 0uL),
             )
         synchronized(recordCache) { recordCache[key] = computed }
-        return computed
-    }
-
-    /** The URLs in [record], read from either cache or built and cached on a miss. */
-    private fun cachedRecordUrls(record: AppMessageRecordFfi): List<UrlEntry> {
-        val key = RecordCacheKey(record.messageIdHex, record.recordedAt, record.receivedAt)
-        synchronized(recordCache) { recordCache[key]?.let { return it.urls } }
-        synchronized(recordUrlCache) { recordUrlCache[key]?.let { return it } }
-        val computed = buildRecordBodyInventory(record).urls
-        synchronized(recordUrlCache) { recordUrlCache[key] = computed }
         return computed
     }
 

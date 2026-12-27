@@ -56,6 +56,7 @@ internal class InstalledEmojiPicker(
         }
     }
 
+    /** Emoji with the same image share one entry. An emoji without a checksum is not cached. */
     private fun cacheKey(entry: InstalledCustomEmojiFfi): String? = entry.sha256.takeIf { it.isNotEmpty() }
 
     private companion object {

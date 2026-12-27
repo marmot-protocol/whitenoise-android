@@ -251,6 +251,7 @@ class MediaLibraryLinkOpenCoverageTest {
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
             }
+            pages.holdFullRead()
             composeRule.onNodeWithText("Shared in chat").performClick()
             // Polling the latch alone doesn't deliver the state change to composition.
             composeRule.waitForIdle()
@@ -308,6 +309,7 @@ class MediaLibraryLinkOpenCoverageTest {
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
             }
+            pages.holdFullRead()
             voice.performClick().assertIsSelected()
             val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
@@ -328,7 +330,7 @@ class MediaLibraryLinkOpenCoverageTest {
             }
             composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
             composeRule.onNodeWithText("old.example").assertIsDisplayed()
-            assertEquals(2, pages.headReadCount)
+            assertEquals(1, pages.fullReadCount)
         } finally {
             pages.close()
             controller.onCleared()
@@ -448,6 +450,50 @@ class MediaLibraryLinkOpenCoverageTest {
             assertEquals("no older page is read for it", 0, history.olderReads.get())
         } finally {
             controller.onCleared()
+        }
+    }
+
+    /**
+     * A new link can wake the reader in the same frame that replaces it, here because the attachment answer arrives.
+     * The next reader must then read, or the link would stay missing until another message.
+     */
+    @Test fun aWakeupTakenByTheReplacedReaderIsNotLost() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val history = NewestPageWithoutLinks(group.groupIdHex)
+        history.newest = recentLinkPage(group.groupIdHex)
+        fixture.onTimelineMessages = history::page
+        val events = Channel<MarmotEventFfi>().also { fixture.runtimeEvents = it }
+        var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
+        val link = history.newest.messages.last()
+        try {
+            composeRule.setUiOtherContent {
+                val known = categories
+                SharedLinksTestRoute(controller, fixture.state, known) {}
+                if (known != null) {
+                    // The observer takes the second event only after it has sent the wakeup for the first.
+                    events.sendNow(newMessage(group.groupIdHex, link))
+                    events.sendNow(newMessage("other-chat", link))
+                }
+            }
+            awaitShared()
+            settleReads()
+            val before = history.newestReads.get()
+            composeRule.runOnIdle { categories = emptySet() }
+            // Polling the count alone doesn't deliver the state change to composition.
+            composeRule.waitForIdle()
+            composeRule.waitUntil(5_000) { history.newestReads.get() > before }
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Hands [event] to the waiting observer without leaving the composition. */
+    private fun Channel<MarmotEventFfi>.sendNow(event: MarmotEventFfi) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!trySend(event).isSuccess) {
+            check(System.nanoTime() < deadline) { "The observer is not waiting for an event" }
+            Thread.sleep(5)
         }
     }
 

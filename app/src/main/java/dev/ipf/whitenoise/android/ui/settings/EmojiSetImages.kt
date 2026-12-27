@@ -178,6 +178,7 @@ internal class EmojiSetImages(
         }
     }
 
+    /** Reads and decodes one image once one of the few slots is free. */
     @Suppress("TooGenericExceptionCaught") // Any fetch or decode failure becomes a retryable tile.
     private suspend fun fetch(read: suspend () -> ByteArray): EmojiSetImage =
         try {

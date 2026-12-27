@@ -48,26 +48,34 @@ internal fun SharedLinksTestRoute(
     }
 }
 
-/** Returns the Details page immediately and can hold both the Shared refresh and its continuation. */
+/** Answers at once until [holdFullRead], then holds both the Shared refresh and its continuation. */
 internal class SharedLinksHistoryFixture(
     private val newest: TimelinePageFfi,
     private val older: TimelinePageFfi,
 ) : AutoCloseable {
-    private val headReads = AtomicInteger()
+    private val fullReads = AtomicInteger()
 
-    /** Counts the presence probe and any later reads from the newest page. */
-    val headReadCount: Int
-        get() = headReads.get()
+    @Volatile private var holding = false
+
+    /** Counts the reads from the newest page since [holdFullRead]. */
+    val fullReadCount: Int
+        get() = fullReads.get()
 
     val fullReadStarted = CountDownLatch(1)
     val releaseFullRead = CountDownLatch(1)
     val olderPageStarted = CountDownLatch(1)
     val releaseOlderPage = CountDownLatch(1)
 
-    /** The Details probe can answer immediately. Later reads wait for the test to release their page. */
+    /** From now on a read waits for the test. Call it once a link shows: until then a probe may start over. */
+    fun holdFullRead() {
+        holding = true
+    }
+
+    /** The probes answer immediately. Reads after [holdFullRead] wait for the test to release their page. */
     fun page(query: TimelineMessageQueryFfi): TimelinePageFfi =
         if (query.before == null) {
-            if (headReads.incrementAndGet() > 1) {
+            if (holding) {
+                fullReads.incrementAndGet()
                 fullReadStarted.countDown()
                 check(releaseFullRead.await(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS))
             }

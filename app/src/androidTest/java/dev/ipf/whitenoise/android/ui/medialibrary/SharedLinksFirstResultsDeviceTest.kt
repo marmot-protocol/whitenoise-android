@@ -91,13 +91,15 @@ class SharedLinksFirstResultsDeviceTest {
             compose.waitUntil(WAIT_MS) { compose.onAllNodesWithText(shared).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(shared).assertIsDisplayed().performTouchInput { click() }
             compose.onNodeWithTag("shared.category.Media").assertIsSelected()
-            compose.onNodeWithTag("shared.category.Voice").performTouchInput { click() }.assertIsSelected()
-            val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
-            assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
-            // Details offered Shared from the attachments, so the search for links began when Shared opened.
+            // Details offered Shared from the attachments, so the search for links began when Shared opened. The Links
+            // tab moves the tabs after it, so a tap must wait for it.
             compose.waitUntil(WAIT_MS) {
                 compose.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
             }
+            pages.holdFullRead()
+            compose.onNodeWithTag("shared.category.Voice").performTouchInput { click() }.assertIsSelected()
+            val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
+            assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
             compose.onNodeWithTag("shared.category.Links").performTouchInput { click() }.assertIsSelected()
             pages.releaseFullRead.countDown()
             compose.waitUntil(WAIT_MS) { pages.olderPageStarted.count == 0L }

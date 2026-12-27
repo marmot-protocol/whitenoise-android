@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class SharedLinkStatus(
     val loading: Boolean,
@@ -125,9 +126,9 @@ private fun rememberSharedLinks(
     val invalidations = remember(owner) { MutableStateFlow(SharedLinkInvalidation()) }
     val invalidation by invalidations.collectAsState()
     // Keep observing across Details and Shared so presenting probe rows does not leave an observation gap.
-    val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations)
+    val observing = remember(owner) { AtomicBoolean() }
+    val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations, observing)
     var history by rememberSharedLinkHistory(owner)
-    var startedReading by remember(owner) { mutableStateOf(false) }
     var pendingInitialRead by remember(readOwner) { mutableStateOf(invalidations.value.needsRead(reach, history)) }
     var failed by remember(readOwner) { mutableStateOf(false) }
 
@@ -136,10 +137,10 @@ private fun rememberSharedLinks(
             appState.activeAccountRef == account &&
             controller.acceptsConversationActionOwner(account, group)
     LaunchedEffect(readOwner) {
-        // The observer starts the first read. A new reach that needs one reads again on the same subscription.
-        if (startedReading && pendingInitialRead) wakeups.trySend(Unit)
+        // The observer starts the first read. The reader of the previous reach may have been cancelled with a wakeup
+        // that it had received but not started on, so whatever still needs a read is asked for again.
+        if (observing.get() && invalidations.value.needsRead(reach, history)) wakeups.trySend(Unit)
         for (ignored in wakeups) {
-            startedReading = true
             if (failed) pendingInitialRead = true
             failed = false
             val before = invalidations.value
@@ -230,7 +231,7 @@ private data class SharedLinkInvalidation(
     }
 }
 
-/** Probes after subscribing and refreshes on changes that can replace link rows. */
+/** Probes after subscribing, which sets [observing], and refreshes on changes that can replace link rows. */
 @Composable
 private fun rememberSharedLinkWakeups(
     owner: Any,
@@ -238,12 +239,18 @@ private fun rememberSharedLinkWakeups(
     account: String,
     group: String,
     invalidations: MutableStateFlow<SharedLinkInvalidation>,
+    observing: AtomicBoolean,
 ): Channel<Unit> {
     val wakeups = remember(owner) { Channel<Unit>(Channel.CONFLATED) }
     val runtimeKey = appState.marmotOrNull()?.let(::SameInstanceKey)
     LaunchedEffect(wakeups, runtimeKey) {
         val runtime = runtimeKey?.value
+        val opened = {
+            observing.set(true)
+            true
+        }
         if (runtime == null) {
+            opened()
             wakeups.send(Unit)
         } else {
             val touched: (MarmotEventFfi) -> Boolean = { event ->
@@ -251,7 +258,7 @@ private fun rememberSharedLinkWakeups(
                 if (changed != null) invalidations.update { it.withChanged(changed) }
                 changed != null
             }
-            while (observeLibraryChanges(runtime, account, wakeups, touched = touched)) {
+            while (observeLibraryChanges(runtime, account, wakeups, touched, opened)) {
                 delay(LINK_OBSERVER_RETRY_MILLIS)
             }
         }
