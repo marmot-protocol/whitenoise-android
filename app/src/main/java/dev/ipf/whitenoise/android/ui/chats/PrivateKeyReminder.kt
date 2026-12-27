@@ -2,12 +2,12 @@
 
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatsController
@@ -114,7 +115,7 @@ internal fun PrivateKeyReminderBanner(
     }
 }
 
-/** Single-row compact layout for standard widths and font scales: icon, summary, Save key, and close icon. */
+/** Single-row compact layout for standard widths and font scales: tappable summary strip with chevron beside close. */
 @Composable
 private fun InlinePrivateKeyReminderBody(
     onSaveKey: () -> Unit,
@@ -124,39 +125,53 @@ private fun InlinePrivateKeyReminderBody(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .fadingVerticalScroll(rememberScrollState())
-                .padding(
-                    start = WhiteNoiseSpacing.CompactScreenMargin,
-                    top = Dimens.spaceMd,
-                    end = Dimens.spaceXs,
-                    bottom = Dimens.spaceMd,
-                ),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+                .fadingVerticalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_settings_key),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(StripIconSize),
-        )
-        PrivateKeyReminderCopy(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(
-                onClick = onSaveKey,
-                contentPadding = PaddingValues(horizontal = Dimens.spaceSm, vertical = Dimens.spaceXs),
-                modifier = Modifier.testTag(PRIVATE_KEY_REMINDER_SAVE_TAG),
-            ) {
-                Text(stringResource(R.string.private_key_reminder_save))
-            }
-            IconButton(onClick = onNotNow, modifier = Modifier.testTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG)) {
-                Icon(
-                    painterResource(R.drawable.ic_close),
-                    contentDescription = stringResource(R.string.private_key_reminder_not_now),
-                    modifier = Modifier.size(StripIconSize),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Row(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .clickable(
+                        onClickLabel = stringResource(R.string.private_key_reminder_save),
+                        role = Role.Button,
+                        onClick = onSaveKey,
+                    ).padding(
+                        start = WhiteNoiseSpacing.CompactScreenMargin,
+                        top = Dimens.spaceMd,
+                        end = Dimens.spaceXs,
+                        bottom = Dimens.spaceMd,
+                    ).testTag(PRIVATE_KEY_REMINDER_SAVE_TAG),
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_settings_key),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(StripIconSize),
+            )
+            PrivateKeyReminderCopy(Modifier.weight(1f))
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(StripIconSize),
+            )
+        }
+        IconButton(
+            onClick = onNotNow,
+            modifier =
+                Modifier
+                    .padding(end = Dimens.spaceXs)
+                    .testTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.private_key_reminder_not_now),
+                modifier = Modifier.size(StripIconSize),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

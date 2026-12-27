@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -35,7 +36,6 @@ import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayRemovalReasonFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
-import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
 import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
@@ -54,8 +54,7 @@ internal fun SetupRelayRepairContent(
     if (repair.mode == OnboardingRelayRepairModeFfi.MANUAL_REVIEW) {
         Text(stringResource(R.string.setup_repair_manual))
     }
-    repair.changes
-        .filter { it.disposition != OnboardingRelayTagDispositionFfi.RETAINED }
+    groupRelayChanges(repair.changes.filter { it.disposition != OnboardingRelayTagDispositionFfi.RETAINED })
         .forEach { SetupRelayChange(it, findings, displayLabels) }
 }
 
@@ -67,7 +66,8 @@ internal fun SetupRelayRepairDetails(
     technicalFindings: List<Pair<OnboardingStepFfi?, OnboardingFindingFfi>> = findings.map { null to it },
 ) {
     val displayLabels = setupRelayDisplayLabels(repair.changes.mapNotNull { it.endpoint })
-    val retained = repair.changes.filter { it.disposition == OnboardingRelayTagDispositionFfi.RETAINED }
+    val retained =
+        groupRelayChanges(repair.changes.filter { it.disposition == OnboardingRelayTagDispositionFfi.RETAINED })
     if (retained.isNotEmpty()) {
         Text(stringResource(R.string.setup_unchanged_relays), style = MaterialTheme.typography.titleMedium)
         retained.forEach { SetupRelayChange(it, findings, displayLabels) }
@@ -104,12 +104,22 @@ internal fun SetupTechnicalDetailsSection(
                 .clickable(role = Role.Button, onClick = { technicalExpanded = !technicalExpanded })
                 .testTag("setup.repair.technical")
                 .semantics { stateDescription = toggleState },
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(R.string.setup_technical_details),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
+        )
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier =
+                Modifier
+                    .size(TechnicalChevronSize)
+                    .rotate(if (technicalExpanded) TECHNICAL_CHEVRON_EXPANDED else 0f),
         )
     }
     if (technicalExpanded) {
@@ -210,7 +220,7 @@ private fun SetupRelayRepairTechnicalData(repair: OnboardingRelayRepairFfi) {
 /** A native change keeps its endpoint, role, disposition and relevant finding together. */
 @Composable
 private fun SetupRelayChange(
-    change: OnboardingRelayTagChangeFfi,
+    change: GroupedRelayChange,
     findings: List<OnboardingFindingFfi>,
     displayLabels: Map<String, String>,
 ) {
@@ -225,8 +235,19 @@ private fun SetupRelayChange(
                 ?: stringResource(R.string.setup_relay_other_entry),
             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
         )
+        val roleText =
+            if (OnboardingRelayTagRoleFfi.UNMARKED in change.roles ||
+                (OnboardingRelayTagRoleFfi.READ in change.roles && OnboardingRelayTagRoleFfi.WRITE in change.roles)
+            ) {
+                stringResource(R.string.setup_review_role_both)
+            } else {
+                change.roles
+                    .map { stringResource(relayReviewRoleLabel(it)) }
+                    .distinct()
+                    .joinToString(" · ")
+            }
         Text(
-            stringResource(relayReviewRoleLabel(change.role)),
+            roleText,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -235,14 +256,16 @@ private fun SetupRelayChange(
             SetupFindingEvidence(it)
             Text(stringResource(setupFindingTitle(it.issue)), style = MaterialTheme.typography.bodySmall)
         }
-        removalReasonIssue(change)
-            ?.takeIf { reason -> endpointFindings.none { it.issue == reason } }
-            ?.let { Text(stringResource(setupFindingTitle(it)), style = MaterialTheme.typography.bodySmall) }
+        change.removalReasons
+            .mapNotNull { removalReasonIssue(change.disposition, it) }
+            .distinct()
+            .filter { reason -> endpointFindings.none { it.issue == reason } }
+            .forEach { Text(stringResource(setupFindingTitle(it)), style = MaterialTheme.typography.bodySmall) }
     }
 }
 
 /** Icon and heading resources for a relay change row, distinguishing relay URLs from opaque entries. */
-private fun relayChangeHeader(change: OnboardingRelayTagChangeFfi): Pair<Int, Int> =
+private fun relayChangeHeader(change: GroupedRelayChange): Pair<Int, Int> =
     when (change.disposition) {
         OnboardingRelayTagDispositionFfi.REMOVED ->
             R.drawable.ic_delete to
@@ -254,11 +277,14 @@ private fun relayChangeHeader(change: OnboardingRelayTagChangeFfi): Pair<Int, In
     }
 
 /** Why MDK removes this entry, when no finding beside it already says so. */
-private fun removalReasonIssue(change: OnboardingRelayTagChangeFfi): OnboardingIssueFfi? =
-    if (change.disposition != OnboardingRelayTagDispositionFfi.REMOVED) {
+private fun removalReasonIssue(
+    disposition: OnboardingRelayTagDispositionFfi,
+    reason: OnboardingRelayRemovalReasonFfi,
+): OnboardingIssueFfi? =
+    if (disposition != OnboardingRelayTagDispositionFfi.REMOVED) {
         null
     } else {
-        when (change.removalReason) {
+        when (reason) {
             OnboardingRelayRemovalReasonFfi.NONE -> null
             OnboardingRelayRemovalReasonFfi.RETIRED -> OnboardingIssueFfi.RETIRED_RELAY
             OnboardingRelayRemovalReasonFfi.AUTHENTICATION_REQUIRED -> OnboardingIssueFfi.AUTHENTICATION_REQUIRED
@@ -288,3 +314,5 @@ private fun relayReviewRoleLabel(role: OnboardingRelayTagRoleFfi): Int =
     }
 
 private val TechnicalDisclosureMinTouchHeight = 48.dp
+private val TechnicalChevronSize = 18.dp
+private const val TECHNICAL_CHEVRON_EXPANDED = 180f

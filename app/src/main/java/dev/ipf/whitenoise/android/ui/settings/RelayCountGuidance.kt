@@ -29,28 +29,15 @@ internal fun LazyListScope.accountRelaysHeading(
     }
     health?.let { view ->
         val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
-        if (delivery.isEmpty() && accountWide.isNotEmpty()) {
+        if (accountWide.isNotEmpty()) {
             relayWarningCallouts(accountWide, view, busy, groupKey = "relay-warnings.account")
-            relayRepairAction(view, enabled = !busy && count != null)
+            if (delivery.isEmpty()) relayRepairAction(view, enabled = !busy && count != null)
         }
     }
 }
 
-/**
- * Closes the account's relays with any deferred account-wide warnings, what relays do, and general advice on how many
- * to keep. Account-wide warnings sit below the relay rows when inbox warnings already lead the top of the screen,
- * keeping the first relay row visible above the fold on compact phone screens.
- */
-internal fun LazyListScope.accountRelaysFooter(
-    health: RelayHealthView? = null,
-    busy: Boolean = false,
-) {
-    health?.let { view ->
-        val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
-        if (delivery.isNotEmpty() && accountWide.isNotEmpty()) {
-            relayWarningCallouts(accountWide, view, busy, groupKey = "relay-warnings.account")
-        }
-    }
+/** Closes the account's relays with what relays do and general advice on how many to keep. */
+internal fun LazyListScope.accountRelaysFooter() {
     item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }
     item(key = RELAY_COUNT_GUIDANCE_TAG) {
         SettingsExplainer(

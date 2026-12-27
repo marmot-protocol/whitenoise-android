@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Gizle</string>
+    <string name="relay_health_dismiss_named">Gizle: %1$s</string>
     <string name="explanation_relays_health_dismiss">Bu uyarıyı şimdilik gizler. Durum kötüleşirse veya röleleri değişirse kendiliğinden geri gelir.</string>
     <string name="explanation_relays_health_show_dismissed">Gizlediğin röle uyarılarını yeniden gösterir.</string>
     <string name="relay_check_history">Son denetimler</string>

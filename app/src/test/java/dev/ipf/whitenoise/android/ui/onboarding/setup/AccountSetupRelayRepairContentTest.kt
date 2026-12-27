@@ -84,4 +84,37 @@ class AccountSetupRelayRepairContentTest {
         composeRule.onAllNodesWithText("None").assertCountEquals(2)
         composeRule.onNodeWithText("[\"\"]").assertDoesNotExist()
     }
+
+    /** Separate READ and WRITE entries for the same disposition and endpoint collapse into one Read & write row. */
+    @Test fun duplicateReadAndWriteEntriesCollapseIntoSingleReadAndWriteRow() {
+        val relay = "wss://dual.example"
+        val readChange =
+            OnboardingRelayTagChangeFfi(
+                OnboardingRelayTagDispositionFfi.REMOVED,
+                0uL,
+                null,
+                listOf("r", relay, "read"),
+                relay,
+                OnboardingRelayTagRoleFfi.READ,
+                OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                OnboardingRelayRemovalReasonFfi.RETIRED,
+            )
+        val writeChange =
+            OnboardingRelayTagChangeFfi(
+                OnboardingRelayTagDispositionFfi.REMOVED,
+                1uL,
+                null,
+                listOf("r", relay, "write"),
+                relay,
+                OnboardingRelayTagRoleFfi.WRITE,
+                OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                OnboardingRelayRemovalReasonFfi.RETIRED,
+            )
+        composeRule.setUiOtherContent {
+            Column { SetupRelayRepairContent(relayRepairFixture().copy(changes = listOf(readChange, writeChange))) }
+        }
+        composeRule.onAllNodesWithText("Relay to remove").assertCountEquals(1)
+        composeRule.onAllNodesWithText("dual.example").assertCountEquals(1)
+        composeRule.onNodeWithText("Read & write").assertExists()
+    }
 }

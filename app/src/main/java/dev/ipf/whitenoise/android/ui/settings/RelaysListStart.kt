@@ -1,10 +1,15 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import dev.ipf.marmotkit.AccountRelayListsFfi
 
 /**
  * Relays' list state, kept at the top until the reader scrolls. Invitation delivery and the callouts lead the list
@@ -37,4 +42,29 @@ internal fun rememberRelaysListState(vararg leading: Any?): LazyListState {
         onDispose {}
     }
     return state
+}
+
+/** True once initial relay lists and health have settled enough for a one-shot Settings Search reveal. */
+internal fun isRelaysSearchRevealReady(
+    lists: AccountRelayListsFfi?,
+    refresh: RelayListRefresh,
+    relayHealth: AccountRelayHealthState?,
+): Boolean {
+    val listsSettled = lists != null || refresh == RelayListRefresh.Failed
+    val healthSettled = relayHealth == null || relayHealth.health != null || relayHealth.initialReadSettled
+    return listsSettled && healthSettled
+}
+
+/** Publication status rows for Profile relays and Inbox relays plus manual list refresh. */
+internal fun LazyListScope.relayListsContent(
+    state: RelaysUiState,
+    lists: AccountRelayListsFfi?,
+    onRefresh: () -> Unit,
+) {
+    item(key = "search.Relays.3") {
+        SettingsGroup(modifier = Modifier.testTag("relay.publication.group")) {
+            relayPublicationRows(state, onRefresh)
+        }
+    }
+    item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
 }

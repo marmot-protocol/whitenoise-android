@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Piilota</string>
+    <string name="relay_health_dismiss_named">Piilota: %1$s</string>
     <string name="explanation_relays_health_dismiss">Piilottaa tämän varoituksen toistaiseksi. Se palaa itsestään, jos tilanne pahenee tai sen releet muuttuvat.</string>
     <string name="explanation_relays_health_show_dismissed">Näyttää piilottamasi relevaroitukset uudelleen.</string>
     <string name="relay_check_history">Viimeisimmät tarkistukset</string>

@@ -51,16 +51,6 @@
           "SET-093",
           "SET-127"
         ]
-      },
-      {
-        "surface": "RelayWarningCalloutsContent",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
-        "anchor": "fun RelayWarningCalloutsContent(",
-        "test_ids": [
-          "SET-093",
-          "SET-127",
-          "SET-138"
-        ]
       }
     ],
     "settings_controls": [
@@ -69,6 +59,16 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
         "anchor": "R.string.relay_health_dismiss",
         "test_ids": [
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_dismiss_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.relay_health_dismiss_named",
+        "test_ids": [
+          "SET-093",
           "SET-127",
           "SET-138"
         ]

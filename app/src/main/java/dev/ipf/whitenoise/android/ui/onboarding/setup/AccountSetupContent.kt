@@ -4,10 +4,13 @@ package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,8 +19,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -45,9 +50,12 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPrompt
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.RemoteSignerApprovalPromptBody
 import dev.ipf.whitenoise.android.ui.onboarding.remotesigner.openRemoteSignerApproval
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import kotlinx.coroutines.flow.first
 
 private val DisclosureMinTouchHeight = 48.dp
+private val DisclosureChevronSize = 18.dp
+private const val EXPANDED_CHEVRON_ROTATION = 180f
 
 /** Lifecycle-aware route; the process-owned controller survives Activity recreation and signer handoff. */
 @Composable
@@ -196,12 +204,22 @@ private fun SetupDetailsDisclosure(
                 .clickable(role = Role.Button, onClick = onToggleDetails)
                 .testTag("setup-details")
                 .semantics { stateDescription = detailState },
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             stringResource(if (state.detailsExpanded) R.string.setup_hide_details else R.string.setup_details),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
+        )
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier =
+                Modifier
+                    .size(DisclosureChevronSize)
+                    .rotate(if (state.detailsExpanded) EXPANDED_CHEVRON_ROTATION else 0f),
         )
     }
     if (state.detailsExpanded) {
@@ -282,6 +300,12 @@ private fun SetupDirectRelayRemoval(state: AccountSetupState) {
         setupRelayDisplayName(endpoint),
         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
     )
+    if (setupDecisionHeadingTitleRes(state) != R.string.setup_relay_retired_title) {
+        Text(
+            stringResource(setupFindingTitle(OnboardingIssueFfi.RETIRED_RELAY)),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
     step.findings
         .filter { it.issue == OnboardingIssueFfi.RETIRED_RELAY && it.endpoint == endpoint }
         .distinct()

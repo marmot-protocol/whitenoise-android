@@ -211,6 +211,7 @@ internal fun settingsSearchEligibilitySnapshot(
 
 internal val LocalSettingsSearchTarget = staticCompositionLocalOf<SettingsSearchEntry?> { null }
 internal val LocalSettingsSearchRevealConsumed = staticCompositionLocalOf { false }
+internal val LocalSettingsSearchRevealReady = staticCompositionLocalOf { true }
 internal val LocalSettingsSearchOnReveal = staticCompositionLocalOf<() -> Unit> { {} }
 internal val LocalSettingsSearchItemKey = staticCompositionLocalOf<Any?> { null }
 
@@ -227,13 +228,16 @@ internal fun SettingsSearchRowReveal(
     val selected =
         anchoredTarget != null && anchoredTarget.rowKey == rowKey && anchoredTarget.itemKey == itemKey
     val consumed = LocalSettingsSearchRevealConsumed.current
+    val revealReady = LocalSettingsSearchRevealReady.current
     val onReveal = LocalSettingsSearchOnReveal.current
     val revealedText =
         stringResource(R.string.settings_search_revealed, target?.let { stringResource(it.titleRes) }.orEmpty())
     val requester = remember { BringIntoViewRequester() }
-    var highlighted by remember(target?.id) { mutableStateOf(selected && !consumed) }
-    LaunchedEffect(selected, target?.id) {
-        if (selected && !consumed) {
+    var highlighted by remember(target?.id) { mutableStateOf(selected && !consumed && revealReady) }
+    LaunchedEffect(selected, target?.id, consumed, revealReady) {
+        if (selected && !consumed && revealReady) {
+            highlighted = true
+            androidx.compose.runtime.withFrameNanos { }
             androidx.compose.runtime.withFrameNanos { }
             requester.bringIntoView()
             onReveal()

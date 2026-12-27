@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Nascondi</string>
+    <string name="relay_health_dismiss_named">Nascondi: %1$s</string>
     <string name="explanation_relays_health_dismiss">Nasconde questo avviso per ora. Torna da solo se peggiora o se cambiano i suoi relay.</string>
     <string name="explanation_relays_health_show_dismissed">Mostra di nuovo gli avvisi sui relay che hai nascosto.</string>
     <string name="relay_check_history">Verifiche recenti</string>

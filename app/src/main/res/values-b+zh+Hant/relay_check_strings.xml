@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">隱藏</string>
+    <string name="relay_health_dismiss_named">隱藏：%1$s</string>
     <string name="explanation_relays_health_dismiss">暫時隱藏此警告。如果情況惡化或其中繼站有所變更，它會自動重新出現。</string>
     <string name="explanation_relays_health_show_dismissed">重新顯示你隱藏的中繼站警告。</string>
     <string name="relay_check_history">最近檢查</string>

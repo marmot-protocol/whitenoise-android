@@ -5,8 +5,6 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,29 +104,6 @@ internal fun LazyListScope.relayWarningCallouts(
     }
 }
 
-/** Composable equivalent of [relayWarningCallouts] for compact vertical grouping inside a single list section. */
-@Composable
-internal fun RelayWarningCalloutsContent(
-    warnings: List<AccountRelayWarningFfi>,
-    view: RelayHealthView,
-    busy: Boolean,
-    groupKey: String,
-    inlineRepair: (@Composable () -> Unit)? = null,
-) {
-    val (critical, nonCritical) = warnings.partition { it.severity == RelayWarningSeverityFfi.CRITICAL }
-    critical.forEach { warning -> CriticalRelayWarningCallout(warning, view) }
-    if (nonCritical.isNotEmpty()) {
-        GroupedRelayWarningsCard(
-            warnings = nonCritical,
-            view = view,
-            busy = busy,
-            groupKey = groupKey,
-            collapseAll = critical.isNotEmpty(),
-            inlineRepair = inlineRepair.takeIf { critical.isEmpty() && nonCritical.size > 1 },
-        )
-    }
-}
-
 /** Formats [warning]'s localized title and detail, marking check-derived titles during a recheck. */
 @Composable
 private fun relayWarningText(
@@ -179,7 +154,6 @@ private fun GroupedRelayWarningsCard(
     busy: Boolean,
     groupKey: String,
     collapseAll: Boolean = false,
-    inlineRepair: (@Composable () -> Unit)? = null,
 ) {
     val firstTag = warnings.first().tag
     var expanded by rememberSaveable(groupKey, collapseAll) { mutableStateOf(false) }
@@ -224,22 +198,19 @@ private fun GroupedRelayWarningsCard(
                     expanded = expanded,
                     hiddenCount = hiddenCount,
                     onToggle = { expanded = !expanded },
-                    trailingAction = inlineRepair,
                 )
             }
         }
     }
 }
 
-/** Compact inline toggle revealing or hiding secondary relay warnings, with an optional inline repair button. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Compact inline toggle revealing or hiding secondary relay warnings. */
 @Composable
 private fun RelayWarningsExpandToggle(
     firstTag: String,
     expanded: Boolean,
     hiddenCount: Int,
     onToggle: () -> Unit,
-    trailingAction: (@Composable () -> Unit)? = null,
 ) {
     val label =
         if (expanded) {
@@ -251,34 +222,25 @@ private fun RelayWarningsExpandToggle(
         stringResource(
             if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
         )
-    FlowRow(
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = Dimens.spaceXs),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
-        itemVerticalAlignment = Alignment.CenterVertically,
+                .defaultMinSize(minHeight = WarningToggleMinHeight)
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = Dimens.spaceXs)
+                .testTag("relay-warnings.toggle.$firstTag")
+                .semantics { stateDescription = stateLabel },
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier =
-                Modifier
-                    .defaultMinSize(minHeight = WarningToggleMinHeight)
-                    .clickable(role = Role.Button, onClick = onToggle)
-                    .testTag("relay-warnings.toggle.$firstTag")
-                    .semantics { stateDescription = stateLabel },
-            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-            Icon(
-                painterResource(R.drawable.ic_expand_more),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.rotate(if (expanded) EXPANDED_ICON_ROTATION else 0f),
-            )
-        }
-        trailingAction?.invoke()
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Icon(
+            painterResource(R.drawable.ic_expand_more),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.rotate(if (expanded) EXPANDED_ICON_ROTATION else 0f),
+        )
     }
 }
 
@@ -330,7 +292,7 @@ private fun CompactRelayWarningRow(
         ) {
             Icon(
                 painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.relay_health_dismiss),
+                contentDescription = stringResource(R.string.relay_health_dismiss_named, title),
                 modifier = Modifier.size(DismissIconSize),
                 tint = accent,
             )

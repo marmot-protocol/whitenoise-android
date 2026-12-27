@@ -543,6 +543,7 @@ class AccountSetupContentTest {
                 ),
             )
         composeRule.onNodeWithText("retired.example").assertExists()
+        composeRule.onNodeWithText("This relay is retired.").assertExists()
         composeRule.onNodeWithText("slow.example").assertExists()
         composeRule.onNodeWithTag("setup-details").performClick()
         composeRule.onNodeWithTag("setup-action-USE_RECOMMENDED_RELAYS").assertExists()

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Ocultar</string>
+    <string name="relay_health_dismiss_named">Ocultar: %1$s</string>
     <string name="explanation_relays_health_dismiss">Oculta este aviso por enquanto. Ele volta sozinho se piorar ou se os relays dele mudarem.</string>
     <string name="explanation_relays_health_show_dismissed">Mostra de novo os avisos de relays que você ocultou.</string>
     <string name="relay_check_history">Verificações recentes</string>

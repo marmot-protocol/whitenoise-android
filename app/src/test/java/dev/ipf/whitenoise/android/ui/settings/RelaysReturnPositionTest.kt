@@ -16,6 +16,12 @@ import androidx.compose.ui.test.performScrollToNode
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,6 +99,92 @@ class RelaysReturnPositionTest {
         composeRule.runOnIdle { loaded.value = true }
 
         composeRule.onNodeWithTag(RELAY_WARNING_TAG).assertIsDisplayed()
+    }
+
+    /**
+     * Staggered 17-relay list and health loads defer the one-shot Settings Search reveal until both settle, so
+     * searching for Profile relays, Inbox relays, or Add relay brings the target row cleanly into view.
+     */
+    @Test fun staggeredSeventeenRelayLoadsRevealSearchTargetsCleanly() {
+        assertStaggeredReveal("Relays.posting", "Profile relays")
+    }
+
+    /** Searching for Inbox relays still reveals it below 17 relays after staggered list and health loads. */
+    @Test fun staggeredSeventeenRelayLoadsRevealInboxRelays() {
+        assertStaggeredReveal("Relays.receiving", "Inbox relays")
+    }
+
+    /** Searching for Add relay still reveals it at the bottom of 17 relays after staggered list and health loads. */
+    @Test fun staggeredSeventeenRelayLoadsRevealAddRelay() {
+        assertStaggeredReveal("Relays.add", "Add relay")
+    }
+
+    /** A superseded initial health read cannot mark [AccountRelayHealthState.initialReadSettled] prematurely. */
+    @Test fun supersededInitialHealthReadDoesNotSettleRevealEarly() =
+        runBlocking {
+            val firstGate = CompletableDeferred<Unit>()
+            val secondGate = CompletableDeferred<Unit>()
+            var calls = 0
+            val healthState =
+                AccountRelayHealthState(
+                    account = "alice",
+                    read = {
+                        val call = ++calls
+                        if (call == 1) firstGate.await() else secondGate.await()
+                        WARNING_VIEW.health
+                    },
+                    inboxCheck = { WARNING_VIEW.health },
+                )
+            val firstRead = async { healthState.refresh(forceNew = true) }
+            yield()
+            val secondRead = async { healthState.refresh(forceNew = true) }
+            yield()
+            firstGate.complete(Unit)
+            firstRead.await()
+            assertFalse(healthState.initialReadSettled)
+            secondGate.complete(Unit)
+            secondRead.await()
+            assertTrue(healthState.initialReadSettled)
+        }
+
+    /** Verifies staggered lists-then-health settlement keeps [expectedText] visible for [targetId]. */
+    private fun assertStaggeredReveal(
+        targetId: String,
+        expectedText: String,
+    ) {
+        val target = settingsSearchCatalog().single { it.id == targetId }
+        val listsLoaded = mutableStateOf(false)
+        val healthLoaded = mutableStateOf(false)
+        val consumed = mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalSettingsSearchTarget provides target,
+                LocalSettingsSearchRevealConsumed provides consumed.value,
+                LocalSettingsSearchOnReveal provides { consumed.value = true },
+            ) {
+                WhiteNoiseTheme(darkTheme = false) {
+                    RelaysContent(
+                        state = RelaysUiState(lists = lists(17).takeIf { listsLoaded.value }),
+                        onBack = {},
+                        onOpenRelay = {},
+                        onAdd = {},
+                        onRefresh = {},
+                        onRestore = {},
+                        health = WARNING_VIEW.takeIf { healthLoaded.value },
+                        revealReady = listsLoaded.value && healthLoaded.value,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertFalse(consumed.value)
+        composeRule.runOnIdle { listsLoaded.value = true }
+        composeRule.waitForIdle()
+        assertFalse(consumed.value)
+        composeRule.runOnIdle { healthLoaded.value = true }
+        composeRule.waitForIdle()
+        assertTrue(consumed.value)
+        composeRule.onNodeWithText(expectedText).assertIsDisplayed()
     }
 
     /**

@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -216,8 +217,8 @@ class RelaysGuidanceContentTest {
     }
 
     /**
-     * In a 360x780dp phone viewport with all five mixed warnings active, the first relay row remains above the fold
-     * on initial open while secondary warnings expand and dismiss inline on tap.
+     * In a 360x780dp phone viewport with all five mixed warnings active, the entire first relay row stays above the
+     * fold, account-wide warnings stay reachable above the relay rows, and each dismiss icon names its warning.
      */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -240,25 +241,98 @@ class RelaysGuidanceContentTest {
             }
         }
         val listBounds = composeRule.onNodeWithTag("settings.list").getBoundsInRoot()
+        val accountToggle = "relay-warnings.toggle.relay-warning.NIP65_RELAYS_NOT_ALLOWED"
+        val accountToggleBounds =
+            composeRule
+                .onNodeWithTag(accountToggle)
+                .assertIsDisplayed()
+                .getBoundsInRoot()
         val relayBounds =
             composeRule
                 .onNodeWithTag("relays.row.$working")
                 .assertIsDisplayed()
                 .getBoundsInRoot()
         assertTrue(
-            "Expected first relay row above 780dp fold: relay=$relayBounds list=$listBounds",
-            relayBounds.top < listBounds.bottom && relayBounds.top < 780.dp,
+            "Expected account warning toggle above first relay row: toggle=$accountToggleBounds relay=$relayBounds",
+            accountToggleBounds.bottom <= relayBounds.top,
+        )
+        assertTrue(
+            "Expected entire first relay row above 780dp fold: relay=$relayBounds list=$listBounds",
+            relayBounds.bottom <= listBounds.bottom && relayBounds.bottom <= 780.dp,
         )
         composeRule.onNodeWithTag(inboxNotice.tag).assertDoesNotExist()
         composeRule.onNodeWithTag("relay-warnings.toggle.relay-warning.INBOX_RELAY_UNREACHABLE").performClick()
         composeRule.onNodeWithTag(inboxNotice.tag).assertIsDisplayed()
-        composeRule.onNodeWithTag("${inboxNotice.tag}.dismiss").performClick()
-        val accountToggle = "relay-warnings.toggle.relay-warning.NIP65_RELAYS_NOT_ALLOWED"
+        assertNamedDismissAndClick(inboxNotice.tag, R.string.relay_health_size_limit_notice_title)
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag(accountToggle))
         composeRule.onNodeWithTag(accountToggle).performClick()
         composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("${tooMany.tag}.dismiss"))
-        composeRule.onNodeWithTag("${tooMany.tag}.dismiss").performClick()
+        assertNamedDismissAndClick(tooMany.tag, R.string.relay_health_many_title)
         composeRule.runOnIdle { assertEquals(listOf(inboxNotice, tooMany), dismissed) }
+    }
+
+    /** Verifies a warning's dismiss icon announces the named warning in TalkBack and clicks it. */
+    private fun assertNamedDismissAndClick(
+        warningTag: String,
+        titleRes: Int,
+    ) {
+        composeRule
+            .onNodeWithTag("$warningTag.dismiss")
+            .assert(hasContentDescription(app.getString(R.string.relay_health_dismiss_named, app.getString(titleRes))))
+            .performClick()
+    }
+
+    /**
+     * With 17 relays, a delivery warning, Fix setup, a dismissed-warning restore row, and an account-wide count
+     * warning, the entire first relay row still fits above 780dp and the account warning stays above the relay list.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun seventeenRelaysCountWarningKeepsFirstRelayFullyAboveFoldAndAccountWarningAboveList() {
+        val relays = (1..17).map { "wss://relay-$it.example.com" }
+        val delivery = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(relays.first()))
+        val dismissedWarning =
+            warning(
+                kind = RelayWarningKindFfi.SINGLE_INBOX_RELAY,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                relays = listOf(relays.first()),
+            ).copy(dismissed = true)
+        val countWarning =
+            warning(
+                kind = RelayWarningKindFfi.TOO_MANY_RELAYS,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                actions = listOf(RelayRepairActionFfi.TRIM_RELAYS),
+            ).copy(observedValue = 17u)
+        val view =
+            RelayHealthView(
+                health(
+                    rows = relays.map { healthRow(url = it) },
+                    warnings = listOf(delivery, dismissedWarning, countWarning),
+                ),
+                repair = RelayRepairModeFfi.APPLICABLE,
+            )
+        val state = RelaysUiState(lists = relayLists(nip65 = relays, inbox = listOf(relays.first())))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Box(Modifier.size(360.dp, 780.dp)) {
+                RelaysContent(
+                    state = state,
+                    onBack = {},
+                    onOpenRelay = {},
+                    onAdd = {},
+                    onRefresh = {},
+                    onRestore = {},
+                    health = view,
+                )
+            }
+        }
+        val listBounds = composeRule.onNodeWithTag("settings.list").getBoundsInRoot()
+        val accountWarning = composeRule.onNodeWithTag(countWarning.tag).assertIsDisplayed()
+        val firstRelay = composeRule.onNodeWithTag("relays.row.${relays.first()}").assertIsDisplayed()
+        assertTrue(accountWarning.getBoundsInRoot().bottom <= firstRelay.getBoundsInRoot().top)
+        assertTrue(
+            "Expected first relay fully above 780dp: relay=${firstRelay.getBoundsInRoot()} list=$listBounds",
+            firstRelay.getBoundsInRoot().bottom <= listBounds.bottom && firstRelay.getBoundsInRoot().bottom <= 780.dp,
+        )
     }
 
     /** Builds the five-warning mixed health fixture with inbox and account-wide warnings. */

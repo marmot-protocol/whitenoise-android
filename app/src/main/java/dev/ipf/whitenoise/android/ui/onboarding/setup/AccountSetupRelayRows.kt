@@ -25,6 +25,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.OnboardingFindingFfi
+import dev.ipf.marmotkit.OnboardingRelayRemovalReasonFfi
+import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
+import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
+import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
@@ -143,3 +147,53 @@ internal fun setupRelayDisplayLabels(endpoints: List<String>): Map<String, Strin
 
 /** Splits a multiline relay editor field into trimmed non-blank endpoint lines. */
 private fun trimmedRelayLines(raw: String): List<String> = raw.lines().map(String::trim).filter(String::isNotBlank)
+
+/** Grouped relay-repair row combining separate read/write tag entries for the same disposition and endpoint. */
+internal data class GroupedRelayChange(
+    val disposition: OnboardingRelayTagDispositionFfi,
+    val endpoint: String?,
+    val roles: Set<OnboardingRelayTagRoleFfi>,
+    val removalReasons: List<OnboardingRelayRemovalReasonFfi>,
+)
+
+/**
+ * Collapses duplicate `(disposition, endpoint)` relay tag changes into one review row while preserving first-seen
+ * order and keeping opaque entries (`endpoint == null`) distinct.
+ */
+internal fun groupRelayChanges(changes: List<OnboardingRelayTagChangeFfi>): List<GroupedRelayChange> {
+    val grouped = mutableListOf<GroupedRelayChange>()
+    val indexByKey = mutableMapOf<Pair<OnboardingRelayTagDispositionFfi, String>, Int>()
+    changes.forEach { change ->
+        val endpoint = change.endpoint
+        if (endpoint == null) {
+            grouped +=
+                GroupedRelayChange(
+                    disposition = change.disposition,
+                    endpoint = null,
+                    roles = linkedSetOf(change.role),
+                    removalReasons = listOf(change.removalReason),
+                )
+        } else {
+            val key = change.disposition to endpoint
+            val existingIndex = indexByKey[key]
+            if (existingIndex == null) {
+                indexByKey[key] = grouped.size
+                grouped +=
+                    GroupedRelayChange(
+                        disposition = change.disposition,
+                        endpoint = endpoint,
+                        roles = linkedSetOf(change.role),
+                        removalReasons = listOf(change.removalReason),
+                    )
+            } else {
+                val existing = grouped[existingIndex]
+                grouped[existingIndex] =
+                    existing.copy(
+                        roles = existing.roles + change.role,
+                        removalReasons = (existing.removalReasons + change.removalReason).distinct(),
+                    )
+            }
+        }
+    }
+    return grouped
+}

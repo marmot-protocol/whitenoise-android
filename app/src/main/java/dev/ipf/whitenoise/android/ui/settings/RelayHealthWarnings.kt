@@ -4,7 +4,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -12,7 +11,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,7 +26,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
-import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** A warning's title and its detail, which names the relays it is about when the kind has any. */
@@ -167,27 +164,9 @@ internal fun LazyListScope.relayHealthSection(
     listsLoaded: Boolean,
 ) {
     val delivery = view.health.activeWarnings.filterNot { it.isAccountWide }
-    val repairEnabled = !busy && listsLoaded
-    val hasCritical = delivery.any { it.severity == RelayWarningSeverityFfi.CRITICAL }
-    val inlineRepair = !hasCritical && delivery.size > 1 && view.repair == RelayRepairModeFfi.APPLICABLE
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
-    if (delivery.isNotEmpty()) {
-        item(key = "relay-warnings.delivery.group") {
-            RelayWarningCalloutsContent(
-                warnings = delivery,
-                view = view,
-                busy = busy,
-                groupKey = "relay-warnings.delivery",
-                inlineRepair =
-                    if (inlineRepair) {
-                        { RelayRepairActionContent(view, enabled = repairEnabled, compact = true) }
-                    } else {
-                        null
-                    },
-            )
-        }
-        if (!inlineRepair) relayRepairAction(view, enabled = repairEnabled)
-    }
+    relayWarningCallouts(delivery, view, busy, groupKey = "relay-warnings.delivery")
+    if (delivery.isNotEmpty()) relayRepairAction(view, enabled = !busy && listsLoaded)
     item(key = RELAY_HEALTH_ACTIONS_TAG) {
         SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
             relayHealthCheckRow(view, busy)
@@ -221,38 +200,22 @@ internal fun LazyListScope.relayRepairAction(
 private fun RelayRepairActionContent(
     view: RelayHealthView,
     enabled: Boolean,
-    compact: Boolean = false,
 ) {
     when (view.repair) {
         RelayRepairModeFfi.APPLICABLE ->
-            if (compact) {
-                TextButton(
-                    onClick = view.onFixSetup,
-                    contentPadding = PaddingValues(horizontal = Dimens.spaceSm, vertical = Dimens.spaceXs),
-                    modifier =
-                        Modifier
-                            .testTag(RELAY_REPAIR_TAG)
-                            .explainOnLongPress(
-                                R.string.relay_repair_action,
-                                R.string.explanation_relays_health_repair,
-                            ),
-                    enabled = enabled,
-                ) { Text(stringResource(R.string.relay_repair_action)) }
-            } else {
-                WhiteNoiseButton(
-                    onClick = view.onFixSetup,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                            .testTag(RELAY_REPAIR_TAG)
-                            .explainOnLongPress(
-                                R.string.relay_repair_action,
-                                R.string.explanation_relays_health_repair,
-                            ),
-                    enabled = enabled,
-                ) { Text(stringResource(R.string.relay_repair_action)) }
-            }
+            WhiteNoiseButton(
+                onClick = view.onFixSetup,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                        .testTag(RELAY_REPAIR_TAG)
+                        .explainOnLongPress(
+                            R.string.relay_repair_action,
+                            R.string.explanation_relays_health_repair,
+                        ),
+                enabled = enabled,
+            ) { Text(stringResource(R.string.relay_repair_action)) }
         RelayRepairModeFfi.MANUAL_REVIEW ->
             SettingsExplainer(
                 stringResource(R.string.relay_repair_manual),
