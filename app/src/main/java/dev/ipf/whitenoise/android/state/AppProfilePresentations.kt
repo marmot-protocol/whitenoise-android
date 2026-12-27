@@ -247,7 +247,7 @@ internal class AppProfilePresentations(
         ensureProfileMaterialized(id, includeMissingIdentity = true)
         // Captured before the job is queued: an account switch or sign-out before it starts makes it stale, and its
         // lookup must not reach the next account's relays.
-        val owner = refreshOwner()
+        val owner = refreshOwner(profileCacheLifetime.capture())
         if (!profileRefreshGate.tryStart(id, System.currentTimeMillis(), owner)) return
         profileScope.launch {
             profileRefreshFanoutGate.withPermit { refreshProfile(id, owner) }
@@ -294,7 +294,7 @@ internal class AppProfilePresentations(
     /** Asks [owner]'s relays, and only while it is current. Publishes only inside its account-cache lifetime. */
     suspend fun refreshProfile(
         accountIdHex: String,
-        owner: ProfileRefreshOwner = refreshOwner(),
+        owner: ProfileRefreshOwner = refreshOwner(profileCacheLifetime.capture()),
     ) {
         val epoch = owner.epoch
         var asked = true
