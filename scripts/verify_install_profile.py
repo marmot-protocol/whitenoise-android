@@ -81,6 +81,7 @@ def verify(apk_path):
 
 
 def main():
+    """Checks the APK named on the command line and reports the result."""
     if len(sys.argv) != 2:
         sys.exit("usage: python3 scripts/verify_install_profile.py <apk-path>")
     try:

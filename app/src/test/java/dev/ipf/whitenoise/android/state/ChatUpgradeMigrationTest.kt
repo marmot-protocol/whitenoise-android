@@ -429,6 +429,7 @@ class ChatUpgradeMigrationTest {
 
         @Volatile var available = true
 
+        /** Fails like a Keystore that is not ready until [available] is set. */
         override fun secretKey(): javax.crypto.SecretKey {
             if (!available) throw java.security.ProviderException("unavailable")
             return key

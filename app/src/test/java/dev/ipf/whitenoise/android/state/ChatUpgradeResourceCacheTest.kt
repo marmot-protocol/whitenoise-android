@@ -50,12 +50,15 @@ class ChatUpgradeResourceCacheTest {
     private class CountingKeyProvider : SecureStoreKeyProvider {
         var uses = 0
 
+        /** Counts the use, then hands out the test key. */
         override fun secretKey(): SecretKey = KEY.also { uses++ }
     }
 
+    /** Opens pins with the same test key as the upgrade file. */
     @Before
     fun setUp() = setPinnedConversationTestKey(KEY)
 
+    /** Puts back the keys other tests expect. */
     @After
     fun tearDown() {
         setPinnedConversationTestKey(null)
@@ -181,6 +184,7 @@ class ChatUpgradeResourceCacheTest {
         }
     }
 
+    /** Counts key uses from here on, as after an app restart. */
     private fun newProcess() = CountingKeyProvider().also(ChatUpgradeResources::installKeyProvider)
 
     /** Reads the stored file with nothing cached. */
@@ -189,6 +193,7 @@ class ChatUpgradeResourceCacheTest {
         return ChatUpgradeResources(context)
     }
 
+    /** App state of a fresh start with no account loaded yet. */
     private fun coldAppState() =
         WhiteNoiseAppState(
             context = ProcessContext(context),
