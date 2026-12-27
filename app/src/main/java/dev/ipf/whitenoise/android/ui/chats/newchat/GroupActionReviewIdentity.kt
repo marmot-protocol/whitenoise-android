@@ -30,11 +30,14 @@ import dev.ipf.whitenoise.android.core.OfficialAccounts
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.accountDisplayNameCachedOrNull
 import dev.ipf.whitenoise.android.state.isHexAccountId
+import dev.ipf.whitenoise.android.state.isSignedInSigningAccount
 import dev.ipf.whitenoise.android.state.presentationNpubFromReference
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.OfficialVerifiedBadge
+import dev.ipf.whitenoise.android.ui.common.abbreviatesPublicKey
 import dev.ipf.whitenoise.android.ui.common.rememberClipboardCopier
 import dev.ipf.whitenoise.android.ui.emojiPlainText
 import dev.ipf.whitenoise.android.ui.theme.Dimens
@@ -129,30 +132,67 @@ internal fun GroupReviewPersonText(
     }
 }
 
-/** Compact captured actor; the full canonical npub remains accessible and copyable. */
+/**
+ * Compact captured actor; the full canonical npub remains accessible and copyable. When [preferDisplayName] is true,
+ * displays a plain "Account" label with the account's resolved profile name, appending its shortened key whenever
+ * another signed-in account shares the same displayed name or has an unresolved cached profile name.
+ */
 @Composable
 internal fun GroupActingAccountIdentity(
     appState: WhiteNoiseAppState,
     accountRef: String? = appState.activeAccountRef,
     modifier: Modifier = Modifier.fillMaxWidth(),
     showRole: Boolean = false,
+    preferDisplayName: Boolean = false,
 ) {
     val account = appState.accounts.firstOrNull { it.label == accountRef } ?: return
     val identifier = appState.npubForDisplay(account.accountIdHex)
     val alignment = if (showRole) Alignment.CenterStart else Alignment.CenterEnd
     Box(modifier.testTag("group.action.acting_account"), contentAlignment = alignment) {
-        if (identifier.isNotBlank()) {
-            GroupReviewNpub(
-                identifier,
-                stringResource(R.string.group_action_acting_account),
-                compact = true,
-                showRole = showRole,
-            )
-        } else {
-            Text(
-                stringResource(R.string.group_action_account_label, account.label),
-                style = MaterialTheme.typography.bodySmall,
-            )
+        val roleRes =
+            if (preferDisplayName) R.string.group_action_account_role else R.string.group_action_acting_account
+        val role = stringResource(roleRes)
+        val revision = appState.profileRevisionForCompose
+        val resolvedName: (String, String) -> String? = { idHex, npub ->
+            appState.profiles
+                .accountDisplayNameCachedOrNull(idHex)
+                .orEmpty()
+                .trim()
+                .takeUnless { it.isEmpty() || abbreviatesPublicKey(it, npub) }
+        }
+        val displayName =
+            remember(appState, account.accountIdHex, revision, preferDisplayName) {
+                if (preferDisplayName) resolvedName(account.accountIdHex, identifier) else null
+            }
+        val hasIdentifier = identifier.isNotBlank()
+        val otherAccounts = appState.accounts.filter { it.isSignedInSigningAccount() } - account
+        val ambiguous =
+            displayName != null &&
+                hasIdentifier &&
+                otherAccounts.any { other ->
+                    val otherName = resolvedName(other.accountIdHex, appState.npubForDisplay(other.accountIdHex))
+                    otherName == null || otherName.equals(displayName, ignoreCase = true)
+                }
+        val bodySmall = MaterialTheme.typography.bodySmall
+        when {
+            displayName != null -> {
+                val content: @Composable () -> Unit = {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(role, style = bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        EmojiLabel(displayName, style = bodySmall)
+                        if (ambiguous) {
+                            GroupReviewKeyText(identifier, compact = true, textDirection = TextDirection.Ltr)
+                        }
+                    }
+                }
+                if (hasIdentifier) {
+                    GroupReviewCopyRow(identifier, emojiPlainText("$role, $displayName, $identifier")) { content() }
+                } else {
+                    content()
+                }
+            }
+            hasIdentifier -> GroupReviewNpub(identifier, role, compact = true, showRole = showRole)
+            else -> Text(stringResource(R.string.group_action_account_label, account.label), style = bodySmall)
         }
     }
 }

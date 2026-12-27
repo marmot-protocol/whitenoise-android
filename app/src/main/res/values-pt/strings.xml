@@ -175,8 +175,8 @@
     <string name="leave_and_delete_message">Sair do grupo e excluir seu histórico deste dispositivo?</string>
     <string name="toast_left_chat_delete_failed">Você saiu do grupo. A exclusão local falhou.</string>
     <string name="group_reset_action">Redefinir e aguardar um novo convite</string>
-    <string name="group_reset_dialog_title">Redefinir este grupo?</string>
-    <string name="group_reset_dialog_message">Apaga o histórico e o estado de criptografia deste grupo neste dispositivo. Nada é enviado. Para voltar ao grupo, você precisa de um novo convite criado por um administrador após a redefinição.</string>
+    <string name="group_reset_dialog_title">Redefinir grupo</string>
+    <string name="group_reset_dialog_message">Apaga as mensagens deste grupo neste dispositivo. Nada é enviado. Para entrar novamente, você precisará de um novo convite criado por um administrador após a redefinição.</string>
     <string name="group_reset_confirm">Redefinir</string>
     <string name="toast_group_reset_done">Grupo redefinido. Ele reaparecerá quando chegar um novo convite.</string>
     <string name="toast_group_reset_already_waiting">Este grupo já está aguardando um novo convite.</string>
@@ -368,6 +368,8 @@
     <string name="large_group_invite_warning_message">Em grupos com 1000 membros ou mais, os convites adicionais podem não ser entregues de forma fiável.</string>
     <string name="large_group_invite_confirm_message">Em grupos com 1000 membros ou mais, os convites adicionais podem não ser entregues de forma fiável. Ainda pode continuar.</string>
     <string name="invite_pending">Convite pendente: %1$s</string>
+    <string name="invite_pending_plain">Convite pendente</string>
+    <string name="group_management_pending_invitations">Convites pendentes</string>
     <string name="member_removal_pending">Remoção pendente: %1$s</string>
     <string name="latest_group_error">Último erro do grupo: %1$s</string>
     <string name="actions">Ações</string>
@@ -698,7 +700,7 @@
     <string name="preview">Visualização</string>
     <string name="no_active_account_period">Nenhuma conta ativa.</string>
     <string name="about">Sobre</string>
-    <string name="nip_05">Endereço NIP-05</string>
+    <string name="nip_05">Endereço Nostr</string>
     <string name="nsec_or_npub">Digite sua chave privada</string>
     <string name="white_noise_logo">Logotipo do White Noise</string>
     <string name="identity_entry_error_invalid_key">Isso não parece uma chave nsec ou npub válida.</string>
@@ -2761,6 +2763,7 @@
     <string name="starting_as">Iniciar como</string>
     <string name="starting_as_account">Iniciar como %1$s</string>
     <string name="group_action_acting_account">Conta em uso</string>
+    <string name="group_action_account_role">Conta</string>
     <string name="group_action_local_nickname">Apelido local: %1$s</string>
     <string name="group_action_public_key_hex">Chave pública (hexadecimal)</string>
     <string name="group_action_account_label">Rótulo local da conta: %1$s</string>
@@ -3054,7 +3057,7 @@
     <string name="group_management_title">Gerenciamento do grupo</string>
     <string name="group_policy_section">Política do grupo</string>
     <string name="group_policy_admin_only_hint">Somente administradores podem alterar a política do grupo.</string>
-    <string name="group_reset_device_only_subtitle">Limpa o histórico e o estado de criptografia somente neste dispositivo</string>
+    <string name="group_reset_device_only_subtitle">Apaga as mensagens deste grupo somente neste dispositivo</string>
     <string name="chat_abandon_device_only_subtitle">Remove esta conversa somente neste dispositivo; nada é enviado</string>
     <string name="profile_mute_in_group_subtitle">Ocultar notificações desta pessoa neste grupo</string>
     <string name="profile_muted_in_group_subtitle">As notificações desta pessoa estão ocultas neste grupo</string>

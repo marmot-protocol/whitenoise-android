@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -123,6 +124,37 @@ object WhiteNoiseButtonDefaults {
         } else {
             ButtonDefaults.buttonColors()
         }
+
+    /** Destructive button colours: AMOLED keeps the black surface with error text behind an error outline. */
+    @Composable
+    internal fun destructiveColors(): ButtonColors {
+        val scheme = MaterialTheme.colorScheme
+        return if (isAmoledSurfaceTheme()) {
+            ButtonDefaults.outlinedButtonColors(
+                containerColor = scheme.surface,
+                contentColor = scheme.error,
+                disabledContainerColor = scheme.surface,
+                disabledContentColor = scheme.error.copy(alpha = DISABLED_CONTENT_ALPHA),
+            )
+        } else {
+            ButtonDefaults.buttonColors(
+                containerColor = scheme.error,
+                contentColor = scheme.onError,
+            )
+        }
+    }
+
+    /** One-pixel error outline for destructive buttons on AMOLED; null elsewhere so the error fill stands alone. */
+    @Composable
+    internal fun destructiveBorder(enabled: Boolean = true): BorderStroke? =
+        if (isAmoledSurfaceTheme()) {
+            BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.error.copy(alpha = if (enabled) 1f else DISABLED_CONTENT_ALPHA),
+            )
+        } else {
+            null
+        }
 }
 
 /** Secondary task button with the same 56 dp metrics and the same optional in-progress state. */
@@ -172,14 +204,20 @@ fun WhiteNoiseFilledTonalButton(
     )
 }
 
-/** A primary action with Material's compact metrics and the shared AMOLED outline. */
+/** A primary or destructive action with Material's compact metrics and the shared AMOLED outline. */
 @Composable
 internal fun WhiteNoiseCompactButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    destructive: Boolean = false,
     shape: Shape = ButtonDefaults.shape,
-    colors: ButtonColors = WhiteNoiseButtonDefaults.colors(loading = false),
+    colors: ButtonColors =
+        if (destructive) {
+            WhiteNoiseButtonDefaults.destructiveColors()
+        } else {
+            WhiteNoiseButtonDefaults.colors(loading = false)
+        },
     content: @Composable RowScope.() -> Unit,
 ) {
     Button(
@@ -188,7 +226,7 @@ internal fun WhiteNoiseCompactButton(
         enabled = enabled,
         shape = shape,
         colors = colors,
-        border = amoledOutlineBorder(enabled),
+        border = if (destructive) WhiteNoiseButtonDefaults.destructiveBorder(enabled) else amoledOutlineBorder(enabled),
         content = content,
     )
 }
