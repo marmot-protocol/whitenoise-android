@@ -89,7 +89,7 @@ internal suspend fun ChatsController.leaveKeepHistoryFromChatList(
             ChatListDepartureAttempt(binding.account, groupIdHex, boundAccountIdHex(), binding.isCurrent, onStage)
         onStage(ChatDepartureStage.CHECKING)
         try {
-            executeBulkLeaveLocked(attempt, newAdmin)
+            whileLeaving(groupIdHex) { executeBulkLeaveLocked(attempt, newAdmin) }
         } catch (declined: GroupChangeDeclinedException) {
             throw declined
         } catch (cancelled: CancellationException) {

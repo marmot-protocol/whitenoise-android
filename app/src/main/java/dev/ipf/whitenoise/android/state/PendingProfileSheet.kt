@@ -45,13 +45,13 @@ internal class PendingProfileSheet {
         private set
 
     /**
-     * The unanswered invitation this profile was opened from (#6279). It lives with the presentation, so a recreated
-     * screen still holds that person's pictures; null for every other entry point.
+     * The chat this profile was opened from (#6279). It lives with the presentation, so a recreated screen still
+     * holds that person's pictures while the user is not in the chat; null for every other entry point.
      */
     var pendingProfileInvite by mutableStateOf<ProfileInviteContext?>(null)
         private set
 
-    /** The invitation whose surface is opening a profile right now, taken over by a presentation made meanwhile. */
+    /** The chat whose surface is opening a profile right now, taken over by a presentation made meanwhile. */
     var openingInvite: ProfileInviteContext? = null
         private set
 

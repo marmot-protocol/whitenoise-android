@@ -242,6 +242,16 @@ internal fun ChatsController.foldChatRow(
     scheduleRecompute()
 }
 
+/** Drops every row with what MDK selected for it, before the list shows another account or closes. */
+internal fun ChatsController.resetChatRows() {
+    selectedAvatarAssetsByGroup = emptyMap()
+    replaceChatRows(emptyList())
+    chatRowsByGroup.clear()
+    selectedPresentationsByGroup = emptyMap()
+    selectedPreviewsByGroup = emptyMap()
+    selectedActionsByGroup = emptyMap()
+}
+
 /** Replaces one snapshot row and returns the metadata row safe to publish. */
 internal fun ChatsController.replaceChatRow(
     key: String,
@@ -290,27 +300,24 @@ internal fun ChatsController.replaceChatRows(
                 ?: 0uL
         }
     val wasMaterialized = previousRowsByGroup.isNotEmpty()
-    chatRowsByGroup.clear()
     activitySequenceByGroup.clear()
-    rows.forEach { row ->
-        val key = chatRowKey(row.groupIdHex)
-        val previous = previousRowsByGroup[key]
-        val effectivePublicationRow =
-            replaceChatRow(
-                key = key,
-                row = row.reusingMarkdownOf(previous),
-                previous = previous,
-                previousSequence = previousSequences[key],
-                wasMaterialized = wasMaterialized,
-                optimisticState = optimisticChatListPreviewByGroup[key],
-            )
-        appState.attachedChatList.noteIncomingManualUnread(
-            accountRef = accountRef,
-            previous = previous,
-            accepted = effectivePublicationRow,
-        )
-        appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
-        settleInvitationFromMdk(effectivePublicationRow)
+    chatRowsByGroup.replace {
+        rows.forEach { row ->
+            val key = chatRowKey(row.groupIdHex)
+            val previous = previousRowsByGroup[key]
+            val effectivePublicationRow =
+                replaceChatRow(
+                    key = key,
+                    row = row.reusingMarkdownOf(previous),
+                    previous = previous,
+                    previousSequence = previousSequences[key],
+                    wasMaterialized = wasMaterialized,
+                    optimisticState = optimisticChatListPreviewByGroup[key],
+                )
+            appState.attachedChatList.noteIncomingManualUnread(accountRef, previous, effectivePublicationRow)
+            appState.publishConversationChatListRow(accountRef, effectivePublicationRow)
+            settleInvitationFromMdk(effectivePublicationRow)
+        }
     }
     invitationReads.forEach { (key, read) -> if (key !in chatRowsByGroup) read.superseded = true }
     optimisticChatListPreviewByGroup.keys.retainAll(chatRowsByGroup.keys)

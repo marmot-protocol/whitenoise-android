@@ -35,13 +35,13 @@ import dev.ipf.whitenoise.android.state.GroupInviteDeliveries
 import dev.ipf.whitenoise.android.state.InviteDeliveryNote
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoredDisplayNameOrNull
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.cachedUnnamedTitle
 import dev.ipf.whitenoise.android.state.canCancelPendingInvite
 import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.inviteDeliveryNote
 import dev.ipf.whitenoise.android.state.pendingInviteLabel
 import dev.ipf.whitenoise.android.state.queuedInviteesWithoutRow
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.toRecord
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseDropdownMenu
@@ -195,7 +195,7 @@ internal fun GroupPendingInviteRow(
 ) {
     val ref = invite.memberRef
     val avatarUrl = appState.contactAvatarSource(ref)
-    val allowRemoteAvatar = !controller.automaticMediaBlockedFor(ref)
+    val allowRemoteAvatar = !controller.remotePictureBlockedFor(ref)
     if (invite.queued) {
         val status = invitationStatusLine(InviteDeliveryNote.Queued)
         PendingGroupInviteRow(appState.displayName(ref), null, ref, avatarUrl, null, status, allowRemoteAvatar)

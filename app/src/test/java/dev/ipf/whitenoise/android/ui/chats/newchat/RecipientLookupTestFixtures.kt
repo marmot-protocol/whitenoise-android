@@ -11,7 +11,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 /** Records every search a recipient screen makes. The directory and address stay pending until a test answers. */
 internal class RecordingRecipientSearchSource(
-    private val device: (String) -> List<UserDirectorySearchResultFfi> = { emptyList() },
+    private val device: suspend (String) -> List<UserDirectorySearchResultFfi> = { emptyList() },
 ) : RecipientSearchSource {
     val deviceQueries = CopyOnWriteArrayList<String>()
     val directoryQueries = CopyOnWriteArrayList<String>()

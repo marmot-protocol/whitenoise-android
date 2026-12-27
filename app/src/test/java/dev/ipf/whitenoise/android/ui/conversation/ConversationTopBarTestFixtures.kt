@@ -54,6 +54,7 @@ internal fun TopBarUnderTest(
     compactHeight: Boolean = false,
     frozen: Boolean = false,
     selectionMode: Boolean = false,
+    openedAsDmHint: Boolean = false,
     onOpenDetails: () -> Unit = {},
     actions: @Composable RowScope.(capacity: Int) -> Unit = {},
 ) {
@@ -71,7 +72,7 @@ internal fun TopBarUnderTest(
         appState = appState,
         controller = controller,
         groupTitleCopy = GroupTitleCopy.Default,
-        openedAsDmHint = false,
+        openedAsDmHint = openedAsDmHint,
         freezeRoutePresentation = frozen,
         openDetailsDescription = openDetailsDescription,
         onOpenDetails = onOpenDetails,

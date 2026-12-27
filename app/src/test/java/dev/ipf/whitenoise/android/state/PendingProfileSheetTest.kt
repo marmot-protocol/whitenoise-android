@@ -20,7 +20,7 @@ class PendingProfileSheetTest {
     private val contour =
         SettingsContour(origin, RoundRect(Rect(0f, 0f, 100f, 200f), 12f, 12f), origin, Color.Red, 2f)
     private val metadata = UserProfileMetadataFfi("Alice", "Alice", null, null, null, null, null)
-    private val invite = ProfileInviteContext("active", "aa".repeat(32))
+    private val invite = ProfileInviteContext("active", "aa".repeat(32), withheldAtOpening = true)
     private val groupContext = ProfileGroupContext("active", "aa".repeat(32), "bb".repeat(32))
 
     /** A link opened after a row-launched sheet starts a new generation without the row's geometry or flags. */
