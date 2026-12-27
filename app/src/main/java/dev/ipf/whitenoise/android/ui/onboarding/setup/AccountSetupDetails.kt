@@ -31,7 +31,6 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingFindingFfi
-import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
@@ -56,7 +55,7 @@ internal fun setupDecisionHeadingTitleRes(state: AccountSetupState): Int? {
     return setupPendingHeadingTitle(state, step, proposal) ?: when {
         state.focusesRelayTimeout() -> R.string.setup_relay_timeout_title
         isOptionalProfile -> R.string.setup_profile_optional_title
-        step.findings.any { it.issue == OnboardingIssueFfi.RETIRED_RELAY } -> R.string.setup_relay_retired_title
+        step.hasSingleRetiredEndpointOnly() -> R.string.setup_relay_retired_title
         step.step == OnboardingStepFfi.SINGLE_DEVICE -> R.string.setup_chats_on_this_device
         else -> setupStepTitle(step.step)
     }

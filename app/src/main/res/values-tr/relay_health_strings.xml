@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Gelen kutusu rölelerinin hiçbiri çalışmıyor: her biri bu cihazda reddediliyor ya da denetimde gelen kutunu reddetti.</string>
     <string name="relay_health_not_allowed_title">Bazı gelen kutusu röleleri kullanılamıyor</string>
     <string name="relay_health_not_allowed_detail">Bu cihaz %1$s kullanmıyor, bu yüzden yalnızca oraya gönderilen davetler ulaşmaz.</string>
-    <string name="relay_health_failing_title">Gelen kutusu röleleri davetleri reddetti</string>
-    <string name="relay_health_failing_detail">%1$s son kontrolde davetleri reddetti.</string>
+    <string name="relay_health_failing_title">Gelen kutusu röleleri kontrolü reddetti</string>
+    <string name="relay_health_failing_detail">Son gelen kutusu kontrolü reddedildi: %1$s.</string>
     <string name="relay_health_single_title">Tek bir gelen kutusu rölesi</string>
     <string name="relay_health_single_detail">Davetler sana yalnızca %1$s üzerinden ulaşıyor. Tek bir kesinti onları durdurmasın diye başka bir gelen kutusu rölesi ekle.</string>
     <string name="explanation_relays_health_repair">White Noise’un listelerinde hangi röleleri ekleyeceğini, kaldıracağını ve tutacağını nedenleriyle gösterir. Sen onaylayana kadar hiçbir şey yayımlanmaz.</string>

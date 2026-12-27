@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
@@ -72,10 +73,13 @@ class RelaysGuidanceContentTest {
         composeRule.runOnIdle { assertEquals(listOf(TOO_MANY), dismissed) }
     }
 
-    /** Replacing a warning between touch-down and touch-up on Dismiss does not dismiss the replacement warning. */
+    /**
+     * Replacing a warning of the same kind and severity with a different affected relay mid-press does not dismiss
+     * either warning on touch-up, while a fresh click dismisses the replacement.
+     */
     @Test fun replacingWarningMidDismissPressDoesNotDismissReplacement() {
         val original = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
-        val replacement = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(INBOX))
+        val replacement = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(POSTING))
         val activeWarnings = mutableStateOf(listOf(original))
         val rows = listOf(healthRow(url = INBOX), healthRow(url = POSTING, roles = listOf(RelayRoleFfi.WRITE)))
         val state = RelaysUiState(lists = relayLists(nip65 = listOf(POSTING), inbox = listOf(INBOX)))
@@ -100,6 +104,57 @@ class RelaysGuidanceContentTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("${replacement.tag}.dismiss").assertIsDisplayed().performTouchInput { up() }
         composeRule.runOnIdle { assertTrue("Expected replacement warning to stay active", dismissed.isEmpty()) }
+        composeRule.onNodeWithTag("${replacement.tag}.dismiss").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(replacement), dismissed) }
+    }
+
+    /** Clearing delivery warnings above a scrolled Check inbox relays row keeps the check row visible in view. */
+    @Test fun clearingWarningAboveScrolledCheckRowKeepsCheckRowInView() {
+        val first = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
+        val second = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(INBOX))
+        val activeWarnings = mutableStateOf(listOf(first, second))
+        val extraRelays = (1..12).map { "wss://relay-$it.example" }
+        val rows = listOf(healthRow(url = INBOX)) + extraRelays.map { healthRow(url = it) }
+        val state = RelaysUiState(lists = relayLists(nip65 = extraRelays, inbox = listOf(INBOX)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Box(Modifier.size(360.dp, 420.dp)) {
+                val view =
+                    RelayHealthView(
+                        health(rows = rows, warnings = activeWarnings.value),
+                        repair = RelayRepairModeFfi.APPLICABLE.takeIf { activeWarnings.value.isNotEmpty() },
+                    )
+                RelaysContent(
+                    state = state,
+                    onBack = {},
+                    onOpenRelay = {},
+                    onAdd = {},
+                    onRefresh = {},
+                    onRestore = {},
+                    health = view,
+                )
+            }
+        }
+        val initialTop =
+            composeRule
+                .onNodeWithTag(RELAY_HEALTH_CHECK_TAG)
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+                .top
+        composeRule.onNodeWithTag("settings.list").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -(initialTop.value - 40f)), delayMillis = 200L)
+            up()
+        }
+        composeRule.waitForIdle()
+        val checkBefore = composeRule.onNodeWithTag(RELAY_HEALTH_CHECK_TAG).assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected check row scrolled past warnings (was $initialTop, now ${checkBefore.top})",
+            checkBefore.top < initialTop - 150.dp,
+        )
+        composeRule.runOnIdle { activeWarnings.value = emptyList() }
+        composeRule.waitForIdle()
+        val checkAfter = composeRule.onNodeWithTag(RELAY_HEALTH_CHECK_TAG).assertIsDisplayed().getBoundsInRoot()
+        assertEquals(checkBefore.top, checkAfter.top)
     }
 
     /** Expanding a warning group and dismissing its first warning keeps the remaining warnings expanded. */

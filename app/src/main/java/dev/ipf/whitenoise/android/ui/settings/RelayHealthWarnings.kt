@@ -4,8 +4,6 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -173,27 +171,27 @@ internal fun LazyListScope.relayHealthSection(
     val hasCritical = delivery.any { it.severity == RelayWarningSeverityFfi.CRITICAL }
     val inlineRepair = !hasCritical && delivery.size > 1 && view.repair == RelayRepairModeFfi.APPLICABLE
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
+    if (delivery.isNotEmpty()) {
+        item(key = "relay-warnings.delivery.group") {
+            RelayWarningCalloutsContent(
+                warnings = delivery,
+                view = view,
+                busy = busy,
+                groupKey = "relay-warnings.delivery",
+                inlineRepair =
+                    if (inlineRepair) {
+                        { RelayRepairActionContent(view, enabled = repairEnabled, compact = true) }
+                    } else {
+                        null
+                    },
+            )
+        }
+        if (!inlineRepair) relayRepairAction(view, enabled = repairEnabled)
+    }
     item(key = RELAY_HEALTH_ACTIONS_TAG) {
-        Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
-            if (delivery.isNotEmpty()) {
-                RelayWarningCalloutsContent(
-                    warnings = delivery,
-                    view = view,
-                    busy = busy,
-                    groupKey = "relay-warnings.delivery",
-                    inlineRepair =
-                        if (inlineRepair) {
-                            { RelayRepairActionContent(view, enabled = repairEnabled, compact = true) }
-                        } else {
-                            null
-                        },
-                )
-                if (!inlineRepair) RelayRepairActionContent(view, enabled = repairEnabled)
-            }
-            SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
-                relayHealthCheckRow(view, busy)
-                restoreDismissedWarningsRow(view, busy)
-            }
+        SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
+            relayHealthCheckRow(view, busy)
+            restoreDismissedWarningsRow(view, busy)
         }
     }
 }

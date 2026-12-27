@@ -285,6 +285,100 @@ class AccountSetupFindingContentTest {
         return snapshot
     }
 
+    /**
+     * Approval review and unchanged Details rows fall back to exact raw addresses when a bare address and its `wss://`
+     * counterpart would otherwise collapse to the same display name.
+     */
+    @Test fun approvalReviewShowsRawAddressesWhenRelayNamesCollide() {
+        val bare = "relay.example"
+        val secure = "wss://relay.example"
+        val base = relayPreviewSnapshot()
+        val repair =
+            base.proposal!!.relayRepair!!.copy(
+                mode = OnboardingRelayRepairModeFfi.REMOVAL_ONLY,
+                changes =
+                    listOf(
+                        OnboardingRelayTagChangeFfi(
+                            OnboardingRelayTagDispositionFfi.REMOVED,
+                            0uL,
+                            null,
+                            listOf("r", bare),
+                            bare,
+                            OnboardingRelayTagRoleFfi.UNMARKED,
+                            OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                            OnboardingRelayRemovalReasonFfi.RETIRED,
+                        ),
+                        OnboardingRelayTagChangeFfi(
+                            OnboardingRelayTagDispositionFfi.RETAINED,
+                            1uL,
+                            0uL,
+                            listOf("r", secure),
+                            secure,
+                            OnboardingRelayTagRoleFfi.UNMARKED,
+                            OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                            OnboardingRelayRemovalReasonFfi.NONE,
+                        ),
+                    ),
+            )
+        val snapshot =
+            setupSnapshot(
+                OnboardingStepFfi.RELAYS,
+                listOf(OnboardingActionFfi.APPROVE_REPAIR, OnboardingActionFfi.EDIT_RELAYS),
+            ).copy(proposal = base.proposal!!.copy(relayRepair = repair))
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText(bare).assertExists()
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        composeRule.onNodeWithText(secure).performScrollTo().assertExists()
+    }
+
+    /** Older proposals without typed relay repair keep colliding bare and `wss://` addresses distinct. */
+    @Test fun olderProposalShowsRawAddressesWhenRelayNamesCollide() {
+        val bare = "relay.example"
+        val secure = "wss://relay.example"
+        val proposal =
+            relayPreviewSnapshot().proposal!!.copy(
+                step = OnboardingStepFfi.RELAYS,
+                profile = null,
+                readRelays = listOf(bare, secure),
+                writeRelays = listOf(secure),
+                previousEventId = null,
+                inconclusive = false,
+                relayRepair = null,
+            )
+        val snapshot =
+            setupSnapshot(
+                OnboardingStepFfi.RELAYS,
+                listOf(OnboardingActionFfi.APPROVE_REPAIR),
+            ).copy(proposal = proposal)
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("$bare\n$secure").assertExists()
+        composeRule.onNodeWithText(secure).assertExists()
+    }
+
+    /**
+     * Multiple retired relays alongside another finding use the stage heading and keep the retirement reason on each
+     * retired row.
+     */
+    @Test fun multipleRetiredRelaysKeepRetirementReasonBesideOtherFindings() {
+        val snapshot =
+            setupSnapshot(
+                OnboardingStepFfi.RELAYS,
+                listOf(OnboardingActionFfi.EDIT_RELAYS, OnboardingActionFfi.RETRY),
+            )
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
+            listOf(
+                setupFinding(OnboardingIssueFfi.RETIRED_RELAY, "wss://retired-a.example"),
+                setupFinding(OnboardingIssueFfi.RETIRED_RELAY, "wss://retired-b.example"),
+                setupFinding(OnboardingIssueFfi.RATE_LIMITED, "wss://busy.example"),
+            )
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("Profile relays").assertExists()
+        composeRule.onAllNodesWithText("This relay is retired.").fetchSemanticsNodes().let { nodes ->
+            org.junit.Assert.assertEquals(2, nodes.size)
+        }
+        composeRule.onNodeWithText("Too many requests. Try again shortly.").assertExists()
+    }
+
     /** Mounts the production screen without expanding details or submitting any native action. */
     private fun show(state: AccountSetupState) {
         composeRule.setUiOtherContent {

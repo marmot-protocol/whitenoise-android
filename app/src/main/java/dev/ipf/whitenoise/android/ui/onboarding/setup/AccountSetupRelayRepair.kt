@@ -50,12 +50,13 @@ internal fun SetupRelayRepairContent(
     repair: OnboardingRelayRepairFfi,
     findings: List<OnboardingFindingFfi> = emptyList(),
 ) {
+    val displayLabels = setupRelayDisplayLabels(repair.changes.mapNotNull { it.endpoint })
     if (repair.mode == OnboardingRelayRepairModeFfi.MANUAL_REVIEW) {
         Text(stringResource(R.string.setup_repair_manual))
     }
     repair.changes
         .filter { it.disposition != OnboardingRelayTagDispositionFfi.RETAINED }
-        .forEach { SetupRelayChange(it, findings) }
+        .forEach { SetupRelayChange(it, findings, displayLabels) }
 }
 
 /** The shared Details region holds unchanged relay entries and the collapsed Technical details section. */
@@ -65,10 +66,11 @@ internal fun SetupRelayRepairDetails(
     findings: List<OnboardingFindingFfi> = emptyList(),
     technicalFindings: List<Pair<OnboardingStepFfi?, OnboardingFindingFfi>> = findings.map { null to it },
 ) {
+    val displayLabels = setupRelayDisplayLabels(repair.changes.mapNotNull { it.endpoint })
     val retained = repair.changes.filter { it.disposition == OnboardingRelayTagDispositionFfi.RETAINED }
     if (retained.isNotEmpty()) {
         Text(stringResource(R.string.setup_unchanged_relays), style = MaterialTheme.typography.titleMedium)
-        retained.forEach { SetupRelayChange(it, findings) }
+        retained.forEach { SetupRelayChange(it, findings, displayLabels) }
     }
     SetupTechnicalDetailsSection(repair, technicalFindings)
 }
@@ -210,32 +212,17 @@ private fun SetupRelayRepairTechnicalData(repair: OnboardingRelayRepairFfi) {
 private fun SetupRelayChange(
     change: OnboardingRelayTagChangeFfi,
     findings: List<OnboardingFindingFfi>,
+    displayLabels: Map<String, String>,
 ) {
-    val heading =
-        when (change.disposition) {
-            OnboardingRelayTagDispositionFfi.REMOVED ->
-                if (change.endpoint == null) R.string.setup_detail_to_remove else R.string.setup_relay_to_remove
-            OnboardingRelayTagDispositionFfi.ADDED ->
-                if (change.endpoint == null) R.string.setup_detail_to_add else R.string.setup_relay_to_add
-            OnboardingRelayTagDispositionFfi.RETAINED -> R.string.setup_relay_unchanged
-        }
+    val (iconRes, headingRes) = relayChangeHeader(change)
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
-            Icon(
-                painterResource(
-                    when (change.disposition) {
-                        OnboardingRelayTagDispositionFfi.RETAINED -> R.drawable.ic_check
-                        OnboardingRelayTagDispositionFfi.REMOVED -> R.drawable.ic_delete
-                        OnboardingRelayTagDispositionFfi.ADDED -> R.drawable.ic_add
-                    },
-                ),
-                null,
-                Modifier.size(20.dp),
-            )
-            Text(stringResource(heading), style = MaterialTheme.typography.titleSmall)
+            Icon(painterResource(iconRes), null, Modifier.size(20.dp))
+            Text(stringResource(headingRes), style = MaterialTheme.typography.titleSmall)
         }
         Text(
-            change.endpoint?.let(::setupRelayDisplayName) ?: stringResource(R.string.setup_relay_other_entry),
+            change.endpoint?.let { displayLabels[it] ?: setupRelayDisplayName(it) }
+                ?: stringResource(R.string.setup_relay_other_entry),
             style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
         )
         Text(
@@ -253,6 +240,18 @@ private fun SetupRelayChange(
             ?.let { Text(stringResource(setupFindingTitle(it)), style = MaterialTheme.typography.bodySmall) }
     }
 }
+
+/** Icon and heading resources for a relay change row, distinguishing relay URLs from opaque entries. */
+private fun relayChangeHeader(change: OnboardingRelayTagChangeFfi): Pair<Int, Int> =
+    when (change.disposition) {
+        OnboardingRelayTagDispositionFfi.REMOVED ->
+            R.drawable.ic_delete to
+                if (change.endpoint == null) R.string.setup_detail_to_remove else R.string.setup_relay_to_remove
+        OnboardingRelayTagDispositionFfi.ADDED ->
+            R.drawable.ic_add to
+                if (change.endpoint == null) R.string.setup_detail_to_add else R.string.setup_relay_to_add
+        OnboardingRelayTagDispositionFfi.RETAINED -> R.drawable.ic_check to R.string.setup_relay_unchanged
+    }
 
 /** Why MDK removes this entry, when no finding beside it already says so. */
 private fun removalReasonIssue(change: OnboardingRelayTagChangeFfi): OnboardingIssueFfi? =

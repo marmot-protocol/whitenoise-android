@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Yksikään saapuvien viestien releesi ei toimi: jokainen on estetty tällä laitteella tai kieltäytyi tarkistuksessa välittämästä kutsujasi.</string>
     <string name="relay_health_not_allowed_title">Osaa saapuvien viestien releistä ei voi käyttää</string>
     <string name="relay_health_not_allowed_detail">Tämä laite ei käytä relettä %1$s, joten vain sinne lähetetyt kutsut eivät tule perille.</string>
-    <string name="relay_health_failing_title">Saapuvien viestien releet hylkäsivät kutsut</string>
-    <string name="relay_health_failing_detail">%1$s hylkäsi kutsut viimeisimmässä tarkistuksessa.</string>
+    <string name="relay_health_failing_title">Saapuvien viestien releet hylkäsivät tarkistuksen</string>
+    <string name="relay_health_failing_detail">Viimeisin saapuvien viestien tarkistus hylättiin: %1$s.</string>
     <string name="relay_health_single_title">Vain yksi saapuvien viestien rele</string>
     <string name="relay_health_single_detail">Kutsut tavoittavat sinut vain releen %1$s kautta. Lisää toinen saapuvien viestien rele, jotta yksi katkos ei pysäytä niitä.</string>
     <string name="explanation_relays_health_repair">Näyttää, mitkä releet White Noise lisäisi, poistaisi ja säilyttäisi listoillasi ja miksi. Mitään ei julkaista ennen kuin vahvistat.</string>

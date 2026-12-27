@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Keines deiner Posteingangs-Relays funktioniert: Jedes wird auf diesem Gerät abgelehnt oder hat bei der Prüfung deinen Posteingang verweigert.</string>
     <string name="relay_health_not_allowed_title">Einige Posteingangs-Relays sind nicht nutzbar</string>
     <string name="relay_health_not_allowed_detail">Dieses Gerät verwendet %1$s nicht, daher kommen Einladungen, die nur dorthin gesendet werden, nicht an.</string>
-    <string name="relay_health_failing_title">Posteingangs-Relays lehnten Einladungen ab</string>
-    <string name="relay_health_failing_detail">%1$s lehnte bei der letzten Prüfung Einladungen ab.</string>
+    <string name="relay_health_failing_title">Posteingangs-Relays lehnten die Prüfung ab</string>
+    <string name="relay_health_failing_detail">Letzte Posteingangsprüfung von %1$s abgelehnt.</string>
     <string name="relay_health_single_title">Nur ein Posteingangs-Relay</string>
     <string name="relay_health_single_detail">Einladungen erreichen dich nur über %1$s. Füge ein weiteres Posteingangs-Relay hinzu, damit ein Ausfall sie nicht stoppt.</string>
     <string name="explanation_relays_health_repair">Zeigt, welche Relays White Noise in deinen Listen hinzufügen, entfernen und behalten würde, und warum. Nichts wird veröffentlicht, bevor du bestätigst.</string>

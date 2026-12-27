@@ -15,6 +15,7 @@ import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.marmotkit.OnboardingStepStateFfi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
@@ -65,6 +66,12 @@ internal fun AccountSetupState.directRemovalEndpoint(): String? {
     } else {
         null
     }
+}
+
+/** True when [OnboardingStepStateFfi.findings] names one unambiguous retired endpoint and no other issue. */
+internal fun OnboardingStepStateFfi.hasSingleRetiredEndpointOnly(): Boolean {
+    if (findings.isEmpty() || findings.any { it.issue != OnboardingIssueFfi.RETIRED_RELAY }) return false
+    return findings.mapNotNull { it.endpoint?.takeIf(String::isNotBlank) }.distinct().size == 1
 }
 
 /** Projects exact native endpoint strings; no endpoint classification or route selection happens here. */

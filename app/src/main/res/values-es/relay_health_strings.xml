@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Ninguno de tus relés de bandeja de entrada funciona: cada uno está rechazado en este dispositivo o rechazó tu bandeja al comprobarlo.</string>
     <string name="relay_health_not_allowed_title">Algunos relés de bandeja de entrada no se pueden usar</string>
     <string name="relay_health_not_allowed_detail">Este dispositivo no usa %1$s, así que las invitaciones enviadas solo allí no llegarán.</string>
-    <string name="relay_health_failing_title">Relés de bandeja de entrada rechazaron invitaciones</string>
-    <string name="relay_health_failing_detail">%1$s rechazó invitaciones en la última comprobación.</string>
+    <string name="relay_health_failing_title">Relés de bandeja de entrada rechazaron la comprobación</string>
+    <string name="relay_health_failing_detail">Última comprobación de bandeja de entrada rechazada por %1$s.</string>
     <string name="relay_health_single_title">Solo un relé de bandeja de entrada</string>
     <string name="relay_health_single_detail">Las invitaciones te llegan solo a través de %1$s. Añade otro relé de bandeja de entrada para que una caída no las detenga.</string>
     <string name="explanation_relays_health_repair">Muestra qué relés añadiría, quitaría y conservaría White Noise en tus listas, y por qué. No se publica nada hasta que confirmes.</string>

@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Nessuno dei tuoi relay della posta in arrivo funziona: ognuno è rifiutato su questo dispositivo o ha rifiutato la tua posta in arrivo durante la verifica.</string>
     <string name="relay_health_not_allowed_title">Alcuni relay della posta in arrivo non sono utilizzabili</string>
     <string name="relay_health_not_allowed_detail">Questo dispositivo non usa %1$s, quindi gli inviti inviati solo lì non arriveranno.</string>
-    <string name="relay_health_failing_title">I relay della posta in arrivo hanno rifiutato gli inviti</string>
-    <string name="relay_health_failing_detail">%1$s ha rifiutato gli inviti all’ultimo controllo.</string>
+    <string name="relay_health_failing_title">I relay della posta in arrivo hanno rifiutato il controllo</string>
+    <string name="relay_health_failing_detail">Ultimo controllo della posta in arrivo rifiutato da %1$s.</string>
     <string name="relay_health_single_title">Un solo relay della posta in arrivo</string>
     <string name="relay_health_single_detail">Gli inviti ti raggiungono solo tramite %1$s. Aggiungi un altro relay della posta in arrivo così che un guasto non li blocchi.</string>
     <string name="explanation_relays_health_repair">Mostra quali relay White Noise aggiungerebbe, rimuoverebbe e manterrebbe nei tuoi elenchi, e perché. Nulla viene pubblicato finché non confermi.</string>

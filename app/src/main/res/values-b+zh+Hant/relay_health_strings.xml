@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">你的收件匣中繼站都無法使用：每個都在此裝置上被拒絕，或在檢查時拒絕了你的收件匣。</string>
     <string name="relay_health_not_allowed_title">部分收件匣中繼站無法使用</string>
     <string name="relay_health_not_allowed_detail">此裝置不使用 %1$s，只寄到那裡的邀請將無法送達。</string>
-    <string name="relay_health_failing_title">收件匣中繼站拒絕了邀請</string>
-    <string name="relay_health_failing_detail">%1$s 在上次檢查時拒絕了邀請。</string>
+    <string name="relay_health_failing_title">收件匣中繼站拒絕了檢查</string>
+    <string name="relay_health_failing_detail">%1$s 在上次收件匣檢查中拒絕了請求。</string>
     <string name="relay_health_single_title">只有一個收件匣中繼站</string>
     <string name="relay_health_single_detail">邀請只能透過 %1$s 送達你。再新增一個收件匣中繼站，以免一次故障阻斷邀請。</string>
     <string name="explanation_relays_health_repair">顯示 White Noise 會在你的列表中新增、移除和保留哪些中繼站以及原因。確認之前不會發佈任何內容。</string>

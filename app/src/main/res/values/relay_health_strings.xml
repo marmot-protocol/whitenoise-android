@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">None of your inbox relays works: each is refused on this device or refused your inbox when checked.</string>
     <string name="relay_health_not_allowed_title">Some inbox relays can’t be used</string>
     <string name="relay_health_not_allowed_detail">This device doesn’t use %1$s, so invitations sent only there won’t arrive.</string>
-    <string name="relay_health_failing_title">Inbox relays refused invitations</string>
-    <string name="relay_health_failing_detail">%1$s refused invitations on the last check.</string>
+    <string name="relay_health_failing_title">Inbox relays refused the check</string>
+    <string name="relay_health_failing_detail">%1$s refused the last inbox check.</string>
     <string name="relay_health_single_title">Only one inbox relay</string>
     <string name="relay_health_single_detail">Invitations reach you only through %1$s. Add another inbox relay so one outage doesn’t stop them.</string>
     <string name="explanation_relays_health_repair">Shows which relays White Noise would add, remove and keep in your lists, and why. Nothing is published until you confirm.</string>

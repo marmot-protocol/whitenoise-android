@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Ни одно из ваших реле входящих сообщений не работает: каждое отклонено на этом устройстве или отказало во входящих при проверке.</string>
     <string name="relay_health_not_allowed_title">Некоторые реле входящих сообщений нельзя использовать</string>
     <string name="relay_health_not_allowed_detail">Это устройство не использует %1$s, поэтому приглашения, отправленные только туда, не дойдут.</string>
-    <string name="relay_health_failing_title">Реле входящих сообщений отклонили приглашения</string>
-    <string name="relay_health_failing_detail">%1$s отклонило приглашения при последней проверке.</string>
+    <string name="relay_health_failing_title">Реле входящих сообщений отклонили проверку</string>
+    <string name="relay_health_failing_detail">Последняя проверка входящих отклонена: %1$s.</string>
     <string name="relay_health_single_title">Только одно реле входящих сообщений</string>
     <string name="relay_health_single_detail">Приглашения доходят до вас только через %1$s. Добавьте ещё одно реле входящих сообщений, чтобы сбой одного их не остановил.</string>
     <string name="explanation_relays_health_repair">Показывает, какие реле White Noise добавит, удалит и оставит в ваших списках и почему. Ничего не публикуется, пока вы не подтвердите.</string>

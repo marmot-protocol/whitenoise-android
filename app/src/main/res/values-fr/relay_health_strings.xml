@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Aucun de vos relais de réception ne fonctionne : chacun est refusé sur cet appareil ou a refusé votre boîte lors de la vérification.</string>
     <string name="relay_health_not_allowed_title">Certains relais de réception sont inutilisables</string>
     <string name="relay_health_not_allowed_detail">Cet appareil n’utilise pas %1$s, donc les invitations envoyées uniquement là n’arriveront pas.</string>
-    <string name="relay_health_failing_title">Des relais de réception ont refusé les invitations</string>
-    <string name="relay_health_failing_detail">%1$s a refusé les invitations lors de la dernière vérification.</string>
+    <string name="relay_health_failing_title">Des relais de réception ont refusé la vérification</string>
+    <string name="relay_health_failing_detail">Dernière vérification de réception refusée par %1$s.</string>
     <string name="relay_health_single_title">Un seul relais de réception</string>
     <string name="relay_health_single_detail">Les invitations ne vous parviennent que par %1$s. Ajoutez un autre relais de réception pour qu’une panne ne les bloque pas.</string>
     <string name="explanation_relays_health_repair">Montre quels relais White Noise ajouterait, retirerait et conserverait dans vos listes, et pourquoi. Rien n’est publié avant votre confirmation.</string>

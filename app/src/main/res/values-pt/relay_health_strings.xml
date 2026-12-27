@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">Nenhum dos seus relays da caixa de entrada funciona: cada um é recusado neste dispositivo ou recusou sua caixa de entrada na verificação.</string>
     <string name="relay_health_not_allowed_title">Alguns relays da caixa de entrada não podem ser usados</string>
     <string name="relay_health_not_allowed_detail">Este dispositivo não usa %1$s, então convites enviados só para lá não chegarão.</string>
-    <string name="relay_health_failing_title">Relays da caixa de entrada recusaram convites</string>
-    <string name="relay_health_failing_detail">%1$s recusou convites na última verificação.</string>
+    <string name="relay_health_failing_title">Relays da caixa de entrada recusaram a verificação</string>
+    <string name="relay_health_failing_detail">Última verificação da caixa de entrada recusada por %1$s.</string>
     <string name="relay_health_single_title">Só um relay da caixa de entrada</string>
     <string name="relay_health_single_detail">Os convites chegam até você só por %1$s. Adicione outro relay da caixa de entrada para que uma falha não os interrompa.</string>
     <string name="explanation_relays_health_repair">Mostra quais relays o White Noise adicionaria, removeria e manteria nas suas listas, e por quê. Nada é publicado até você confirmar.</string>

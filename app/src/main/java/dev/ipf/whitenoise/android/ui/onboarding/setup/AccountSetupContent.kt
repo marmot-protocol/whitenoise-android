@@ -362,7 +362,9 @@ private fun SetupStepFindings(
     val directRemovalEndpoint = state.directRemovalEndpoint()
     val deviceStep = step.step == OnboardingStepFfi.SINGLE_DEVICE
     val focusedTimeout = state.focusesRelayTimeout()
-    val retiredHeading = setupDecisionHeadingTitleRes(state) == R.string.setup_relay_retired_title
+    val singleRetiredHeading =
+        setupDecisionHeadingTitleRes(state) == R.string.setup_relay_retired_title &&
+            step.hasSingleRetiredEndpointOnly()
     if (focusedTimeout) SetupRelayTimeoutHosts(step.findings)
     step.findings
         .distinct()
@@ -375,7 +377,7 @@ private fun SetupStepFindings(
             val summarizedTimeout = focusedTimeout && finding.issue == OnboardingIssueFfi.TIMED_OUT
             routineDeviceNotice || directRemovalFinding || summarizedTimeout
         }.forEach { finding ->
-            val repeatedRetiredTitle = retiredHeading && finding.issue == OnboardingIssueFfi.RETIRED_RELAY
+            val repeatedRetiredTitle = singleRetiredHeading && finding.issue == OnboardingIssueFfi.RETIRED_RELAY
             SetupFindingContent(
                 finding,
                 showTitle = !repeatedRetiredTitle && !snapshot.deviceNoticeCovers(step.step, finding),
@@ -434,18 +436,19 @@ private fun SetupProposalContent(
             } else {
                 R.string.setup_read_list
             }
+        val displayLabels = setupRelayDisplayLabels(proposal.readRelays + proposal.writeRelays)
         Text(stringResource(listTitle), style = MaterialTheme.typography.labelLarge)
         SetupNotice(
-            proposal.readRelays.joinToString("\n", transform = ::setupRelayDisplayName).ifEmpty {
-                stringResource(R.string.setup_empty_list)
-            },
+            proposal.readRelays
+                .joinToString("\n") { displayLabels[it] ?: setupRelayDisplayName(it) }
+                .ifEmpty { stringResource(R.string.setup_empty_list) },
         )
         if (proposal.step == OnboardingStepFfi.RELAYS) {
             Text(stringResource(R.string.setup_write_list), style = MaterialTheme.typography.labelLarge)
             SetupNotice(
-                proposal.writeRelays.joinToString("\n", transform = ::setupRelayDisplayName).ifEmpty {
-                    stringResource(R.string.setup_empty_list)
-                },
+                proposal.writeRelays
+                    .joinToString("\n") { displayLabels[it] ?: setupRelayDisplayName(it) }
+                    .ifEmpty { stringResource(R.string.setup_empty_list) },
             )
         }
     }

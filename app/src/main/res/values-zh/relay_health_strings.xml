@@ -38,8 +38,8 @@
     <string name="relay_health_no_allowed_detail">你的收件箱中继器都无法使用：每个都在此设备上被拒绝，或在检查时拒绝了你的收件箱。</string>
     <string name="relay_health_not_allowed_title">部分收件箱中继器无法使用</string>
     <string name="relay_health_not_allowed_detail">此设备不使用 %1$s，只发送到那里的邀请将无法送达。</string>
-    <string name="relay_health_failing_title">收件箱中继器拒绝了邀请</string>
-    <string name="relay_health_failing_detail">%1$s 在上次检查中拒绝了邀请。</string>
+    <string name="relay_health_failing_title">收件箱中继器拒绝了检查</string>
+    <string name="relay_health_failing_detail">%1$s 在上次收件箱检查中拒绝了请求。</string>
     <string name="relay_health_single_title">只有一个收件箱中继器</string>
     <string name="relay_health_single_detail">邀请只能通过 %1$s 送达你。再添加一个收件箱中继器，以免一次故障阻断邀请。</string>
     <string name="explanation_relays_health_repair">显示 White Noise 会在你的列表中添加、移除和保留哪些中继器以及原因。确认之前不会发布任何内容。</string>
