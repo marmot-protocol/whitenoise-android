@@ -10,6 +10,7 @@ import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepReportFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostedRegistry
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
@@ -17,6 +18,7 @@ import dev.ipf.whitenoise.android.notifications.alertBudgetUpdate
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -105,6 +108,37 @@ class OpenChatPrunedNotificationTest {
             } finally {
                 controller.onCleared()
                 awaitOpenedTimelineSubscriptionsClosed(scripted)
+                io.close()
+            }
+        }
+
+    /** A closed chat's sweep lets attachments be shared back again before it checks the chat's notification card. */
+    @Test
+    fun theClosedChatsCardCheckDoesNotHoldUpShares() =
+        runBlocking {
+            shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val io = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+            val refusedDuringCheck = CopyOnWriteArrayList<Boolean>()
+            val marmot =
+                sweepingMarmot(AtomicLong(NOW_MILLIS + 5_000L), AtomicInteger()).answeringTimelineReads { _, query ->
+                    refusedDuringCheck += DeletedMessageCleanups.isPending
+                    steppedPage(query, emptyList())
+                }
+            val scripted = ScriptedConversationLiveSubscriptions(emptyList(), conversationTimelineTestGroup())
+            val appState =
+                conversationTimelineTestAppState(
+                    scripted.subscriptions,
+                    marmotRuntime = AppMarmotRuntime("test", marmot),
+                    marmotIoDispatcher = io,
+                )
+            DeletedMessageCleanups.clearForTesting()
+            try {
+                show(ConversationTimelineTestIds.MESSAGE_A)
+                appState.runRetentionSweep(ConversationTimelineTestIds.ACCOUNT_REF, NOW_MILLIS + 5_000L)
+                assertTrue("the card was checked", refusedDuringCheck.isNotEmpty())
+                assertFalse("shares were refused during the check", true in refusedDuringCheck)
+                assertTrue(cardMessages().isEmpty())
+            } finally {
                 io.close()
             }
         }

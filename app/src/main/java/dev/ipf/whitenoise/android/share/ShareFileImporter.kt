@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.CancellationSignal
 import android.provider.OpenableColumns
+import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.stagedDiagnosticExportSource
 import dev.ipf.whitenoise.android.ui.conversation.media.normalizeDocumentMime
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,23 +46,32 @@ internal data class ShareSourceMetadata(
 
 /**
  * A local file the app itself produced, admitted in place of an otherwise rejected app-owned provider
- * URI. [open] reads the file directly, and the importer keeps the copy only when its length and
- * SHA-256 equal [size] and [sha256].
+ * URI. [open] reads the file directly, and the importer keeps the copy only when its length equals
+ * [size] and, when the producer recorded one, its SHA-256 equals [sha256].
  */
 internal class TrustedShareSource(
     val name: String,
     val mime: String,
     val size: Long,
-    val sha256: ByteArray,
+    val sha256: ByteArray?,
     val open: () -> InputStream,
     /** Called once the share request retains the verified copy, so the producer can retire its handle. */
     val onAdmitted: () -> Unit = {},
+    /** Whether the producer still offers the file. It can be removed while the private copy is being made. */
+    val stillAdmitted: () -> Boolean = { true },
 ) {
-    /** Fails the import unless the private copy holds exactly the bytes the producer recorded. */
+    /** Fails the import unless the private copy holds exactly the bytes the producer recorded and still offers. */
     fun verify(copy: java.io.File) {
-        if (copy.length() != size || !MessageDigest.isEqual(sha256Of(copy), sha256)) throw ShareSourceUnavailable()
+        val intact = copy.length() == size && (sha256 == null || MessageDigest.isEqual(sha256Of(copy), sha256))
+        if (!intact || !stillAdmitted()) throw ShareSourceUnavailable()
     }
 }
+
+/** The only files on our own providers that may be shared back in: diagnostic exports and handed-out attachments. */
+internal fun trustedSelfShareSource(
+    context: Context,
+    uri: Uri,
+): TrustedShareSource? = stagedDiagnosticExportSource(context, uri) ?: ownAttachmentShareSource(context, uri)
 
 /** Copies untrusted Android streams once. No sender, relay, encryption or upload dependency. */
 internal class ShareFileImporter(
@@ -78,7 +88,7 @@ internal class ShareFileImporter(
         { uri, signal -> readShareSourceMetadata(context, uri, signal) },
         { uri, signal -> context.contentResolver.openAssetFileDescriptor(uri, "r", signal)?.createInputStream() },
         { uri -> ForeignContentSource.isAppOwned(context, uri) },
-        trustedSource = { uri -> stagedDiagnosticExportSource(context, uri) },
+        trustedSource = { uri -> trustedSelfShareSource(context, uri) },
     )
 
     /**
@@ -234,7 +244,8 @@ internal class ShareFileImporter(
             copyLimit = minOf(remaining, files.availableBytes())
             val copied = readerFor(trusted, intentMime).copy(source, file, copyLimit, progress)
             trusted?.verify(file)
-            files.finish(uri, copied.name, resolveShareMime(copied.mime, intentMime), copied.size)
+            val (name, mime) = keptNameAndType(trusted, copied)
+            files.finish(uri, name, resolveShareMime(mime, intentMime), copied.size)
             staged = null
             ImportedFile(uri, copied.size, onRetained = trusted?.onAdmitted)
         } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -252,7 +263,9 @@ internal class ShareFileImporter(
                             copyLimit < remaining -> ShareImportError.Storage
                             else -> ShareImportError.BatchTooLarge
                         }
-                    is ShareSourceUnavailable -> ShareImportError.Unreadable
+                    // A link that ended, or is refused while a cleanup runs, fails here as it does at intake.
+                    is ShareSourceUnavailable ->
+                        if (trusted?.stillAdmitted() == false) ShareImportError.Scheme else ShareImportError.Unreadable
                     else -> ShareImportError.Storage
                 }
             importFailure(error)
@@ -262,6 +275,17 @@ internal class ShareFileImporter(
             staged?.let(files::delete)
         }
     }
+
+    /** Our own attachment keeps its recorded name and type; other files get a cleaned name and a sniffed type. */
+    private fun keptNameAndType(
+        trusted: TrustedShareSource?,
+        copied: CopiedShareSource,
+    ): Pair<String, String?> =
+        if (trusted == null) {
+            copied.name to copied.mime
+        } else {
+            MediaPipeline.safeDisplayName(trusted.name, copied.name) to trusted.mime
+        }
 
     /** Reads a [trusted] source from its own file, or any other source through the provider callbacks. */
     private fun readerFor(
@@ -297,7 +321,7 @@ internal class ShareFileImporter(
     ): Long {
         val isImage =
             resolveShareMime(info.mime, intentMime).startsWith("image/") ||
-                dev.ipf.whitenoise.android.media.MediaPipeline
+                MediaPipeline
                     .sniffImageMediaType(header) != null
         return if (isImage) files.limits.imageBytes else files.limits.documentBytes
     }

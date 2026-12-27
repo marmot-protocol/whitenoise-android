@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
+import dev.ipf.whitenoise.android.media.DeletedMessageCleanups
 import dev.ipf.whitenoise.android.ui.conversation.media.SHARED_MEDIA_MAX_AGE_MS
 import dev.ipf.whitenoise.android.ui.conversation.media.sweepAgedSharedMedia
 import kotlinx.coroutines.Dispatchers
@@ -71,21 +72,36 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     handledGroupIdHex: String? = null,
     onHandledMediaEviction: (suspend (RetentionSweepGroupOutcomeFfi) -> Unit)? = null,
 ): RetentionSweepGroupOutcomeFfi? {
-    val report =
-        runCatchingCancellable {
-            try {
-                marmotIo { sweepExpiredRetention(accountRef, nowMillis.toULong()) }
-            } finally {
+    val shareBackBlock = DeletedMessageCleanups.Cleanup()
+    return try {
+        val report =
+            runCatchingCancellable {
+                val sweep =
+                    runCatchingCancellable {
+                        marmotIo {
+                            // Expired attachments are refused from here on, even while the caller's thread is busy.
+                            try {
+                                sweepExpiredRetention(accountRef, nowMillis.toULong())
+                            } finally {
+                                shareBackBlock.begin()
+                            }
+                        }
+                    }
                 withContext(NonCancellable) { requestAttachmentRemovalDrain(accountRef) }
-            }
-        }.onFailure {
-            retentionWakes.pruneFailed(accountRef)
-            appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
-        }.getOrNull()
-            ?: return null
-    if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
-    retentionWakes.invalidate()
-    return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex, onHandledMediaEviction)
+                sweep.getOrThrow()
+            }.onFailure {
+                retentionWakes.pruneFailed(accountRef)
+                appStateDebug(it) { "retention sweep failed acct=${accountRef.take(8)}: ${it.readableMessage()}" }
+            }.getOrNull()
+                ?: return null
+        if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
+        retentionWakes.invalidate()
+        applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex, onHandledMediaEviction) {
+            shareBackBlock.end()
+        }
+    } finally {
+        shareBackBlock.end()
+    }
 }
 
 /**
@@ -119,13 +135,14 @@ internal fun WhiteNoiseAppState.launchExpiredForwardRetirement(
  * Applies the Android-owned consequences of every group MDK pruned, skipping and returning [handledGroupIdHex]'s
  * outcome. Evicts expired media caches across every pruned group (including [onHandledMediaEviction]) before
  * awaiting any notification reconciliation, so a busy chat's notification retries never leave another chat's
- * decrypted copies on disk (#674).
+ * decrypted copies on disk (#674). Calls [onMediaEvicted] between the two, when every expired copy and link is gone.
  */
 internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
     accountRef: String,
     groups: List<RetentionSweepGroupOutcomeFfi>,
     handledGroupIdHex: String?,
     onHandledMediaEviction: (suspend (RetentionSweepGroupOutcomeFfi) -> Unit)? = null,
+    onMediaEvicted: () -> Unit = {},
 ): RetentionSweepGroupOutcomeFfi? =
     withContext(NonCancellable) {
         // Before any cleanup suspends, so a waiting notification cannot post a pruned message's text meanwhile.
@@ -143,23 +160,31 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
                 }
             }
         try {
-            for (outcome in groups) {
-                if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
-                    outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
-                ) {
-                    appStateDebug {
-                        val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
-                        val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
-                        "retention sweep ${outcome.status} group=$group$kind"
+            var firstFailure: Throwable? = null
+            withShareBacksRefused {
+                for (outcome in groups) {
+                    if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
+                        outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
+                    ) {
+                        appStateDebug {
+                            val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
+                            val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
+                            "retention sweep ${outcome.status} group=$group$kind"
+                        }
                     }
-                }
-                if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
-                    handledOutcome = outcome
-                    onHandledMediaEviction?.invoke(outcome)
-                } else {
-                    evictExpiredRetentionMedia(accountRef, outcome)
+                    // MDK reports a prune once, so a group whose cleanup fails must not keep the others from theirs.
+                    runCatchingCancellable {
+                        if (outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
+                            handledOutcome = outcome
+                            onHandledMediaEviction?.invoke(outcome)
+                        } else {
+                            evictExpiredRetentionMedia(accountRef, outcome)
+                        }
+                    }.onFailure { failure -> firstFailure = firstFailure ?: failure }
                 }
             }
+            onMediaEvicted()
+            firstFailure?.let { throw it }
         } finally {
             withContext(NonCancellable) {
                 pendingNotifications.forEach { removePrunedNotificationContent(it) }
