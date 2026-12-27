@@ -54,9 +54,11 @@ internal class ComposerTranslationDraft {
     /** Whether an edit is on with the draft [original], or returns with it once a composer opens. */
     fun waitsWith(original: String): Boolean = (edit ?: returningWith(original))?.open == true
 
-    /** The sent edit that comes back with [original], which only a refused message puts into the draft again. */
-    private fun returningWith(original: String): ComposerTranslationEdit? =
-        sent?.takeIf { edit == null && original.isNotBlank() && it.belongsTo(original) }
+    /** The sent edit that comes back when its [original] is in the draft again. */
+    private fun returningWith(original: String): ComposerTranslationEdit? {
+        val returns = edit == null && original.isNotBlank()
+        return sent?.takeIf { returns && it.belongsTo(original) }
+    }
 
     /** Takes [delivered] out of the composer [from] that sent it, unless the person or another composer moved on. */
     fun accept(
@@ -70,12 +72,15 @@ internal class ComposerTranslationDraft {
     }
 
     /**
-     * Returns [refused] with its empty original, unless the person already made another edit. An edit with an original
-     * waits for [open] to show that original, while an empty composer cannot tell a refused message from a pending one.
+     * Returns [refused] with its [original] as that goes back into the draft, unless the person already made another
+     * edit. It does not wait for a composer, because dictated words can join the original before one opens.
      */
-    fun refuse(refused: ComposerTranslationEdit?) {
-        val returning = sent?.takeIf { it.source.isBlank() && refused?.isSameAs(it) == true } ?: return
-        if (edit == null) edit = returning.copy(source = "")
+    fun refuse(
+        refused: ComposerTranslationEdit?,
+        original: String,
+    ) {
+        val returning = sent?.takeIf { refused?.isSameAs(it) == true } ?: return
+        if (edit == null) edit = returning.copy(source = original)
         sent = null
     }
 

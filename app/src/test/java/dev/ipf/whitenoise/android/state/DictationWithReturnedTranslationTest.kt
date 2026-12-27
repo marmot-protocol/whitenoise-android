@@ -6,12 +6,15 @@ import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.DictationForegroundTestPlatform
 import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
+import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -22,8 +25,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [36], qualifiers = "en")
 internal class DictationWithReturnedTranslationTest : ComposerExpansionDestructiveLifecycleFixture() {
     /**
-     * Send keeps the dictated words in the draft beside the returned edit, with the chat open or closed. An edit whose
-     * Translate was turned off meanwhile stays set aside, so the words go out as they were spoken.
+     * Send keeps the dictated words in the draft beside the returned edit, with the chat open or closed. A composer
+     * opened after that shows the edit as not matching, for the person to keep or replace. An edit whose Translate was
+     * turned off meanwhile stays set aside, so the words go out as they were spoken.
      */
     @Test
     fun sendWaitsForAnEditThatReturnedWhileRecording() =
@@ -50,6 +54,7 @@ internal class DictationWithReturnedTranslationTest : ComposerExpansionDestructi
                     val draft = app.draftFor(ACCOUNT_REF, GROUP_ID).orEmpty()
                     assertEquals(case, if (translateOn) 0 else 1, fixture.calls.tokenSend.get())
                     assertEquals(case, if (translateOn) together else "", draft)
+                    if (translateOn) assertEditWaitsBeside(draft, app, case)
                 }
             }
         }
@@ -66,6 +71,27 @@ internal class DictationWithReturnedTranslationTest : ComposerExpansionDestructi
             assertFalse(app.sendDictationTranscriptIfOriginUnchanged(dictationRequest(app, "")))
             assertEquals(0, fixture.calls.tokenSend.get())
         }
+
+    /** A composer opened over [draft] still has the edit, with Translate on, and does not offer to send it. */
+    private fun CoroutineScope.assertEditWaitsBeside(
+        draft: String,
+        app: WhiteNoiseAppState,
+        case: String,
+    ) {
+        app.translation().open(opened = Any(), original = draft)
+        val composer =
+            ComposerTranslationState(
+                scope = this,
+                engine = { error("an edit needs no engine") },
+                ownerCurrent = { true },
+                initialTarget = "de",
+                edits = ConversationUnsavedEdits({ app.translation() }),
+            )
+        composer.update(draft)
+        assertEquals(case, "Moin", composer.edit?.text)
+        assertTrue(case, composer.editOutdated(draft))
+        assertNull(case, composer.outgoingFor(draft))
+    }
 
     /** Takes an edited translation of [original] out of the draft, as an accepted send that is still pending does. */
     private fun sendEditedTranslation(

@@ -132,7 +132,8 @@ internal class ComposerDraftExpansionBridge(
     fun restoreAfterTerminalFailure(token: DraftSendClearToken) {
         draftWriter.runIfCurrent(token.accountRef, token.groupIdHex, token.generation) {
             sentPresentation.restore(token)
-            translations.of(token.accountRef, token.groupIdHex).refuse(token.translationEdit)
+            val original = token.recoveryDraft?.textFieldValue?.text
+            translations.of(token.accountRef, token.groupIdHex).refuse(token.translationEdit, original.orEmpty())
             token.recoveryDraft?.let { recovery ->
                 draftStore.restoreSnapshot(token.accountRef, token.groupIdHex, recovery)
             }
