@@ -57,8 +57,8 @@ internal interface NetworkPolicyGateway {
     /** Returns true when this process already recorded a pending restart for a saved policy change. */
     fun isRestartPending(): Boolean = false
 
-    /** Cleanly shuts down services and MDK storage, relaunches the app task, and exits the process. */
-    suspend fun restartProcess()
+    /** Shuts down services and MDK, relaunches the app task, and exits; returns false if unavailable. */
+    suspend fun restartProcess(): Boolean
 }
 
 private val processRestartScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -77,7 +77,11 @@ internal class AndroidNetworkPolicyGateway(
             app.stopService(Intent(app, NotificationStreamForegroundService::class.java))
         }
     },
-    private val relaunchAppTask: () -> Unit = {
+    private val hasLaunchComponent: () -> Boolean = {
+        val app = context.applicationContext
+        app.packageManager.getLaunchIntentForPackage(app.packageName)?.component != null
+    },
+    private val relaunchAppTask: () -> Boolean = {
         runCatching {
             val app = context.applicationContext
             val component = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
@@ -87,8 +91,11 @@ internal class AndroidNetworkPolicyGateway(
                         .makeRestartActivityTask(component)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 app.startActivity(restartIntent)
+                true
+            } else {
+                false
             }
-        }
+        }.getOrDefault(false)
     },
 ) : NetworkPolicyGateway {
     private val appContext: Context = context.applicationContext
@@ -174,8 +181,9 @@ internal class AndroidNetworkPolicyGateway(
 
     /** Stops sync, closes MDK, relaunches the app task, and exits on a process-owned scope. */
     @Suppress("TooGenericExceptionCaught")
-    override suspend fun restartProcess() {
-        if (!restartStarted.compareAndSet(false, true)) return
+    override suspend fun restartProcess(): Boolean {
+        if (!hasLaunchComponent()) return false
+        if (!restartStarted.compareAndSet(false, true)) return true
         val job =
             restartScope.launch {
                 stopSyncService()
@@ -190,6 +198,7 @@ internal class AndroidNetworkPolicyGateway(
                 exitProcess()
             }
         job.join()
+        return true
     }
 }
 

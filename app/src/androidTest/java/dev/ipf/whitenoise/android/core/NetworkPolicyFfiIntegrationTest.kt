@@ -211,6 +211,22 @@ class NetworkPolicyFfiIntegrationTest {
             setNetworkPolicy(rootDir.absolutePath, keychainService, validPolicy)
             val route = checkNotNull(loadNetworkPolicy(rootDir.absolutePath)).toAppNetworkRoute()
             assertTrue(route is AppNetworkRoute.FailClosed && route.allowsMdkRelayTraffic)
+            AppNetworkPolicy.withRouteForTest(route) {
+                var dnsBlocked = false
+                try {
+                    AppNetworkTransport.resolveHost("example.com") { error("local DNS must not run") }
+                } catch (_: ProxyRouteBlockedException) {
+                    dnsBlocked = true
+                }
+                assertTrue("Authenticated FailClosed route must block Android DNS", dnsBlocked)
+                var socketBlocked = false
+                try {
+                    AppProxySocketFactory().createSocket()
+                } catch (_: ProxyRouteBlockedException) {
+                    socketBlocked = true
+                }
+                assertTrue("Authenticated FailClosed route must block Android sockets", socketBlocked)
+            }
         } finally {
             runCatching { setNetworkPolicy(rootDir.absolutePath, keychainService, off) }
             runCatching { server.close() }

@@ -54,19 +54,16 @@ internal fun DevicePrivacyScreen(
     val context = LocalContext.current
     LaunchedEffect(Unit) { appState.recordProductObservation(ProductObservation.PRIVACY) }
     refreshDevicePrivacyOnEntry(appState)
-    val networkProxySummaryRes = rememberNetworkProxySummaryRes(appState, networkProxySummaryOverride)
     val secure = credentialAvailableOverride ?: appState.appLock.credentialAvailable
     val authenticationEnabled = secure && appState.appLock.required
     val effectiveAppLockChallenge = rememberDevicePrivacyAppLockChallenge(appState, appLockChallenge)
     var autoLockPicker by rememberSaveable { mutableStateOf(false) }
     var wipeWhenUnlinked by remember { mutableStateOf(appState.wipeWhenUnlinked) }
-    var disappearingAccount by rememberSaveable(appState.activeAccountRef) { mutableStateOf<String?>(null) }
+    var defaultDisappearingPicker by rememberSaveable(appState.activeAccountRef) { mutableStateOf(false) }
     val defaultDisappearingDurations by appState.defaultDisappearingMessagesPreferences.durations.collectAsState()
+    val activeAccountRef = appState.activeAccountRef
     val defaultDisappearingSeconds =
-        appState.defaultDisappearingMessagesPreferences.durationFor(
-            appState.activeAccountRef,
-            defaultDisappearingDurations,
-        )
+        appState.defaultDisappearingMessagesPreferences.durationFor(activeAccountRef, defaultDisappearingDurations)
     LaunchedEffect(authenticationEnabled) { if (!authenticationEnabled) autoLockPicker = false }
     val delayLabels = AppLockDelay.entries.associateWith { stringResource(it.labelRes) }
     SettingsScaffold(title = stringResource(R.string.settings_privacy_security), onBack = onBack) {
@@ -138,11 +135,11 @@ internal fun DevicePrivacyScreen(
             }
             devicePrivacyBlockedUsersSection(appState, onOpenBlockedUsers)
             devicePrivacyMessageAndDiagnosticsSections(
-                appState = appState,
-                activeAccountRef = appState.activeAccountRef,
-                defaultDisappearingSeconds = defaultDisappearingSeconds,
-                networkProxySummaryRes = networkProxySummaryRes,
-                onOpenDefaultDisappearing = { disappearingAccount = appState.activeAccountRef },
+                appState,
+                activeAccountRef,
+                defaultDisappearingSeconds,
+                networkProxySummaryOverride,
+                onOpenDefaultDisappearing = { defaultDisappearingPicker = true },
                 onOpenNetworkProxy = onOpenNetworkProxy,
                 onOpenDiagnostics = onOpenDiagnostics,
             )
@@ -171,15 +168,15 @@ internal fun DevicePrivacyScreen(
             },
         )
     }
-    disappearingAccount?.let { targetAccountRef ->
+    if (defaultDisappearingPicker) {
         // A Settings default is a short familiar list, so it is a radio choice dialog, not the chat's sheet (#4094).
         DefaultDisappearingTimerDialog(
             currentSecs = defaultDisappearingSeconds,
             explainer = stringResource(R.string.default_disappearing_messages_picker_detail),
-            onDismiss = { disappearingAccount = null },
+            onDismiss = { defaultDisappearingPicker = false },
             onPick = { seconds ->
-                appState.setDefaultDisappearingMessagesSeconds(seconds, targetAccountRef)
-                disappearingAccount = null
+                appState.setDefaultDisappearingMessagesSeconds(seconds = seconds, accountRef = activeAccountRef)
+                defaultDisappearingPicker = false
             },
         )
     }
@@ -274,7 +271,7 @@ private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
     appState: WhiteNoiseAppState,
     activeAccountRef: String?,
     defaultDisappearingSeconds: Long,
-    networkProxySummaryRes: Int?,
+    networkProxySummaryOverride: Int?,
     onOpenDefaultDisappearing: () -> Unit,
     onOpenNetworkProxy: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -286,6 +283,7 @@ private fun LazyListScope.devicePrivacyMessageAndDiagnosticsSections(
         )
     item(key = "search.DevicePrivacy.9") { SettingsSection(stringResource(R.string.network_proxy_section_network)) }
     item(key = "search.DevicePrivacy.10") {
+        val networkProxySummaryRes = rememberNetworkProxySummaryRes(appState, networkProxySummaryOverride)
         SettingsGroup(modifier = Modifier.testTag("privacy.network_proxy.group")) {
             linkRow(
                 "network_proxy",

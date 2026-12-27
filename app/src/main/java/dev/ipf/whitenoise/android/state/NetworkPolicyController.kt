@@ -258,7 +258,9 @@ internal class NetworkPolicyController(
     suspend fun restartApp() {
         if (uiState.busy) return
         uiState = uiState.copy(restarting = true)
-        gateway.restartProcess()
+        if (!gateway.restartProcess()) {
+            uiState = uiState.copy(restarting = false, saveErrorRes = R.string.network_proxy_restart_detail)
+        }
     }
 }
 

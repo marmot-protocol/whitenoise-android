@@ -3,7 +3,9 @@ package dev.ipf.whitenoise.android.updates
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.PowerManager
+import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CompletableDeferred
+import java.io.File
 
 /** Shares a single fetch across the worker and lifecycle repositories without creating an unowned scope. */
 internal object AppUpdateAdmission {
@@ -50,8 +52,9 @@ internal object AppUpdateAdmission {
     }
 }
 
-/** Matches the worker's connected, Battery Saver, metered Data Saver, and Low-data mode rules. */
+/** Matches the worker's fresh-install, connected, Battery Saver, metered Data Saver, and Low-data rules. */
 internal fun automaticUpdateNetworkAllowed(context: Context): Boolean {
+    if (!File(context.filesDir, MarmotClient.ROOT_DIRECTORY).exists()) return false
     if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
             .isLowDataModeEnabled(context)
     ) {

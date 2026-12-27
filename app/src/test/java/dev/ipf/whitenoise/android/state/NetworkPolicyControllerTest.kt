@@ -280,7 +280,11 @@ class NetworkPolicyControllerTest {
                     },
                     restartScope = processScope,
                     stopSyncService = {},
-                    relaunchAppTask = { relaunchCount.incrementAndGet() },
+                    hasLaunchComponent = { true },
+                    relaunchAppTask = {
+                        relaunchCount.incrementAndGet()
+                        true
+                    },
                 )
             val screenScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
             try {
@@ -294,6 +298,26 @@ class NetworkPolicyControllerTest {
             } finally {
                 processScope.cancel()
             }
+        }
+
+    /** Refuses teardown and process exit when no launcher activity exists to reopen the app. */
+    @Test fun processRestartAbortsBeforeTeardownWhenLaunchComponentIsMissing() =
+        runBlocking {
+            val shutdownCalled = AtomicInteger(0)
+            val exitCount = AtomicInteger(0)
+            val gateway =
+                AndroidNetworkPolicyGateway(
+                    context = StubRestartContext(),
+                    marmotOrNull = { null },
+                    shutdownRuntime = { shutdownCalled.incrementAndGet() },
+                    exitProcess = { exitCount.incrementAndGet() },
+                    stopSyncService = {},
+                    hasLaunchComponent = { false },
+                    relaunchAppTask = { false },
+                )
+            assertFalse(gateway.restartProcess())
+            assertEquals(0, shutdownCalled.get())
+            assertEquals(0, exitCount.get())
         }
 
     /** Requires credential re-entry when toggling Tor DNS on the same saved authenticated proxy endpoint. */
@@ -492,6 +516,35 @@ class NetworkPolicyControllerTest {
             assertEquals(NetworkProxyOption.Direct, controller.uiState.selectedOption)
         }
 
+    /** Requires credential re-entry or explicit removal after a failed saved-policy read on an auth custom proxy. */
+    @Test fun failedSavedReadOnAuthenticatedCustomProxyDoesNotEraseCredentialsOnTorDnsToggle() =
+        runBlocking {
+            val liveAuth = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", authenticated = true, false)
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = liveAuth,
+                    saved = liveAuth,
+                    saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                ).apply { failSavedRead = true }
+            val controller = NetworkPolicyController(gateway)
+
+            controller.load()
+            assertEquals(R.string.network_proxy_load_error, controller.uiState.loadErrorRes)
+            assertEquals(NetworkProxyOption.CustomSocks5, controller.uiState.selectedOption)
+            assertTrue(controller.uiState.savedAuthenticated)
+
+            controller.setCustomTorEgress(true)
+            assertFalse(controller.save("10.0.0.2:1080", "", ""))
+            assertEquals(R.string.network_proxy_error_reenter_credentials, controller.uiState.saveErrorRes)
+            assertNull(gateway.lastSavedPolicy)
+
+            controller.setRemoveSavedCredentials(true)
+            assertTrue(controller.save("10.0.0.2:1080", "", ""))
+            assertEquals("", gateway.lastSavedPolicy?.username)
+            assertEquals("", gateway.lastSavedPolicy?.password)
+            assertEquals(true, gateway.lastSavedPolicy?.torEgress)
+        }
+
     private class StubRestartContext : android.content.ContextWrapper(null) {
         override fun getApplicationContext(): android.content.Context = this
 
@@ -566,8 +619,9 @@ class NetworkPolicyControllerTest {
             return canLaunchOrbot
         }
 
-        override suspend fun restartProcess() {
+        override suspend fun restartProcess(): Boolean {
             restarted = true
+            return true
         }
     }
 }

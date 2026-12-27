@@ -77,7 +77,7 @@ internal fun NetworkProxyUiState.needsSavedCredentialReentry(
     username: String,
     password: String,
 ): Boolean {
-    val savedEndpoint = savedStatus?.proxyEndpoint
+    val savedEndpoint = (savedStatus ?: liveStatus)?.proxyEndpoint
     return selectedOption == NetworkProxyOption.CustomSocks5 &&
         savedAuthenticated &&
         !removeSavedCredentials &&

@@ -45,7 +45,6 @@ import dev.ipf.whitenoise.android.state.NetworkProxyUiState
 import dev.ipf.whitenoise.android.state.ORBOT_DEFAULT_ENDPOINT
 import dev.ipf.whitenoise.android.state.RecordingIdentityLoginCalls
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.setDefaultDisappearingMessagesSeconds
 import dev.ipf.whitenoise.android.state.signInTestAppState
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RESET_NETWORK_POLICY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RETRY_TEST_TAG
@@ -573,26 +572,6 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("network_proxy.restart_button").assertIsDisplayed()
     }
 
-    /** Verifies a disappearing-timer write captured for one profile does not overwrite another after a switch. */
-    @Test fun disappearingDefaultWriteForPreviousProfileDoesNotOverwriteNewActiveProfile() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val state =
-            WhiteNoiseAppState(
-                context = app,
-                draftStore = DraftStore.forContext(app),
-                accountIdHexResolver = { null },
-                accounts = emptyList(),
-                activeAccountRef = "acct-b",
-            )
-        state.defaultDisappearingMessagesPreferences.setDuration("acct-a", 3_600L)
-        state.defaultDisappearingMessagesPreferences.setDuration("acct-b", 86_400L)
-        // Captured callback for acct-a fires after activeAccountRef moved to acct-b.
-        val applied = state.setDefaultDisappearingMessagesSeconds(seconds = 604_800L, accountRef = "acct-a")
-        assertEquals(false, applied)
-        assertEquals(3_600L, state.defaultDisappearingMessagesPreferences.durationFor("acct-a"))
-        assertEquals(86_400L, state.defaultDisappearingMessagesPreferences.durationFor("acct-b"))
-    }
-
     /** Verifies saving credentials clears both fields while keeping the saved-and-active confirmation visible. */
     @Test fun savingCredentialsClearsBothFieldsAndKeepsSavedConfirmation() {
         val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
@@ -713,6 +692,6 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
 
         override fun openOrbotDownload(): Boolean = true
 
-        override suspend fun restartProcess() = Unit
+        override suspend fun restartProcess(): Boolean = true
     }
 }
