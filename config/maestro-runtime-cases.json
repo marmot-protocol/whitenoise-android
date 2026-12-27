@@ -139,9 +139,10 @@
     "settings-privacy": {
       "suite": "settings",
       "manual_ids": [
-        "SET-001"
+        "SET-001",
+        "SEC-031"
       ],
-      "assertions": "Privacy & Security opens its expected content; toolbar Back returns to Settings and Chats.",
+      "assertions": "Privacy & Security opens its expected content including Network & proxy; toolbar Back returns to Settings and Chats.",
       "postcondition": "none"
     },
     "settings-connectors": {

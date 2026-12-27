@@ -19,6 +19,7 @@ data class ErrorPresentation(
     val message: AppText,
     val report: String,
     val retryable: Boolean = true,
+    val networkPolicyRecovery: Boolean = false,
 )
 
 /** Builds a bounded copyable report; startupDetail accepts only the fixed host stage schema. */

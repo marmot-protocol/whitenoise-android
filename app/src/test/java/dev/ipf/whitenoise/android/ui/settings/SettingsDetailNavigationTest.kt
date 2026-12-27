@@ -43,6 +43,7 @@ class SettingsDetailNavigationTest {
     /** Diagnostics & improvements returns to Privacy & security, which returns home. */
     @Test fun diagnosticsReturnsToPrivacySecurity() {
         assertEquals(SettingsDetail.DevicePrivacy, settingsDetailParent(SettingsDetail.DiagnosticsImprovements))
+        assertEquals(SettingsDetail.DevicePrivacy, settingsDetailParent(SettingsDetail.NetworkProxy))
         assertNull(settingsDetailParent(SettingsDetail.DevicePrivacy))
     }
 

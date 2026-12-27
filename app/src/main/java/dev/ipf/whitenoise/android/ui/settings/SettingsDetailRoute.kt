@@ -109,15 +109,11 @@ internal fun SettingsDetailRoute(
         SettingsDetail.NotificationProfiles -> NotificationProfilesScreen(appState, onBack = onBack)
         SettingsDetail.NotificationSounds -> NotificationSoundsScreen(appState, onBack = onBack)
         SettingsDetail.NotificationDelivery -> NotificationDeliveryScreen(appState, onBack = onBack)
-        SettingsDetail.DevicePrivacy ->
-            DevicePrivacyScreen(
-                appState,
-                onBack = onBack,
-                onOpenDiagnostics = { onDetailChange(SettingsDetail.DiagnosticsImprovements) },
-                onOpenBlockedUsers = { onDetailChange(SettingsDetail.BlockedUsers) },
-            )
-        SettingsDetail.BlockedUsers -> BlockedUsersScreen(appState, onBack = onBack)
-        SettingsDetail.DiagnosticsImprovements -> DiagnosticsImprovementsScreen(appState, onBack = onBack)
+        SettingsDetail.DevicePrivacy,
+        SettingsDetail.NetworkProxy,
+        SettingsDetail.BlockedUsers,
+        SettingsDetail.DiagnosticsImprovements,
+        -> PrivacySettingsDetailRoute(appState, detail, onDetailChange, onBack)
         SettingsDetail.AiAgents -> AiAgentsScreen(appState, onBack) { onDetailChange(SettingsDetail.AgentKeyReview) }
         SettingsDetail.AgentKeyReview -> AgentKeyReviewRoute(appState, onBack = onBack)
         SettingsDetail.Donate -> DonateScreen(onBack = onBack)
@@ -155,5 +151,29 @@ internal fun SettingsDetailRoute(
                 onOpenQuarantinedGroups = { onDetailChange(SettingsDetail.QuarantinedGroups) },
                 onOpenDemoChat = onOpenSupportChat,
             )
+    }
+}
+
+/** Routes Privacy & security and its child destinations (`NetworkProxy`, `BlockedUsers`, `DiagnosticsImprovements`). */
+@Composable
+private fun PrivacySettingsDetailRoute(
+    appState: WhiteNoiseAppState,
+    detail: SettingsDetail,
+    onDetailChange: (SettingsDetail?) -> Unit,
+    onBack: () -> Unit,
+) {
+    when (detail) {
+        SettingsDetail.DevicePrivacy ->
+            DevicePrivacyScreen(
+                appState,
+                onBack = onBack,
+                onOpenDiagnostics = { onDetailChange(SettingsDetail.DiagnosticsImprovements) },
+                onOpenBlockedUsers = { onDetailChange(SettingsDetail.BlockedUsers) },
+                onOpenNetworkProxy = { onDetailChange(SettingsDetail.NetworkProxy) },
+            )
+        SettingsDetail.NetworkProxy -> NetworkProxyScreen(appState, onBack = onBack)
+        SettingsDetail.BlockedUsers -> BlockedUsersScreen(appState, onBack = onBack)
+        SettingsDetail.DiagnosticsImprovements -> DiagnosticsImprovementsScreen(appState, onBack = onBack)
+        else -> Unit
     }
 }
