@@ -8,7 +8,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/share/OwnAttachmentShareSource.kt",
         "anchor": "internal fun ownAttachmentShareSource(",
         "test_ids": [
-          "MED-127"
+          "MED-129"
         ]
       }
     ]
