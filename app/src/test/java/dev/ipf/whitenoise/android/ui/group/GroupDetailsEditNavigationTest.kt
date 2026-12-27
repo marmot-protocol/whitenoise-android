@@ -55,6 +55,7 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationSurfaceSta
 import dev.ipf.whitenoise.android.ui.profile.PROFILE_ADD_TO_GROUPS_CONTENT_TAG
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import dev.ipf.whitenoise.android.ui.waitUntilIdleLooper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -783,8 +784,7 @@ class GroupDetailsEditNavigationTest {
                 .config[SemanticsActions.OnClick]
                 .action!!
         composeRule.onNodeWithTag("confirmation.confirm").assertIsEnabled().performClick()
-        awaitPromotion(testController, nativeCalls, mutations)
-        composeRule.runOnIdle { assertFalse(testController.controller.mutationInFlight) }
+        awaitRejectedPromotion(testController, nativeCalls, mutations)
         // The fixture rejects promotion: confirm reaches that boundary, but never
         // demotes or leaves after rejection. Successful transfer/leave needs device evidence.
         assertEquals(listOf("promoteAdminDetailed"), mutations)
@@ -795,7 +795,7 @@ class GroupDetailsEditNavigationTest {
         }
         composeRule.waitForIdle()
         assertEquals(listOf("promoteAdminDetailed"), mutations)
-        verifyReplacementReview(testController, visibleController, mutations, promotionTargets)
+        verifyReplacementReview(testController, visibleController, nativeCalls, mutations, promotionTargets)
     }
 
     private fun assertSuccessorReviewIdentity(successorName: String) {
@@ -811,16 +811,23 @@ class GroupDetailsEditNavigationTest {
             ).assertIsDisplayed()
     }
 
-    private fun awaitPromotion(
+    /**
+     * Waits until the fixture has rejected a promotion and the controller has finished handling it. The fixture records
+     * the call before it rejects it, so a recorded call alone does not mean that the mutation has ended.
+     */
+    private fun awaitRejectedPromotion(
         testController: GroupDetailsTestController,
         nativeCalls: List<String>,
         mutations: List<String>,
     ) {
         try {
-            composeRule.waitUntil(timeoutMillis = 5_000) { mutations.isNotEmpty() }
+            composeRule.waitUntilIdleLooper {
+                mutations.isNotEmpty() && !testController.controller.mutationInFlight
+            }
         } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
             throw AssertionError(
-                "Native calls: $nativeCalls; " +
+                "Native calls: $nativeCalls; mutations=$mutations; " +
+                    "mutationInFlight=${testController.controller.mutationInFlight}; " +
                     "roster=${testController.controller.memberRosterState}; " +
                     "error=${testController.controller.lastMutationError}",
                 failure,
@@ -828,9 +835,11 @@ class GroupDetailsEditNavigationTest {
         }
     }
 
+    /** A controller for the next runtime opens a new review, and confirming it sends exactly one promotion. */
     private fun verifyReplacementReview(
         testController: GroupDetailsTestController,
         visibleController: androidx.compose.runtime.MutableState<ConversationController>,
+        nativeCalls: List<String>,
         mutations: java.util.concurrent.CopyOnWriteArrayList<String>,
         promotionTargets: java.util.concurrent.CopyOnWriteArrayList<String>,
     ) {
@@ -847,7 +856,7 @@ class GroupDetailsEditNavigationTest {
         val replacementSuccessor = replacement.controller.transferAdminCandidates().first()
         pickLeaveSuccessor(replacement.controller.memberDisplayName(replacementSuccessor))
         composeRule.onNodeWithTag("confirmation.confirm").assertIsEnabled().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) { mutations.isNotEmpty() }
+        awaitRejectedPromotion(replacement, nativeCalls, mutations)
         assertEquals(listOf("promoteAdminDetailed"), mutations)
         assertEquals(listOf("member-b"), promotionTargets)
     }
