@@ -347,6 +347,8 @@ class MediaLibraryLinkOpenCoverageTest {
             }
             assertTrue("Shared looks for links", reads.get() > 0)
 
+            // A link reader that outlives Shared would switch back to its probe on Back and read again.
+            composeRule.onNodeWithTag("shared.category.Links").performClick()
             settleReads()
             val readsInShared = reads.get()
             composeRule.onNodeWithContentDescription("Back").performClick()

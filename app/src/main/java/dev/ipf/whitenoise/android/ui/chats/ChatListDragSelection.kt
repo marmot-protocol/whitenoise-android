@@ -33,8 +33,8 @@ import dev.ipf.whitenoise.android.ui.common.dragSelectionEndpoint
  * those states always used. [selectedChatIds] lives as long as the screen, and [completeSelection] is remembered on
  * the same keys as the instance. A drag reads the rows from [latest], the screen's most recent composition, each time
  * the pointer or the edge scroll moves. The rows on screen are then the rows it selects, also when chats
- * outside the viewport moved meanwhile, and a moved chat does not hand every row a new callback. A move of visible rows
- * ends the drag instead, because the list then stops accepting input.
+ * outside the viewport moved meanwhile, and a moved chat does not hand every row a new callback. In the chat list,
+ * a move of visible rows ends the drag instead, because the list stops accepting input while they move.
  */
 internal class ChatListDragSelection(
     private val selectedChatIds: SnapshotStateSet<String>,
