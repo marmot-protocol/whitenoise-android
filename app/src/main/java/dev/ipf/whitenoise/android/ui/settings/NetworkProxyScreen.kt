@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -71,6 +72,7 @@ internal fun NetworkProxyScreenContent(
     val listState = rememberLazyListState()
     val state = controller.uiState
     val endpointField = rememberTextFieldState(controller.initialCustomEndpoint)
+    var endpointEdited by rememberSaveable { mutableStateOf(false) }
     // Keep proxy credentials out of Android saved instance state so plaintext never leaves memory.
     val usernameField = remember { TextFieldState() }
     val passwordField = remember { TextFieldState() }
@@ -84,6 +86,8 @@ internal fun NetworkProxyScreenContent(
         controller = controller,
         state = state,
         endpointField = endpointField,
+        endpointEdited = endpointEdited,
+        onEndpointEdited = { endpointEdited = true },
         usernameField = usernameField,
         passwordField = passwordField,
         handleSystemBack = handleSystemBack,
@@ -107,6 +111,7 @@ internal fun NetworkProxyScreenContent(
                 if (!canonical.isNullOrBlank() && endpointField.text.toString() != canonical) {
                     endpointField.setTextAndPlaceCursorAtEnd(canonical)
                 }
+                endpointEdited = false
                 lastObservedInputs = Triple(endpointField.text.toString(), "", "")
                 usernameField.clearSecretText()
                 passwordField.clearSecretText()
@@ -173,6 +178,8 @@ private fun NetworkProxyScreenEffects(
     controller: NetworkPolicyController,
     state: NetworkProxyUiState,
     endpointField: TextFieldState,
+    endpointEdited: Boolean,
+    onEndpointEdited: () -> Unit,
     usernameField: TextFieldState,
     passwordField: TextFieldState,
     handleSystemBack: Boolean,
@@ -188,15 +195,24 @@ private fun NetworkProxyScreenEffects(
         BackHandler(enabled = state.restarting) {}
     }
     LaunchedEffect(controller) { if (!controller.uiState.loaded) controller.load() }
-    LaunchedEffect(controller.initialCustomEndpoint, state.loaded) {
-        if (state.loaded && endpointField.text.toString() != controller.initialCustomEndpoint) {
+    LaunchedEffect(controller.initialCustomEndpoint, state.loaded, endpointEdited) {
+        if (state.loaded && !endpointEdited && endpointField.text.toString() != controller.initialCustomEndpoint) {
             endpointField.setTextAndPlaceCursorAtEnd(controller.initialCustomEndpoint)
+            onInputsObserved(
+                Triple(
+                    controller.initialCustomEndpoint,
+                    usernameField.text.toString(),
+                    passwordField.text.toString(),
+                ),
+            )
         }
     }
     LaunchedEffect(endpointField.text, usernameField.text, passwordField.text) {
         val current =
             Triple(endpointField.text.toString(), usernameField.text.toString(), passwordField.text.toString())
-        if (current != lastObservedInputs()) {
+        val previous = lastObservedInputs()
+        if (current != previous) {
+            if (current.first != previous.first) onEndpointEdited()
             onInputsObserved(current)
             if (current.second.isNotEmpty() || current.third.isNotEmpty()) {
                 controller.setRemoveSavedCredentials(false)

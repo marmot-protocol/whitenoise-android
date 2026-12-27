@@ -88,6 +88,7 @@ class BandwidthSaverModeInvariantsTest {
         Shadows.shadowOf(connectivity).setDefaultNetworkActive(true)
         val marmotRoot = File(context.filesDir, MarmotClient.ROOT_DIRECTORY)
         marmotRoot.deleteRecursively()
+        marmotRoot.mkdirs()
         hostPrefs()
             .edit()
             .putString("media_quality", MediaQuality.High.preferenceValue)
@@ -98,7 +99,7 @@ class BandwidthSaverModeInvariantsTest {
             "Fresh install without saved proxy or account must defer automatic update fetches",
             automaticUpdateNetworkAllowed(context),
         )
-        marmotRoot.mkdirs()
+        File(marmotRoot, "accounts/test-account").mkdirs()
 
         assertFalse(BandwidthSaverPolicy.isLowDataModeEnabled(context))
         assertTrue(AvatarPreWarmPolicy.allowed())

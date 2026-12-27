@@ -150,6 +150,45 @@ class AppNetworkPolicyTransportTest {
         }
     }
 
+    /** Verifies SOCKS5 tunnel rejects private and loopback targets before opening a connection to the proxy. */
+    @Test
+    fun socks5SocketFactoryRefusesPrivateDestinationBeforeDialingProxy() {
+        val proxyServer = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 500 }
+        val accepted = AtomicBoolean(false)
+        val executor = Executors.newSingleThreadExecutor()
+        val acceptTask =
+            executor.submit {
+                runCatching {
+                    proxyServer.accept().use { accepted.set(true) }
+                }
+            }
+        try {
+            AppNetworkPolicy.withRouteForTest(
+                AppNetworkRoute.Socks5("127.0.0.1", proxyServer.localPort, torEgress = false),
+            ) {
+                listOf(
+                    InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)),
+                    InetAddress.getByAddress(byteArrayOf(10, 0, 0, 1)),
+                    InetAddress.getByAddress(byteArrayOf(192.toByte(), 168.toByte(), 1, 1)),
+                ).forEach { privateIp ->
+                    try {
+                        AppProxySocketFactory().createSocket().use { socket ->
+                            socket.connect(InetSocketAddress(privateIp, 443), 2_000)
+                        }
+                        fail("Expected private target ${privateIp.hostAddress} to be rejected before dialing proxy")
+                    } catch (_: IOException) {
+                        // Expected non-public tunnel rejection.
+                    }
+                }
+            }
+            acceptTask.get(2, TimeUnit.SECONDS)
+            assertFalse("Private destination must never reach the SOCKS5 proxy", accepted.get())
+        } finally {
+            runCatching { proxyServer.close() }
+            executor.shutdownNow()
+        }
+    }
+
     /** Verifies unreachable SOCKS5 proxy fails closed instead of falling back to direct connections. */
     @Test
     fun unreachableProxyFailsClosedWithoutDirectFallback() {
@@ -616,76 +655,76 @@ class AppNetworkPolicyTransportTest {
             executor.shutdownNow()
         }
     }
+}
 
-    private class MockSocks5Record {
-        val resolvedHost = AtomicReference<String?>()
-        val connectedIp = AtomicReference<ByteArray?>()
-        val connectedPort = AtomicInteger(-1)
-    }
+private class MockSocks5Record {
+    val resolvedHost = AtomicReference<String?>()
+    val connectedIp = AtomicReference<ByteArray?>()
+    val connectedPort = AtomicInteger(-1)
+}
 
-    private fun withMockSocks5Server(
-        resolveReplyIp: ByteArray = byteArrayOf(93, 184.toByte(), 216.toByte(), 34),
-        connectPayload: ByteArray = ByteArray(0),
-        block: (port: Int, record: MockSocks5Record) -> Unit,
-    ) {
-        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
-        val record = MockSocks5Record()
-        val executor = Executors.newSingleThreadExecutor()
-        val task =
-            executor.submit {
-                server.accept().use { client ->
-                    client.soTimeout = 5_000
-                    handleMockSocks5Client(client, resolveReplyIp, connectPayload, record)
-                }
+private fun withMockSocks5Server(
+    resolveReplyIp: ByteArray = byteArrayOf(93, 184.toByte(), 216.toByte(), 34),
+    connectPayload: ByteArray = ByteArray(0),
+    block: (port: Int, record: MockSocks5Record) -> Unit,
+) {
+    val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 10_000 }
+    val record = MockSocks5Record()
+    val executor = Executors.newSingleThreadExecutor()
+    val task =
+        executor.submit {
+            server.accept().use { client ->
+                client.soTimeout = 5_000
+                handleMockSocks5Client(client, resolveReplyIp, connectPayload, record)
             }
-        try {
-            block(server.localPort, record)
-            task.get(10, TimeUnit.SECONDS)
-        } finally {
-            runCatching { server.close() }
-            executor.shutdownNow()
         }
+    try {
+        block(server.localPort, record)
+        task.get(10, TimeUnit.SECONDS)
+    } finally {
+        runCatching { server.close() }
+        executor.shutdownNow()
     }
+}
 
-    private fun handleMockSocks5Client(
-        client: Socket,
-        resolveReplyIp: ByteArray,
-        connectPayload: ByteArray,
-        record: MockSocks5Record,
-    ) {
-        val input = DataInputStream(client.getInputStream())
-        val output = client.getOutputStream()
-        assertEquals(0x05, input.readUnsignedByte())
-        val methodCount = input.readUnsignedByte()
-        val methods = ByteArray(methodCount).also(input::readFully)
-        assertTrue(methods.contains(0x00))
-        output.write(byteArrayOf(0x05, 0x00))
-        output.flush()
+private fun handleMockSocks5Client(
+    client: Socket,
+    resolveReplyIp: ByteArray,
+    connectPayload: ByteArray,
+    record: MockSocks5Record,
+) {
+    val input = DataInputStream(client.getInputStream())
+    val output = client.getOutputStream()
+    assertEquals(0x05, input.readUnsignedByte())
+    val methodCount = input.readUnsignedByte()
+    val methods = ByteArray(methodCount).also(input::readFully)
+    assertTrue(methods.contains(0x00))
+    output.write(byteArrayOf(0x05, 0x00))
+    output.flush()
 
-        assertEquals(0x05, input.readUnsignedByte())
-        val command = input.readUnsignedByte()
-        assertEquals(0x00, input.readUnsignedByte())
-        val atyp = input.readUnsignedByte()
-        when (command) {
-            0xF0 -> {
-                assertEquals(0x03, atyp)
-                val len = input.readUnsignedByte()
-                val hostBytes = ByteArray(len).also(input::readFully)
-                input.readUnsignedShort()
-                record.resolvedHost.set(String(hostBytes, Charsets.US_ASCII))
-                val replyAtyp: Byte = if (resolveReplyIp.size == 16) 0x04 else 0x01
-                output.write(byteArrayOf(0x05, 0x00, 0x00, replyAtyp) + resolveReplyIp + byteArrayOf(0x00, 0x00))
-                output.flush()
-            }
-            0x01 -> {
-                val ipLen = if (atyp == 0x04) 16 else 4
-                record.connectedIp.set(ByteArray(ipLen).also(input::readFully))
-                record.connectedPort.set(input.readUnsignedShort())
-                output.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0))
-                if (connectPayload.isNotEmpty()) output.write(connectPayload)
-                output.flush()
-            }
-            else -> fail("Unexpected SOCKS5 command: $command")
+    assertEquals(0x05, input.readUnsignedByte())
+    val command = input.readUnsignedByte()
+    assertEquals(0x00, input.readUnsignedByte())
+    val atyp = input.readUnsignedByte()
+    when (command) {
+        0xF0 -> {
+            assertEquals(0x03, atyp)
+            val len = input.readUnsignedByte()
+            val hostBytes = ByteArray(len).also(input::readFully)
+            input.readUnsignedShort()
+            record.resolvedHost.set(String(hostBytes, Charsets.US_ASCII))
+            val replyAtyp: Byte = if (resolveReplyIp.size == 16) 0x04 else 0x01
+            output.write(byteArrayOf(0x05, 0x00, 0x00, replyAtyp) + resolveReplyIp + byteArrayOf(0x00, 0x00))
+            output.flush()
         }
+        0x01 -> {
+            val ipLen = if (atyp == 0x04) 16 else 4
+            record.connectedIp.set(ByteArray(ipLen).also(input::readFully))
+            record.connectedPort.set(input.readUnsignedShort())
+            output.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 127, 0, 0, 1, 0, 0))
+            if (connectPayload.isNotEmpty()) output.write(connectPayload)
+            output.flush()
+        }
+        else -> fail("Unexpected SOCKS5 command: $command")
     }
 }

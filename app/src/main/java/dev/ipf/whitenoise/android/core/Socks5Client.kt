@@ -120,14 +120,15 @@ internal object Socks5Client {
         }
     }
 
-    /** Validates that [targetAddress] carries a resolved IP literal and a valid nonzero port. */
+    /** Validates that [targetAddress] carries a resolved public IP literal and a valid nonzero port. */
     private fun validateTunnelTarget(targetAddress: InetSocketAddress): Pair<InetAddress, Int> {
         val targetIp = targetAddress.address
         val targetPort = targetAddress.port
-        if (targetIp == null || targetPort !in MIN_PORT..MAX_PORT) {
-            throw IOException("Refusing unresolved or invalid target on SOCKS5 tunnel")
+        val isPublicIp = targetIp != null && !HostSafety.isPrivateOrLoopbackAddress(targetIp)
+        if (!isPublicIp || targetPort !in MIN_PORT..MAX_PORT) {
+            throw IOException("Refusing unresolved, invalid, or non-public target on SOCKS5 tunnel")
         }
-        return targetIp to targetPort
+        return requireNotNull(targetIp) to targetPort
     }
 
     /** Normalizes [hostname] into a strict ASCII domain suitable for Tor's `RESOLVE` request. */

@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.updates
 import android.content.Context
 import android.net.ConnectivityManager
 import android.os.PowerManager
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CompletableDeferred
 import java.io.File
@@ -52,9 +53,33 @@ internal object AppUpdateAdmission {
     }
 }
 
-/** Matches the worker's fresh-install, connected, Battery Saver, metered Data Saver, and Low-data rules. */
+private const val UPDATE_PREFS_NAME = "app_updates"
+private const val KEY_NETWORK_ROUTE_CHOSEN = "network_route_chosen"
+
+/** Records that the user explicitly saved a network routing choice, making automatic update checks eligible. */
+internal fun recordNetworkRouteChosen(context: Context) {
+    context
+        .applicationContext
+        .getSharedPreferences(UPDATE_PREFS_NAME, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(KEY_NETWORK_ROUTE_CHOSEN, true)
+        .apply()
+}
+
+/** Returns true once the install has at least one local account or an explicitly saved network route. */
+internal fun isInstallEligibleForAutomaticUpdates(context: Context): Boolean {
+    val accountsDir = File(File(context.filesDir, MarmotClient.ROOT_DIRECTORY), "accounts")
+    val hasAccount = accountsDir.listFiles()?.isNotEmpty() == true
+    if (hasAccount) return true
+    return context
+        .applicationContext
+        .getSharedPreferences(UPDATE_PREFS_NAME, Context.MODE_PRIVATE)
+        .getBoolean(KEY_NETWORK_ROUTE_CHOSEN, false)
+}
+
+/** Matches the worker's fresh-install, restart-pending, connected, Battery Saver, Data Saver, and Low-data rules. */
 internal fun automaticUpdateNetworkAllowed(context: Context): Boolean {
-    if (!File(context.filesDir, MarmotClient.ROOT_DIRECTORY).exists()) return false
+    if (AppNetworkPolicy.restartPending || !isInstallEligibleForAutomaticUpdates(context)) return false
     if (dev.ipf.whitenoise.android.state.BandwidthSaverPolicy
             .isLowDataModeEnabled(context)
     ) {

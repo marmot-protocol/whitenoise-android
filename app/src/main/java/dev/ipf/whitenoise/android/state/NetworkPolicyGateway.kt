@@ -18,6 +18,7 @@ import dev.ipf.marmotkit.setNetworkPolicy
 import dev.ipf.whitenoise.android.core.AppNetworkPolicy
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
+import dev.ipf.whitenoise.android.updates.recordNetworkRouteChosen
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -142,6 +143,7 @@ internal class AndroidNetworkPolicyGateway(
                 }
             AppNetworkPolicy.invalidateCache()
             AppNetworkPolicy.restartPending = outcome == NetworkPolicySaveFfi.SAVED_FOR_RESTART
+            recordNetworkRouteChosen(appContext)
             outcome
         }
 
@@ -248,5 +250,6 @@ internal suspend fun resetSavedNetworkPolicyToDirect(context: Context): Result<U
                     ),
             )
             AppNetworkPolicy.invalidateCache()
+            recordNetworkRouteChosen(app)
         }
     }

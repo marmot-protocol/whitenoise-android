@@ -7,6 +7,7 @@ import android.view.WindowManager
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +22,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -288,27 +290,20 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/startup_failure_network_policy_recovery_amoled.png")
     }
 
-    /** Verifies proxy username and password fields are excluded from Android saved instance state. */
+    /** Verifies credentials clear on recreation while an edited custom endpoint draft is preserved. */
     @Test fun proxyCredentialsAreExcludedFromSavedInstanceState() {
         val custom = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", false, false)
-        val controller =
-            NetworkPolicyController(
-                gateway = StaticNetworkPolicyGateway(installed = custom, saved = custom, orbotInstalled = false),
-                initialState =
-                    NetworkProxyUiState(
-                        loaded = true,
-                        liveStatus = custom,
-                        savedStatus = custom,
-                        selectedOption = NetworkProxyOption.CustomSocks5,
-                    ),
-            )
+        val gateway = StaticNetworkPolicyGateway(installed = custom, saved = custom, orbotInstalled = false)
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent {
+            val controller = remember(gateway) { NetworkPolicyController(gateway = gateway) }
             ShotsTheme(darkTheme = true, amoled = true) {
                 NetworkProxyScreenContent(controller = controller, onBack = {})
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.endpoint_field").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("network_proxy.endpoint_field").performTextInput("10.0.0.9:1080")
         composeRule.onNodeWithTag("network_proxy.username_field").performScrollTo().performTextInput("proxyuser")
         composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("secret-pass")
         composeRule.waitForIdle()
@@ -316,6 +311,10 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
 
+        composeRule
+            .onNodeWithTag("network_proxy.endpoint_field")
+            .performScrollTo()
+            .assertTextEquals("Proxy address", "Numeric IP and port, such as 127.0.0.1:1080", "10.0.0.9:1080")
         composeRule
             .onNodeWithTag("network_proxy.username_field")
             .performScrollTo()
