@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -91,6 +92,7 @@ internal fun GroupMembersReviewDialog(
     showProgress: Boolean = busy,
     destructive: Boolean = false,
     destinationRoles: GroupReviewDestinationRoles? = null,
+    suggestionPictures: PicturePermission? = null,
 ) {
     val actingAccount = remember(appState) { appState.activeAccountRef }
     val runtime = remember(appState) { appState.runtimeGeneration }
@@ -104,15 +106,9 @@ internal fun GroupMembersReviewDialog(
     DisposableEffect(ticket) { onDispose { ticket.invalidate() } }
     val current = groupMembersReviewOwnerCurrent(appState, actingAccount, runtime)
 
-    LaunchedEffect(current) {
-        if (!current) {
-            ticket.invalidate()
-            onDismiss()
-        }
-    }
     val selectionCurrent = sameReviewSelection(reviewedMembers, reviewedGroups, members, groups)
-    LaunchedEffect(selectionCurrent) {
-        if (!selectionCurrent) {
+    LaunchedEffect(current, selectionCurrent) {
+        if (!current || !selectionCurrent) {
             ticket.invalidate()
             onDismiss()
         }
@@ -187,6 +183,7 @@ internal fun GroupMembersReviewDialog(
                 initialAdminIds = initialAdminIds,
                 onInitialAdminChange = onInitialAdminChange,
                 destinationRoles = destinationRoles,
+                suggestionPictures = suggestionPictures,
             )
         },
     )

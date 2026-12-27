@@ -259,9 +259,8 @@ internal class AppContactDetails(
     fun contactAvatarSource(
         accountIdHex: String,
         accountRef: String?,
-        refreshOnMiss: Boolean = true,
     ): String? {
-        val publicUrl = host.profiles.avatarUrl(accountIdHex, refreshOnMiss)
+        val publicUrl = host.profiles.avatarUrl(accountIdHex)
         val picture = privatePicture(accountIdHex, accountRef) ?: return publicUrl
         return dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
             .source(picture, publicUrl)

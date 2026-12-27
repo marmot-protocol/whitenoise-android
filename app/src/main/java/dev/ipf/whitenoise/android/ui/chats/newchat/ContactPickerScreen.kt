@@ -126,6 +126,8 @@ internal fun ContactPickerScreen(
     // the screen beneath: Ctrl+F or Ctrl+N must not leave a conversation behind it and drop the selection (#4005).
     HardwareShortcutBlocker()
 
+    val activeHex = appState.activeAccount?.accountIdHex
+    val (candidates, pictures) = rememberRecipientSuggestions(appState, activeHex)
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
             members = selection,
@@ -142,6 +144,7 @@ internal fun ContactPickerScreen(
             confirmLabel = confirmLabel,
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
+            suggestionPictures = pictures,
         )
         return
     }
@@ -161,11 +164,10 @@ internal fun ContactPickerScreen(
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
             description = reviewDescription,
+            suggestionPictures = pictures,
         )
     }
 
-    val activeHex = appState.activeAccount?.accountIdHex
-    val (candidates, pictures) = rememberRecipientSuggestions(appState, activeHex)
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val discovered = lookup.search.candidates
     val followedIds = lookup.search.followedAccountIds
@@ -349,22 +351,8 @@ internal fun ContactPickerScreen(
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
                         val isSelected = candidate.accountIdHex.lowercase(Locale.ROOT) in selectedHexes
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
-                        val subtitle =
-                            when {
-                                addressQuery -> stringResource(R.string.user_search_address_result)
-                                candidate.isFollowing -> stringResource(R.string.user_search_you_follow)
-                                candidate.searchProfile != null -> stringResource(R.string.user_search_result)
-                                else -> candidate.npub.shortRecipientKey()
-                            }
                         RecipientPersonRow(
-                            person =
-                                listedPerson(
-                                    appState,
-                                    candidate,
-                                    subtitle,
-                                    refreshOnMiss = candidate.isLookedUp,
-                                    suggestionPictures = pictures,
-                                ),
+                            person = contactPickerListedPerson(appState, candidate, addressQuery, pictures),
                             modifier = profileModifier,
                             index = index,
                             count = matches.size,
@@ -515,7 +503,8 @@ private fun LazyListScope.pickedContactRows(
     val visible = if (addingMembers) members else members.asReversed()
     itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
-        val person = if (addingMembers) rememberGroupReviewPerson(appState, member) else null
+        val person =
+            if (addingMembers) rememberGroupReviewPerson(appState, member, useSuggestionPicture = true) else null
         val npub = person?.identifier ?: appState.npubForDisplay(hex)
         val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
         val name =
@@ -536,7 +525,7 @@ private fun LazyListScope.pickedContactRows(
                     if (person != null) {
                         person.picture
                     } else {
-                        appState.contactAvatarSource(hex)
+                        appState.selectedSuggestedAvatar(member)
                             ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
                     },
                     suggestionPictures = suggestionPictures,

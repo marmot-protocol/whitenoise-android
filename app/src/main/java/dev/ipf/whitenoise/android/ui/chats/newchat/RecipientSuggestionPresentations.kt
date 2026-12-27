@@ -7,16 +7,20 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.PeoplePictures
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.networkDisplayNameFallback
 import dev.ipf.whitenoise.android.state.readDefaultPseudonymOffMain
 import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
 import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
@@ -101,9 +105,10 @@ private fun WhiteNoiseAppState.presentLocalRecipient(
     val cached = profiles.cachedPresentation(id)
     val publishedName = if (cached == null) local?.name else cached.displayName
     val publishedAvatar = if (cached == null) local?.avatarUrl else cached.avatarUrl
+    val accountLabel = accounts.firstOrNull { it.accountIdHex == id }?.label
     val name =
         contactNickname(id) ?: publishedName ?: profiles.notificationDisplayNameHint(id)
-            ?: accounts.firstOrNull { it.accountIdHex == id }?.label
+            ?: networkDisplayNameFallback(accountLabel, id) { "" }.takeIf(String::isNotEmpty)
     val npub = profiles.cachedNpub(id) ?: local?.npub.orEmpty()
     return candidate.copy(
         displayName = name ?: local?.pseudonym ?: npub.shortRecipientKey().orEmpty(),
@@ -119,13 +124,46 @@ internal fun String.shortRecipientKey(): String? {
     return IdentityFormatter.short(this, prefix = 10, suffix = 8)
 }
 
+/** Supplies a canonical copy key for a visible row without warming the shared presentation cache. */
+@Composable
+internal fun contactPickerListedPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    addressQuery: Boolean,
+    pictures: PicturePermission,
+): NewMessagePerson {
+    val npub = remember(candidate.accountIdHex) { canonicalNpubFromHex(candidate.accountIdHex).orEmpty() }
+    val subtitle =
+        when {
+            addressQuery -> stringResource(R.string.user_search_address_result)
+            candidate.isFollowing -> stringResource(R.string.user_search_you_follow)
+            candidate.searchProfile != null -> stringResource(R.string.user_search_result)
+            else -> npub.shortRecipientKey()
+        }
+    return listedPerson(
+        appState,
+        candidate.copy(npub = npub),
+        subtitle,
+        refreshOnMiss = candidate.isLookedUp,
+        suggestionPictures = pictures,
+    )
+}
+
+/** Keeps an eligible local picture while an explicit selection warms the shared presentation. */
+internal fun WhiteNoiseAppState.selectedSuggestedAvatar(candidate: RecipientSearch.Candidate): String? =
+    contactAvatarSource(candidate.accountIdHex) ?: localSuggestedAvatar(candidate)
+
 /** The locally held avatar and private override, without an implicit profile lookup. */
 internal fun WhiteNoiseAppState.localSuggestedAvatar(candidate: RecipientSearch.Candidate): String? {
-    val id = candidate.accountIdHex
-    val cached = profiles.cachedPresentation(id)
-    val published = if (cached == null) candidate.localChatAvatarUrl else cached.avatarUrl
-    val picture = contactDetails.privatePicture(id, activeAccountRef) ?: return published
+    val published = suggestedPublicAvatar(candidate)
+    val picture = contactDetails.privatePicture(candidate.accountIdHex, activeAccountRef) ?: return published
     return PrivateContactAvatarLoader.source(picture, published)
+}
+
+/** An authoritative cached removal supersedes the older URL carried by a selected suggestion. */
+internal fun WhiteNoiseAppState.suggestedPublicAvatar(candidate: RecipientSearch.Candidate): String? {
+    val cached = profiles.cachedPresentation(candidate.accountIdHex)
+    return if (cached == null) candidate.localChatAvatarUrl else cached.avatarUrl
 }
 
 /** Rechecks the account, block list and chat evidence when an older suggestion's picture can load. */
@@ -151,7 +189,9 @@ internal fun rememberRecipientPicturePermission(
                 others = { rows.value },
                 isFollowed = follows,
                 isBlocked = { appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, it) },
-                canUseOlderChat = { evidence.value?.stillSupportsRecipientPictures(it) == true },
+                knowsFromOlderChat = { chat, person ->
+                    evidence.value?.stillSupportsRecipientPictures(chat, person) == true
+                },
             )
         PicturePermission {
             val ownsAccount = appState.ownsRecipientPicker(account, runtime)

@@ -19,7 +19,8 @@ internal fun groupPickerPerson(
     suggestionPictures: PicturePermission? = null,
 ): NewMessagePerson {
     val id = candidate.accountIdHex
-    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(candidate)
+    val avatar =
+        if (refreshOnMiss) appState.selectedSuggestedAvatar(candidate) else appState.localSuggestedAvatar(candidate)
     val person =
         if (refreshOnMiss) {
             candidate.copy(
@@ -129,8 +130,8 @@ internal fun listedPerson(
     refreshOnMiss: Boolean = true,
     suggestionPictures: PicturePermission? = null,
 ): NewMessagePerson {
-    val id = candidate.accountIdHex
-    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(candidate)
+    val avatar =
+        if (refreshOnMiss) appState.selectedSuggestedAvatar(candidate) else appState.localSuggestedAvatar(candidate)
     return NewMessagePerson(
         candidate,
         subtitle,

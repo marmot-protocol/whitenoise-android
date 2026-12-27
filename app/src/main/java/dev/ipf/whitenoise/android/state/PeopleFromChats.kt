@@ -55,7 +55,7 @@ internal class PeoplePictures(
     private val others: () -> List<ChatListItem> = noChats,
     private val isFollowed: (String) -> Boolean = nobody,
     private val isBlocked: (String) -> Boolean = nobody,
-    private val canUseOlderChat: ((String) -> Boolean)? = null,
+    private val knowsFromOlderChat: ((ChatListItem, String) -> Boolean)? = null,
 ) : PicturePermission {
     /** Whether the user knows [owner] apart from the chats, or a chat that knows them lets their picture load. */
     override fun allows(owner: String?): Boolean {
@@ -79,13 +79,12 @@ internal class PeoplePictures(
         person: String,
         fromOlderList: Boolean,
     ): Boolean {
-        if (!chat.knows(person) || chat.group.withholdsPictures) return false
-        val id = chat.group.groupIdHex
-        val permission = ChatPictures(appState, accountRef, id)
-        return if (fromOlderList && canUseOlderChat != null) {
-            canUseOlderChat.invoke(id) && !permission.isWithheld()
+        if (chat.group.withholdsPictures) return false
+        val permission = ChatPictures(appState, accountRef, chat.group.groupIdHex)
+        return if (fromOlderList && knowsFromOlderChat != null) {
+            knowsFromOlderChat.invoke(chat, person) && !permission.isWithheld()
         } else {
-            permission.allows(person)
+            chat.knows(person) && permission.allows(person)
         }
     }
 
@@ -97,7 +96,7 @@ internal class PeoplePictures(
             other.others === others &&
             other.isFollowed == isFollowed &&
             other.isBlocked == isBlocked &&
-            other.canUseOlderChat == canUseOlderChat
+            other.knowsFromOlderChat == knowsFromOlderChat
 
     /** Only the account, because equal permissions share it. */
     override fun hashCode(): Int = accountRef.hashCode()

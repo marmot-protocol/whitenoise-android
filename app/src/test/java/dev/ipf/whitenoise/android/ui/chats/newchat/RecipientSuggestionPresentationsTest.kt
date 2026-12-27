@@ -1,22 +1,34 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyLocalArchiveUpdate
+import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.LOADED
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.OLDER
+import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.OTHER_HEX
 import dev.ipf.whitenoise.android.ui.common.LocalPeoplePictures
 import dev.ipf.whitenoise.android.ui.common.rememberPeoplePictures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -26,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.share.PEER_B
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.profile
+import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,6 +108,43 @@ class RecipientSuggestionPresentationsTest {
 
     private fun savedNames(): Int = suggestions.count { it.displayName == "Saved name" }
 
+    /** A local signer's raw key stays a fallback identity rather than a real display name. */
+    @Test
+    fun anOlderSuggestionDoesNotUseAnotherLocalAccountsRawKeyAsItsName() {
+        val state = fixture.suggestionsState(otherAccountLabel = OTHER_HEX, olderRoster = { fixture.roster(OTHER_HEX) })
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestions.any { it.accountIdHex == OTHER_HEX } }
+        composeRule.runOnIdle {
+            val person = suggestions.single { it.accountIdHex == OTHER_HEX }
+            assertFalse(person.displayNameIsRealName)
+            assertFalse(person.displayName.equals(OTHER_HEX, ignoreCase = true))
+        }
+    }
+
+    /** The listed key is copyable before the shared identity cache has the peer's npub. */
+    @Test
+    fun aListedContactCopiesItsFullCanonicalKeyFromAColdCache() {
+        val state = fixture.suggestionsState()
+        val selected = mutableStateListOf<RecipientSearch.Candidate>()
+        val npub = checkNotNull(canonicalNpubFromHex(PEER_B))
+        val label = checkNotNull(npub.shortRecipientKey())
+        composeRule.setUiOtherContent { ContactPickerScreen(state, "Share user", selected, {}, {}) }
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithText(label, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(label, useUnmergedTree = true).performClick()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        val copiedKey =
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString()
+        assertEquals(npub, copiedKey)
+        assertTrue(selected.isEmpty())
+        assertEquals(null, state.profiles.npubs.get(PEER_B))
+    }
+
     /** Profile pixels from an older active chat use its own live membership and the active account's block list. */
     @Test
     fun anOlderSuggestionShowsItsStoredPictureUntilBlockedOrArchived() {
@@ -119,7 +169,21 @@ class RecipientSuggestionPresentationsTest {
         }
     }
 
-    /** A checked New group suggestion keeps its older chat's picture permission. */
+    /** The same queued permission drops a person whose only evidence was just invalidated. */
+    @Test
+    fun queuedOlderPictureLosesInvalidatedRosterBeforeRecomposition() {
+        val state = fixture.suggestionsState()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestionPictures.allows(PEER_B) }
+        composeRule.runOnIdle {
+            val permission = suggestionPictures
+            assertTrue(permission.allows(PEER_B))
+            assertTrue(fixture.controllers.single().invalidateMemberCacheForGroup(OLDER))
+            assertFalse(permission.allows(PEER_B))
+        }
+    }
+
+    /** New group setup keeps the checked suggestion's live permission from the picker. */
     @Test
     fun newGroupKeepsThePickedOlderPictureUntilArchive() = pickedOlderPicture(newGroup = true)
 
@@ -132,6 +196,23 @@ class RecipientSuggestionPresentationsTest {
     fun addMembersKeepsThePickedOlderPictureUntilArchive() {
         val group = MemberReviewGroup(LOADED, "Active group", colorSeed = LOADED)
         pickedOlderPicture(reviewGroup = group)
+    }
+
+    /** A local selected picture is available before the shared profile read, and a cached removal supersedes it. */
+    @Test
+    fun selectedSuggestionUsesTheLocalPictureUntilTheSharedResult() {
+        val url = "https://example.test/selected.png"
+        val name = "Older peer"
+        val candidate = RecipientSearch.Candidate(PEER_B, name, "", localChatAvatarUrl = url)
+        // The candidate already carries its local picture, while the shared presentation read is still pending.
+        val state = fixture.suggestionsState(olderProfile = null, profileDisplayName = { awaitCancellation() })
+        composeRule.runOnUiThread {
+            assertFalse(state.profiles.hasCachedPresentation(PEER_B))
+            assertEquals(url, state.selectedSuggestedAvatar(candidate))
+            assertFalse(state.profiles.hasCachedPresentation(PEER_B))
+            state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_B, profile(name), name, null))
+            assertEquals(null, state.selectedSuggestedAvatar(candidate))
+        }
     }
 
     private fun pickedOlderPicture(
@@ -156,7 +237,15 @@ class RecipientSuggestionPresentationsTest {
             composeRule.setUiOtherContent {
                 CompositionLocalProvider(LocalPeoplePictures provides rememberPeoplePictures(state)) {
                     if (newGroup) {
-                        NewGroupRecipientPickerScreen(state, selected, {}, {})
+                        NewGroupCreationFlow(
+                            appState = state,
+                            onCreateCompletedOpen = { _, _ -> },
+                            onClose = {},
+                            onCreateSubmitted = { 0L },
+                            onCreateFlowSuperseded = {},
+                            initialMembers = selected,
+                            onLeaveWhileCreating = {},
+                        )
                     } else {
                         val title = if (reviewGroup == null) "Share user" else "Add members"
                         ContactPickerScreen(state, title, selected, {}, {}, reviewGroup = reviewGroup)
@@ -165,13 +254,23 @@ class RecipientSuggestionPresentationsTest {
             }
             composeRule.onNodeWithText(name).assertExists()
             composeRule.waitUntil(WAIT_MS) { AvatarImageLoader.peek(url) != null }
-            composeRule.onNodeWithText("O", useUnmergedTree = true).assertDoesNotExist()
+            if (newGroup) {
+                composeRule.onNodeWithTag("new_group.continue").performClick()
+                composeRule.waitForIdle()
+            }
+            val initials =
+                if (reviewGroup == null) {
+                    composeRule.onNodeWithText("O", useUnmergedTree = true)
+                } else {
+                    composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+                    composeRule.onNode(hasText("O") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+                }
+            initials.assertDoesNotExist()
             composeRule.runOnIdle {
                 archived.set(true)
                 fixture.controllers.single().applyLocalArchiveUpdate(group(OLDER).copy(archived = true))
             }
-            composeRule.onNodeWithText(name).assertExists()
-            composeRule.onNodeWithText("O", useUnmergedTree = true).assertExists()
+            initials.assertExists()
         } finally {
             AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()

@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import java.util.Locale
 
@@ -136,18 +137,26 @@ internal class AccountWideForwardTargets(
             .filterNot { it.group.archived }
     }
 
-    /** Rechecks an older picture's membership proof when its request reaches the front of the queue. */
-    fun stillSupportsRecipientPictures(groupIdHex: String): Boolean =
-        coversCurrentMembership &&
-            groupIdHex.lowercase(Locale.ROOT) in presentedIds &&
-            canKeepRecipientChat(groupIdHex, controller.locallyDeletedGroupIdsSince(membership.localDeletions))
+    /** Rechecks an older picture's chat and person evidence when its request reaches the front of the queue. */
+    fun stillSupportsRecipientPictures(
+        chat: ChatListItem,
+        person: String,
+    ): Boolean {
+        val id = chat.group.groupIdHex.lowercase(Locale.ROOT)
+        val current =
+            coversCurrentMembership &&
+                id in presentedIds &&
+                canKeepRecipientChat(id, controller.locallyDeletedGroupIdsSince(membership.localDeletions))
+        if (!current) return false
+        return chat.knowsCurrentRecipientPictureOwner(person, controller.memberCacheByGroup[chat.group.groupIdHex])
+    }
 
     private fun canKeepRecipientChat(
         groupIdHex: String,
         deletedIds: Set<String>,
     ): Boolean {
         val id = groupIdHex.lowercase(Locale.ROOT)
-        return !controller.containsGroup(id) &&
+        return !controller.retainsPicturePermissionRow(id) &&
             id !in deletedIds &&
             !controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
     }
@@ -255,6 +264,23 @@ internal class AccountWideForwardTargets(
         controller.readPickerMembersLocally(requested.map { it.row })
         return groupIds.filterTo(linkedSetOf()) { isCurrent && !controller.hasMemberSnapshot(it) }
     }
+}
+
+/** Old display rows can name a sender or inviter, but stale rosters cannot establish membership. */
+private fun ChatListItem.knowsCurrentRecipientPictureOwner(
+    person: String,
+    roster: List<AppGroupMemberRecordFfi>?,
+): Boolean {
+    val snapshot = memberSnapshot
+    val knowsMember =
+        if (snapshot != null && snapshot.members === roster) {
+            person in snapshot.foldedMemberIds
+        } else {
+            roster?.any { it.memberIdHex.equals(person, ignoreCase = true) } == true
+        }
+    return knowsMember ||
+        latest?.sender.equals(person, ignoreCase = true) ||
+        group.welcomerAccountIdHex.equals(person, ignoreCase = true)
 }
 
 /**

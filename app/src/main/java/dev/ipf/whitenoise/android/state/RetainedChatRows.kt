@@ -20,6 +20,7 @@ internal class RetainedChatRows private constructor(
     private val rows: LinkedHashMap<String, ChatListRowFfi>,
 ) : MutableMap<String, ChatListRowFfi> by rows {
     private var withheld by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private var retainedKeys by mutableStateOf<Set<String>>(emptySet())
     private var replacing = false
 
     /** [withheld] for a change to it, which must not make the caller's composition depend on it. */
@@ -30,6 +31,9 @@ internal class RetainedChatRows private constructor(
 
     /** Whether the chat of [key] withholds its pictures, or null when no row has said so. */
     fun withholdsPictures(key: String): Boolean? = withheld[key]
+
+    /** The published membership of [key], readable by a queued picture download. */
+    fun hasPublishedKey(key: String): Boolean = key in retainedKeys
 
     /** Withholds the pictures of the chat of [key], which was deleted on this device. */
     fun withholdDeleted(key: String) {
@@ -48,7 +52,10 @@ internal class RetainedChatRows private constructor(
         value: ChatListRowFfi,
     ): ChatListRowFfi? {
         val previous = rows.put(key, value)
-        if (!replacing && current[key] != value.withholdsPictures) withheld = current + (key to value.withholdsPictures)
+        if (!replacing) {
+            if (previous == null) retainedKeys = Snapshot.withoutReadObservation { retainedKeys + key }
+            if (current[key] != value.withholdsPictures) withheld = current + (key to value.withholdsPictures)
+        }
         return previous
     }
 
@@ -64,6 +71,7 @@ internal class RetainedChatRows private constructor(
     /** Drops every row with everything it said, as for another account. */
     override fun clear() {
         rows.clear()
+        retainedKeys = emptySet()
         withheld = emptyMap()
     }
 
@@ -81,6 +89,7 @@ internal class RetainedChatRows private constructor(
 
     /** Answers for every retained row, and for the chats without one that withheld their pictures. */
     private fun publish() {
+        retainedKeys = rows.keys.toSet()
         withheld = current.filterValues { it } + rows.mapValues { (_, row) -> row.withholdsPictures }
     }
 }

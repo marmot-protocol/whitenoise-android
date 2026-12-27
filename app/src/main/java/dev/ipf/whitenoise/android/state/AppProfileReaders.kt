@@ -18,12 +18,9 @@ internal fun AppProfilePresentations.networkDisplayName(accountIdHex: String): S
 }
 
 /** The published or local account name for [accountIdHex], or null when only its public key could name it. */
-internal fun AppProfilePresentations.networkDisplayNameOrNull(
-    accountIdHex: String,
-    refreshOnMiss: Boolean = true,
-): String? {
+internal fun AppProfilePresentations.networkDisplayNameOrNull(accountIdHex: String): String? {
     profileDisplayName(accountIdHex)?.let { return it }
-    if (refreshOnMiss) requestProfile(accountIdHex)
+    requestProfile(accountIdHex)
     val accountLabel = accounts.firstOrNull { it.accountIdHex == accountIdHex }?.label
     return networkDisplayNameFallback(accountLabel, accountIdHex) { "" }.takeIf(String::isNotEmpty)
 }
@@ -143,12 +140,9 @@ internal fun AppProfilePresentations.userProfile(accountIdHex: String): UserProf
 }
 
 /** Public profile picture URL for display, requesting the profile once when no avatar is known yet. */
-internal fun AppProfilePresentations.avatarUrl(
-    accountIdHex: String,
-    refreshOnMiss: Boolean = true,
-): String? {
+internal fun AppProfilePresentations.avatarUrl(accountIdHex: String): String? {
     val avatar = profilePresentation(accountIdHex).avatarUrl
-    if (avatar == null && refreshOnMiss) requestProfile(accountIdHex)
+    if (avatar == null) requestProfile(accountIdHex)
     return avatar
 }
 

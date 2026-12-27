@@ -47,11 +47,20 @@ internal fun NewGroupRecipientPickerScreen(
         QrScannerDialog(onDismiss = dismiss, onScan = scan)
     },
     onMemberRemoved: (String) -> Unit = {},
+    suggestions: RecipientSuggestions? = null,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
         ProvideLookalikeRows(appState) {
-            NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent, onMemberRemoved)
+            NewGroupRecipientAccountScreen(
+                appState,
+                selected,
+                onBack,
+                onConfirm,
+                scannerContent,
+                onMemberRemoved,
+                suggestions,
+            )
         }
     }
 }
@@ -66,6 +75,7 @@ private fun NewGroupRecipientAccountScreen(
     onConfirm: () -> Unit,
     scannerContent: @Composable (onDismiss: () -> Unit, onScan: (String) -> Unit) -> Unit,
     onMemberRemoved: (String) -> Unit,
+    suggestions: RecipientSuggestions?,
 ) {
     val followedLabel = stringResource(R.string.user_search_you_follow)
     val resultLabel = stringResource(R.string.user_search_result)
@@ -86,7 +96,7 @@ private fun NewGroupRecipientAccountScreen(
     val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
-    val (candidates, suggestionPictures) = rememberRecipientSuggestions(appState, activeHex)
+    val (candidates, suggestionPictures) = suggestions ?: rememberRecipientSuggestions(appState, activeHex)
     val profileRevision = appState.profileRevisionForCompose
     val matches =
         rememberNewGroupPickerMatches(

@@ -63,14 +63,9 @@ private fun NewGroupAccountFlow(
     DisposableEffect(Unit) { onDispose { active = false } }
 
     /** True while the flow still belongs to the account and runtime that started it. */
-    fun current() =
-        active &&
-            account != null &&
-            appState.activeAccountRef == account &&
-            appState.runtimeGeneration == runtime &&
-            !appState.signOutInProgress &&
-            !appState.wipeInProgress
+    fun current() = active && appState.ownsRecipientPicker(account, runtime)
     val activeHex = appState.accountHexForRef(account)
+    val suggestions = rememberRecipientSuggestions(appState, activeHex ?: appState.activeAccount?.accountIdHex)
     val selected =
         rememberSaveable(saver = GroupMemberSelectionSaver) { initialGroupMemberSelection(initialMembers, activeHex) }
     val draft =
@@ -98,6 +93,7 @@ private fun NewGroupAccountFlow(
                 members = selected,
                 draft = draft,
                 preparedImage = preparedImage,
+                suggestionPictures = suggestions.pictures,
                 onRemoveMember = { removeUnacceptedGroupMember(current(), draft, selected, it) },
                 onBack = {
                     handleNewGroupSetupBack(
@@ -118,6 +114,7 @@ private fun NewGroupAccountFlow(
             NewGroupRecipientPickerScreen(
                 appState = appState,
                 selected = selected,
+                suggestions = suggestions,
                 onBack = { if (current()) closeFlow() },
                 onConfirm = { if (current()) setupOpen = true },
                 onMemberRemoved = { if (current()) draft.removeInitialAdmin(it) },

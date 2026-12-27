@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -73,11 +74,9 @@ internal fun selectedMemberDisplayName(
 internal fun selectedMemberDisplayName(
     member: RecipientSearch.Candidate,
     appState: WhiteNoiseAppState,
-    refreshOnMiss: Boolean = true,
 ): String {
     val live = appState.contactDisplayNameCachedOrNull(member.accountIdHex)
-    // Browsing account-wide suggestions leaves relay lookup to an explicit profile action.
-    if (live == null && refreshOnMiss) appState.requestProfile(member.accountIdHex)
+    if (live == null) appState.requestProfile(member.accountIdHex)
     return selectedMemberDisplayName(member, live)
 }
 
@@ -107,6 +106,7 @@ internal fun SelectedMembersReviewScreen(
     initialAdminIds: Set<String> = emptySet(),
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)? = null,
     startingAs: StartingAccount? = null,
+    suggestionPictures: PicturePermission? = null,
 ) {
     WhiteNoiseScaffold(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
@@ -147,7 +147,7 @@ internal fun SelectedMembersReviewScreen(
             contentPadding = PaddingValues(bottom = Dimens.spaceXl),
         ) {
             items(members, key = { it.accountIdHex }) { member ->
-                val person = groupPickerPerson(appState, member)
+                val person = groupPickerPerson(appState, member, suggestionPictures = suggestionPictures)
                 val memberName = person.candidate.displayName
                 Column(Modifier.fillMaxWidth()) {
                     RecipientPersonRow(

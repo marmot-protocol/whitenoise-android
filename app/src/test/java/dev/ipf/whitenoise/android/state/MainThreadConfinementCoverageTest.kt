@@ -379,6 +379,25 @@ class MainThreadConfinementCoverageTest {
         assertFalse("ttsSentenceAccessibilityActions(leafId" in body)
     }
 
+    /** A long plain text is annotated and cut into all of its slices off Main, and only for its own text (#6475). */
+    @Test
+    fun longPlainTextReaderPreparesItsSlicesOffMain() {
+        val source = mainSourceFile("ui/conversation/messages/ReaderPlainTextDocument.kt").readText()
+        val prepare = source.functionSection("rememberReaderSlices")
+        val worker = prepare.substringAfter("withContext(dispatcher) {\n", "").substringBefore("\n            }\n")
+        assertTrue("EmojiShortcodes.annotate" in worker)
+        assertTrue("readerTextSlices(text).toList()" in worker)
+        assertTrue("the block ends before the opening slices", "val opening" !in worker)
+        val dispatcher =
+            mainSourceFile("ui/conversation/messages/ReaderTextSelection.kt")
+                .readText()
+                .substringAfter("val LocalReaderPreparationDispatcher =", "")
+                .substringBefore("\n\n")
+        assertTrue("Dispatchers.Default" in dispatcher)
+        assertTrue("it.text == text" in prepare)
+        assertFalse("EmojiShortcodes.annotate" in source.functionSection("ReaderPlainTextDocument"))
+    }
+
     /** Account-wide Smart Folder pending-send FFI reads stay off Main (#5968). */
     @Test
     fun smartFolderSummaryFfiReadsStayOffMain() {

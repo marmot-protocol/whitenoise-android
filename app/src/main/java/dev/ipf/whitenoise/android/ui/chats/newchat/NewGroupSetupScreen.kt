@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.media.GroupImageDraftProcessor
 import dev.ipf.whitenoise.android.media.IdentityImageCropShape
@@ -76,6 +77,7 @@ internal fun NewGroupSetupScreen(
     onRemoveMember: (String) -> Unit = {},
     preparedImage: NewGroupPreparedImageController? = null,
     onLeaveWhileCreating: () -> Unit = onBack,
+    suggestionPictures: PicturePermission? = null,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState, appState.activeAccountRef, appState.runtimeGeneration) {
@@ -99,6 +101,7 @@ internal fun NewGroupSetupScreen(
             onRemoveMember,
             preparedImage,
             onLeaveWhileCreating,
+            suggestionPictures,
         )
     }
 }
@@ -118,6 +121,7 @@ private fun NewGroupSetupAccountScreen(
     onRemoveMember: (String) -> Unit,
     suppliedPreparedImage: NewGroupPreparedImageController?,
     onLeaveWhileCreating: () -> Unit,
+    suggestionPictures: PicturePermission?,
 ) {
     val accountRef = appState.activeAccountRef
     val activeHex = appState.accountHexForRef(accountRef)
@@ -374,7 +378,7 @@ private fun NewGroupSetupAccountScreen(
         draft = draft,
         state =
             NewGroupSetupPresentation(
-                members = members.map { groupPickerPerson(appState, it) },
+                members = members.map { groupPickerPerson(appState, it, suggestionPictures = suggestionPictures) },
                 imagePreview = imagePreview,
                 imagePreparing = imagePreparing,
                 imageError = imageError,

@@ -428,7 +428,7 @@ class ChatsController private constructor(
         internal set
 
     // Chats this controller deleted locally, in order, so an earlier full-list read can drop exactly those.
-    internal val locallyDeletedGroupIds = mutableListOf<String>()
+    internal var locallyDeletedGroupIds by mutableStateOf<List<String>>(emptyList())
 
     /** How many local deletions have been recorded, the mark a full-list read captures before it starts. */
     internal val locallyDeletedGroupCount: Int get() = locallyDeletedGroupIds.size
@@ -499,7 +499,8 @@ class ChatsController private constructor(
     // enriched per-group `groupMembers` reader. These snapshots drive unnamed
     // titles, folder rules, shared groups, and profile actions without becoming
     // a second persistent source of protocol truth.
-    internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
+    // The picture loader rechecks the published authoritative roster from its I/O dispatcher.
+    @Volatile internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
 
     // Pending pickers can retain their group's last roster across a stream invalidation.
     internal val memberSnapshotEvictions = mutableSetOf<(String, List<AppGroupMemberRecordFfi>) -> Unit>()
@@ -995,6 +996,9 @@ class ChatsController private constructor(
     // Lightweight membership probe over the raw rows — no per-row ChatListItem
     // projection.
     fun containsGroup(groupIdHex: String): Boolean = chatRowsByGroup.containsKey(chatRowKey(groupIdHex))
+
+    /** Whether the chat retains a row, safe for a queued picture permission to check off-main. */
+    internal fun retainsPicturePermissionRow(id: String): Boolean = chatRowsByGroup.hasPublishedKey(chatRowKey(id))
 
     /**
      * Chats the active account can forward a message into, recent first.
