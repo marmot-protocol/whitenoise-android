@@ -74,15 +74,18 @@ internal class ComposerTranslationDraft {
         return sent?.takeIf { returns && it.belongsTo(original) }
     }
 
-    /** Takes [delivered] out of the composer [from] that sent it, unless the person or another composer moved on. */
+    /**
+     * Takes [delivered] out of the composer [from] that sent it, unless the person or another composer moved on.
+     * Turning Translate off while the send was prepared keeps the same edit, which a refusal then returns set aside.
+     */
     fun accept(
         delivered: ComposerTranslationEdit?,
         from: Any,
     ) {
         val current = composer?.let { it.get() === from } != false
-        if (delivered == null || !current || edit != delivered) return
+        val taken = edit?.takeIf { current && delivered?.isSameAs(it) == true } ?: return
         edit = null
-        sent = delivered
+        sent = taken
     }
 
     /**

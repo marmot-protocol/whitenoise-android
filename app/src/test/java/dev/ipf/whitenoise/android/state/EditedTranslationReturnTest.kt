@@ -189,6 +189,36 @@ class EditedTranslationReturnTest {
             }
         }
 
+    /** Turning Translate off while Send still looks up its agent does not lose the edit when the message is refused. */
+    @Test
+    fun turningTranslateOffBeforeTheMessageIsAcceptedKeepsTheEdit() =
+        runTest {
+            for (original in listOf(DRAFT, "")) {
+                val state = appState()
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(original))
+                lateinit var controller: ConversationController
+                controller =
+                    refusingController(state) {
+                        assertNull("the accepted message left the composer", controller.unsavedEdits.translation)
+                    }
+                try {
+                    show(controller)
+                    composeRule.runOnIdle { controller.unsavedEdits.changeTranslation(EDIT.copy(source = original)) }
+                    composeRule.waitForIdle()
+                    sendFromComposer(state, controller, original) { translation.toggle() }
+                    draftRevision += 1
+                    composeRule.waitForIdle()
+
+                    assertEquals(original, composer.valueState.value.text)
+                    assertEquals(EDIT.copy(source = original, open = false), controller.unsavedEdits.translation)
+                    turnTranslateOn()
+                    assertEquals(EDIT.text, translation.outgoingFor(original))
+                } finally {
+                    controller.onCleared()
+                }
+            }
+        }
+
     /**
      * With Translate off, a keyboard can change the text and send it before the composer drops the translation set
      * aside for the earlier text. When that message is refused, the old translation must not pass for the new text's.
@@ -292,14 +322,19 @@ class EditedTranslationReturnTest {
         composeRule.waitForIdle()
     }
 
-    /** Sends [delivered] from the shown composer and clears that composer as the message appears. */
+    /**
+     * Sends [delivered] from the shown composer and clears that composer as the message appears. [whilePreparing] runs
+     * between the tap on Send and that moment.
+     */
     private suspend fun sendFromComposer(
         state: WhiteNoiseAppState,
         controller: ConversationController,
         original: String = DRAFT,
         delivered: String = EDIT.text,
+        whilePreparing: () -> Unit = {},
     ) {
         val token = composer.acceptanceToken()
+        whilePreparing()
         state.sendConversationText(
             controller,
             delivered,
