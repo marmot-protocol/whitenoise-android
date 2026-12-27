@@ -142,7 +142,7 @@ internal fun rememberRecipientSuggestions(
         }
     return RecipientSuggestions(
         rememberRecipientPresentations(appState, candidates),
-        rememberRecipientPicturePermission(appState, chats.older, chats.snapshot),
+        rememberRecipientPicturePermission(appState, chats),
     )
 }
 
@@ -183,7 +183,7 @@ private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats
             val retained = if (ownsChats) chatsController?.currentProjectedItems().orEmpty() else emptyList()
             mergeForwardTargets(retained, olderChats).filterNot { it.group.archived }
         }
-    return RecipientChats(activeChats, olderChats, lastRead)
+    return RecipientChats(activeChats, lastRead)
 }
 
 internal fun canSubmitNewChatSheet(

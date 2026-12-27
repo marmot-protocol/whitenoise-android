@@ -998,7 +998,7 @@ class ChatsController private constructor(
     fun containsGroup(groupIdHex: String): Boolean = chatRowsByGroup.containsKey(chatRowKey(groupIdHex))
 
     /** Whether the chat retains a row, safe for a queued picture permission to check off-main. */
-    internal fun retainsPicturePermissionRow(id: String): Boolean = chatRowsByGroup.hasPublishedKey(chatRowKey(id))
+    internal fun retainsPicturePermissionRow(id: String): Boolean = chatRowsByGroup.pictureRow(chatRowKey(id)) != null
 
     /**
      * Chats the active account can forward a message into, recent first.

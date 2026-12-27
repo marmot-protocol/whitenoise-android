@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.networkDisplayNameFallback
 import dev.ipf.whitenoise.android.state.readDefaultPseudonymOffMain
 import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
+import dev.ipf.whitenoise.android.state.retainedRecipientPictureEvidence
 import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
@@ -30,7 +31,6 @@ import kotlinx.coroutines.yield
 /** Loaded chat rows and the surviving older rows for the current picker session. */
 internal data class RecipientChats(
     val active: List<ChatListItem>,
-    val older: List<ChatListItem>,
     val snapshot: AccountWideForwardTargets?,
 )
 
@@ -161,23 +161,24 @@ internal fun WhiteNoiseAppState.localSuggestedAvatar(candidate: RecipientSearch.
 }
 
 /** An authoritative cached removal supersedes the older URL carried by a selected suggestion. */
-internal fun WhiteNoiseAppState.suggestedPublicAvatar(candidate: RecipientSearch.Candidate): String? {
+internal fun WhiteNoiseAppState.suggestedPublicAvatar(
+    candidate: RecipientSearch.Candidate,
+    uncachedPicture: String? = null,
+): String? {
     val cached = profiles.cachedPresentation(candidate.accountIdHex)
-    return if (cached == null) candidate.localChatAvatarUrl else cached.avatarUrl
+    return if (cached == null) candidate.localChatAvatarUrl ?: uncachedPicture else cached.avatarUrl
 }
 
-/** Rechecks the account, block list and chat evidence when an older suggestion's picture can load. */
+/** Rechecks the account, block list and chat evidence when a suggestion's picture can load. */
 @Composable
 internal fun rememberRecipientPicturePermission(
     appState: WhiteNoiseAppState,
-    older: List<ChatListItem>,
-    snapshot: AccountWideForwardTargets?,
+    chats: RecipientChats,
 ): PicturePermission {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
     val controller = appState.groupPresentationChatsController
-    val rows = rememberUpdatedState(older)
-    val evidence = rememberUpdatedState(snapshot)
+    val current = rememberUpdatedState(chats)
     val follows = LocalFollowsNow.current
     val active = remember(appState, account, runtime, controller) { mutableStateOf(true) }
     DisposableEffect(active) { onDispose { active.value = false } }
@@ -186,12 +187,15 @@ internal fun rememberRecipientPicturePermission(
             PeoplePictures(
                 appState = appState,
                 accountRef = account,
-                others = { rows.value },
+                others = { current.value.active },
                 isFollowed = follows,
                 isBlocked = { appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, it) },
-                knowsFromOlderChat = { chat, person ->
-                    evidence.value?.stillSupportsRecipientPictures(chat, person) == true
+                knowsFromOtherChat = { chat, person ->
+                    controller?.retainedRecipientPictureEvidence(chat.group.groupIdHex, person) == true ||
+                        current.value.snapshot?.stillSupportsRecipientPictures(chat, person) == true
                 },
+                // The visible list can lag the retained window while a chat covers it.
+                usePublishedChats = false,
             )
         PicturePermission {
             val ownsAccount = appState.ownsRecipientPicker(account, runtime)

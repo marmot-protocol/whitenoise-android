@@ -90,7 +90,7 @@
     <string name="error_loaded_content_kept">Lisää ei voitu ladata. Viestisi ovat yhä saatavilla; yritä uudelleen, kun olet valmis.</string>
     <string name="creating_identity_title">Luodaan identiteettiä</string>
     <string name="sign_in">Kirjaudu sisään</string>
-    <string name="sign_in_secret_key_help">Anna Nostr-salainen avaimesi käyttääksesi olemassa olevaa identiteettiä tällä laitteella.</string>
+    <string name="sign_in_secret_key_help">Anna yksityinen Nostr-avaimesi käyttääksesi olemassa olevaa identiteettiä tällä laitteella.</string>
     <string name="nostr_nsec">Syötä yksityinen avaimesi</string>
     <string name="back">Takaisin</string>
     <string name="open_settings">Avaa asetukset</string>
@@ -957,10 +957,10 @@
     <string name="wipe_outcome_local_wipe_incomplete">Paikallisten tietojen tyhjennys jäi kesken</string>
     <string name="export_nsec">Vie yksityinen avain</string>
     <string name="raw_key_export_auth_title">Tunnistaudu, jotta pääset yksityiseen avaimeesi</string>
-    <string name="share_secret_key">Jaa salainen avain</string>
+    <string name="share_secret_key">Jaa yksityinen avain</string>
     <string name="signed_out">Kirjautunut ulos</string>
     <string name="toast_couldnt_sign_in_account">Tiliin ei voitu kirjautua</string>
-    <string name="toast_couldnt_export_nsec">Salaista avainta ei voitu viedä</string>
+    <string name="toast_couldnt_export_nsec">Yksityistä avainta ei voitu viedä</string>
     <string name="wipe">Tyhjennä</string>
     <string name="wipe_media_ownership_unknown">Joillakin välimuistitiedostoilla ei ole omistavaa profiilia. Tälle laitteelle jää salattua mediaa, pikkukuvia tai väliaikaisia ääni-, video-, asiakirja-, liite-, liittämis- tai lähetystiedostoja.</string>
     <string name="wipe_media_cleanup_failed">Joitakin paikallisia mediatiedostoja tai jakamisoikeuksia ei voitu poistaa.</string>
@@ -1033,7 +1033,7 @@
     <string name="republish">Julkaise uudelleen</string>
     <string name="published">Julkaistu</string>
     <string name="no_key_packages_found">Avainpaketteja ei löytynyt</string>
-    <string name="no_key_packages_found_help">Paikallisesti ei ole mitään välimuistissa, eikä tämän tilin relelistalta palautunut avainpakettitapahtumia. Kokeile kohtaa ”Julkaise uusi”.</string>
+    <string name="no_key_packages_found_help">Paikallisesti ei ole mitään välimuistissa, eikä tämän tilin relelistalta palautunut avainpakettitapahtumia. Kokeile kohtaa ”Julkaise uusi avainpaketti”.</string>
     <string name="retained_key_packages_not_published_help">Säilytettyä paikallista materiaalia hallitaan automaattisesti, eikä sitä julkaista.</string>
     <string name="delete_key_package_question">Poistetaanko avainpaketti?</string>
     <string name="delete_key_package_help">Julkaisee poistotapahtuman ja tyhjentää sen paikallisesta välimuistista.</string>
@@ -1940,7 +1940,7 @@
     <string name="toast_couldnt_login_amber">Allekirjoitussovelluksella ei voitu kirjautua sisään</string>
     <string name="amber_identity_already_added">Tämä tili on jo lisätty White Noiseen. Valitse se tilinvaihtimesta.</string>
     <string name="toast_amber_sign_in_cancelled">Allekirjoitussovelluksen kirjautuminen peruttu</string>
-    <string name="sign_in_error_public_key">Tämä on julkinen avain. Kirjaudu sisään syöttämällä salainen avaimesi (nsec).</string>
+    <string name="sign_in_error_public_key">Tämä on julkinen avain. Kirjaudu sisään syöttämällä yksityinen avaimesi (nsec).</string>
     <string name="sign_in_error_setup_retry">Tilin käyttöönotto jäi kesken. Jatka sitä napauttamalla Kirjaudu sisään uudelleen.</string>
     <string name="sign_in_error_setup_key_package_retry">Tilin käyttöönotto on vielä kesken. Viimeistele se napauttamalla Kirjaudu sisään uudelleen.</string>
     <string name="sign_in_error_setup_unexpected_state">Tilin tila oli odottamaton, joten kirjautuminen keskeytettiin. Mitään ei muutettu.</string>
@@ -2496,8 +2496,8 @@
     <string name="support_contact_explainer">Kysy kysymys, ilmoita ongelmasta tai anna palautetta White Noisen tekijöille.</string>
     <string name="support_relays_attention">Profiilin releet vaativat huomiota</string>
     <string name="support_open_relays">Avaa releet</string>
-    <string name="support_relays_review">Tarkista tämän profiilin vastaanottavien releiden luettelo.</string>
-    <string name="support_receiving_relay_required">Lisää ja julkaise ensin vastaanottava rele.</string>
+    <string name="support_relays_review">Tarkista tämän profiilin saapuvien viestien releiden luettelo.</string>
+    <string name="support_receiving_relay_required">Lisää ja julkaise ensin saapuvien viestien rele.</string>
     <string name="support_relays_loading">Tarkistetaan tämän profiilin releasetuksia…</string>
     <string name="support_relays_unavailable">Releitä ei voitu tarkistaa. Yritä uudelleen tai avaa releet.</string>
     <string name="app_self_update_remind_later">Ohita päivitys</string>

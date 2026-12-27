@@ -16,6 +16,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedAccountPrompt.kt",
         "anchor": "R.string.unlinked_account_remove_confirm",
         "test_ids": [
+          "ACC-026",
           "SET-066"
         ]
       },
@@ -57,6 +58,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/UnlinkedAccountPrompt.kt",
         "anchor": "R.string.close",
         "test_ids": [
+          "ACC-026",
           "SET-066"
         ]
       }

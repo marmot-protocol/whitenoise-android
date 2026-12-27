@@ -91,7 +91,7 @@
     <string name="retry">Riprova</string>
     <string name="creating_identity_title">Creazione identità</string>
     <string name="sign_in">Accedi</string>
-    <string name="sign_in_secret_key_help">Inserisci la tua chiave segreta Nostr per utilizzare un’identità esistente su questo dispositivo.</string>
+    <string name="sign_in_secret_key_help">Inserisci la tua chiave privata Nostr per utilizzare un’identità esistente su questo dispositivo.</string>
     <string name="nostr_nsec">Inserisci la tua chiave privata</string>
     <string name="back">Torna indietro</string>
     <string name="open_settings">Apri impostazioni</string>
@@ -259,7 +259,7 @@
     <string name="error_no_group_members_selected">Non è stato possibile aggiungere nessuna delle persone selezionate. Chiedi loro di controllare la configurazione della chat oppure modifica la selezione.</string>
     <string name="error_no_group_members_selected_for">Non è stato possibile aggiungere %1$s. Chiedi di controllare la configurazione della chat oppure modifica la selezione.</string>
     <string name="error_no_group_members_selected_lookup_incomplete_for">Non siamo riusciti a completare il controllo per capire se %1$s possono essere aggiunti. Controlla la connessione, poi riprova.</string>
-    <string name="error_no_group_members_selected_inbox_for">Non è stato possibile aggiungere %1$s. Non hanno un relay di ricezione utilizzabile. Chiedi loro di controllare i relay di ricezione nelle impostazioni di White Noise, poi riprova.</string>
+    <string name="error_no_group_members_selected_inbox_for">Non è stato possibile aggiungere %1$s. Non hanno un relay della posta in arrivo utilizzabile. Chiedi loro di controllare i relay della posta in arrivo nelle impostazioni di White Noise, poi riprova.</string>
     <string name="error_no_group_members_selected_update_for">Non è stato possibile aggiungere %1$s. Chiedi loro di aggiornare e aprire White Noise, poi riprova.</string>
     <string name="error_chat_created_not_loaded">La chat è stata creata, ma non è ancora comparsa nell’elenco delle chat. Riprova tra poco.</string>
     <string name="remove">Rimuovi</string>
@@ -778,7 +778,7 @@
     <string name="republish">Aggiorna Pacchetti Chiavi</string>
     <string name="published">Pubblicato</string>
     <string name="no_key_packages_found">Nessun pacchetto chiavi trovato</string>
-    <string name="no_key_packages_found_help">Niente è memorizzato localmente e la lista di relay di questo account non ha restituito eventi di pacchetti di chiavi. Prova &quot;Pubblica nuovo&quot;.</string>
+    <string name="no_key_packages_found_help">Niente è memorizzato localmente e la lista di relay di questo account non ha restituito eventi di pacchetti di chiavi. Prova &quot;Pubblica nuovo pacchetto di chiavi&quot;.</string>
     <string name="retained_key_packages_not_published_help">Il materiale locale conservato è gestito automaticamente e non viene pubblicato.</string>
     <string name="delete_key_package_question">Eliminare il pacchetto chiavi?</string>
     <string name="delete_key_package_help">Pubblica un evento di eliminazione e lo rimuove dalla cache locale.</string>
@@ -1558,11 +1558,11 @@
     <string name="wipe_outcome_local_wipe_incomplete">Cancellazione dei dati locali incompleta</string>
     <string name="wipe_media_ownership_unknown">Alcuni file nella cache non sono associati a un profilo. Su questo dispositivo restano contenuti multimediali cifrati, miniature o file temporanei di voce, video, documenti, allegati, contenuti incollati o caricamenti.</string>
     <string name="wipe_media_cleanup_failed">Non è stato possibile rimuovere alcuni file multimediali locali o alcune autorizzazioni di condivisione.</string>
-    <string name="export_nsec">Esporta nsec</string>
-    <string name="share_secret_key">Condividi chiave segreta</string>
+    <string name="export_nsec">Esporta chiave privata</string>
+    <string name="share_secret_key">Condividi chiave privata</string>
     <string name="signed_out">Disconnesso</string>
     <string name="toast_couldnt_sign_in_account">Impossibile accedere all’account</string>
-    <string name="toast_couldnt_export_nsec">Impossibile esportare la chiave segreta</string>
+    <string name="toast_couldnt_export_nsec">Impossibile esportare la chiave privata</string>
     <string name="sign_out_and_wipe_confirm_instruction">Digita %1$s per confermare.</string>
     <string name="sign_out_and_wipe_confirm_title">Cancellare questo account?</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Messaggi e dati di crittografia dei gruppi.</string>
@@ -1744,7 +1744,7 @@
     <string name="amber_identity_already_added">Questo account è già stato aggiunto a White Noise. Selezionalo nel selettore degli account.</string>
     <string name="toast_amber_sign_in_cancelled">Accesso con app di firma annullato</string>
     <string name="onboarding_sign_up">Registrati</string>
-    <string name="sign_in_error_public_key">Questa è una chiave pubblica. Inserisci la tua chiave segreta (nsec) per accedere.</string>
+    <string name="sign_in_error_public_key">Questa è una chiave pubblica. Inserisci la tua chiave privata (nsec) per accedere.</string>
     <string name="sign_in_error_setup_retry">La configurazione dell’account non è stata completata. Tocca di nuovo Accedi per riprenderla.</string>
     <string name="sign_in_error_setup_key_package_retry">La configurazione dell’account è ancora in corso. Tocca di nuovo Accedi per completarla.</string>
     <string name="sign_in_error_setup_unexpected_state">Stato dell’account inatteso, quindi l’accesso è stato interrotto. Non è stato modificato nulla.</string>
@@ -2404,8 +2404,8 @@
     <string name="support_contact_explainer">Fai una domanda, segnala un problema o condividi un commento con chi sviluppa White Noise.</string>
     <string name="support_relays_attention">I relay del profilo richiedono attenzione</string>
     <string name="support_open_relays">Apri relay</string>
-    <string name="support_relays_review">Controlla la lista dei relay di ricezione di questo profilo.</string>
-    <string name="support_receiving_relay_required">Prima aggiungi e pubblica un relay di ricezione.</string>
+    <string name="support_relays_review">Controlla la lista dei relay della posta in arrivo di questo profilo.</string>
+    <string name="support_receiving_relay_required">Prima aggiungi e pubblica un relay della posta in arrivo.</string>
     <string name="support_relays_loading">Verifica della configurazione dei relay di questo profilo…</string>
     <string name="support_relays_unavailable">Impossibile controllare i relay. Riprova o apri Relay di rete.</string>
     <string name="app_self_update_remind_later">Ignora aggiornamento</string>
@@ -2618,10 +2618,10 @@
     <string name="error_incompatible_key_package">Questa persona deve aggiornare White Noise per unirsi a questa chat. Chiedi di aggiornarlo e aprirlo, poi riprova.</string>
     <string name="error_incompatible_key_package_for">%1$s deve aggiornare White Noise per unirsi a questa chat. Chiedi di aggiornarlo e aprirlo, poi riprova.</string>
     <string name="new_message_copy_inbox_instructions">Copia le istruzioni</string>
-    <string name="new_message_inbox_instructions">Non sono riuscito ad avviare una chat con te su White Noise. Puoi controllare i tuoi relay di ricezione nelle impostazioni di White Noise e farmi sapere quando posso riprovare?</string>
-    <string name="error_missing_member_inbox">Non c’è un relay di ricezione utilizzabile per questa persona. Chiedi di controllare i relay di ricezione nelle impostazioni di White Noise, poi riprova.</string>
-    <string name="error_missing_member_inbox_for">Non c’è un relay di ricezione utilizzabile per %1$s. Chiedi di controllare i relay di ricezione nelle impostazioni di White Noise, poi riprova.</string>
-    <string name="error_invite_welcome_too_large">Questo invito è troppo grande per i relay di ricezione di un destinatario. Chiedi di aggiungere un relay di ricezione che accetti messaggi più grandi.</string>
+    <string name="new_message_inbox_instructions">Non sono riuscito ad avviare una chat con te su White Noise. Puoi controllare i tuoi relay della posta in arrivo nelle impostazioni di White Noise e farmi sapere quando posso riprovare?</string>
+    <string name="error_missing_member_inbox">Non c’è un relay della posta in arrivo utilizzabile per questa persona. Chiedi di controllare i relay della posta in arrivo nelle impostazioni di White Noise, poi riprova.</string>
+    <string name="error_missing_member_inbox_for">Non c’è un relay della posta in arrivo utilizzabile per %1$s. Chiedi di controllare i relay della posta in arrivo nelle impostazioni di White Noise, poi riprova.</string>
+    <string name="error_invite_welcome_too_large">Questo invito è troppo grande per i relay della posta in arrivo di un destinatario. Chiedi di aggiungere un relay della posta in arrivo che accetti messaggi più grandi.</string>
     <string name="error_update_too_large">Questo aggiornamento è troppo grande per i tuoi relay. Non è stato modificato nulla.</string>
     <string name="error_group_change_too_large">Una modifica al gruppo era troppo grande per i relay del gruppo, quindi non è stata applicata.</string>
     <string name="notification_show_previews">Anteprima notifiche</string>

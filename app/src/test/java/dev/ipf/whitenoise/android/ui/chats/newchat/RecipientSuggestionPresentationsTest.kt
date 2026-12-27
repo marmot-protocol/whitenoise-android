@@ -6,7 +6,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -14,9 +16,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockedUserFfi
+import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
@@ -29,12 +33,15 @@ import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.LOADED
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.OLDER
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.OTHER_HEX
+import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
 import dev.ipf.whitenoise.android.ui.common.LocalPeoplePictures
 import dev.ipf.whitenoise.android.ui.common.rememberPeoplePictures
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
+import dev.ipf.whitenoise.android.ui.share.PEER_A
 import dev.ipf.whitenoise.android.ui.share.PEER_B
+import dev.ipf.whitenoise.android.ui.share.awaitTextDisplayed
 import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.profile
@@ -143,6 +150,107 @@ class RecipientSuggestionPresentationsTest {
         assertEquals(npub, copiedKey)
         assertTrue(selected.isEmpty())
         assertEquals(null, state.profiles.npubs.get(PEER_B))
+    }
+
+    /** Selecting a contact keeps the full key copyable before the shared npub cache loads. */
+    @Test
+    fun selectingAShareContactKeepsTheCanonicalKeyCopyableFromAColdCache() {
+        val state = fixture.suggestionsState()
+        val selected = mutableStateListOf<RecipientSearch.Candidate>()
+        val npub = checkNotNull(canonicalNpubFromHex(PEER_B))
+        val label = checkNotNull(npub.shortRecipientKey())
+        composeRule.setUiOtherContent { ContactPickerScreen(state, "Share user", selected, {}, {}) }
+        composeRule.awaitTextDisplayed("Older peer")
+        composeRule.onNodeWithText("Older peer").performClick()
+        composeRule.runOnIdle {
+            assertEquals(PEER_B, selected.single().accountIdHex)
+            assertEquals(null, state.profiles.npubs.get(PEER_B))
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(ClipboardManager::class.java)
+        clipboard.clearPrimaryClip()
+        composeRule.onNodeWithText(label, useUnmergedTree = true).performClick()
+        val copiedKey =
+            clipboard.primaryClip
+                ?.getItemAt(0)
+                ?.text
+                ?.toString()
+        assertEquals(npub, copiedKey)
+        assertEquals(PEER_B, selected.single().accountIdHex)
+    }
+
+    /** Add Members retains an allowed local search picture while selected and under review. */
+    @Test
+    fun addMembersKeepsAnOnDeviceSearchPictureWhenPicked() {
+        val name = "Followed person"
+        val url = "https://example.test/on-device-follow.png"
+        val metadata = profile(name).copy(picture = url)
+        val result = searchRow(PEER_B, name, followed = true).copy(profile = metadata)
+        val source = RecordingRecipientSearchSource { listOf(result) }
+        val state =
+            fixture.suggestionsState(
+                olderRoster = { fixture.roster(PEER_A) },
+                olderProfile = null,
+                profileDisplayName = { awaitCancellation() },
+            )
+        val selected = mutableStateListOf<RecipientSearch.Candidate>()
+        val group = MemberReviewGroup(LOADED, "Active group", colorSeed = LOADED)
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ -> Base64.getDecoder().decode(PICTURE_PNG) }
+        try {
+            composeRule.setUiOtherContent {
+                CompositionLocalProvider(
+                    LocalFollowsNow provides { it == PEER_B },
+                    LocalRecipientSearchSource provides source,
+                ) {
+                    ContactPickerScreen(state, "Add members", selected, {}, {}, reviewGroup = group)
+                }
+            }
+            composeRule.onNode(hasSetTextAction()).performTextReplacement("Followed")
+            val row = hasText(name) and hasSetTextAction().not()
+            composeRule.waitUntil(WAIT_MS) { composeRule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
+            composeRule.waitUntil(WAIT_MS) { AvatarImageLoader.peek(url) != null }
+            composeRule.onNode(row).performClick()
+            composeRule.runOnIdle {
+                val candidate = selected.single()
+                assertFalse(candidate.isLookedUp)
+                assertEquals(null, candidate.localChatAvatarUrl)
+                assertEquals(url, candidate.searchProfile?.picture)
+                assertFalse(state.profiles.hasCachedPresentation(PEER_B))
+            }
+            composeRule.onNodeWithText("F", useUnmergedTree = true).assertDoesNotExist()
+            composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+            val initials = composeRule.onNode(hasText("F") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+            initials.assertDoesNotExist()
+            assertReviewPictureRemoval(state, initials, metadata)
+            assertTrue(source.external.isEmpty())
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    private fun assertReviewPictureRemoval(
+        state: WhiteNoiseAppState,
+        initials: SemanticsNodeInteraction,
+        metadata: UserProfileMetadataFfi,
+    ) {
+        composeRule.runOnIdle {
+            state.runtimeMirrors.blocks.install(
+                BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(PEER_B, isPrivate = false, createdAtMs = 1L))),
+                ACCOUNT_REF,
+            )
+        }
+        initials.assertExists()
+        composeRule.runOnIdle {
+            state.runtimeMirrors.blocks.install(BlockListSnapshotFfi(2uL, emptyList()), ACCOUNT_REF)
+        }
+        initials.assertDoesNotExist()
+        composeRule.runOnIdle {
+            val removed = AccountSwitchProfileSeed(PEER_B, metadata.copy(picture = null), metadata.displayName, null)
+            state.profiles.applyAccountSwitchProfileSeed(removed)
+        }
+        initials.assertExists()
     }
 
     /** Profile pixels from an older active chat use its own live membership and the active account's block list. */

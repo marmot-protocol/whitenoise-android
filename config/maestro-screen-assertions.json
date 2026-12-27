@@ -6954,11 +6954,11 @@
         {
           "case": "presentation-modal-key-feedback-raw",
           "selector": {
-            "text": "Couldn't export secret key"
+            "text": "Couldn't export private key"
           },
           "scope": "Shared actual export error/expiry dialog and exact dismissal, Back/reopen; no secret export, SAF write or chooser delivery.",
           "entry_assertion": {
-            "text": "Couldn't export secret key"
+            "text": "Couldn't export private key"
           },
           "visible_on_entry": true
         },

@@ -197,7 +197,7 @@ class RecipientSuggestionsAllChatsTest {
         assertEquals(1, fixture.listReads)
     }
 
-    /** A chat that enters the live window while the chat list is hidden still suggests its members. */
+    /** A chat entering the live window while the list is hidden keeps its members and their picture permission. */
     @Test
     fun aChatEnteringTheLiveWindowWhileHiddenStillSuggestsItsMembers() {
         val state = fixture.suggestionsState()
@@ -206,12 +206,28 @@ class RecipientSuggestionsAllChatsTest {
         composeRule.waitUntil(WAIT_MS) { suggestedPeople().size == 2 }
 
         composeRule.runOnIdle {
+            val queuedPermission = suggestionPictures
+            assertTrue("older chat allowed the picture", queuedPermission.allows(PEER_B))
             controller.setChatListVisible(false)
             controller.applyChatListRow(chatRow(OLDER))
             controller.applyLocalGroupDetails(group(OLDER), fixture.roster(PEER_B))
+            assertTrue(controller.containsGroup(OLDER))
+            assertTrue(state.chatListItems.none { it.group.groupIdHex == OLDER })
+            assertTrue("the same queued permission follows the live row", queuedPermission.allows(PEER_B))
         }
         composeRule.waitForIdle()
         assertEquals(setOf(PEER_A, PEER_B), suggestedPeople().toSet())
+        composeRule.runOnIdle {
+            val permission = suggestionPictures
+            assertTrue("recomposed permission follows the live row", permission.allows(PEER_B))
+            controller.applyLocalArchiveUpdate(group(OLDER).copy(archived = true))
+            assertFalse("an archived chat no longer allows the picture", permission.allows(PEER_B))
+            controller.applyLocalArchiveUpdate(group(OLDER))
+            controller.applyLocalGroupDetails(group(OLDER), fixture.roster(PEER_B))
+            assertTrue("an active chat allows the picture again", permission.allows(PEER_B))
+            controller.foldGroupRecordForTest(group(OLDER).copy(selfMembership = SelfMembershipFfi.LEFT))
+            assertFalse("a departed chat no longer allows the picture", permission.allows(PEER_B))
+        }
     }
 
     /** A native join can refresh the suggestions even when the newly joined chat stays outside the window. */

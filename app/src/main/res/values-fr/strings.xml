@@ -91,7 +91,7 @@
     <string name="retry">Réessayer</string>
     <string name="creating_identity_title">Création de l’identité</string>
     <string name="sign_in">Connexion</string>
-    <string name="sign_in_secret_key_help">Saisissez votre clé secrète Nostr pour utiliser une identité existante sur cet appareil.</string>
+    <string name="sign_in_secret_key_help">Saisissez votre clé privée Nostr pour utiliser une identité existante sur cet appareil.</string>
     <string name="nostr_nsec">Entrez votre clé privée</string>
     <string name="back">Retour</string>
     <string name="open_settings">Ouvrir les paramètres</string>
@@ -778,7 +778,7 @@
     <string name="republish">Actualiser les Paquets de Clés</string>
     <string name="published">Publié</string>
     <string name="no_key_packages_found">Aucun paquet de clés trouvé</string>
-    <string name="no_key_packages_found_help">Rien n’est en cache localement et la liste de relais de ce compte n’a renvoyé aucun événement de paquet de clés. Essayez &quot;Publier nouveau&quot;.</string>
+    <string name="no_key_packages_found_help">Rien n’est en cache localement et la liste de relais de ce compte n’a renvoyé aucun événement de paquet de clés. Essayez &quot;Publier un nouveau paquet de clés&quot;.</string>
     <string name="retained_key_packages_not_published_help">Le matériel local conservé est géré automatiquement et n’est pas publié.</string>
     <string name="delete_key_package_question">Supprimer le paquet de clés ?</string>
     <string name="delete_key_package_help">Publie un événement de suppression et le retire du cache local.</string>
@@ -1558,11 +1558,11 @@
     <string name="wipe_outcome_local_wipe_incomplete">Effacement des données locales incomplet</string>
     <string name="wipe_media_ownership_unknown">Certains fichiers en cache ne sont associés à aucun profil. Des médias chiffrés, des miniatures ou des fichiers temporaires de voix, de vidéos, de documents, de pièces jointes, de collage ou d’envoi restent sur cet appareil.</string>
     <string name="wipe_media_cleanup_failed">Certains fichiers multimédias locaux ou certaines autorisations de partage n’ont pas pu être supprimés.</string>
-    <string name="export_nsec">Exporter le nsec</string>
-    <string name="share_secret_key">Partager la clé secrète</string>
+    <string name="export_nsec">Exporter la clé privée</string>
+    <string name="share_secret_key">Partager la clé privée</string>
     <string name="signed_out">Déconnecté</string>
     <string name="toast_couldnt_sign_in_account">Impossible de se connecter au compte</string>
-    <string name="toast_couldnt_export_nsec">Impossible d’exporter la clé secrète</string>
+    <string name="toast_couldnt_export_nsec">Impossible d’exporter la clé privée</string>
     <string name="sign_out_and_wipe_confirm_instruction">Saisissez %1$s pour confirmer.</string>
     <string name="sign_out_and_wipe_confirm_title">Effacer ce compte ?</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Messages et données de chiffrement de groupe.</string>
@@ -1744,7 +1744,7 @@
     <string name="amber_identity_already_added">Ce compte est déjà ajouté à White Noise. Sélectionnez-le dans le sélecteur de comptes.</string>
     <string name="toast_amber_sign_in_cancelled">Connexion avec l’application de signature annulée</string>
     <string name="onboarding_sign_up">S\'inscrire</string>
-    <string name="sign_in_error_public_key">Ceci est une clé publique. Saisissez votre clé secrète (nsec) pour vous connecter.</string>
+    <string name="sign_in_error_public_key">Ceci est une clé publique. Saisissez votre clé privée (nsec) pour vous connecter.</string>
     <string name="sign_in_error_setup_retry">La configuration du compte n’est pas allée au bout. Touchez à nouveau Se connecter pour la reprendre.</string>
     <string name="sign_in_error_setup_key_package_retry">La configuration du compte est encore en cours. Touchez à nouveau Se connecter pour la terminer.</string>
     <string name="sign_in_error_setup_unexpected_state">État de compte inattendu, la connexion a été interrompue. Rien n’a été modifié.</string>

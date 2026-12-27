@@ -35,6 +35,7 @@ import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -505,7 +506,7 @@ private fun LazyListScope.pickedContactRows(
         val hex = member.accountIdHex
         val person =
             if (addingMembers) rememberGroupReviewPerson(appState, member, useSuggestionPicture = true) else null
-        val npub = person?.identifier ?: appState.npubForDisplay(hex)
+        val npub = person?.identifier ?: remember(hex) { canonicalNpubFromHex(hex).orEmpty() }
         val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
         val name =
             if (person == null) {

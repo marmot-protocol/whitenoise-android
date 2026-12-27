@@ -38,6 +38,22 @@ internal object LookedUpPictures : PicturePermission {
     override fun allows(owner: String?): Boolean = true
 }
 
+/** Proves picture eligibility from the current retained row and roster even while list publication is deferred. */
+internal fun ChatsController.retainedRecipientPictureEvidence(
+    groupIdHex: String,
+    person: String,
+): Boolean {
+    val row = chatRowsByGroup.pictureRow(chatRowKey(groupIdHex)) ?: return false
+    val group = groupRecordsById[row.groupIdHex]
+    val active = !row.archived && !row.withholdsPictures && group?.archived != true
+    val roster = memberCacheByGroup[row.groupIdHex]
+    val knows =
+        row.lastSender.equals(person, ignoreCase = true) ||
+            group?.welcomerAccountIdHex.equals(person, ignoreCase = true) ||
+            roster?.any { it.memberIdHex.equals(person, ignoreCase = true) } == true
+    return active && knows
+}
+
 /**
  * The permission for people who are shown without a chat of their own, which the whole app draws under unless a place
  * names another one (#6279). A picture needs a reason to load: it is of the user's own account, or of someone they
@@ -47,7 +63,8 @@ internal object LookedUpPictures : PicturePermission {
  * knowing someone can mean that they are from a chat the user left.
  *
  * Asking only reads what the app already holds. It never looks anyone up. [isBlocked] is for a list that does not leave
- * out the people the user blocked: nobody else's reason counts for them.
+ * out the people the user blocked: nobody else's reason counts for them. A caller that owns a live chat selection
+ * can set [usePublishedChats] to false and use [others] as its only chat evidence.
  */
 internal class PeoplePictures(
     private val appState: WhiteNoiseAppState,
@@ -55,7 +72,8 @@ internal class PeoplePictures(
     private val others: () -> List<ChatListItem> = noChats,
     private val isFollowed: (String) -> Boolean = nobody,
     private val isBlocked: (String) -> Boolean = nobody,
-    private val knowsFromOlderChat: ((ChatListItem, String) -> Boolean)? = null,
+    private val knowsFromOtherChat: ((ChatListItem, String) -> Boolean)? = null,
+    private val usePublishedChats: Boolean = true,
 ) : PicturePermission {
     /** Whether the user knows [owner] apart from the chats, or a chat that knows them lets their picture load. */
     override fun allows(owner: String?): Boolean {
@@ -70,19 +88,21 @@ internal class PeoplePictures(
             aChatAllows(person)
 
     /** Whether one of the chats that know [person] may have its pictures requested right now. */
-    private fun aChatAllows(person: String): Boolean =
-        appState.loadedChats(accountRef).any { chat -> chatAllows(chat, person, fromOlderList = false) } ||
-            others().any { chat -> chatAllows(chat, person, fromOlderList = true) }
+    private fun aChatAllows(person: String): Boolean {
+        val loaded = if (usePublishedChats) appState.loadedChats(accountRef) else emptyList()
+        return loaded.any { chat -> chatAllows(chat, person, fromOthers = false) } ||
+            others().any { chat -> chatAllows(chat, person, fromOthers = true) }
+    }
 
     private fun chatAllows(
         chat: ChatListItem,
         person: String,
-        fromOlderList: Boolean,
+        fromOthers: Boolean,
     ): Boolean {
         if (chat.group.withholdsPictures) return false
         val permission = ChatPictures(appState, accountRef, chat.group.groupIdHex)
-        return if (fromOlderList && knowsFromOlderChat != null) {
-            knowsFromOlderChat.invoke(chat, person) && !permission.isWithheld()
+        return if (fromOthers && knowsFromOtherChat != null) {
+            knowsFromOtherChat.invoke(chat, person) && !permission.isWithheld()
         } else {
             chat.knows(person) && permission.allows(person)
         }
@@ -96,7 +116,8 @@ internal class PeoplePictures(
             other.others === others &&
             other.isFollowed == isFollowed &&
             other.isBlocked == isBlocked &&
-            other.knowsFromOlderChat == knowsFromOlderChat
+            other.knowsFromOtherChat == knowsFromOtherChat &&
+            other.usePublishedChats == usePublishedChats
 
     /** Only the account, because equal permissions share it. */
     override fun hashCode(): Int = accountRef.hashCode()
