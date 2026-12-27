@@ -61,9 +61,9 @@ internal data class ComposerTranslationResult(
 /**
  * Transient translate-as-you-type state for one mounted account/group/runtime composer. Nothing here is
  * persisted except the chosen outgoing language. A translation changed by hand lives in [edits], in memory with
- * its conversation, so it outlasts this state when the app lock takes the screen away. Every request detects the
- * source language, waits for typing to settle, replaces the previous request, and is dropped if the editor, language
- * or owner changed meanwhile.
+ * the chat's draft, so it outlasts this state when the app lock or leaving the chat takes the screen away. Every
+ * request detects the source language, waits for typing to settle, replaces the previous request, and is dropped if
+ * the editor, language or owner changed meanwhile.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
 internal class ComposerTranslationState(

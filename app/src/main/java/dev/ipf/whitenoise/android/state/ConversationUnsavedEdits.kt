@@ -26,9 +26,11 @@ internal interface MessageRevisionEditor {
 /**
  * Text typed in one conversation's editors that has not been sent or saved. It lives in memory with the conversation
  * controller, which App Lock and Activity recreation keep while they take the screen away. One controller serves one
- * account and group, so an edit can never appear in another.
+ * account and group, so an edit can never appear in another. The edited translation is the one part that belongs to the
+ * chat's draft instead, in [translations], and so outlasts this controller.
  */
 internal class ConversationUnsavedEdits(
+    translations: () -> ComposerTranslationDraft = ::ComposerTranslationDraft,
     private val onTranslationChanged: () -> Unit = {},
     private val onMessageEditEnded: (messageId: String) -> Unit = {},
 ) {
@@ -50,23 +52,20 @@ internal class ConversationUnsavedEdits(
     /** The open Edit Group form, or null while that editor is closed, so closing it drops what was typed. */
     var group by mutableStateOf<GroupEditDraft?>(null)
 
-    /** The outgoing translation the person changed by hand, or null while Send uses the engine's own text. */
-    var translation by mutableStateOf<ComposerTranslationEdit?>(null)
+    /** The edited translation with this chat's draft. Resolved on first use, once the controller has its account. */
+    val translations: ComposerTranslationDraft by lazy(LazyThreadSafetyMode.NONE, translations)
 
-    /** Advances with every change the person makes to the outgoing translation, so an earlier send leaves it alone. */
-    var translationRevision = 0L
-        private set
+    /** The outgoing translation the person changed by hand, or null while Send uses the engine's own text. */
+    var translation: ComposerTranslationEdit?
+        get() = translations.edit
+        set(value) {
+            translations.edit = value
+        }
 
     /** Shows [edit] as the outgoing translation the person asked for, or the engine's own text when it is null. */
     fun changeTranslation(edit: ComposerTranslationEdit?) {
-        translation = edit
-        translationRevision += 1L
+        translations.change(edit)
         onTranslationChanged()
-    }
-
-    /** Drops [sent], the translation edit a finished send delivered, unless the person changed it since. */
-    fun translationSent(sent: ComposerTranslationEdit?) {
-        if (translation == sent) translation = null
     }
 
     /** Takes private keys out of the edited translation, as the secret warning does for the draft. */

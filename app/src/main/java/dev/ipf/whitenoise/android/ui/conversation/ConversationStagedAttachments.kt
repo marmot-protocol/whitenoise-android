@@ -22,6 +22,7 @@ import dev.ipf.whitenoise.android.share.PrivateShareFiles
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ComposerAgentPrompt
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.DraftSendClearToken
 import dev.ipf.whitenoise.android.state.StagedAttachmentSendClaim
 import dev.ipf.whitenoise.android.state.StagedAttachmentSender
 import dev.ipf.whitenoise.android.state.StagedSendHandover
@@ -29,6 +30,7 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.captureAgentPromptRoute
 import dev.ipf.whitenoise.android.state.consumeInboundShareStreamsCapped
 import dev.ipf.whitenoise.android.state.sendAgentAddressedCaption
+import dev.ipf.whitenoise.android.state.tappedDraft
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentReader
 import dev.ipf.whitenoise.android.ui.conversation.media.ComposerDocumentSelection
 import dev.ipf.whitenoise.android.ui.conversation.media.PendingMediaSlot
@@ -52,6 +54,8 @@ internal data class StagedSendAdmission(
     val handover: StagedSendHandover = StagedSendHandover(),
     /** The person edited this caption to go out as it is, so its ends are not trimmed. */
     val exactCaption: Boolean = false,
+    /** The draft as Send was tapped, or null for a send that starts without waiting. */
+    val tappedDraft: DraftSendClearToken? = null,
 ) {
     /** What this send publishes for [caption]. */
     fun publishedCaption(caption: String): String = if (exactCaption) caption else caption.trim()
@@ -275,6 +279,7 @@ internal class ConversationStagedAttachments(
         val documents = pendingDocumentUris
         val sameRoute = owner.appState.captureAgentPromptRoute(owner.controller)
         val sameShelf = mediaDraftState.captureSendSettlement()
+        val tappedDraft = owner.controller.tappedDraft()
         val choices = owner.mediaSender.pdfChoices
         choices.confirmThen(documents, attempt::cancelled, { attempt.settle(false) }) { consent ->
             if (!sameRoute() || !sameShelf() || !caption.isCurrent()) {
@@ -295,6 +300,7 @@ internal class ConversationStagedAttachments(
                             canQueue = { sameRoute() && caption.isCurrent() },
                             handover = handover,
                             exactCaption = caption.exactText,
+                            tappedDraft = tappedDraft,
                         )
                     val shown = attempt::markShown
                     sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, admission, shown)

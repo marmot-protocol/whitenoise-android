@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.UserProfileMetadataFfi
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.media.editor.MessageDraftGeneration
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import kotlinx.coroutines.CompletableDeferred
 
 /** Draft-generation and UI-revision fence for one optimistic composer send gesture. */
@@ -18,6 +19,8 @@ internal data class DraftSendClearToken(
     val recoveryDraft: ComposerDraftSnapshot?,
     val composerExpansionRevision: Long?,
     val keepAttachments: Boolean = false,
+    /** The edited translation that belonged to the draft, which the send delivered in its place. */
+    val translationEdit: ComposerTranslationEdit? = null,
 )
 
 internal class StartProfileChatNoActiveAccountException : IllegalStateException("No active account")

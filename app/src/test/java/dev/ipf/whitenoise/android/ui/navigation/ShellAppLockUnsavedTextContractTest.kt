@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -30,6 +31,7 @@ import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -192,6 +194,29 @@ class ShellAppLockUnsavedTextContractTest {
             shell.settle()
             assertFalse(app.reads(TYPED))
             assertFalse(app.shown(TRANSLATION_TAG))
+        }
+    }
+
+    /** Leaving a chat ends its controller. Opening it again shows the original and its edited translation together. */
+    @Test fun anEditedTranslationReturnsWhenItsChatIsOpenedAgain() {
+        val scripts = List(4) { ScriptedConversationTimelineSubscription(emptyTimelinePage()) }
+        // Too narrow for the list beside the chat, so Back leaves the chat.
+        shell.withMountedShell(mutableStateOf(660.dp), ReturnFixture(timelineScripts = scripts)) { fixture, holder ->
+            shell.openTarget(fixture, holder)
+            val left = fixture.appState.attachedConversationControllers().single()
+            val draft = TextFieldValue(ORDINARY_DRAFT)
+            val account = checkNotNull(left.boundAccountRef)
+            composeRule.runOnIdle { fixture.appState.setDraft(account, fixture.target.groupIdHex, draft) }
+            keepEditedTranslation(left)
+            app.systemBack()
+            shell.awaitCondition { holder.selectedChat.value == null }
+            shell.settle()
+            shell.awaitCondition { left !in fixture.appState.attachedConversationControllers() }
+            shell.openTarget(fixture, holder)
+            shell.awaitCondition { app.shown(TRANSLATION_TAG) }
+            assertNotSame(left, fixture.appState.attachedConversationControllers().single())
+            composeRule.onNode(hasTestTag(TRANSLATION_TAG) and hasText(TYPED)).assertExists()
+            composeRule.onNode(hasSetTextAction() and hasText(ORDINARY_DRAFT)).assertExists()
         }
     }
 

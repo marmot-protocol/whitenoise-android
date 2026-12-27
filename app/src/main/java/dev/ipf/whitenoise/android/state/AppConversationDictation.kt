@@ -465,6 +465,10 @@ private fun WhiteNoiseAppState.keepDraftFromEarlierSends(
  */
 internal fun ConversationController.dictationAwareUnsavedEdits() =
     ConversationUnsavedEdits(
+        translations = {
+            val drafts = appState.composerDraftExpansionBridge.translations
+            boundAccountRef?.let { drafts.of(it, group.groupIdHex) } ?: ComposerTranslationDraft()
+        },
         onTranslationChanged = {
             boundAccountRef?.let { account ->
                 appState.keepDraftFromEarlierSends(account, group.groupIdHex)

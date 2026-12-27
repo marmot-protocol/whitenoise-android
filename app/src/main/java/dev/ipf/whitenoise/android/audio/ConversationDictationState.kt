@@ -15,7 +15,22 @@ internal data class ConversationDictationTarget(
     val outgoingTranslation: ConversationDictationTranslationChoice? = null,
     /** The sent message whose open edit receives the text; the unsent draft is not involved. */
     val editingMessageId: String? = null,
+    /** The person edited this chat's translation after the recording was queued, whatever choice it had captured. */
+    val translationEditedSince: Boolean = false,
 ) {
+    /** Dictated text joins the original, which no longer matches a waiting edited translation, so Send must wait. */
+    val waitsForTranslationChoice: Boolean
+        get() = translationEditedSince || outgoingTranslation?.edited == true
+
+    /** The choice for a recording that starts over from this target, which Translate is on for once it was edited. */
+    val restartChoice: ConversationDictationTranslationChoice?
+        get() =
+            if (waitsForTranslationChoice) {
+                (outgoingTranslation ?: ConversationDictationTranslationChoice(null)).copy(edited = true)
+            } else {
+                outgoingTranslation
+            }
+
     /** Saving an edit stays a separate step, so its dictation only ever fills the field. */
     fun deliveryMode(requested: ConversationDictationDeliveryMode?): ConversationDictationDeliveryMode? =
         if (editingMessageId != null && requested != null) {

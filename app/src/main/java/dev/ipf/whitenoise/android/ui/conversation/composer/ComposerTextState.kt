@@ -109,7 +109,7 @@ internal class ComposerTextState(
             source = this,
             contentRevision = contentRevision,
             translationEdit = unsavedEdits.translation,
-            translationRevision = unsavedEdits.translationRevision,
+            translationRevision = unsavedEdits.translations.revision,
         )
 
     /**
@@ -152,10 +152,10 @@ internal class ComposerTextState(
 
     /** Clears an accepted send only while its exact text and translation generation still owns the field. */
     fun clearAccepted(token: ComposerAcceptanceToken): Boolean {
-        val translationRevision = unsavedEdits.translationRevision
+        val translationRevision = unsavedEdits.translations.revision
         if (!token.isCurrentFor(this, valueState.value.text, contentRevision, translationRevision)) return false
         updateValue(TextFieldValue(""))
-        unsavedEdits.translationSent(token.translationEdit)
+        unsavedEdits.translations.accept(token.translationEdit, from = this)
         animatedSendCollapse = false
         collapseFlight = null
         collapsedBySend = true
@@ -171,7 +171,10 @@ internal fun rememberComposerTextState(
     externalRevision: Any? = 0,
 ): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
 
-/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+/**
+ * Bind option taps to the mounted owner, including draft writes that arrive before recomposition. A draft that returns
+ * after a refused send, or in a reopened chat, brings its edited translation with it.
+ */
 @Composable
 internal fun ConversationController.rememberConversationComposerTextState(
     initialDraft: TextFieldValue,
@@ -181,6 +184,7 @@ internal fun ConversationController.rememberConversationComposerTextState(
     val groupId = group.groupIdHex
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
         ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft, unsavedEdits)
+            .also { unsavedEdits.translations.open(it, initialDraft.text) }
     }
 }
 

@@ -121,6 +121,69 @@ class EditedTranslationSendTest {
         }
     }
 
+    /**
+     * An attachment send waits for its checks after the tap. A translation edited in that time stays with its original
+     * when the send succeeds, although only the translation changed.
+     */
+    @Test
+    fun aTranslationEditedBeforeAnAttachmentSendIsAdmittedSurvivesIt() =
+        runTest {
+            for (editedSince in listOf(true, false)) {
+                val dispatcher = StandardTestDispatcher(testScheduler)
+                Dispatchers.setMain(dispatcher)
+                val context = ApplicationProvider.getApplicationContext<Context>()
+                val document = File.createTempFile("edited-caption", ".txt").apply { writeText("payload") }
+                val uri = Uri.fromFile(document)
+                val boundary = ReplyDraftAdmissionBoundary(expectedTarget = "")
+                val state = replyAppState(context, dispatcher, boundary)
+                val captions = mutableListOf<String?>()
+                val controller = publishingController(state, captions)
+                try {
+                    controller.retryMembers()
+                    val ids = mapOf(uri.toString() to DOCUMENT_ID)
+                    val staged = stagedComposer(context, state, controller, backgroundScope, listOf(uri), ids)
+                    state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(DRAFT))
+                    val sentEdit = ComposerTranslationEdit(DRAFT, "de", EDITED)
+                    controller.unsavedEdits.changeTranslation(sentEdit)
+                    val accepted = CompletableDeferred<Boolean>()
+                    staged.confirmAndSend(
+                        ComposerAgentPrompt(EDITED, draftText = DRAFT, exactText = true),
+                        accepted::complete,
+                    )
+                    val newer = sentEdit.copy(text = "Moin moin")
+                    if (editedSince) controller.unsavedEdits.changeTranslation(newer)
+                    joinMutations(state)
+
+                    assertTrue(accepted.await())
+                    assertEquals(listOf(EDITED), captions)
+                    assertEquals(if (editedSince) DRAFT else null, state.draftFor(ACCOUNT_REF, GROUP_ID))
+                    assertEquals(if (editedSince) newer else null, controller.unsavedEdits.translation)
+                } finally {
+                    document.delete()
+                    finishMediaFixture(controller, state)
+                    Dispatchers.resetMain()
+                }
+            }
+        }
+
+    /** A chat whose attachments upload and publish at once, collecting the published captions. */
+    private fun publishingController(
+        state: WhiteNoiseAppState,
+        captions: MutableList<String?>,
+    ) = ConversationController(
+        appState = state,
+        initialGroup = SendScenarioFixtures.group(),
+        initialMemberSnapshot = SendScenarioFixtures.memberSnapshot(),
+        groupRosterReader = { _, _ -> ConversationMediaSendFixtures.authoritativeRoster() },
+        mediaUploader = { _, _, request -> acceptedUploadResult(request.attachments.size) },
+        mediaImetaTagsBuilder = { _, _, _ -> listOf(ConversationMediaSendFixtures.mediaImetaTag()) },
+        mediaPublisher = { _, _, _, caption ->
+            captions += caption
+            sentSummary()
+        },
+        markdownParser = { StateRecords.markdown() },
+    ).apply { membersVerified = true }
+
     private companion object {
         const val DRAFT = "Hello"
         const val EDITED = "  Moin\n"

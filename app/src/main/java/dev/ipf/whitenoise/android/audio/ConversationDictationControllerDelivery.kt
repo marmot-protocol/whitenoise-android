@@ -43,7 +43,7 @@ internal fun ConversationDictationController.deliverTranscript(
  * the edit then no longer matches, so sending either of them has to be the person's next choice.
  */
 internal fun ConversationDictationController.keepForEditedTranslation(target: ConversationDictationTarget) {
-    if (target.outgoingTranslation?.edited != true) return
+    if (!target.waitsForTranslationChoice) return
     if (requestedDeliveryMode != ConversationDictationDeliveryMode.SendOnFinish) return
     conversationDictationDiagnostic("event=send_outcome outcome=retained reason=edited_translation")
     completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)

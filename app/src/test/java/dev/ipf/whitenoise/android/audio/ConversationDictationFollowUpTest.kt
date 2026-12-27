@@ -259,6 +259,30 @@ class ConversationDictationFollowUpTest {
         }
     }
 
+    /** The same holds for a recording queued with Translate off, and for one that continues it. */
+    @Test
+    fun aTranslationTurnedOnAndEditedAfterQueueingKeepsTheWordsInItsOwnDraft() {
+        for (editedSince in listOf(true, false)) {
+            val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+            val controller = fixture.controller
+            fixture.drafts["bob"] = TextFieldValue("Original", TextRange(8))
+            assertTrue(controller.queueDictation("account", "bob", null))
+            controller.send()
+            controller.noteOriginTranslationChoiceInvalidated("account", "bob")
+            if (editedSince) controller.keepQueuedWordsInDraft("account", "bob")
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals(editedSince, promoted.waitsForTranslationChoice)
+            assertEquals(editedSince, promoted.restartChoice?.edited == true)
+            fixture.draftWrites.clear()
+            controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+
+            assertEquals(if (editedSince) emptyList() else listOf("Original dictated"), fixture.sent)
+            if (editedSince) assertEquals(listOf("bob" to "Original dictated"), fixture.draftWrites)
+        }
+    }
+
     @Test
     fun aHeldGestureFollowsItsRecordingThroughPromotion() {
         val fixture = Fixture()
@@ -282,6 +306,9 @@ class ConversationDictationFollowUpTest {
         /** What Send handed to the chat, translated without its composer. */
         val sent = mutableListOf<String>()
         val drafts = mutableMapOf<String, TextFieldValue>()
+
+        /** Every draft the controller wrote, by chat, in order. */
+        val draftWrites = mutableListOf<Pair<String, String>>()
         val removed = mutableSetOf<String>()
         val failedDraftReads = mutableSetOf<String>()
         var draft: TextFieldValue
@@ -300,6 +327,7 @@ class ConversationDictationFollowUpTest {
                 },
                 writeDraft = { _, group, _, value ->
                     drafts[group] = value
+                    draftWrites += group to value.text
                     0L
                 },
                 providerDisclosureAccepted = { true },

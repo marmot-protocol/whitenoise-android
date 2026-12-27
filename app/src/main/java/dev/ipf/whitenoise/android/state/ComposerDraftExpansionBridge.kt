@@ -30,6 +30,9 @@ internal class ComposerDraftExpansionBridge(
 ) {
     internal val sentPresentation = SentComposerDraftPresentation()
 
+    /** The edited translations that belong to these drafts. */
+    internal val translations = ComposerTranslationDrafts()
+
     /** Waits until every keystroke already accepted for one draft has been written to MDK or superseded. */
     val flushText: suspend (accountRef: String, groupIdHex: String) -> Unit = draftWriter::flush
 
@@ -101,6 +104,7 @@ internal class ComposerDraftExpansionBridge(
                 generation = generation,
                 recoveryDraft = draftStore.getDraft(owner, groupIdHex),
                 composerExpansionRevision = expansionRetention.revisionFor(owner, groupIdHex),
+                translationEdit = translations.of(owner, groupIdHex).edit,
             )
         }
 
@@ -152,6 +156,8 @@ internal class ComposerDraftExpansionBridge(
         val accountRef = token.accountRef
         val groupIdHex = token.groupIdHex
         val sentGeneration = token.generation
+        val translation = translations.of(accountRef, groupIdHex)
+        translation.settle(token.translationEdit, clearsDraft = false)
         val current = if (keepAttachments) draftWriter.generation(accountRef, groupIdHex) else sentGeneration
         if (keepAttachments) {
             val ownsText = draftRepository.coordinated.isTextCurrent(accountRef, groupIdHex, sentGeneration)
@@ -161,6 +167,7 @@ internal class ComposerDraftExpansionBridge(
             draftWriter.beginSuccessfulSendCleanup(accountRef, groupIdHex, current) {
                 draftStore.set(accountRef, groupIdHex, TextFieldValue(""))
             } ?: return
+        translation.settle(token.translationEdit, clearsDraft = true)
         sentPresentation.hide(token, cleanupGeneration, accepted = true)
         expansionRetention.onSendDurablyAccepted(
             accountRef,
@@ -209,7 +216,11 @@ internal class ComposerDraftExpansionBridge(
             },
         )
 
-    fun removeAccount(accountRef: String) = sentPresentation.removeAccount(accountRef)
+    /** Forgets what this process keeps of [accountRef]'s drafts. */
+    fun removeAccount(accountRef: String) {
+        sentPresentation.removeAccount(accountRef)
+        translations.removeAccount(accountRef)
+    }
 
     /** Flushes queued edits before the owning group removes its authoritative draft. */
     suspend fun deleteBeforeGroupRemoval(
@@ -217,6 +228,7 @@ internal class ComposerDraftExpansionBridge(
         groupIdHex: String,
     ): MessageDraftMutationResult {
         draftWriter.flush()
+        translations.clear(accountRef, groupIdHex)
         return draftRepository.delete(accountRef, groupIdHex)
     }
 }
