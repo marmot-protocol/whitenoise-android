@@ -2,7 +2,8 @@
 """Check the Baseline Profile that Android reads while installing an APK.
 
 Android ignores the asset without an error when its format or DEX checksums are wrong,
-so a stale profile would only show up as slow first launches.
+so a stale profile would only show up as slow first launches. The APK also carries the same
+profile for older Android versions, which shows whether any class or method is missing here.
 """
 
 import struct
@@ -12,15 +13,29 @@ import zlib
 
 ASSET = "assets/art-profile/baseline.prof"
 FORMAT = b"pro\x00015\x00"
+OLDER_ASSET = "assets/dexopt/baseline.prof"
+OLDER_FORMAT = b"pro\x00010\x00"
 # Section types. A profile without classes or methods gives Android nothing to compile.
 DEX_FILES, CLASSES, METHODS = 0, 2, 3
-# The method flag that makes Android compile a method, and all flags an app may use: hot, startup and later.
+# The method flag that makes Android compile a method, and the two flags stored as one bit per method.
 HOT_METHOD = 1
-APP_METHOD_FLAGS = 7
+BITMAP_FLAGS = (2, 4)
+APP_METHOD_FLAGS = HOT_METHOD | sum(BITMAP_FLAGS)
 
 
 class ProfileError(Exception):
     pass
+
+
+def decompress(data, size, what):
+    """Return the size bytes that data holds, or raise when it is not exactly one complete zlib stream."""
+    stream = zlib.decompressobj()
+    inflated = stream.decompress(data)
+    if len(inflated) != size:
+        raise ProfileError(f"{what} has {len(inflated)} bytes, expected {size}")
+    if not stream.eof or stream.unused_data:
+        raise ProfileError(f"{what} does not end with its compressed data")
+    return inflated
 
 
 def profile_sections(profile):
@@ -33,15 +48,16 @@ def profile_sections(profile):
         kind, offset, size, inflated = struct.unpack_from("<4I", profile, 12 + 16 * index)
         if (kind == DEX_FILES) != (index == 0):
             raise ProfileError(f"section {index} has type {kind}, but Android wants the DEX files first and only once")
+        # Android knows two more section types, but the build does not write them.
+        if kind not in (DEX_FILES, CLASSES, METHODS):
+            raise ProfileError(f"unexpected section {kind}")
         if kind in sections:
             raise ProfileError(f"section {kind} is there twice")
         data = profile[offset : offset + size]
         if len(data) != size:
             raise ProfileError(f"section {kind} is cut off")
         if inflated:
-            data = zlib.decompress(data)
-            if len(data) != inflated:
-                raise ProfileError(f"section {kind} has {len(data)} bytes, expected {inflated}")
+            data = decompress(data, inflated, f"section {kind}")
         sections[kind] = data
     for kind, name in ((DEX_FILES, "DEX files"), (CLASSES, "classes"), (METHODS, "methods")):
         if not sections.get(kind):
@@ -77,9 +93,9 @@ def check_indexes(diffs, limit, what):
         raise ProfileError(f"{what} {index} is not in its DEX file, which has {limit}")
 
 
-def check_classes(data, dexes):
-    """Read every class record as Android does; return how many classes it lists per DEX file."""
-    position, totals = 0, [0] * len(dexes)
+def read_classes(data, dexes):
+    """Read every class record as Android does; return the index steps of the classes per DEX file."""
+    position, classes = 0, [()] * len(dexes)
     while position < len(data):
         dex, count = struct.unpack_from("<2H", data, position)
         diffs = struct.unpack_from(f"<{count}H", data, position + 4)
@@ -87,13 +103,13 @@ def check_classes(data, dexes):
         if dex >= len(dexes):
             raise ProfileError(f"a class record names DEX file {dex} of {len(dexes)}")
         check_indexes(diffs, dexes[dex][1], "class")
-        totals[dex] += count
-    return totals
+        classes[dex] += diffs
+    return classes
 
 
-def check_methods(data, dexes):
-    """Read every method record as Android does; return how many hot methods it lists per DEX file."""
-    position, totals = 0, [0] * len(dexes)
+def read_methods(data, dexes):
+    """Read every method record as Android does; return (index steps of the hot methods, bits) per DEX file."""
+    position, records = 0, [((), 0)] * len(dexes)
     while position < len(data):
         dex, size, flags = struct.unpack_from("<HIH", data, position)
         if dex >= len(dexes):
@@ -113,9 +129,43 @@ def check_methods(data, dexes):
         if any(pairs[1::2]):
             raise ProfileError(f"the method record of DEX file {dex} has unexpected inline caches")
         check_indexes(pairs[::2], methods, "method")
-        totals[dex] += len(pairs) // 2
+        records[dex] = (records[dex][0] + pairs[::2], method_bits(data[position + 8 : start], flags, methods))
         position = end
-    return totals
+    return records
+
+
+def method_bits(bitmap, flags, methods):
+    """Return the bitmap as a number that has room for both flags, as in the older format."""
+    stored, bits = int.from_bytes(bitmap, "little"), 0
+    for index, flag in enumerate(BITMAP_FLAGS):
+        if flags & flag:
+            bits |= (stored & ((1 << methods) - 1)) << (index * methods)
+            stored >>= methods
+    return bits
+
+
+def older_records(profile):
+    """Return {DEX file name: (class steps, (hot method steps, bits))} from the profile for older Android versions."""
+    if profile[: len(OLDER_FORMAT)] != OLDER_FORMAT:
+        raise ProfileError(f"{OLDER_ASSET} has the wrong format {profile[:len(OLDER_FORMAT)]!r}")
+    count, inflated, size = struct.unpack_from("<BII", profile, len(OLDER_FORMAT))
+    data = decompress(profile[17 : 17 + size], inflated, OLDER_ASSET)
+    position, headers, records = 0, [], {}
+    for _ in range(count):
+        length, classes, hot_size, _, methods = struct.unpack_from("<2H3I", data, position)
+        position += 16 + length
+        headers.append((data[position - length : position].decode(), classes, hot_size, methods))
+    for name, classes, hot_size, methods in headers:
+        hot = struct.unpack_from(f"<{hot_size // 2}H", data, position)[::2]
+        position += hot_size
+        steps = struct.unpack_from(f"<{classes}H", data, position)
+        position += 2 * classes
+        end = position + (len(BITMAP_FLAGS) * methods + 7) // 8
+        records[name] = (steps, (hot, int.from_bytes(data[position:end], "little")))
+        position = end
+    if position != len(data):
+        raise ProfileError(f"{OLDER_ASSET} has a wrong size")
+    return records
 
 
 def verify(apk_path):
@@ -141,10 +191,19 @@ def verify(apk_path):
         records = list(dexes.values())
         # The release build puts the code that runs at startup in classes.dex, so that file needs records of its own.
         startup = list(dexes).index("classes.dex")
-        if not check_classes(sections[CLASSES], records)[startup]:
+        classes = read_classes(sections[CLASSES], records)
+        if not classes[startup]:
             raise ProfileError("the profile lists no classes of classes.dex")
-        if not check_methods(sections[METHODS], records)[startup]:
+        methods = read_methods(sections[METHODS], records)
+        if not methods[startup][0]:
             raise ProfileError("the profile lists no hot methods of classes.dex")
+        # The build writes both files from the same rules, so a difference means that one of them is incomplete.
+        older = older_records(apk.read(OLDER_ASSET))
+        for name, *found in zip(dexes, classes, methods):
+            if older.pop(name, None) != tuple(found):
+                raise ProfileError(f"the classes or methods of {name} differ from {OLDER_ASSET}")
+        if older:
+            raise ProfileError(f"the profile lacks {', '.join(older)}, which {OLDER_ASSET} covers")
         return len(dexes)
 
 
@@ -154,7 +213,7 @@ def main():
         sys.exit("usage: python3 scripts/verify_install_profile.py <apk-path>")
     try:
         count = verify(sys.argv[1])
-    except (ProfileError, OSError, UnicodeDecodeError, struct.error, zipfile.BadZipFile, zlib.error) as error:
+    except (ProfileError, OSError, UnicodeDecodeError, KeyError, struct.error, zipfile.BadZipFile, zlib.error) as error:
         sys.exit(f"Bad install-time Baseline Profile {ASSET}: {error}")
     print(f"Verified {ASSET} against {count} DEX files")
 

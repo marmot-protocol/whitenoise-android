@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
@@ -26,6 +27,7 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
 /** A chat upgrade that could not be saved finishes by itself in the same session. */
@@ -111,18 +113,82 @@ class ChatUpgradeInventoryRetryTest {
                 assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
 
                 provider.available = true
-                awaitOnMainLooper { manager.getNotificationChannel(replacement) != null }
+                // The channel appears before its entry is saved as done, so wait for the entry.
+                awaitOnMainLooper { old !in resources.pending(ACCOUNT) }
                 awaitOnMainLooper { !chats.upgrades.hasScheduledDiscoveryRetry() }
                 assertEquals(
                     NotificationManager.IMPORTANCE_LOW,
                     manager.getNotificationChannel(replacement).importance,
                 )
-                assertFalse(old in resources.pending(ACCOUNT))
             } finally {
                 provider.available = true
                 app.attachChatsController(null)
                 chats.onCleared()
                 installLocalStoreTestKeys()
+            }
+        }
+
+    /** Once the key is back, the first retry cannot read the old chat. The next one must still finish the move. */
+    @Test
+    fun aFailedReadDuringARetryKeepsTheRetry() =
+        runTest {
+            val provider = FailableKeyProvider()
+            ChatUpgradeResources.installKeyProvider(provider)
+            val app = appState()
+            app.saveAutoRead(ACCOUNT, old, true)
+            app.conversationAlertPreferences.resources.remember(ACCOUNT, listOf(old)) { true }
+            val chats = attachedChats(app)
+            try {
+                provider.available = false
+                chats.restoreChatUpgrades(emptyMap())
+                assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+
+                provider.available = true
+                val readsAfterwards = AtomicInteger()
+                val answer = chats.upgrades.read
+                chats.upgrades.read = { account, id ->
+                    if (readsAfterwards.getAndIncrement() == 0) throw MarmotKitException.GroupHydrationPending(id)
+                    answer(account, id)
+                }
+                awaitOnMainLooper { app.autoReadAt(ACCOUNT, head) == true }
+                assertEquals(2, readsAfterwards.get())
+                awaitOnMainLooper { !chats.upgrades.hasScheduledDiscoveryRetry() }
+            } finally {
+                provider.available = true
+                app.attachChatsController(null)
+                chats.onCleared()
+                installLocalStoreTestKeys()
+            }
+        }
+
+    /** A chat that stays unreadable must not be read forever, and one that is gone needs no second read. */
+    @Test
+    fun readsThatKeepFailingAreRetriedOnlyAFewTimes() =
+        runTest {
+            val app = appState()
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            app.saveAutoRead(ACCOUNT, old, true)
+            val chats = attachedChats(app)
+            val reads = AtomicInteger()
+            var failure: (String) -> Exception = { MarmotKitException.UnknownGroup(it) }
+            chats.upgrades.read = { _, id ->
+                reads.incrementAndGet()
+                throw failure(id)
+            }
+            try {
+                chats.restoreChatUpgrades(emptyMap())
+                assertEquals(1, reads.get())
+                assertFalse(chats.upgrades.hasScheduledDiscoveryRetry())
+
+                failure = { MarmotKitException.GroupHydrationPending(it) }
+                chats.restoreChatUpgrades(emptyMap())
+                assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+                awaitOnMainLooper { !app.chatMuteOwner.upgrades.needsDiscoveryRetry(ACCOUNT, owner) }
+                assertEquals("one read, then seven retries", 1 + 8, reads.get())
+                assertFalse(chats.upgrades.hasScheduledDiscoveryRetry())
+            } finally {
+                app.attachChatsController(null)
+                chats.onCleared()
             }
         }
 

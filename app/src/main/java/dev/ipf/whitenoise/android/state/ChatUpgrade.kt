@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.mutableStateMapOf
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
@@ -217,6 +218,7 @@ internal class ChatUpgradeProbes(
     private val discoveryRetryLock = Any()
     private var discoveryRetryJob: Job? = null
     private var discoveryRetryAttempt = 0
+    private var unreadPasses = 0
     internal var discoveryRetryDelayMillis: (Int) -> Long = { attempt ->
         (INITIAL_DISCOVERY_RETRY_MS shl attempt.coerceIn(0, MAX_DISCOVERY_RETRY_SHIFT))
             .coerceAtMost(MAX_DISCOVERY_RETRY_MS)
@@ -241,8 +243,18 @@ internal class ChatUpgradeProbes(
     fun clear() {
         pending.clear()
         verified.clear()
+        unreadPasses = 0
         cancelDiscoveryRetry()
         retryingDiscovery.set(false)
+    }
+
+    /**
+     * Whether a discovery pass that ended with [unread] chats should run again. Such a chat may never become readable,
+     * so this gives up after [MAX_UNREAD_RETRIES] passes in a row.
+     */
+    fun shouldRetryReads(unread: Boolean): Boolean {
+        unreadPasses = if (unread) unreadPasses + 1 else 0
+        return unreadPasses in 1..MAX_UNREAD_RETRIES
     }
 
     /** Cancels any scheduled cold-start discovery backoff retry for the bound chat list. */
@@ -486,21 +498,29 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
         }
     if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
 
-    /** Runs this again after a backoff, until a pass can read and save the inventory. */
+    /** Runs this again after a backoff, until a pass can read every chat and save the inventory. */
     fun retryLater() {
         appState.chatMuteOwner.upgrades.noteDiscoveryUnavailable(owner)
         upgrades.scheduleDiscoveryRetry(owner, epoch)
     }
     if (inventoryUnavailable) retryLater()
     var moveUnsaved = false
+    var unread = false
     for (id in candidates) {
-        readChatUpgrade(id, { moveUnsaved = true })
+        readChatUpgrade(id, { moveUnsaved = true }) { label, requestedId ->
+            runCatchingCancellable { upgrades.read(label, requestedId) }
+                // A chat that no longer exists has nothing left to move.
+                .onFailure { if (it !is MarmotKitException.UnknownGroup) unread = true }
+                .getOrThrow()
+        }
         if (!isActiveBindEpoch(epoch) || appState.chatUpgradeOwner(accountRef) != owner) return
     }
     // The inventory can be read from memory while its key is unavailable, so a failed move needs the retry as well.
+    // So does a chat that could not be read, because its move may be the one that failed before.
     // Only a pass that saved everything ends it; ending it earlier would restart the backoff on every attempt.
     // A failure noted since this pass began, by itself or by a pass for a newer snapshot, keeps its retry.
-    if (moveUnsaved) {
+    val retryReads = upgrades.shouldRetryReads(unread)
+    if (moveUnsaved || retryReads) {
         retryLater()
     } else if (appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner, failuresBefore)) {
         upgrades.cancelDiscoveryRetry()
@@ -510,3 +530,4 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
 private const val INITIAL_DISCOVERY_RETRY_MS = 500L
 private const val MAX_DISCOVERY_RETRY_MS = 30_000L
 private const val MAX_DISCOVERY_RETRY_SHIFT = 6
+private const val MAX_UNREAD_RETRIES = 7

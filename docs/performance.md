@@ -1480,7 +1480,8 @@ Android ignores the file without an error if the format is wrong or DEX
 checksums do not match. `scripts/verify-baseline-profile.sh` fails on a missing
 file, wrong format, damaged or incomplete profile data, or checksum mismatch.
 It reads every class and method record, so data that Android cannot use also
-fails.
+fails. The records must also match `assets/dexopt/baseline.prof`, which the build
+writes from the same rules, so a profile that lost some of them fails too.
 CI runs it on the shipping R8 APKs. `scripts/release.sh` runs it on every
 release APK it selects for staging and production. The other APKs from the same
 build contain the same DEX files and assets.

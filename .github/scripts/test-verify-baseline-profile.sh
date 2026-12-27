@@ -26,7 +26,8 @@ def class_record(dex, *steps):
 # A method record is a DEX file number, its size, flags (7: hot, startup and later), one bit per
 # method for each flag but hot, and an index step with an empty inline cache for each hot method.
 def method_record(dex, count, *steps, cache=0, flags=7):
-    bits = bytes((bin(flags & ~1).count("1") * count + 7) // 8)
+    size = bin(flags & ~1).count("1") * count
+    bits = ((1 << size) - 1).to_bytes((size + 7) // 8, "little")
     hot = b"".join(struct.pack("<2H", step, cache) for step in steps)
     return struct.pack("<HIH", dex, 2 + len(bits) + len(hot), flags) + bits + hot
 
@@ -51,9 +52,22 @@ def profile(dexes, version=b"015", compressed=True, classes=CLASSES, methods=MET
         content += stored
     return b"pro\0" + version + b"\0" + table + content
 
-def write(name, asset, dexes):
+# The profile for older Android versions: every DEX file's header, then its hot methods, classes and bits.
+def older_profile(dexes, bits=b"\xff\x03"):
+    records = {"classes.dex": ((1, 3), (0, 2), bits), "classes2.dex": ((3,), (1,), b"\xff")}
+    headers, content = b"", b""
+    for name, data in dexes.items():
+        hot, classes, flags = records[name]
+        key, (count,) = name.encode(), struct.unpack_from("<I", data, 0x58)
+        headers += struct.pack("<2H3I", len(key), len(classes), 4 * len(hot), zlib.crc32(data), count) + key
+        content += b"".join(struct.pack("<2H", step, 0) for step in hot)
+        content += struct.pack(f"<{len(classes)}H", *classes) + flags
+    stored = zlib.compress(headers + content)
+    return b"pro\x00010\0" + struct.pack("<BII", len(dexes), len(headers + content), len(stored)) + stored
+
+def write(name, asset, dexes, older=None):
     with zipfile.ZipFile(f"{sys.argv[1]}/{name}.apk", "w") as apk:
-        apk.writestr("assets/dexopt/baseline.prof", b"prof")
+        apk.writestr("assets/dexopt/baseline.prof", older or older_profile(shipped))
         apk.writestr("assets/dexopt/baseline.profm", b"profm")
         for path, data in dexes.items():
             apk.writestr(path, data)
@@ -62,6 +76,7 @@ def write(name, asset, dexes):
 
 shipped = {"classes.dex": dex(3, 5, b"one"), "classes2.dex": dex(2, 4, b"two")}
 good = profile(shipped)
+(at_methods,) = struct.unpack_from("<I", good, 48)
 write("app", good, shipped)
 write("app-uncompressed-section", profile(shipped, compressed=False), shipped)
 write("no-install-profile", None, shipped)
@@ -104,6 +119,22 @@ write("no-hot-method", profile(shipped, methods=method_record(0, 5)), shipped)
 # classes.dex is still named, but only classes2.dex has records.
 write("no-startup-classes", profile(shipped, classes=class_record(1, 1)), shipped)
 write("no-startup-methods", profile(shipped, methods=method_record(1, 4, 3)), shipped)
+# A byte follows the last compressed section, inside the size that the table gives for it.
+write("compressed-tail", good[:52] + struct.pack("<I", len(good) - at_methods + 1) + good[56:] + b"\0", shipped)
+write("extra-descriptors", profile(shipped, extra=((1, b"\1"),)), shipped)
+# Android can use each of these, but some of the classes or methods that the build selected are missing.
+write("one-class-and-method", profile(shipped, classes=class_record(0, 0), methods=method_record(0, 5, 1)), shipped)
+write("fewer-classes", profile(shipped, classes=class_record(0, 0) + class_record(1, 1)), shipped)
+write("fewer-library-classes", profile(shipped, classes=class_record(0, 0, 2)), shipped)
+write("fewer-hot-methods", profile(shipped, methods=method_record(0, 5, 1) + method_record(1, 4, 3)), shipped)
+write("no-startup-flag", profile(shipped, methods=method_record(0, 5, 1, 3, flags=5) + method_record(1, 4, 3)), shipped)
+write("dex-left-out", profile({"classes.dex": shipped["classes.dex"]}, classes=class_record(0, 0, 2),
+    methods=method_record(0, 5, 1, 3)), shipped)
+write("older-wrong-format", good, shipped, good)
+write("older-damaged", good, shipped, older_profile(shipped)[:-1] + b"\xff")
+# Without startup methods, the smaller record matches as long as the older profile has no such bits either.
+write("app-one-flag", profile(shipped, methods=method_record(0, 5, 1, 3, flags=5) + method_record(1, 4, 3)), shipped,
+    older_profile(shipped, bits=b"\xe0\x03"))
 PY
 
 # A small committed profile pair stands in for app/src/main/generated/baselineProfiles.
@@ -163,6 +194,7 @@ expect_bad_install_profile() {
 expect_success "$tmp_dir/app.apk"
 expect_success "$tmp_dir/app.apk" "$tmp_dir/complete.txt"
 expect_success "$tmp_dir/app-uncompressed-section.apk"
+expect_success "$tmp_dir/app-one-flag.apk"
 # Android skips each of these without an error, so the app would install uncompiled.
 expect_bad_install_profile no-install-profile "missing from the APK"
 expect_bad_install_profile old-format "wrong profile format"
@@ -197,6 +229,16 @@ expect_bad_install_profile method-inline-cache "unexpected inline caches"
 expect_bad_install_profile no-hot-method "lists no hot methods of classes.dex"
 expect_bad_install_profile no-startup-classes "lists no classes of classes.dex"
 expect_bad_install_profile no-startup-methods "lists no hot methods of classes.dex"
+expect_bad_install_profile compressed-tail "section 3 does not end with its compressed data"
+expect_bad_install_profile extra-descriptors "unexpected section 1"
+expect_bad_install_profile one-class-and-method "the classes or methods of classes.dex differ"
+expect_bad_install_profile fewer-classes "the classes or methods of classes.dex differ"
+expect_bad_install_profile fewer-library-classes "the classes or methods of classes2.dex differ"
+expect_bad_install_profile fewer-hot-methods "the classes or methods of classes.dex differ"
+expect_bad_install_profile no-startup-flag "the classes or methods of classes.dex differ"
+expect_bad_install_profile dex-left-out "the profile lacks classes2.dex"
+expect_bad_install_profile older-wrong-format "assets/dexopt/baseline.prof has the wrong format"
+expect_bad_install_profile older-damaged "incorrect data check"
 # Library rules alone still produce the compiled assets, so only the merged
 # text profile shows that the app's own profile was left out.
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/library-only.txt"
