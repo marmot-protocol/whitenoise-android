@@ -47,7 +47,7 @@ internal data class MediaReplyDraft(
     val previous: SelectedMessageDraftContentFfi?,
     val stagedAttachmentIds: List<String>,
     val rewrittenOriginals: Map<String, MessageDraftAttachmentFfi> = emptyMap(),
-    val stagedContent: String = previous?.content?.trim().orEmpty(),
+    val stagedContent: String = previous?.content.orEmpty(),
     val stagedReplyTarget: String? = previous?.replyToMessageIdHex,
     val groupIdHex: String = previous?.groupIdHex.orEmpty(),
     val stagedAttachmentFingerprints: Map<String, StagedAttachmentFingerprint> = emptyMap(),
@@ -63,7 +63,7 @@ internal data class MediaReplyDraft(
                     rewrittenOriginals.isNotEmpty() ||
                         stagedAttachmentIds.size != previous.mediaAttachments.size ||
                         stagedAttachmentIds.toSet() != previous.mediaAttachments.mapTo(HashSet()) { it.id } ||
-                        stagedContent != previous.content.trim() ||
+                        stagedContent != previous.content ||
                         stagedReplyTarget != previous.replyToMessageIdHex
                 )
 }

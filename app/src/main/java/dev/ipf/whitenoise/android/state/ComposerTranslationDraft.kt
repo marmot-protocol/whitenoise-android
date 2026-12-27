@@ -46,10 +46,17 @@ internal class ComposerTranslationDraft {
         original: String,
     ) {
         composer = WeakReference(opened)
-        val returning = sent?.takeIf { edit == null && original.isNotBlank() && it.belongsTo(original) } ?: return
+        val returning = returningWith(original) ?: return
         edit = returning.copy(source = original)
         sent = null
     }
+
+    /** Whether an edit is on with the draft [original], or returns with it once a composer opens. */
+    fun waitsWith(original: String): Boolean = (edit ?: returningWith(original))?.open == true
+
+    /** The sent edit that comes back with [original], which only a refused message puts into the draft again. */
+    private fun returningWith(original: String): ComposerTranslationEdit? =
+        sent?.takeIf { edit == null && original.isNotBlank() && it.belongsTo(original) }
 
     /** Takes [delivered] out of the composer [from] that sent it, unless the person or another composer moved on. */
     fun accept(

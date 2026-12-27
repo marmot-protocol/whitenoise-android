@@ -99,6 +99,8 @@ internal enum class ConversationDictationTargetValidation {
 internal data class ConversationDictationDraftSnapshot(
     val value: TextFieldValue,
     val revision: Long,
+    /** This draft has a translation the person edited, which can return with a refused message while they speak. */
+    val editedTranslationWaits: Boolean = false,
 )
 
 /** Immutable auto-send request that the app must compare with the origin draft again at commit time. */

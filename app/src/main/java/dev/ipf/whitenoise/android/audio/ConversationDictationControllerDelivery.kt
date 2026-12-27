@@ -39,15 +39,20 @@ internal fun ConversationDictationController.deliverTranscript(
 }
 
 /**
- * Turns Send into Paste while a hand-edited translation is waiting. The dictated text belongs to the original, which
- * the edit then no longer matches, so sending either of them has to be the person's next choice.
+ * Turns Send into Paste while a hand-edited translation is waiting, whether [target] captured it or it returned to the
+ * draft since. The dictated text belongs to the original, which the edit then no longer matches, so sending either of
+ * them has to be the person's next choice.
  */
 internal fun ConversationDictationController.keepForEditedTranslation(target: ConversationDictationTarget) {
-    if (!target.waitsForTranslationChoice) return
     if (requestedDeliveryMode != ConversationDictationDeliveryMode.SendOnFinish) return
+    if (!target.waitsForTranslationChoice && !editedTranslationWaits(target)) return
     conversationDictationDiagnostic("event=send_outcome outcome=retained reason=edited_translation")
     completion.intent.choose(ConversationDictationDeliveryMode.PasteIntoDraft)
 }
+
+/** Whether the draft of [target] holds an edited translation now. A draft that cannot be read stops Send by itself. */
+private fun ConversationDictationController.editedTranslationWaits(target: ConversationDictationTarget): Boolean =
+    runCatching { readDraft(target.accountRef, target.groupIdHex) }.getOrNull()?.editedTranslationWaits == true
 
 /** An already recovered insertion is replaced once and completes only after its fenced write succeeds. */
 internal fun ConversationDictationController.completeRecoveredPaste(
