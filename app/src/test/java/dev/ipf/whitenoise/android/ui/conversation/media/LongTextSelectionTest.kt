@@ -22,9 +22,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.EmojiShortcodes
 import dev.ipf.whitenoise.android.ui.conversation.media.LongPlainTextFixtures.bodyTextNodes
 import dev.ipf.whitenoise.android.ui.conversation.media.LongPlainTextFixtures.candidate
 import dev.ipf.whitenoise.android.ui.conversation.media.LongPlainTextFixtures.diagnosticLog
@@ -115,13 +117,19 @@ class LongTextSelectionTest {
     @Test
     fun selectionStaysWhenPreparationEnds() {
         val held = LongPlainTextFixtures.HeldDispatcher()
-        showBody(diagnosticLog(30 * 1024), held)
+        val source = "2026 :marmot: " + diagnosticLog(30 * 1024)
+        val selected = "2026 :marmot: 2026"
+        val marked = EmojiShortcodes.annotate(AnnotatedString(source))
+        assertTrue(marked.getStringAnnotations(EmojiShortcodes.inlineContentTag, 0, selected.length).isNotEmpty())
+        showBody(source, held)
         longPressFirstWord()
+        composeRule.runOnIdle { selection.selectionState.select(TextRange(0, selected.length)) }
         val before = composeRule.bodyTextNodes().size
         composeRule.runOnIdle { held.runAll() }
         composeRule.waitForIdle()
         assertTrue(composeRule.bodyTextNodes().size > before)
-        composeRule.runOnIdle { assertEquals("2026", selection.selectedText("")) }
+        composeRule.runOnIdle { assertEquals(selected, selection.selectedText("")) }
+        assertEquals(selected, nativeCopy())
     }
 
     /** Copy without a selection copies the whole file at once, even while only its first lines are laid out. */

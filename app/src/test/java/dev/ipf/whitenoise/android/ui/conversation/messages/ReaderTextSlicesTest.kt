@@ -94,6 +94,23 @@ class ReaderTextSlicesTest {
         assertEquals(1, emoji)
     }
 
+    /** A shortcode at the slice length stays in one slice, with nothing around it that a line could be cut after. */
+    @Test
+    fun shortcodeInAnUnbrokenLineStaysWhole() {
+        // Every position from just before the slice length to just after it.
+        for (lead in 4_080..4_100) {
+            for (code in listOf(":marmot:", ":wn:marmot:")) {
+                val text = "x".repeat(lead) + code + "x".repeat(5_000)
+                val slices = readerTextSlices(text).toList()
+                assertEquals(text, slices.joinToString("") { text.substring(it.start, it.end) })
+                val holding = slices.count { code in text.substring(it.start, it.end) }
+                assertEquals("$code after $lead characters", 1, holding)
+            }
+        }
+        val colons = ":a".repeat(9_000)
+        assertEquals(colons, readerTextSlices(colons).joinToString("") { colons.substring(it.start, it.end) })
+    }
+
     /** Speech says the same words as before, and every spoken span names the slice and offset that shows it. */
     @Test
     fun speechKeepsItsTextAndMapsEverySpanToItsSlice() {
