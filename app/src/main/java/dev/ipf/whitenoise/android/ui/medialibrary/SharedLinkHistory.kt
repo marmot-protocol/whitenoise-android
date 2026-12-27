@@ -8,7 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -43,6 +45,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
@@ -64,8 +67,8 @@ internal data class SharedHistoryLink(
  *
  * A chat without links makes the probe read all of its messages, so Details starts it only while no attachment offers
  * Shared: [attachments] is empty, or still unknown with nothing in the loaded messages. Reading [attachments] can take
- * many pages of custom emoji, and a recent link must not wait for that. Otherwise links are read only while Shared is
- * open ([openCategory]).
+ * many pages of custom emoji, and a recent link must not wait for that, so the newest page is read meanwhile. Older
+ * pages wait for an empty answer. Otherwise links are read only while Shared is open ([openCategory]).
  */
 @Composable
 internal fun rememberSharedMediaTiles(
@@ -89,9 +92,13 @@ internal fun rememberSharedMediaTiles(
             val attachmentsOfferShared =
                 if (attachments == null) !loadedOnce || loaded.hasAttachments else attachments.isNotEmpty()
             val needsLinks = openCategory != null || !attachmentsOfferShared
+            val olderPages = rememberUpdatedState(openCategory != null || attachments?.isEmpty() == true)
             if (needsLinks) {
                 var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
-                val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
+                val (links, status) =
+                    rememberSharedLinks(controller, appState, account, group, openedLinks) {
+                        snapshotFlow { olderPages.value }.first { it }
+                    }
                 links to status.copy(onOpen = { openedLinks = true })
             } else {
                 SharedLinkRows() to null
@@ -100,8 +107,11 @@ internal fun rememberSharedMediaTiles(
     return loaded.copy(urls = rows.urls, urlSections = rows.sections, linkStatus = status)
 }
 
-/** A scan holds only its link rows and derives their month sections off the composition thread. */
-@Suppress("CyclomaticComplexMethod")
+/**
+ * A scan holds only its link rows and derives their month sections off the composition thread. It reads the newest page
+ * at once and each older one after [awaitOlderPages], which must stay valid across recompositions.
+ */
+@Suppress("CyclomaticComplexMethod", "LongParameterList")
 @Composable
 private fun rememberSharedLinks(
     controller: ConversationController,
@@ -109,6 +119,7 @@ private fun rememberSharedLinks(
     account: String,
     group: String,
     fullHistory: Boolean,
+    awaitOlderPages: suspend () -> Unit,
 ): Pair<SharedLinkRows, SharedLinkStatus> {
     val generation = appState.runtimeGeneration
     val hiddenKey = remember(account, group) { MessageHidePreferences.preferenceKey(account, group) }
@@ -155,7 +166,7 @@ private fun rememberSharedLinks(
                 }
             val read =
                 runCatchingCancellable {
-                    readChatLinkHistory(appState, account, group, suppressed, fullHistory, firstRows)
+                    readChatLinkHistory(appState, account, group, suppressed, fullHistory, firstRows, awaitOlderPages)
                 }
             if (!stillOwnsRead()) break
             if (invalidations.compareAndSet(before, SharedLinkInvalidation())) {
@@ -172,8 +183,7 @@ private fun rememberSharedLinks(
         }
     val retry: (() -> Unit)? = if (failed) ({ wakeups.trySend(Unit) }) else null
     val visible = remember(rows, invalidation) { invalidation.visibleRows(rows) }
-    val status = SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
-    return (visible ?: SharedLinkRows()) to status
+    return (visible ?: SharedLinkRows()) to SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
 }
 
 /**
@@ -345,6 +355,7 @@ private const val MILLIS_PER_SECOND = 1_000L
 /**
  * Resolve the chat's local hides, then read one bounded native page at a time. An unreadable hide list fails the
  * read with [HiddenMessageStoreUnavailableException], so no link from a message hidden with "Delete for me" shows.
+ * [beforeOlderPage] runs before every page but the newest and can hold the read back.
  */
 @Suppress("LongParameterList")
 private suspend fun readChatLinkHistory(
@@ -354,6 +365,7 @@ private suspend fun readChatLinkHistory(
     suppressed: Set<String>,
     fullHistory: Boolean,
     firstRows: ((SharedLinkRows) -> Boolean)?,
+    beforeOlderPage: suspend () -> Unit,
 ): SharedLinkRows =
     withContext(Dispatchers.Default) {
         val hidden = withContext(Dispatchers.IO) { appState.requireHiddenMessageIdsInGroup(account, group) }
@@ -375,6 +387,7 @@ private suspend fun readChatLinkHistory(
                         }
                     },
             ) { query ->
+                if (query.before != null) beforeOlderPage()
                 appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, query) } }
             }
         links.toSharedLinkRows()

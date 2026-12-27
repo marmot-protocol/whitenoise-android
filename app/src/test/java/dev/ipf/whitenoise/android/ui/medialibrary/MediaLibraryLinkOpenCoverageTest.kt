@@ -387,6 +387,41 @@ class MediaLibraryLinkOpenCoverageTest {
         }
     }
 
+    /** Without a recent link, the rest of a long chat is read only once no attachment turns out to offer Shared. */
+    @Test fun olderLinkPagesWaitUntilTheAttachmentCategoriesAreKnownToBeEmpty() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val reads = AtomicInteger()
+        fixture.onTimelineMessages = {
+            if (reads.incrementAndGet() == 1) {
+                val plain = record(group.groupIdHex, "31", 90uL)
+                TimelinePageFfi(listOf(plain), hasMoreBefore = true, hasMoreAfter = false)
+            } else {
+                recentLinkPage(group.groupIdHex)
+            }
+        }
+        var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            composeRule.waitUntil(5_000) { reads.get() > 0 }
+            settleReads()
+            assertEquals("only the newest page is read before the attachment answer", 1, reads.get())
+            composeRule.runOnIdle { categories = setOf(AttachmentCategoryFfi.IMAGE) }
+            awaitShared()
+            settleReads()
+            assertEquals("a photo already offers the row", 1, reads.get())
+            composeRule.runOnIdle {
+                reads.set(0)
+                categories = emptySet()
+            }
+            settleReads()
+            awaitShared()
+            assertEquals("with no attachment the search goes on to the page with a link", 2, reads.get())
+        } finally {
+            controller.onCleared()
+        }
+    }
+
     /** When the last attachment goes, links are searched for the first time; the row must not leave meanwhile. */
     @Test fun sharedStaysWhileLinksAreReadAfterTheLastAttachmentGoes() {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
