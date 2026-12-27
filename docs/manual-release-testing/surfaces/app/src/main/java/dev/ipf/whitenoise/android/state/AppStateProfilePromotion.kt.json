@@ -30,9 +30,9 @@
         ]
       },
       {
-        "surface": "Profile promotion whose completion is unknown: toast_group_member_change_unconfirmed",
+        "surface": "Profile promotion still being sent: presentGroupChangeStillSending",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
-        "anchor": "R.string.toast_group_member_change_unconfirmed",
+        "anchor": "presentGroupChangeStillSending",
         "test_ids": [
           "GRP-070"
         ]
@@ -41,6 +41,14 @@
         "surface": "Profile promotion refused while another member change is queued: toast_group_member_changes_busy",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
         "anchor": "R.string.toast_group_member_changes_busy",
+        "test_ids": [
+          "GRP-070"
+        ]
+      },
+      {
+        "surface": "Failed or unconfirmed Contacts promotion after leaving and returning to the account",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppStateProfilePromotion.kt",
+        "anchor": "reportHiddenMemberChangeFailure(",
         "test_ids": [
           "GRP-070"
         ]

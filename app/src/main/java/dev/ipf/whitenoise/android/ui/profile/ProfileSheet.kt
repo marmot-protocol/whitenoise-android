@@ -57,7 +57,6 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
-import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
@@ -432,11 +431,9 @@ internal fun ProfileSheet(
         )
     }
 
-    // A profile opened from Contacts can show its own promotion without adopting other group notices.
-    val promotionScope = appState.transientNotice?.takeIf { it === promotionNotice }?.conversation
     MeasuredPlaybackDialog(
         origin = appState.pendingProfileOrigin,
-        noticeScope = promotionScope ?: LocalTopNoticeScope.current,
+        noticeScope = profileNoticeScope(appState, promotionNotice, groupContextController),
         sourceContour = appState.pendingProfileContour,
         ownerKey = owner to appState.pendingProfilePresentationId,
         dismissEnabled = { !creatingChat && !promotingAdmin },
@@ -648,6 +645,7 @@ internal fun ProfileSheet(
                                 groupAnimation = { id ->
                                     sharedItems[id]?.let { rememberChatListGroupAvatar(appState, it).groupAnimation }
                                 },
+                                announcedGroupId = groupContextController?.group?.groupIdHex,
                             )
                         }
                     ProfileSheetPage.NOTIFICATIONS -> {

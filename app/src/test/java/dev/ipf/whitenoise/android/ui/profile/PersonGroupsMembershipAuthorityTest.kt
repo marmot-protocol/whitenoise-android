@@ -279,6 +279,7 @@ class PersonGroupsMembershipAuthorityTest {
             fixture.hold(fixture.fast.id)
             rule.onNodeWithTag("confirmation.confirm").performClick()
             awaitAuthority { fixture.entered.getValue(fixture.fast.id).count == 0L }
+            val readsBeforeSwitch = fixture.reads.count { it == fixture.fast.id }
             rule.runOnIdle {
                 fixture.state.switchTo(otherAccount)
                 mounted.value = false
@@ -286,6 +287,7 @@ class PersonGroupsMembershipAuthorityTest {
             rule.waitForIdle()
             fixture.releases.getValue(fixture.fast.id).countDown()
             awaitAuthority { fixture.commits.isNotEmpty() }
+            assertTrue("recheck original account", fixture.reads.count { it == fixture.fast.id } > readsBeforeSwitch)
             assertEquals(listOf(fixture.fast.id to listOf(fixture.person)), fixture.commits.toList())
         } finally {
             fixture.close()
