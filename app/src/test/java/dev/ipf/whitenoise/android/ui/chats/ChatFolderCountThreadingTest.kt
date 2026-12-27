@@ -386,7 +386,9 @@ class ChatFolderCountThreadingTest {
             val chip = chipModels().singleOrNull { it.folderId == folder }
             seen += settings.chatCount to chip?.trailingCount
         }
-        awaitOnScreen { seen.lastOrNull() == 1 to 1 }
+        // The first page shows the same numbers on main before any round ended, and has no previous counts to keep.
+        val counts = controller.folderMembership.loadedCounts
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 1 && seen.lastOrNull() == 1 to 1 }
         seen.clear()
         val gate = CountDownLatch(1)
         val rows = MainWalkList(listOf(chat("g1", unread = true), chat("g2", unread = true)), gate)
