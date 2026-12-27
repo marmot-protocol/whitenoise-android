@@ -417,6 +417,28 @@ class AppNetworkPolicyTransportTest {
         }
     }
 
+    /** Rejects non-ASCII Unicode digits as numeric IP literals so Tor mode never passes them to OS DNS. */
+    @Test
+    fun nonAsciiDigitsAreRejectedAsNumericIpLiteralsAndNeverTouchLocalDns() {
+        val arabicIpv4 = "\u0661.\u0661.\u0661.\u0661"
+        assertNull(parseNumericIpLiteral(arabicIpv4))
+        assertNull(parseNumericProxyEndpoint("$arabicIpv4:1080"))
+        assertNull(parseNumericProxyEndpoint("127.0.0.1:\u0661\u0660\u0668\u0660"))
+        val localDnsCalled = AtomicBoolean(false)
+        withMockSocks5Server(resolveReplyIp = byteArrayOf(93, 184.toByte(), 216.toByte(), 34)) { port, record ->
+            AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", port, torEgress = true)) {
+                val resolved =
+                    AppNetworkTransport.resolveHost(arabicIpv4) {
+                        localDnsCalled.set(true)
+                        error("Local DNS must not run in Tor mode")
+                    }
+                assertFalse(localDnsCalled.get())
+                assertEquals("93.184.216.34", resolved.single().hostAddress)
+                assertEquals(java.net.IDN.toASCII(arabicIpv4), record.resolvedHost.get())
+            }
+        }
+    }
+
     /** Verifies OkHttp Call.cancel() closes an in-flight Tor RESOLVE socket without waiting for timeout. */
     @Test
     fun okHttpCallCancelAbortsInFlightTorDnsImmediately() {

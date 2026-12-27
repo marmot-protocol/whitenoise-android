@@ -3,15 +3,17 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.NetworkModeFfi
 import dev.ipf.marmotkit.NetworkPolicyFfi
 import dev.ipf.marmotkit.NetworkStatusFfi
+import dev.ipf.whitenoise.android.core.parseNumericIpLiteral
 import dev.ipf.whitenoise.android.core.parseNumericProxyEndpoint
 
-/** Canonicalizes a numeric proxy endpoint so equivalent spellings like `127.0.0.1:01080` match `127.0.0.1:1080`. */
-private fun canonicalNumericEndpoint(endpoint: String?): String? =
-    parseNumericProxyEndpoint(endpoint)?.let { (host, port) ->
-        if (':' in host) "[$host]:$port" else "$host:$port"
-    }
+/** Parses a numeric proxy endpoint into its raw IP address bytes and port for spelling-independent comparison. */
+private fun parsedEndpointKey(endpoint: String?): Pair<ByteArray, Int>? {
+    val (host, port) = parseNumericProxyEndpoint(endpoint) ?: return null
+    val addr = parseNumericIpLiteral(host) ?: return null
+    return addr.address to port
+}
 
-/** Returns true when two endpoint strings denote the same numeric proxy address and port. */
+/** Returns true when two endpoint strings denote the same numeric IP address and port (including IPv6 forms). */
 private fun sameProxyEndpoint(
     first: String?,
     second: String?,
@@ -19,9 +21,13 @@ private fun sameProxyEndpoint(
     val a = first?.trim().orEmpty()
     val b = second?.trim().orEmpty()
     if (a.isEmpty() || b.isEmpty()) return a == b
-    val canonA = canonicalNumericEndpoint(a)
-    val canonB = canonicalNumericEndpoint(b)
-    return if (canonA != null && canonB != null) canonA == canonB else a == b
+    val keyA = parsedEndpointKey(a)
+    val keyB = parsedEndpointKey(b)
+    return if (keyA != null && keyB != null) {
+        keyA.second == keyB.second && keyA.first.contentEquals(keyB.first)
+    } else {
+        a == b
+    }
 }
 
 /** Returns true when [status] matches the unauthenticated Tor (Orbot) preset on 127.0.0.1:9050. */

@@ -363,6 +363,12 @@ class NetworkPolicyControllerTest {
             assertFalse(controller.save("127.0.0.1:01080", "", ""))
             assertEquals(R.string.network_proxy_error_reenter_credentials, controller.uiState.saveErrorRes)
             assertEquals("alice", gateway.lastSavedPolicy?.username)
+
+            assertTrue(controller.save("[2001:db8::1]:1080", "alice", "secret"))
+            val expandedIpv6 = "[2001:0db8:0000:0000:0000:0000:0000:0001]:01080"
+            assertFalse(controller.uiState.hasUnsavedChanges(expandedIpv6, "", ""))
+            assertFalse(controller.save(expandedIpv6, "", ""))
+            assertEquals(R.string.network_proxy_error_reenter_credentials, controller.uiState.saveErrorRes)
         }
 
     /** Allows probing a new unauthenticated proxy endpoint even when the saved proxy uses credentials. */

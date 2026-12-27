@@ -185,12 +185,13 @@ class NetworkPolicyFfiIntegrationTest {
         val executor = Executors.newSingleThreadExecutor()
         val observedUser = AtomicReference<String?>(null)
         val observedPass = AtomicReference<String?>(null)
+        val wrongObservedPass = AtomicReference<String?>(null)
         val validConnectReached = AtomicBoolean(false)
         val wrongConnectReached = AtomicBoolean(false)
         val serverTask =
             executor.submit {
                 serveAuthenticatedSocks5(server, observedUser, observedPass, validConnectReached)
-                serveAuthenticatedSocks5(server, AtomicReference(), AtomicReference(), wrongConnectReached)
+                serveAuthenticatedSocks5(server, AtomicReference(), wrongObservedPass, wrongConnectReached)
             }
         try {
             val endpoint = "127.0.0.1:${server.localPort}"
@@ -200,6 +201,7 @@ class NetworkPolicyFfiIntegrationTest {
             serverTask.get(10, TimeUnit.SECONDS)
             assertEquals("proxyuser", observedUser.get())
             assertEquals("proxypassword", observedPass.get())
+            assertEquals("wrongpass", wrongObservedPass.get())
             assertTrue(validConnectReached.get())
             assertFalse(wrongConnectReached.get())
             assertTrue(wrongOutcome != NetworkCheckOutcomeFfi.TOR && wrongOutcome != NetworkCheckOutcomeFfi.NOT_TOR)
@@ -247,6 +249,11 @@ class NetworkPolicyFfiIntegrationTest {
                 connectReachedAfterAuth.set(true)
                 output.write(byteArrayOf(0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
                 output.flush()
+            } else {
+                client.soTimeout = 2_000
+                // Wait for EOF; any byte sent after auth rejection means the client proceeded past failed auth.
+                val extra = runCatching { input.read() }.getOrElse { -1 }
+                if (extra != -1) connectReachedAfterAuth.set(true)
             }
         }
     }

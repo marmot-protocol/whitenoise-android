@@ -5,6 +5,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -67,6 +68,7 @@ internal fun NetworkProxyScreenContent(
     handleSystemBack: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val state = controller.uiState
     val endpointField = rememberTextFieldState(controller.initialCustomEndpoint)
     // Keep proxy credentials out of Android saved instance state so plaintext never leaves memory.
@@ -108,6 +110,7 @@ internal fun NetworkProxyScreenContent(
                 lastObservedInputs = Triple(endpointField.text.toString(), "", "")
                 usernameField.clearSecretText()
                 passwordField.clearSecretText()
+                if (controller.uiState.restartRequired) listState.animateScrollToItem(0)
             }
         }
     }
@@ -129,7 +132,7 @@ internal fun NetworkProxyScreenContent(
             }
         },
     ) {
-        SettingsList(listTag = "network_proxy.list") {
+        SettingsList(state = listState, listTag = "network_proxy.list") {
             networkProxyStatusItems(
                 state = state,
                 onRestart = { scope.launch { controller.restartApp() } },

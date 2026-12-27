@@ -541,6 +541,38 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("notification-delivery.proxy-hint").performScrollTo().assertIsDisplayed()
     }
 
+    /** Verifies saving from a scrolled Custom SOCKS5 form scrolls up to reveal the Restart required callout. */
+    @Test fun savingFromScrolledCustomFormRevealsRestartCallout() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val controller =
+            NetworkPolicyController(
+                gateway =
+                    StaticNetworkPolicyGateway(
+                        installed = direct,
+                        saved = direct,
+                        orbotInstalled = false,
+                        saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                    ),
+                initialState =
+                    NetworkProxyUiState(
+                        loaded = true,
+                        liveStatus = direct,
+                        savedStatus = direct,
+                        selectedOption = NetworkProxyOption.CustomSocks5,
+                    ),
+            )
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.list").performScrollToNode(hasTestTag("network_proxy.onion_note"))
+        composeRule.onNodeWithTag("network_proxy.save_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.restart_button").assertIsDisplayed()
+    }
+
     /** Verifies a disappearing-timer write captured for one profile does not overwrite another after a switch. */
     @Test fun disappearingDefaultWriteForPreviousProfileDoesNotOverwriteNewActiveProfile() {
         val app = ApplicationProvider.getApplicationContext<Application>()

@@ -55,8 +55,9 @@ internal fun parseNumericProxyEndpoint(endpoint: String?): Pair<String, Int>? {
             else -> splitIpv4Endpoint(trimmed)
         }
     return hostAndPort?.let { (host, portText) ->
-        val port = portText.toIntOrNull()?.takeIf { it in MIN_PORT..MAX_PORT } ?: return@let null
-        host to port
+        val asciiDigits = portText.isNotEmpty() && portText.all { it in '0'..'9' }
+        val port = if (asciiDigits) portText.toIntOrNull()?.takeIf { it in MIN_PORT..MAX_PORT } else null
+        port?.let { host to it }
     }
 }
 
@@ -206,12 +207,16 @@ internal object AppNetworkPolicy {
         }
 }
 
-/** Parses a strict numeric IPv4 or IPv6 literal into an [InetAddress] without invoking DNS. */
+/** Parses a strict ASCII numeric IPv4 or IPv6 literal into an [InetAddress] without invoking DNS. */
 internal fun parseNumericIpLiteral(host: String): InetAddress? {
     val trimmed = host.trim().removeSurrounding("[", "]")
     return when {
         trimmed.isEmpty() -> null
-        isStrictIpv4Literal(trimmed) -> runCatching { InetAddress.getByName(trimmed) }.getOrNull()
+        isStrictIpv4Literal(trimmed) ->
+            runCatching {
+                val bytes = trimmed.split('.').map { it.toInt().toByte() }.toByteArray()
+                InetAddress.getByAddress(bytes)
+            }.getOrNull()
         isStrictIpv6Literal(trimmed) -> runCatching { InetAddress.getByName("[$trimmed]") }.getOrNull()
         else -> null
     }
@@ -247,21 +252,21 @@ private fun isStrictIpv4Literal(host: String): Boolean {
     return parts.size == IPV4_PART_COUNT && parts.all(::isValidIpv4Octet)
 }
 
-/** Returns true when [part] is an IPv4 octet in 0..255 with no leading zeroes. */
+/** Returns true when [part] is an ASCII IPv4 octet in 0..255 with no leading zeroes. */
 private fun isValidIpv4Octet(part: String): Boolean {
     val noLeadingZero = part.length == 1 || !part.startsWith('0')
-    return part.isNotEmpty() && part.all(Char::isDigit) && noLeadingZero && part.toIntOrNull() in 0..MAX_OCTET
+    return part.isNotEmpty() && part.all { it in '0'..'9' } && noLeadingZero && part.toIntOrNull() in 0..MAX_OCTET
 }
 
-/** Returns true when [host] is an unzoned IPv6 literal parseable without DNS resolution. */
+/** Returns true when [host] is an unzoned ASCII IPv6 literal parseable without DNS resolution. */
 private fun isStrictIpv6Literal(host: String): Boolean {
     val hasValidShape = host.isNotEmpty() && host.contains(':') && '%' !in host
     return hasValidShape && host.all(::isIpv6HostChar) && runCatching { InetAddress.getByName("[$host]") }.isSuccess
 }
 
-/** Returns true when [ch] is a valid character inside a bare IPv6 literal. */
+/** Returns true when [ch] is a valid ASCII character inside a bare IPv6 literal. */
 private fun isIpv6HostChar(ch: Char): Boolean {
-    val isHex = ch.isDigit() || ch in 'a'..'f' || ch in 'A'..'F'
+    val isHex = ch in '0'..'9' || ch in 'a'..'f' || ch in 'A'..'F'
     return isHex || ch == ':' || ch == '.'
 }
 
