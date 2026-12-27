@@ -14,6 +14,8 @@ ASSET = "assets/art-profile/baseline.prof"
 FORMAT = b"pro\x00015\x00"
 # Section types. A profile without classes or methods gives Android nothing to compile.
 DEX_FILES, CLASSES, METHODS = 0, 2, 3
+# The method flag that makes Android compile a method.
+HOT_METHOD = 1
 
 
 class ProfileError(Exception):
@@ -28,6 +30,8 @@ def profile_sections(profile):
     sections = {}
     for index in range(count):
         kind, offset, size, inflated = struct.unpack_from("<4I", profile, 12 + 16 * index)
+        if (kind == DEX_FILES) != (index == 0):
+            raise ProfileError(f"section {index} has type {kind}, but Android wants the DEX files first and only once")
         data = profile[offset : offset + size]
         if len(data) != size:
             raise ProfileError(f"section {kind} is cut off")
@@ -42,9 +46,8 @@ def profile_sections(profile):
     return sections
 
 
-def profile_dexes(profile):
-    """Return {name: (checksum, type count, method count)} from an Android 12+ profile."""
-    data = profile_sections(profile)[DEX_FILES]
+def profile_dexes(data):
+    """Return {name: (checksum, type count, method count)} from the DEX files section."""
     (count,) = struct.unpack_from("<H", data)
     position, dexes = 2, {}
     for _ in range(count):
@@ -58,12 +61,57 @@ def profile_dexes(profile):
     return dexes
 
 
+def check_indexes(diffs, limit, what):
+    """Raise unless the running total of diffs, which is how profiles store indexes, stays below limit."""
+    index = sum(diffs)
+    if diffs and index >= limit:
+        raise ProfileError(f"{what} {index} is not in its DEX file, which has {limit}")
+
+
+def check_classes(data, dexes):
+    """Read every class record as Android does; return how many classes it lists."""
+    position = total = 0
+    while position < len(data):
+        dex, count = struct.unpack_from("<2H", data, position)
+        diffs = struct.unpack_from(f"<{count}H", data, position + 4)
+        position += 4 + 2 * count
+        if dex >= len(dexes):
+            raise ProfileError(f"a class record names DEX file {dex} of {len(dexes)}")
+        check_indexes(diffs, dexes[dex][1], "class")
+        total += count
+    return total
+
+
+def check_methods(data, dexes):
+    """Read every method record as Android does; return how many hot methods it lists."""
+    position = total = 0
+    while position < len(data):
+        dex, size, flags = struct.unpack_from("<HIH", data, position)
+        if dex >= len(dexes):
+            raise ProfileError(f"a method record names DEX file {dex} of {len(dexes)}")
+        methods = dexes[dex][2]
+        # One bit per method for each flag except "hot", whose methods are listed after the bitmap.
+        bitmap = ((flags & ~HOT_METHOD).bit_count() * methods + 7) // 8
+        start, end = position + 8 + bitmap, position + 6 + size
+        if start > end or end > len(data) or (end - start) % 4:
+            raise ProfileError(f"the method record of DEX file {dex} has a wrong size")
+        pairs = struct.unpack_from(f"<{(end - start) // 2}H", data, start)
+        # The build writes no inline caches, so the second number of each pair is always 0.
+        if any(pairs[1::2]):
+            raise ProfileError(f"the method record of DEX file {dex} has unexpected inline caches")
+        check_indexes(pairs[::2], methods, "method")
+        total += len(pairs) // 2
+        position = end
+    return total
+
+
 def verify(apk_path):
     """Return the number of matching DEX files, or raise ProfileError."""
     with zipfile.ZipFile(apk_path) as apk:
         if ASSET not in apk.namelist():
             raise ProfileError("missing from the APK")
-        dexes = profile_dexes(apk.read(ASSET))
+        sections = profile_sections(apk.read(ASSET))
+        dexes = profile_dexes(sections[DEX_FILES])
         if "classes.dex" not in dexes:
             raise ProfileError("the profile does not cover classes.dex")
         for name, expected in dexes.items():
@@ -77,6 +125,11 @@ def verify(apk_path):
             )
             if actual != expected:
                 raise ProfileError(f"the profile was compiled for a different {name}")
+        records = list(dexes.values())
+        if not check_classes(sections[CLASSES], records):
+            raise ProfileError("the profile lists no classes")
+        if not check_methods(sections[METHODS], records):
+            raise ProfileError("the profile lists no hot methods")
         return len(dexes)
 
 

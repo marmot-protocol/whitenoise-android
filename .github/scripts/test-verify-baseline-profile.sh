@@ -19,7 +19,21 @@ def dex(types, methods, tail):
     struct.pack_into("<I", data, 0x58, methods)
     return bytes(data) + tail
 
-def profile(dexes, version=b"015", compressed=True, methods=b"methods"):
+# A class record is a DEX file number, a count and that many index steps.
+def class_record(dex, *steps):
+    return struct.pack(f"<{2 + len(steps)}H", dex, len(steps), *steps)
+
+# A method record is a DEX file number, its size, flags (7: hot, startup and later), two bits
+# per method, and an index step with an empty inline cache for each hot method.
+def method_record(dex, count, *steps, cache=0):
+    bits = bytes((2 * count + 7) // 8)
+    hot = b"".join(struct.pack("<2H", step, cache) for step in steps)
+    return struct.pack("<HIH", dex, 2 + len(bits) + len(hot), 7) + bits + hot
+
+CLASSES = class_record(0, 0, 2) + class_record(1, 1)
+METHODS = method_record(0, 5, 1, 3) + method_record(1, 4, 3)
+
+def profile(dexes, version=b"015", compressed=True, classes=CLASSES, methods=METHODS):
     body = struct.pack("<H", len(dexes))
     for name, data in dexes.items():
         counts = (struct.unpack_from("<I", data, at)[0] for at in (0x40, 0x58))
@@ -27,7 +41,7 @@ def profile(dexes, version=b"015", compressed=True, methods=b"methods"):
         body += struct.pack("<IIIH", zlib.crc32(data), *counts, len(key)) + key
     # DEX files, classes and methods, in that order.
     table, content = struct.pack("<I", 3), b""
-    for kind, data in ((0, body), (2, b"classes"), (3, methods)):
+    for kind, data in ((0, body), (2, classes), (3, methods)):
         stored = zlib.compress(data) if compressed and data else data
         table += struct.pack("<4I", kind, 60 + len(content), len(stored), len(data) if compressed else 0)
         content += stored
@@ -58,6 +72,22 @@ write("damaged-methods", good[:-4] + b"\0\0\0\0", shipped)
 write("stale-dex", good, {**shipped, "classes2.dex": dex(2, 4, b"TWO")})
 write("missing-dex", good, {"classes.dex": shipped["classes.dex"]})
 write("no-main-dex", profile({"classes2.dex": shipped["classes2.dex"]}), shipped)
+# The first two entries of the section table change places.
+write("dex-section-second", good[:12] + good[28:44] + good[12:28] + good[44:], shipped)
+write("dex-section-twice", good[:28] + struct.pack("<I", 0) + good[32:], shipped)
+# Each section is stored correctly, but Android cannot use the records inside it.
+write("text-classes", profile(shipped, classes=b"classes"), shipped)
+write("text-methods", profile(shipped, methods=b"methods"), shipped)
+write("class-dex-unknown", profile(shipped, classes=CLASSES + class_record(2, 0)), shipped)
+write("class-out-of-range", profile(shipped, classes=class_record(0, 1, 2)), shipped)
+write("no-class-listed", profile(shipped, classes=class_record(0)), shipped)
+write("method-dex-unknown", profile(shipped, methods=METHODS + method_record(2, 4, 0)), shipped)
+write("method-out-of-range", profile(shipped, methods=method_record(0, 5, 1, 4)), shipped)
+write("method-record-short", profile(shipped, methods=METHODS[:-2]), shipped)
+plain = profile(shipped, compressed=False)
+write("damaged-plain-methods", plain[:-4] + b"\xff" * 4, shipped)
+write("method-inline-cache", profile(shipped, methods=method_record(0, 5, 1, cache=1)), shipped)
+write("no-hot-method", profile(shipped, methods=method_record(0, 5)), shipped)
 PY
 
 # A small committed profile pair stands in for app/src/main/generated/baselineProfiles.
@@ -123,11 +153,24 @@ expect_bad_install_profile old-format "wrong profile format"
 expect_bad_install_profile truncated-table "requires a buffer"
 expect_bad_install_profile truncated-methods "section 3 is cut off"
 expect_bad_install_profile no-methods "the profile lists no methods"
-expect_bad_install_profile wrong-method-size "section 3 has 7 bytes, expected 99"
+expect_bad_install_profile wrong-method-size "bytes, expected 99"
 expect_bad_install_profile damaged-methods "incorrect data check"
 expect_bad_install_profile stale-dex "compiled for a different classes2.dex"
 expect_bad_install_profile missing-dex "names classes2.dex, which is not in the APK"
 expect_bad_install_profile no-main-dex "does not cover classes.dex"
+expect_bad_install_profile dex-section-second "section 0 has type 2"
+expect_bad_install_profile dex-section-twice "section 1 has type 0"
+expect_bad_install_profile text-classes "requires a buffer"
+expect_bad_install_profile text-methods "requires a buffer"
+expect_bad_install_profile class-dex-unknown "a class record names DEX file 2 of 2"
+expect_bad_install_profile class-out-of-range "class 3 is not in its DEX file"
+expect_bad_install_profile no-class-listed "the profile lists no classes"
+expect_bad_install_profile method-dex-unknown "a method record names DEX file 2 of 2"
+expect_bad_install_profile method-out-of-range "method 5 is not in its DEX file"
+expect_bad_install_profile method-record-short "has a wrong size"
+expect_bad_install_profile damaged-plain-methods "unexpected inline caches"
+expect_bad_install_profile method-inline-cache "unexpected inline caches"
+expect_bad_install_profile no-hot-method "the profile lists no hot methods"
 # Library rules alone still produce the compiled assets, so only the merged
 # text profile shows that the app's own profile was left out.
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/library-only.txt"

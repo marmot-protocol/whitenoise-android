@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Chat upgrade inventory opened once per process for all accounts",
+        "surface": "Pins stay with their own account after a restart and after one account is removed (ChatUpgradeResourceCacheTest checks that the inventory is opened once)",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeResources.kt",
         "anchor": "cacheReads = true",
         "test_ids": [
