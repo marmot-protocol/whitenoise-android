@@ -1377,7 +1377,7 @@ with the normal dev build in place—never uninstall first:
 ./gradlew :app:installDevZapstoreDebug
 ```
 
-Build a release-like APK and verify both compiled profile assets:
+Build a release-like APK and verify its compiled profile assets:
 
 ```bash
 ./gradlew :app:assembleDevZapstoreBenchmarkRelease
@@ -1450,6 +1450,35 @@ python3 scripts/baseline_profile_drift.py \
 Compare matching release-like runs of `StartupBenchmark` and
 `ConversationScrollBenchmark` with and without the update, and report neutral or
 adverse results as well.
+
+### Compile at install
+
+Release and `benchmarkRelease` APKs carry the compiled profile twice:
+
+- `assets/dexopt/baseline.prof` (plus `.profm`): AndroidX ProfileInstaller
+  applies it after the app starts. Android compiles the app later in a
+  background job.
+- `assets/art-profile/baseline.prof`: the Android installer reads it and
+  compiles the app during installation. This covers APK installs from a file,
+  Zapstore, or the in-app updater.
+
+Android 15's ART installer code reads `assets/art-profile/baseline.prof`, and
+newer ART code checks for Android 15 or later. Android 14's ART source has no
+code that reads this path, so older versions rely on the first file. On an
+Android 15 emulator (Google APIs image), the install state was `speed-profile`
+with the second file and `verify` without it. We have not measured this on
+GrapheneOS, which leaves `dalvik.vm.usejitprofiles` unset (see the device limits
+above). Do not assume a gain there.
+
+`gradle/install-profile.gradle` adds the second file. It copies the Android 12+
+profile that the Android Gradle plugin writes from the final DEX files. The Play
+bundle omits it because Google Play delivers its own profile.
+`nonMinifiedRelease` omits it because profile collection must start uncompiled.
+
+Android ignores the file without an error if the format is wrong or DEX
+checksums do not match. `scripts/verify-baseline-profile.sh` fails on a missing
+file, wrong format, or checksum mismatch. CI runs it on the shipping R8 APKs.
+`scripts/prepare-production-release.sh` runs it on the production APK.
 
 ## Compose compiler reports
 

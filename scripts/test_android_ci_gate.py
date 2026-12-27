@@ -895,6 +895,18 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('android-ci-reports-build-contracts-${{ matrix.phase }}', self.build_contracts)
         self.assertIn('android-ci-gradle-profiles-build-contracts-${{ matrix.phase }}', self.build_contracts)
 
+    def test_shipping_apks_must_carry_a_matching_install_time_profile(self):
+        """The R8 APKs, not only the unminified benchmark APK, are checked in CI and before a production release."""
+        step = self.named_step(self.build_contracts, 'Verify the shipping APK Baseline Profile')
+        self.assertIn("        if: endsWith(matrix.phase, 'ZapstoreRelease')\n", step)
+        self.assertIn('PROFILE_APK_PATH: ${{ steps.shipping_apk.outputs.path }}', step)
+        self.assertIn('run: bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH"', step)
+        self.assertNotIn('continue-on-error', step)
+        prepare = (WORKFLOW.parents[2] / 'scripts/prepare-production-release.sh').read_text()
+        command = 'bash "$repo_dir/scripts/verify-baseline-profile.sh" "$apk_source"\n'
+        self.assertIn(command, prepare)
+        self.assertLess(prepare.index(command), prepare.index('cp "$apk_source" "$apk_output"'))
+
     def test_shipping_phases_fail_the_required_check_on_a_dex_budget_violation(self):
         """Each shipping phase budgets its own unsigned R8 build, and nothing turns a failure into a pass."""
         steps = ('Assemble shipping R8 APK for the DEX method budget', 'Locate shipping R8 APK',

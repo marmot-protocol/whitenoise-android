@@ -775,6 +775,13 @@ jobs:
           fi
           printf 'path=%s\n' "${matches[0]}" >> "$GITHUB_OUTPUT"
 
+      # Android ignores an install-time profile that does not match the final R8 DEX files.
+      - name: Verify the shipping APK Baseline Profile
+        if: endsWith(matrix.phase, 'ZapstoreRelease')
+        env:
+          PROFILE_APK_PATH: ${{ steps.shipping_apk.outputs.path }}
+        run: bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH"
+
       # Never continue on error: a violation or an input error fails the required check.
       - name: Enforce shipping post-R8 DEX method budget
         if: endsWith(matrix.phase, 'ZapstoreRelease')

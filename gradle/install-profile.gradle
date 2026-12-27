@@ -1,0 +1,68 @@
+import java.nio.charset.StandardCharsets
+import java.util.zip.ZipFile
+import javax.inject.Inject
+
+/**
+ * Adds the compiled Baseline Profile where Android 15 and later read it while installing an APK.
+ *
+ * ProfileInstaller applies `assets/dexopt/baseline.prof` only after the app has started, and the app
+ * then waits for a background job to be compiled. The installer reads `assets/art-profile/baseline.prof`
+ * and compiles at once, but accepts only the Android 12+ format. AGP already writes that format into
+ * the .dm file beside each release APK, from the same DEX files it packages.
+ */
+@DisableCachingByDefault(because = "Only copies files")
+abstract class AddInstallProfile extends DefaultTask {
+    /** Magic and version of the Android 12+ profile format. */
+    private static final byte[] FORMAT = "pro\u0000015\u0000".getBytes(StandardCharsets.US_ASCII)
+
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getMergedAssets()
+
+    /** AGP writes one .dm file for each profile format. */
+    @InputFiles @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getDexMetadata()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputAssets()
+
+    @Inject
+    abstract FileSystemOperations getFileSystem()
+
+    @TaskAction
+    void add() {
+        def profiles = dexMetadata.files.collect { file ->
+            new ZipFile(file).withCloseable { zip ->
+                def entry = zip.getEntry("primary.prof")
+                entry == null ? new byte[0] : zip.getInputStream(entry).withCloseable { it.bytes }
+            }
+        }.findAll { it.length > FORMAT.length && Arrays.equals(Arrays.copyOf(it, FORMAT.length), FORMAT) }
+        if (profiles.size() != 1) {
+            throw new GradleException("Expected one Android 12+ Baseline Profile in ${dexMetadata.files}, found ${profiles.size()}")
+        }
+        fileSystem.sync {
+            from(mergedAssets)
+            into(outputAssets)
+        }
+        def target = outputAssets.file("art-profile/baseline.prof").get().asFile
+        target.parentFile.mkdirs()
+        target.bytes = profiles.first()
+    }
+}
+
+// Google Play sends its own .dm file with each install, so the Play bundle does not need the asset.
+def playBundle = providers.gradleProperty("whitenoise.playBundle").getOrElse("false").toBoolean()
+
+// `nonMinifiedRelease` stays without it, because Baseline Profile collection must start uncompiled.
+["release", "benchmarkRelease"].each { buildType ->
+    if (playBundle) return
+    androidComponents.onVariants(androidComponents.selector().withBuildType(buildType)) { variant ->
+        def name = variant.name.capitalize()
+        def addInstallProfile = tasks.register("add${name}InstallProfile", AddInstallProfile) {
+            // AGP registers this task after the variant callbacks run.
+            dexMetadata.from({ tasks.named("compile${name}ArtProfile").get().outputs.files.asFileTree.matching { include("**/*.dm") } })
+        }
+        variant.artifacts.use(addInstallProfile)
+            .wiredWithDirectories({ it.mergedAssets }, { it.outputAssets })
+            .toTransform(project.ext.mergedAssetsArtifact)
+    }
+}

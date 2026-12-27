@@ -6,12 +6,49 @@ verify_script="$repo_root/scripts/verify-baseline-profile.sh"
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
-# A stand-in APK only needs the two compiled profile entries in its ZIP table.
-python3 - "$tmp_dir/app.apk" <<'PY'
-import sys, zipfile
-with zipfile.ZipFile(sys.argv[1], "w") as apk:
-    apk.writestr("assets/dexopt/baseline.prof", b"prof")
-    apk.writestr("assets/dexopt/baseline.profm", b"profm")
+# Stand-in APKs hold the compiled profile entries, two small DEX files and the profile that
+# Android reads while installing. Each bad APK differs from app.apk in one way.
+python3 - "$tmp_dir" <<'PY'
+import struct, sys, zipfile, zlib
+
+ASSET = "assets/art-profile/baseline.prof"
+
+def dex(types, methods, tail):
+    data = bytearray(0x70)
+    struct.pack_into("<I", data, 0x40, types)
+    struct.pack_into("<I", data, 0x58, methods)
+    return bytes(data) + tail
+
+def profile(dexes, version=b"015", compressed=True):
+    body = struct.pack("<H", len(dexes))
+    for name, data in dexes.items():
+        types, methods = (struct.unpack_from("<I", data, at)[0] for at in (0x40, 0x58))
+        key = name.encode()
+        body += struct.pack("<IIIH", zlib.crc32(data), types, methods, len(key)) + key
+    stored = zlib.compress(body) if compressed else body
+    header = struct.pack("<4I", 0, 28, len(stored), len(body) if compressed else 0)
+    return b"pro\0" + version + b"\0" + struct.pack("<I", 1) + header + stored
+
+def write(name, asset, dexes):
+    with zipfile.ZipFile(f"{sys.argv[1]}/{name}.apk", "w") as apk:
+        apk.writestr("assets/dexopt/baseline.prof", b"prof")
+        apk.writestr("assets/dexopt/baseline.profm", b"profm")
+        for path, data in dexes.items():
+            apk.writestr(path, data)
+        if asset is not None:
+            apk.writestr(ASSET, asset)
+
+shipped = {"classes.dex": dex(3, 5, b"one"), "classes2.dex": dex(2, 4, b"two")}
+good = profile(shipped)
+write("app", good, shipped)
+write("app-uncompressed-section", profile(shipped, compressed=False), shipped)
+write("no-install-profile", None, shipped)
+write("old-format", profile(shipped, version=b"010"), shipped)
+write("truncated", good[:40], shipped)
+# The profile of an earlier build: same names and counts, one DEX file with other bytes.
+write("stale-dex", good, {**shipped, "classes2.dex": dex(2, 4, b"TWO")})
+write("missing-dex", good, {"classes.dex": shipped["classes.dex"]})
+write("no-main-dex", profile({"classes2.dex": shipped["classes2.dex"]}), shipped)
 PY
 
 # A small committed profile pair stands in for app/src/main/generated/baselineProfiles.
@@ -55,8 +92,29 @@ expect_failure() {
   fi
 }
 
+# Each APK must fail for its own reason, not for some other defect in the fixture.
+expect_bad_install_profile() {
+  local output
+  if output="$(bash "$verify_script" "$tmp_dir/$1.apk" 2>&1)"; then
+    echo "Expected verifier to fail: $1.apk" >&2
+    exit 1
+  fi
+  if [[ "$output" != *"$2"* ]]; then
+    echo "Expected '$2' for $1.apk, got: $output" >&2
+    exit 1
+  fi
+}
+
 expect_success "$tmp_dir/app.apk"
 expect_success "$tmp_dir/app.apk" "$tmp_dir/complete.txt"
+expect_success "$tmp_dir/app-uncompressed-section.apk"
+# Android skips each of these without an error, so the app would install uncompiled.
+expect_bad_install_profile no-install-profile "missing from the APK"
+expect_bad_install_profile old-format "wrong profile format"
+expect_bad_install_profile truncated "unreadable profile"
+expect_bad_install_profile stale-dex "compiled for a different classes2.dex"
+expect_bad_install_profile missing-dex "names classes2.dex, which is not in the APK"
+expect_bad_install_profile no-main-dex "does not cover classes.dex"
 # Library rules alone still produce the compiled assets, so only the merged
 # text profile shows that the app's own profile was left out.
 expect_failure "$tmp_dir/app.apk" "$tmp_dir/library-only.txt"
