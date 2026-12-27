@@ -79,8 +79,12 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
     while (read == ManagementSnapshotRead.SUPERSEDED && reads < MAX_ROSTER_AUTHORITY_READS && stillOwned()) {
         epoch = mutationPresentation.groupAuthorityEpoch
         // Each retry observes the latest list state, but must still belong to the original visit.
-        val listing = chats?.let { ListedGroupRead(it, group.groupIdHex) }
-        read = listing.use { readManagementSnapshot(stillOwned, it) }
+        read =
+            if (chats == null) {
+                readManagementSnapshot(stillOwned)
+            } else {
+                ListedGroupRead(chats, group.groupIdHex).use { readManagementSnapshot(stillOwned, it) }
+            }
         reads += 1
     }
     return read == ManagementSnapshotRead.APPLIED &&
