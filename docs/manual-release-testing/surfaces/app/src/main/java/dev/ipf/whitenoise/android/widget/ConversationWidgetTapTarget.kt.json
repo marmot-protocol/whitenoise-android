@@ -6,7 +6,7 @@
       {
         "surface": "A widget tap is checked against the widget's saved choice, account and chat as they stand once the app runs",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/widget/ConversationWidgetTapTarget.kt",
-        "anchor": "val request = state?.let { tapRequest(context, row) }",
+        "anchor": "val request = tapRequest(context, row)",
         "test_ids": [
           "SET-035"
         ]

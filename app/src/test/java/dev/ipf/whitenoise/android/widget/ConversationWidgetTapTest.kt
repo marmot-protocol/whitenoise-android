@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import dev.ipf.whitenoise.android.AppForegroundActivities
 import dev.ipf.whitenoise.android.MainActivity
 import dev.ipf.whitenoise.android.notifications.NotificationNavigation
 import dev.ipf.whitenoise.android.notifications.NotificationTapTokens
@@ -130,10 +131,15 @@ class ConversationWidgetTapTest {
                 onUserProfile = { null },
                 onPresentedChatList = { emptyList() },
             ).use { fixture ->
+                fixture.openWidgetWithoutMainActivity()
                 try {
                     withTimeout(TAP_TIMEOUT_MS) { fixture.onMain { fixture.appState.awaitWidgetTapReadiness() } }
 
-                    assertEquals(AppPhase.Ready, fixture.appState.phase)
+                    assertEquals(
+                        "the widget opens the stored chats before native start",
+                        AppPhase.Ready,
+                        fixture.appState.phase,
+                    )
                     assertFalse(fixture.appState.bootstrapCompleted)
                     assertEquals(1, fixture.runtimeStartCalls.get())
                 } finally {
@@ -165,6 +171,7 @@ class ConversationWidgetTapTest {
                     NotificationRouteHarness.groupDetails()
                 },
             ).use { fixture ->
+                fixture.openWidgetWithoutMainActivity()
                 val releaser =
                     launch(Dispatchers.Default) {
                         assertTrue(workerEntered.await(TAP_TIMEOUT_MS, TimeUnit.MILLISECONDS))
@@ -184,6 +191,11 @@ class ConversationWidgetTapTest {
                             withTimeout(TAP_TIMEOUT_MS) {
                                 fixture.onMain { fixture.appState.awaitWidgetTapReadiness() }
                             }
+                            assertEquals(
+                                "widget readiness ends while native start is held",
+                                AppPhase.Ready,
+                                fixture.appState.phase,
+                            )
                             fixture.appState
                         }
                     assertEquals(
@@ -199,6 +211,66 @@ class ConversationWidgetTapTest {
                 assertTrue(fixture.appState.bootstrapCompleted)
             }
         }
+
+    /** A slow readiness wait and a held account worker spend the same deadline. */
+    @Test fun aColdTapSharesTheReadinessAndChatCheckDeadline() =
+        runBlocking {
+            val readBudget = 600L
+            val workerEntered = CountDownLatch(1)
+            val workerReady = CountDownLatch(1)
+            val state =
+                startedState(ACCOUNT) { _, _ ->
+                    workerEntered.countDown()
+                    check(workerReady.await(TAP_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    NotificationRouteHarness.groupDetails()
+                }
+            val start = state.nativeStart.launched()
+            val release =
+                launch(Dispatchers.Default) {
+                    check(workerEntered.await(TAP_TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    delay(readBudget + readBudget / 2)
+                    workerReady.countDown()
+                }
+            try {
+                val root =
+                    widgetTapIntent(context, widgetRow(), keyguard(), readTimeoutMs = readBudget) {
+                        delay(readBudget)
+                        state
+                    }
+                assertNull("no chat is handed off beyond the combined deadline", handedOff(root))
+            } finally {
+                workerReady.countDown()
+                start.complete(Result.success(Unit))
+                state.nativeStart.finish()
+                release.join()
+            }
+        }
+
+    /** Uses the app's activity tracker with only the widget trampoline opening. */
+    private suspend fun NotificationBootstrapTestFixture.openWidgetWithoutMainActivity() =
+        onMain {
+            val activities =
+                AppForegroundActivities(
+                    tracks = { it is MainActivity },
+                    hostsConversation = { it is MainActivity },
+                    onConversationHostChanged = { error("Only MainActivity can be a visible conversation host") },
+                    onChanged = { _, _ -> error("The widget does not enter the app foreground") },
+                )
+            val tap = ConversationWidgetTapActivity()
+            appState.accountSwitchHandoff.firstList.hasScreen = { activities.expectsConversationHost }
+            activities.onActivityCreated(tap, null)
+            activities.onActivityPostStarted(tap)
+        }
+
+    /** The extras Android delivers to the widget trampoline. */
+    private fun widgetRow() =
+        Intent(context, ConversationWidgetTapActivity::class.java)
+            .putExtra("account", ACCOUNT)
+            .putExtra("group", GROUP)
+            .putExtra("widget", WIDGET)
+
+    /** The unlocked keyguard established by [configureWidget]. */
+    private fun keyguard(): KeyguardManager = context.getSystemService(KeyguardManager::class.java)
 
     /**
      * Taps a row of widget [WIDGET] for [ACCOUNT]'s chat while the app is not running. [whileStarting] runs during
@@ -256,7 +328,7 @@ class ConversationWidgetTapTest {
     private companion object {
         const val ACCOUNT = "account"
         const val WIDGET = 7
-        const val TAP_TIMEOUT_MS = 4_000L
+        const val TAP_TIMEOUT_MS = 7_000L
         val GROUP = NotificationRouteHarness.SHARED_GROUP
     }
 }

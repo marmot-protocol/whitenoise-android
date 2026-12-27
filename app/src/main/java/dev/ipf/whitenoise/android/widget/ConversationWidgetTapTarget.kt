@@ -17,7 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * start, and the widget's saved choice is read only after that, so a widget reconfigured or removed meanwhile is
  * judged as it now stands. The chat goes along, with a tap token bound to its account, only while the device and App
  * Lock are unlocked, the choice still covers the account and the account and chat still exist. Otherwise the intent
- * opens the app root.
+ * opens the app root. Readiness and validation share two read periods, including cold startup.
  */
 internal suspend fun widgetTapIntent(
     context: Context,
@@ -29,22 +29,23 @@ internal suspend fun widgetTapIntent(
     val root =
         Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-    val state = runningState()
-    val request = state?.let { tapRequest(context, row) }
-    if (state != null && request != null && canOpenWidget(request, state, keyguard)) {
+    return withTimeoutOrNull(readTimeoutMs * 2) {
+        val state = runningState() ?: return@withTimeoutOrNull null
+        val request = tapRequest(context, row) ?: return@withTimeoutOrNull null
+        if (!canOpenWidget(request, state, keyguard)) return@withTimeoutOrNull null
         val generation = state.runtimeGeneration
-        val resolvedGroupId = resolveNativeTargetGroupId(request, state, readTimeoutMs)
-        if (resolvedGroupId != null && targetStillCurrent(context, request, state, keyguard, generation)) {
-            val key = "widget:${request.widget}:${request.account}:$resolvedGroupId"
+        val resolvedGroupId = resolveNativeTargetGroupId(request, state, readTimeoutMs) ?: return@withTimeoutOrNull null
+        if (!targetStillCurrent(context, request, state, keyguard, generation)) return@withTimeoutOrNull null
+        val key = "widget:${request.widget}:${request.account}:$resolvedGroupId"
+        Intent(root).also { target ->
             NotificationNavigation.applyToIntent(
-                root,
+                target,
                 NotificationTarget(request.account, resolvedGroupId, null, NotificationTargetKind.MESSAGE),
                 key,
                 NotificationTapTokens.create(context).tokenFor(key, request.account),
             )
         }
-    }
-    return root
+    } ?: root
 }
 
 /** The tapped [row]'s account and chat with its widget's saved choice, or null when either is missing. */
@@ -72,8 +73,8 @@ private fun canOpenWidget(
 
 /**
  * Returns the verified group id (including an authenticated ReInit successor) when account and chat still exist.
- * While native start is still opening account workers, [groupDetails] waits for that lock, so the check keeps the
- * combined startup-plus-read budget instead of dropping to a single [readTimeoutMs].
+ * While native start still owns the worker, the read can use the rest of the tap's combined deadline. A started
+ * runtime has one [readTimeoutMs] period for the read.
  */
 private suspend fun resolveNativeTargetGroupId(
     request: WidgetTapRequest,

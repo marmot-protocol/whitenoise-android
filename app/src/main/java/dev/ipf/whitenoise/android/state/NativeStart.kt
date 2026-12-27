@@ -49,6 +49,11 @@ internal class NativeStart {
     val hasEarlyChats: Boolean
         get() = earlyChats != EarlyStartupChats.None
 
+    /** A published profile has caches of its own, even while startup still owes post-activation work. */
+    fun chatsPublished() {
+        if (earlyChats == EarlyStartupChats.CachesCleared) earlyChats = EarlyStartupChats.Cached
+    }
+
     /** Keeps startup and a picker projection from repeatedly superseding each other's inventory reads. */
     val inventoryRefresh = Mutex()
 

@@ -18,6 +18,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.SignUpProfileDraft
 import dev.ipf.whitenoise.android.ui.onboarding.SignUpStage
 import dev.ipf.whitenoise.android.ui.onboarding.setup.SETUP_TEST_ACCOUNT
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -601,6 +602,56 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             fixture.retryBootstrap()
             assertEquals(AppPhase.Onboarding, fixture.appState.phase)
             assertFalse(SELF in memory)
+        }
+    }
+
+    /** The successor's published caches also belong to a profile Retry may have to leave. */
+    @Test
+    fun aSuccessorSignedOutAfterFailedStartupLeavesNothingInMemoryOnRetry() {
+        val settingsRead = CountDownLatch(1)
+        val failSettingsRead = CountDownLatch(1)
+        val failOnce = AtomicBoolean(true)
+        lateinit var stored: MutableList<AccountSummaryFfi>
+        lateinit var state: WhiteNoiseAppState
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = {
+                stored = it
+                it.signOut(SELF)
+            },
+            onNotificationSettings = { label ->
+                if (label == OTHER && state.activeAccountRef == OTHER && failOnce.compareAndSet(true, false)) {
+                    settingsRead.countDown()
+                    check(failSettingsRead.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                    throw CancellationException("startup interrupted after successor publication")
+                }
+            },
+            prepare = { state = it.appState },
+        ) { fixture, bootstrap ->
+            awaitPhase(fixture, AppPhase.Ready)
+            val previousMemory = memoryOfTheOpenChats(fixture)
+            fixture.allowRuntimeStart()
+            val successorMemory =
+                try {
+                    awaitMeanwhile("the successor has reached post-publication work") { settingsRead.count == 0L }
+                    assertEquals(OTHER, state.activeAccountRef)
+                    assertFalse("startup released the previous account's memory", SELF in previousMemory)
+                    fixture.onMain {
+                        ScopedSet<String>(state.accountScopedCaches, "opened successor chats", 1).apply { add(OTHER) }
+                    }
+                } finally {
+                    failSettingsRead.countDown()
+                }
+            assertTrue(runCatching { bootstrap.await() }.exceptionOrNull() is CancellationException)
+            assertTrue(state.phase is AppPhase.Failed)
+            assertTrue("the successor's chat cache is populated before Retry", OTHER in successorMemory)
+            stored.signOut(OTHER)
+
+            fixture.retryBootstrap()
+
+            assertEquals(AppPhase.Onboarding, state.phase)
+            assertNull(state.activeAccountRef)
+            assertFalse("Retry releases the successor's cached chats", OTHER in successorMemory)
         }
     }
 
