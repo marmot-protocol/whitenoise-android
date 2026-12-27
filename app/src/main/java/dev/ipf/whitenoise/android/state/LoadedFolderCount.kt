@@ -121,6 +121,8 @@ internal data class LoadedFolderInput(
     /** MarmotKit has no query for this folder, so its count may only be a lower bound. */
     val loadedRowsOnly: Boolean = false,
     val rowsMayMissChats: Boolean = false,
+    /** The chat list itself had not loaded every chat yet, so later rows may be ones the account already had. */
+    val listLoading: Boolean = false,
     /** Null unless the rule matches titles, so a renamed profile recounts only those folders. */
     val titles: LoadedFolderTitles? = null,
     /** MarmotKit's exact count, which needs no evaluation. */

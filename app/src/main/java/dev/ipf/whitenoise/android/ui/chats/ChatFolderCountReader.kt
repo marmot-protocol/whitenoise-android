@@ -46,8 +46,9 @@ internal class ChatFolderCountReader(
 
     /**
      * The latest evaluation, which stays while a newer one runs. One that found no chat in other rows than the current
-     * ones hides no folder that they fill: the first page of the current rows decides, and also after chats were added
-     * to the list or the folder now asks for others.
+     * ones hides no folder that they fill: the first page of the current rows decides, also about rows that arrive
+     * while the list still loads, and when the folder now asks for other chats. A chat that joins a complete list later
+     * shows no empty folder until the worker finds that it belongs there.
      */
     private fun loadedCount(
         request: LoadedFolderRequest,
@@ -58,7 +59,8 @@ internal class ChatFolderCountReader(
         if (latest.count.chats > 0 || latest.input == input) return latest.count
         val page = request.firstPageCount(folderId)
         val earlier = latest.input
-        val stillEmpty = page?.chats == 0 && !input.rows.grewSince(earlier.rows) && input.asksForSameChats(earlier)
+        val loadedMore = earlier.listLoading && input.rows.grewSince(earlier.rows)
+        val stillEmpty = page?.chats == 0 && !loadedMore && input.asksForSameChats(earlier)
         return if (stillEmpty) latest.count else page
     }
 }
@@ -103,7 +105,16 @@ internal fun rememberChatFolderCounts(
             countable?.let { counted ->
                 val account = counted.accountRef
                 val chatTitles = AccountChatTitles(appState, counted, titles.copy)
-                val every = LoadedFolderInput(rows, null, emptySet(), emptySet(), accountFacts, titles = titles)
+                val every =
+                    LoadedFolderInput(
+                        rows = rows,
+                        rule = null,
+                        manualChatIds = emptySet(),
+                        excludedChatIds = emptySet(),
+                        accountFacts = accountFacts,
+                        listLoading = rowsMayMissChats,
+                        titles = titles,
+                    )
                 LoadedFolderRequest(
                     owner = counted,
                     folders =

@@ -15,18 +15,23 @@ import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
+import dev.ipf.whitenoise.android.state.ChatListFrameMark
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.LoadedFolderOwner
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.heldRowsMayMissChats
+import dev.ipf.whitenoise.android.state.lifetimeWindows
 import dev.ipf.whitenoise.android.state.replaceActiveAccountForTest
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.ChatFolderManageItem
 import dev.ipf.whitenoise.android.ui.settings.rememberChatFolderManageItems
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -240,6 +245,32 @@ class ChatFolderCountThreadingTest {
         }
         gate.countDown()
         awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 1 }
+    }
+
+    /** On a fully loaded list, a chat that joins outside a folder counted empty never shows that folder again. */
+    @Test
+    fun aNewChatElsewhereShowsNoEmptyFolderOfACompleteList() {
+        val folder = peopleFolder()
+        val windows = runBlocking { lifetimeWindows().windows }
+        controller.stagedChatListFrame = ChatListFrameMark(windows, revision = 1L)
+        controller.recompute()
+        assertFalse("the list is complete", controller.heldRowsMayMissChats())
+        val strangers = List(PAGE + 1) { chat("s$it", peer = STRANGER) }
+        controller.items = strangers
+        val counts = controller.folderMembership.loadedCounts
+        val seen = mutableListOf<Boolean>()
+        composeRule.setContent { seen += chipModels().any { it.folderId == folder } }
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 0 && !seen.last() }
+        seen.clear()
+        val gate = CountDownLatch(1)
+        val grown = MainWalkList(listOf(chat("new", peer = STRANGER)) + strangers, gate)
+        composeRule.runOnIdle { controller.items = grown }
+        composeRule.waitForIdle()
+        gate.countDown()
+        awaitOnScreen { counts.latest(owner())[folder]?.let { it.input.rows.active === grown } == true }
+        assertEquals("the empty folder's chip", setOf(false), seen.toSet())
+        composeRule.runOnIdle { controller.items = grown + chat("late") }
+        awaitOnScreen { seen.last() }
     }
 
     /** An unread folder for certain people shows while the worker is held, although its only match comes late. */
