@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.state.MemberRead.REFRESH
 
 internal enum class ManagementSnapshotRead {
     APPLIED,
@@ -16,7 +17,8 @@ internal enum class ManagementSnapshotRead {
  */
 private suspend fun ConversationController.readManagementSnapshot(
     stillOwned: () -> Boolean,
-    listing: ListedGroupRead? = null,
+    listing: ListedGroupRead?,
+    read: MemberRead,
 ): ManagementSnapshotRead {
     val account = conversationAccountRef ?: return ManagementSnapshotRead.UNAVAILABLE
     val requestToken = managementStateLifetime.advance()
@@ -47,7 +49,7 @@ private suspend fun ConversationController.readManagementSnapshot(
                 superseded || !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ->
                     ManagementSnapshotRead.SUPERSEDED
                 listing?.accepts() == false -> ManagementSnapshotRead.LIST_CHANGED
-                applyManagementSnapshot(account, refreshed.details, refreshed.managementState) ->
+                applyManagementSnapshot(account, refreshed.details, refreshed.managementState, read) ->
                     ManagementSnapshotRead.APPLIED
                 else -> ManagementSnapshotRead.UNAVAILABLE
             }
@@ -90,18 +92,25 @@ internal suspend fun ConversationController.refreshListedSnapshot(
     if (!stillOwned()) return false
     do {
         epoch = mutationPresentation.groupAuthorityEpoch
-        read =
-            if (chats == null) {
-                readManagementSnapshot(stillOwned)
-            } else {
-                ListedGroupRead(chats, group.groupIdHex).use { readManagementSnapshot(stillOwned, it) }
-            }
+        read = readListedRoster(chats, stillOwned, REFRESH)
         reads += 1
     } while (read.needsRetry(forMutation) && reads < MAX_ROSTER_AUTHORITY_READS && stillOwned())
     return read == ManagementSnapshotRead.APPLIED &&
         stillOwned() &&
         (!forMutation || mutationPresentation.groupAuthorityEpoch != epoch)
 }
+
+/** Each attempt claims the current list roster until the snapshot has been checked and applied. */
+private suspend fun ConversationController.readListedRoster(
+    chats: ChatsController?,
+    stillOwned: () -> Boolean,
+    read: MemberRead,
+): ManagementSnapshotRead =
+    if (chats == null) {
+        readManagementSnapshot(stillOwned, null, read)
+    } else {
+        ListedGroupRead(chats, group.groupIdHex).use { readManagementSnapshot(stillOwned, it, read) }
+    }
 
 /** Only mutations must repeat a read already superseded by another conversation action. */
 private fun ManagementSnapshotRead.needsRetry(forMutation: Boolean): Boolean =
@@ -117,3 +126,23 @@ private fun ConversationController.ownsManagementRead(
         !isAccountTeardownRequested() &&
         appState.runtimeGeneration == runtimeGeneration &&
         matchesConversation(account, groupId)
+
+/**
+ * Retry only superseded membership reads, never the cancellation. Chat Info can take the token without
+ * proving membership even after MDK accepts the cancellation. Stop once another read settles the leave
+ * or the roster read limit is reached, so repeated interruptions return control to the user.
+ */
+internal suspend fun ConversationController.readAfterCancellation(
+    account: String,
+    groupId: String,
+) {
+    val chats = appState.attachedChatList.forAccount(account)
+    val stillOwned = {
+        ownsBlockedLeaveAction(account, groupId) && chats === appState.attachedChatList.forAccount(account)
+    }
+    repeat(MAX_ROSTER_AUTHORITY_READS) { attempt ->
+        if (attempt > 0) kotlinx.coroutines.yield()
+        if (!stillOwned() || blockedLeave == BlockedLeave.NONE) return
+        if (!readListedRoster(chats, stillOwned, MemberRead.AFTER_CANCEL).needsRetry(forMutation = true)) return
+    }
+}

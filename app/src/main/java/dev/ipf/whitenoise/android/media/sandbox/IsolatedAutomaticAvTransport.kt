@@ -16,7 +16,6 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** One automatic A/V worker at a time, retained until parent cleanup and kernel absence. */
@@ -41,7 +40,7 @@ internal class IsolatedAutomaticAvTransport(
 
     @Volatile private var requestDispatched = false
 
-    @Volatile private var pending: Reply? = null
+    @Volatile private var pending: AutomaticAvReply? = null
     private var worker: Worker? = null
     private var operationWorker: Worker? = null
     private val callbackThread = lazy { HandlerThread("media-decoder-ipc").apply { start() } }
@@ -110,7 +109,7 @@ internal class IsolatedAutomaticAvTransport(
     /** Create the bounded callback capability tied to one worker, reply id and account epoch. */
     private fun responseCapability(
         selected: Worker,
-        reply: Reply,
+        reply: AutomaticAvReply,
     ): Messenger =
         Messenger(
             object : android.os.Binder() {
@@ -165,7 +164,7 @@ internal class IsolatedAutomaticAvTransport(
 
     /** Hold each validated reply until the last call has ended and the worker's precise lifetime is settled. */
     private fun receiveReply(
-        reply: Reply,
+        reply: AutomaticAvReply,
         intermediate: Boolean,
         result: Bundle?,
     ) {
@@ -331,10 +330,7 @@ internal class IsolatedAutomaticAvTransport(
                 if (!selected.observationScheduled) {
                     selected.observationScheduled = true
                     val delay = AutomaticAvIdentity.automaticObservationDelay(selected.observationPolls++)
-                    handler.postDelayed({
-                        synchronized(bindingLock) { selected.observationScheduled = false }
-                        disposeAutomatic(selected)
-                    }, delay)
+                    handler.postDelayed({ observeAgain(selected) }, delay)
                 }
                 return
             }
@@ -342,6 +338,16 @@ internal class IsolatedAutomaticAvTransport(
         selected.binder?.let { binder -> runCatching { binder.unlinkToDeath(selected.deathRecipient, 0) } }
         if (closed && callbackThread.isInitialized()) callbacks.quitSafely()
         if (closed && retirementThread.isInitialized()) retirementExecutor.shutdown()
+    }
+
+    /** Repeat the release check. A start timeout ends the binding only once Android shows the app its record. */
+    private fun observeAgain(selected: Worker) {
+        val stopped = selected.startTimeout.recorded(selected.processWitness)
+        synchronized(bindingLock) {
+            selected.observationScheduled = false
+            if (stopped) selected.connectionEnded = true
+        }
+        disposeAutomatic(selected)
     }
 
     /** This lane accepts only A/V probes and waveforms; still images use their domain-bound transport. */
@@ -490,7 +496,7 @@ internal class IsolatedAutomaticAvTransport(
     ): List<AutomaticAvResult>? {
         requestDispatched = false
         val id = automaticIds.updateAndGet { if (it == Int.MAX_VALUE) 1 else it + 1 }
-        val reply = Reply(id, ticket.session, paired = second != null)
+        val reply = AutomaticAvReply(id, ticket.session, paired = second != null)
         val selected = reserveWorker(reply, ticket) ?: return null
         try {
             if (!connect(selected, ticket)) return null
@@ -538,7 +544,7 @@ internal class IsolatedAutomaticAvTransport(
 
     /** Reserve time for confirmed retirement inside the existing execution budget. */
     private fun awaitPair(
-        reply: Reply,
+        reply: AutomaticAvReply,
         ticket: Operation,
     ) {
         if (!await(reply.firstReady, ticket)) return
@@ -558,7 +564,7 @@ internal class IsolatedAutomaticAvTransport(
 
     /** Reserve the single automatic worker for the current operation without replacing a retiring generation. */
     private fun reserveWorker(
-        reply: Reply,
+        reply: AutomaticAvReply,
         ticket: Operation,
     ): Worker? =
         synchronized(bindingLock) {
@@ -673,7 +679,7 @@ internal class IsolatedAutomaticAvTransport(
                 context.bindIsolatedService(
                     Intent(context, MediaAvDecodeService::class.java),
                     Context.BIND_AUTO_CREATE,
-                    workerInstanceName(instanceName, bindingSequence.incrementAndGet()),
+                    selected.startTimeout.instance,
                     callbackExecutor,
                     selected.connection,
                 )
@@ -736,7 +742,7 @@ internal class IsolatedAutomaticAvTransport(
     )
 
     private inner class Worker(
-        val reply: Reply,
+        val reply: AutomaticAvReply,
     ) {
         lateinit var connection: ServiceConnection
         var binder: IBinder? = null
@@ -750,6 +756,7 @@ internal class IsolatedAutomaticAvTransport(
         var disposed = false
         var holdReported = false
         val processWitness = processWitnessFactory()
+        val startTimeout = WorkerStartTimeout(context, instanceName, bindingSequence.incrementAndGet())
         val identityReady = CountDownLatch(1)
         val capability = responseCapability(this, reply)
 
@@ -767,21 +774,5 @@ internal class IsolatedAutomaticAvTransport(
         var retireRpcActive = false
         val dead = CountDownLatch(1)
         val deathRecipient = IBinder.DeathRecipient { died(this) }
-    }
-
-    private class Reply(
-        val id: Int,
-        val session: Session,
-        val paired: Boolean,
-    ) {
-        val connected = CountDownLatch(1)
-        val ready = CountDownLatch(1)
-        val completed = AtomicBoolean(false)
-
-        val firstReady = CountDownLatch(1)
-
-        @Volatile var first: Bundle? = null
-
-        @Volatile var result: Bundle? = null
     }
 }
