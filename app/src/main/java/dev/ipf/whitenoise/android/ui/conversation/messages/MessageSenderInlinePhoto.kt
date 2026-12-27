@@ -42,11 +42,7 @@ internal fun rememberConversationSenderAvatarPicture(
     )
 
 /** The durable avatar selected by the conversation window for this sender. */
-private fun ConversationController.storedSenderAvatar(sender: String): AvatarAssetFfi? =
-    window.frame
-        ?.identities
-        ?.get(sender)
-        ?.avatarAsset
+private fun ConversationController.storedSenderAvatar(id: String): AvatarAssetFfi? = window.identities[id]?.avatarAsset
 
 /** Resolves the bound account's URL when local bytes are unavailable, preserving private contact pictures. */
 internal fun conversationSenderAvatarUrl(

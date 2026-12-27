@@ -43,6 +43,11 @@ internal class VersionedState<T>(
         }
         state = value
     }
+
+    /** Bumps [version] for a write that was skipped because it would only repeat the current value. */
+    fun noteUnchangedWrite() {
+        version += 1L
+    }
 }
 
 /** Authoritative off-window validation outcome for one restored text or media forward source. */

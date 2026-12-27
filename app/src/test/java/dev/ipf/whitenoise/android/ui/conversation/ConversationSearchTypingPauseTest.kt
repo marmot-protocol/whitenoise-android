@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.search.GlobalSearchDateFilterSelection
@@ -12,7 +14,10 @@ import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
 import dev.ipf.whitenoise.android.state.MessageSearchNativeGate
+import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.ScriptedConversationLiveSubscriptions
+import dev.ipf.whitenoise.android.state.StateRecords
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.answeringTimelineReads
 import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
@@ -88,6 +93,7 @@ class ConversationSearchTypingPauseTest {
     private val controls = ConversationSearchControls(GlobalSearchFilterOptions(), emptyMap(), true)
     private var chat by mutableStateOf(OpenChat())
     private var status = ConversationSearchScanStatus.IDLE
+    private var rendered by mutableStateOf(emptyList<TimelineMessage>())
 
     /** The first letter scans at once and the next one before the longest pause. */
     @Test fun quickReadsShortenTheWait() {
@@ -98,6 +104,26 @@ class ConversationSearchTypingPauseTest {
         assertEquals("the letter waits first", listOf("n"), needles.distinct())
         advance(SOONER_MILLIS)
         awaitScan("n", "ne")
+    }
+
+    /** Loaded messages are prepared for the first letter only, and an edited one again. */
+    @Test fun lettersReuseThePreparedMessages() {
+        val first = CountedBody("first body")
+        val second = CountedBody("second body")
+        rendered = listOf(first.message("a"), second.message("b"))
+        show()
+        type("z")
+        val prepared = first.walks to second.walks
+        assertTrue("both bodies were searched", first.walks > 0 && second.walks > 0)
+
+        for (text in listOf("zq", "zqz")) type(text)
+        assertEquals("later letters prepare nothing", prepared, first.walks to second.walks)
+
+        val edited = CountedBody("edited body")
+        composeRule.runOnIdle { rendered = listOf(first.message("a"), edited.message("b")) }
+        composeRule.waitForIdle()
+        assertTrue("an edit is prepared again", edited.walks > 0)
+        assertEquals("the unchanged message is not", prepared.first, first.walks)
     }
 
     /** The message search gate never overlaps a read that cannot be stopped; afterwards only the last text is read. */
@@ -376,7 +402,7 @@ class ConversationSearchTypingPauseTest {
                     current.navigation,
                     current.navigation.searchState.value,
                     controls,
-                    emptyList(),
+                    rendered,
                 )
             SideEffect {
                 status = found.scanStatus
@@ -420,6 +446,28 @@ class ConversationSearchTypingPauseTest {
             assertTrue("scanned $needles, $status", System.nanoTime() < deadline)
             Thread.sleep(POLL_MILLIS)
             composeRule.waitForIdle()
+        }
+    }
+
+    /** A parsed body that counts how often search walks it to prepare its links. */
+    private class CountedBody(
+        private val text: String,
+    ) {
+        var walks = 0
+            private set
+        private val blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(MarkdownInlineFfi.Text(text))))
+        private val document =
+            StateRecords.markdown(
+                object : List<MarkdownBlockFfi> by blocks {
+                    override fun iterator() = blocks.iterator().also { walks++ }
+
+                    override fun get(index: Int) = blocks[index].also { walks++ }
+                },
+            )
+
+        fun message(id: String): TimelineMessage {
+            val record = StateRecords.messageRecord(id, plaintext = text, contentTokens = document)
+            return TimelineMessage(id, record, MessageStatus.Received)
         }
     }
 
