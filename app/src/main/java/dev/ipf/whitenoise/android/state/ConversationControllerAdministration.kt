@@ -219,19 +219,15 @@ internal suspend fun ConversationController.reconcileInitialAdminInvite(
     return absent.takeIf { it.size < refs.size && rolesMatch }
 }
 
-/**
- * Native capabilities stay unknown when local terminal reconciliation changes their returned group. The chat list shows
- * the same details unless it already knows newer ones, as [list] false says.
- */
+/** Native capabilities stay unknown when local terminal reconciliation changes their returned group. */
 internal fun ConversationController.applyManagementSnapshot(
     account: String,
     details: GroupDetailsFfi,
     management: GroupManagementStateFfi,
-    list: Boolean = true,
 ): Boolean =
     androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
         val current = details.keepingLeaveOf(group, conversationAccountIdHex)
-        val applied = applyMutationDetails(account, current, freshLeaveReadback = true, list = list)
+        val applied = applyMutationDetails(account, current, freshLeaveReadback = true)
         if (applied) {
             // Local edits affect presentation only. Any other divergence still invalidates capabilities.
             val native = current.group

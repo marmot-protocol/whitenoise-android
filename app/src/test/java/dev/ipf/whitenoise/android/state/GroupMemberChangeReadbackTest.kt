@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -296,6 +297,27 @@ class GroupMemberChangeReadbackTest {
                     chats.bindLifetime.advance()
                 },
             )
+        for ((what, held, arrive) in news) {
+            listed { native, controller, chats ->
+                if (!held) chats.memberCacheByGroup -= "group"
+                val initial = controller.members
+                val reads = native.reads
+                native.roster += DEE
+                var duringRetry = emptyList<String>()
+                native.onRead = {
+                    if (native.reads == reads + 1) {
+                        native.roster -= CLEO
+                        arrive(chats)
+                    } else {
+                        duringRetry = controller.members.map { it.memberIdHex }
+                    }
+                }
+                assertTrue(what, controller.refreshRosterAuthority())
+                assertEquals(what, initial.map { it.memberIdHex }, duringRetry)
+                assertEquals(what, native.roster, controller.members.map { it.memberIdHex })
+                assertListed(native, chats, what)
+            }
+        }
         for ((name, call) in everyCall) {
             for ((what, held, arrive) in news) {
                 listed { native, controller, chats ->
@@ -312,6 +334,38 @@ class GroupMemberChangeReadbackTest {
             }
         }
     }
+
+    /** Exhausting the retry budget must leave the conversation's last verified roster and rights intact. */
+    @Test
+    fun repeatedListUpdatesNeverInstallAnOvertakenRoster() =
+        listed { native, controller, chats ->
+            val initial = controller.members
+            val rights = controller.managementState
+            val reads = native.reads
+            native.roster -= CLEO
+            native.admins -= "alice"
+            native.whileRead(MAX_ROSTER_AUTHORITY_READS) { person ->
+                native.makeAdmin(person)
+                chats.foldGroupRecordForTest(native.state().details.group)
+            }
+            assertFalse(controller.refreshRosterAuthority())
+            assertEquals(MAX_ROSTER_AUTHORITY_READS, native.reads - reads)
+            assertEquals(initial, controller.members)
+            assertSame(rights, controller.managementState)
+        }
+
+    /** Leaving and returning while a read is in flight ends its authority, even when the same list is attached. */
+    @Test
+    fun aChangedVisitCannotRetryTheRosterRead() =
+        listed { native, controller, _ ->
+            val initial = controller.members
+            val reads = native.reads
+            native.roster -= CLEO
+            native.onRead = { controller.appState.visitAnotherAccountForTest() }
+            assertFalse(controller.refreshRosterAuthority())
+            assertEquals(reads + 1, native.reads)
+            assertEquals(initial, controller.members)
+        }
 
     /**
      * News of another chat is no reason to miss the role. While the list holds no people of this group it cannot tell
