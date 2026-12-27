@@ -346,6 +346,29 @@ class RelayHealthTest {
             assertEquals(2_000L, currentTime)
         }
 
+    /** Health starts unsettled, stays unsettled if cancelled, and settles on either a successful or failed read. */
+    @Test fun initialReadSettledTracksSuccessFailureAndCancellation() =
+        runTest {
+            val blocked = CompletableDeferred<AccountRelayHealthFfi>()
+            val cancelled = AccountRelayHealthState(ACCOUNT, read = { blocked.await() }, inboxCheck = { health() })
+            assertFalse(cancelled.settled)
+            val job = launch { cancelled.refresh() }
+            runCurrent()
+            job.cancel()
+            job.join()
+            assertFalse(cancelled.settled)
+
+            val failed = AccountRelayHealthState(ACCOUNT, read = { error("offline") }, inboxCheck = { health() })
+            assertFalse(failed.settled)
+            failed.refresh()
+            assertTrue(failed.settled)
+
+            val ok = AccountRelayHealthState(ACCOUNT, read = { health() }, inboxCheck = { health() })
+            assertFalse(ok.settled)
+            ok.refresh()
+            assertTrue(ok.settled)
+        }
+
     private companion object {
         const val ACCOUNT = "account"
         const val CHECKED_AT = 1_764_500_000uL

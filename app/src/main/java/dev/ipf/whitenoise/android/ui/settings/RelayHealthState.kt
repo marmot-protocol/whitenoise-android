@@ -79,6 +79,7 @@ internal class AccountRelayHealthState(
 ) {
     var health by mutableStateOf<AccountRelayHealthFfi?>(null)
         private set
+    private var initialReadSettled by mutableStateOf(false)
     private var requested by mutableStateOf(false)
     var checkFailed by mutableStateOf(false)
         private set
@@ -86,6 +87,9 @@ internal class AccountRelayHealthState(
     // Advances on every read and every check answer, so a read that resumes after a newer answer drops its own.
     private var answer = 0L
     private var activeRefresh: CompletableDeferred<Unit>? = null
+
+    /** True once an initial health read has succeeded or failed, or health was populated by another action. */
+    val settled: Boolean get() = health != null || initialReadSettled
 
     /** A check this screen asked for is waiting, or MDK reports one running on some relay. */
     val checking: Boolean get() = requested || backgroundChecking
@@ -109,7 +113,9 @@ internal class AccountRelayHealthState(
         activeRefresh = gate
         val started = ++answer
         try {
-            runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
+            runCatchingCancellable { read() }
+                .onSuccess { if (answer == started) health = it }
+                .also { initialReadSettled = true }
         } finally {
             if (activeRefresh === gate) activeRefresh = null
             gate.complete(Unit)

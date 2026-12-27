@@ -152,7 +152,7 @@ internal fun RelaysScreen(
     }
 
     RelaysContent(
-        state = RelaysUiState(lists = lists, refresh = session.refresh, busy = busy),
+        state = RelaysUiState(lists, session.refresh, busy, relayHealth?.settled != false),
         destination = destination,
         review = review,
         onBack = onBack,
@@ -320,7 +320,7 @@ internal fun RelaysContent(
     val defaultsInUse = lists != null && lists.usesDefaultRelays()
     val busy = state.busy || state.refresh == RelayListRefresh.Running
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
-        SettingsList(state = rememberRelaysListState(health?.health, review, lists), revealReady = state.listsSettled) {
+        SettingsList(state = rememberRelaysListState(health?.health, review, lists), revealReady = state.revealReady) {
             health?.let { relayHealthSection(it, busy, listsLoaded = lists != null) }
             review.orEmpty().forEach { change ->
                 item(key = "relay.review.${change.kind.name}") { RelayListChangeCallout(change) }
