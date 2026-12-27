@@ -10,6 +10,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.InstalledCustomEmojiFfi
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.installedEmojiByCode
 import kotlinx.coroutines.CancellationException
@@ -65,6 +66,9 @@ internal class InstalledEmojiPicker(
 /**
  * Reads the active account's installed emoji. Changing owner immediately drops the old projection. A failed read gets
  * one retry, so a composer that stays open does not go without the account's sets.
+ *
+ * Installed emoji come from published sets, so their bytes are already public and they decode in the account's
+ * [MediaTrustDomain.PublicProfiles] worker, as stickers do.
  */
 @Composable
 internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): InstalledEmojiPicker? {
@@ -72,6 +76,7 @@ internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): Instal
     val generation = appState.runtimeGeneration
     val revision = appState.emojiSetLibrary.revision
     return key(appState, account, generation, revision) {
+        val domain = MediaTrustDomain.publicProfiles(account)
         val cached = appState.emojiSetLibrary.cachedPicker(account, generation, revision)
         val picker by produceState<InstalledEmojiPicker?>(cached) {
             if (value != null) return@produceState
@@ -92,7 +97,7 @@ internal fun rememberInstalledEmojiPicker(appState: WhiteNoiseAppState?): Instal
                             }
                         val art =
                             withContext(Dispatchers.IO) {
-                                bytes?.let { decodeEmojiImage(it)?.let(EmojiArt::Decoded) }
+                                bytes?.let { decodeEmojiImage(it, domain)?.let(EmojiArt::Decoded) }
                             }
                         art.takeIf {
                             appState.activeAccountRef == account && appState.runtimeGeneration == generation
