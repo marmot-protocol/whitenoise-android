@@ -53,6 +53,16 @@ internal class ComposerTranslationDraft {
         sent = delivered
     }
 
+    /**
+     * Returns [refused] with its empty original, unless the person already made another edit. An edit with an original
+     * waits for [open] to show that original, while an empty composer cannot tell a refused message from a pending one.
+     */
+    fun refuse(refused: ComposerTranslationEdit?) {
+        val returning = sent?.takeIf { it.source.isBlank() && refused?.isSameAs(it) == true } ?: return
+        if (edit == null) edit = returning.copy(source = "")
+        sent = null
+    }
+
     /** Forgets [delivered] once MDK owns its message. The open draft lost it too only when [clearsDraft]. */
     fun settle(
         delivered: ComposerTranslationEdit?,

@@ -66,24 +66,60 @@ class EditedTranslationReturnTest {
             }
         }
 
-    /** A message MDK took over is gone with its edit, also for the same words typed again. */
+    /**
+     * An edit kept after its original was emptied has no text to return with, so the refusal itself returns it. It
+     * stays away while the message is pending, from newer text, and from a newer edit.
+     */
+    @Test
+    fun aRefusedMessageWithAnEmptyOriginalReturnsItsEditedTranslation() =
+        runTest {
+            lateinit var controller: ConversationController
+            val kept = EDIT.copy(source = "")
+            val newerEdit = kept.copy(text = "Moin moin")
+            for ((typed, newer) in listOf("" to null, "" to newerEdit, "Bye" to null)) {
+                val state = appState()
+                controller =
+                    textController(state) { _, _, _, _ ->
+                        show(controller)
+                        assertNull("a pending message stays out of the composer", controller.unsavedEdits.translation)
+                        newer?.let(controller.unsavedEdits::changeTranslation)
+                        if (typed.isNotEmpty()) state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(typed))
+                        throw MarmotKitException.Publish("relay rejected event")
+                    }
+                try {
+                    show(controller)
+                    controller.unsavedEdits.changeTranslation(kept)
+                    sendFromComposer(state, controller, original = "")
+                    show(controller)
+
+                    assertEquals(typed, composer.valueState.value.text)
+                    assertEquals(newer ?: kept.takeIf { typed.isEmpty() }, controller.unsavedEdits.translation)
+                } finally {
+                    controller.onCleared()
+                }
+            }
+        }
+
+    /** A message MDK took over is gone with its edit, also for the same words typed again or an emptied original. */
     @Test
     fun aSentMessageLeavesNoEditedTranslation() =
         runTest {
-            val state = appState()
-            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(DRAFT))
-            val controller = textController(state) { _, _, _, _ -> sentSummary() }
-            try {
-                show(controller)
-                controller.unsavedEdits.changeTranslation(EDIT)
-                sendFromComposer(state, controller)
-                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(DRAFT))
-                show(controller)
+            for (original in listOf(DRAFT, "")) {
+                val state = appState()
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(original))
+                val controller = textController(state) { _, _, _, _ -> sentSummary() }
+                try {
+                    show(controller)
+                    controller.unsavedEdits.changeTranslation(EDIT.copy(source = original))
+                    sendFromComposer(state, controller, original)
+                    state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(original))
+                    show(controller)
 
-                assertEquals(DRAFT, composer.valueState.value.text)
-                assertNull(controller.unsavedEdits.translation)
-            } finally {
-                controller.onCleared()
+                    assertEquals(original, composer.valueState.value.text)
+                    assertNull(controller.unsavedEdits.translation)
+                } finally {
+                    controller.onCleared()
+                }
             }
         }
 
@@ -110,12 +146,13 @@ class EditedTranslationReturnTest {
     private suspend fun sendFromComposer(
         state: WhiteNoiseAppState,
         controller: ConversationController,
+        original: String = DRAFT,
     ) {
         val token = composer.acceptanceToken()
         state.sendConversationText(
             controller,
             EDIT.text,
-            composerPrompt = ComposerAgentPrompt(EDIT.text, draftText = DRAFT, exactText = true),
+            composerPrompt = ComposerAgentPrompt(EDIT.text, draftText = original, exactText = true),
             onAccepted = { assertTrue(composer.clearAccepted(token)) },
         )
     }
