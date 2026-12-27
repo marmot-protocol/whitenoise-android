@@ -3,8 +3,10 @@ package dev.ipf.whitenoise.android.ui.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -16,6 +18,7 @@ import androidx.compose.ui.test.performScrollToNode
 import dev.ipf.marmotkit.RelayHealthStateFfi
 import dev.ipf.marmotkit.RelayRepairActionFfi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -93,6 +96,116 @@ class RelaysReturnPositionTest {
         composeRule.runOnIdle { loaded.value = true }
 
         composeRule.onNodeWithTag(RELAY_WARNING_TAG).assertIsDisplayed()
+    }
+
+    /**
+     * Searching for Profile relays defers reveal until the delayed 17-relay list loads, then scrolls past the
+     * expanded account-relay group so the publication row lands in view and consumes reveal once.
+     */
+    @Test fun searchForProfileRelaysStaysVisibleAfterLargeDelayedLoad() {
+        assertDelayedPublicationReveal(targetId = "Relays.posting", rowTag = "relay.publication.posting")
+    }
+
+    /**
+     * Searching for Inbox relays defers reveal until the delayed 17-relay list loads, then scrolls past the
+     * expanded account-relay group so the publication row lands in view and consumes reveal once.
+     */
+    @Test fun searchForInboxRelaysStaysVisibleAfterLargeDelayedLoad() {
+        assertDelayedPublicationReveal(targetId = "Relays.receiving", rowTag = "relay.publication.receiving")
+    }
+
+    /**
+     * Searching for Add relay on a 17-relay account waits until the list loads and brings the bottom action row
+     * inside the expanded group into view without consuming reveal early.
+     */
+    @Test fun searchForAddRelayStaysVisibleAfterLargeDelayedLoad() {
+        val target = settingsSearchCatalog().single { it.id == "Relays.add" }
+        var reveals = 0
+        composeRule.setContent {
+            var consumed by remember { mutableStateOf(false) }
+            CompositionLocalProvider(
+                LocalSettingsSearchTarget provides target,
+                LocalSettingsSearchRevealConsumed provides consumed,
+                LocalSettingsSearchOnReveal provides {
+                    consumed = true
+                    reveals++
+                },
+            ) {
+                RelaysUnderTest(relayCount = 17)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(0, reveals) }
+        composeRule.runOnIdle { loaded.value = true }
+
+        composeRule.onNodeWithText("Add relay").assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_WARNING_TAG).assertIsNotDisplayed()
+        composeRule.runOnIdle { assertEquals(1, reveals) }
+    }
+
+    /** When the first relay-list read fails without lists, a deferred publication search reveal still completes. */
+    @Test fun searchForProfileRelaysRevealsWhenInitialLoadFails() {
+        val target = settingsSearchCatalog().single { it.id == "Relays.posting" }
+        var reveals = 0
+        var refreshState: MutableState<RelayListRefresh>? = null
+        composeRule.setContent {
+            val refresh = remember { mutableStateOf(RelayListRefresh.Running) }
+            refreshState = refresh
+            var consumed by remember { mutableStateOf(false) }
+            WhiteNoiseTheme(darkTheme = false) {
+                CompositionLocalProvider(
+                    LocalSettingsSearchTarget provides target,
+                    LocalSettingsSearchRevealConsumed provides consumed,
+                    LocalSettingsSearchOnReveal provides {
+                        consumed = true
+                        reveals++
+                    },
+                ) {
+                    RelaysContent(
+                        state = RelaysUiState(lists = null, refresh = refresh.value),
+                        onBack = {},
+                        onOpenRelay = {},
+                        onAdd = {},
+                        onRefresh = {},
+                        onRestore = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(0, reveals) }
+        composeRule.runOnIdle { refreshState!!.value = RelayListRefresh.Failed }
+
+        composeRule.onNodeWithTag("relay.publication.posting").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(1, reveals) }
+    }
+
+    private fun assertDelayedPublicationReveal(
+        targetId: String,
+        rowTag: String,
+    ) {
+        val target = settingsSearchCatalog().single { it.id == targetId }
+        var reveals = 0
+        composeRule.setContent {
+            var consumed by remember { mutableStateOf(false) }
+            CompositionLocalProvider(
+                LocalSettingsSearchTarget provides target,
+                LocalSettingsSearchRevealConsumed provides consumed,
+                LocalSettingsSearchOnReveal provides {
+                    consumed = true
+                    reveals++
+                },
+            ) {
+                RelaysUnderTest(relayCount = 17)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertEquals(0, reveals) }
+        composeRule.runOnIdle { loaded.value = true }
+
+        composeRule.onNodeWithTag(rowTag).assertIsDisplayed()
+        composeRule.onNodeWithTag(RELAY_WARNING_TAG).assertIsNotDisplayed()
+        composeRule.runOnIdle { assertEquals(1, reveals) }
     }
 
     /**

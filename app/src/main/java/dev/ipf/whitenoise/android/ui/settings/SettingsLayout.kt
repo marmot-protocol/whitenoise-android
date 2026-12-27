@@ -125,7 +125,11 @@ internal fun SettingsScaffold(
     }
 }
 
-/** Lazy settings column with 8 dp top and peer spacing, 24 dp bottom clearance, 8 dp between roots in one item. */
+/**
+ * Lazy settings column with 8 dp top and peer spacing, 24 dp bottom clearance, 8 dp between roots in one item.
+ * Set [revealReady] to `false` while initial content above a search target is still loading so the one-shot
+ * settings search reveal waits until the loaded layout is in place.
+ */
 @Suppress("LongMethod")
 @Composable
 internal fun SettingsList(
@@ -136,14 +140,15 @@ internal fun SettingsList(
     listTag: String = "settings.list",
     itemModifier: @Composable LazyItemScope.(Any?) -> Modifier = { Modifier },
     backdrop: (() -> Color)? = rememberSurfaceContainerLowBackdrop(),
+    revealReady: Boolean = true,
     content: LazyListScope.() -> Unit,
 ) {
     val firstRun = LocalFirstRunSettings.current
-    val searchTarget = LocalSettingsSearchTarget.current
-    val itemIndices = remember { MutableStateFlow<Map<Any, Int>?>(null) }
+    val searchTarget = LocalSettingsSearchTarget.current.takeIf { revealReady }
+    val itemIndices = remember(revealReady) { MutableStateFlow<Map<Any, Int>?>(null) }
     val revealConsumed = LocalSettingsSearchRevealConsumed.current
-    LaunchedEffect(searchTarget?.id, revealConsumed) {
-        if (!revealConsumed) {
+    LaunchedEffect(searchTarget?.id, revealConsumed, revealReady) {
+        if (revealReady && !revealConsumed) {
             searchTarget?.itemKey?.let { key ->
                 val indices = itemIndices.first { it != null }.orEmpty()
                 indices[key]?.let { state.scrollToItem(it) }
@@ -154,7 +159,11 @@ internal fun SettingsList(
     val viewport = remember(page) { Any() }
     val view = LocalView.current
     DisposableEffect(page, viewport) { onDispose { page?.removeViewport(viewport) } }
-    CompositionLocalProvider(LocalSettingsList provides true, LocalSettingsNativeViewport provides viewport) {
+    CompositionLocalProvider(
+        LocalSettingsList provides true,
+        LocalSettingsNativeViewport provides viewport,
+        LocalSettingsSearchTarget provides searchTarget,
+    ) {
         WhiteNoiseLazyColumn(
             modifier =
                 modifier.fillMaxSize().testTag(listTag).onGloballyPositioned {

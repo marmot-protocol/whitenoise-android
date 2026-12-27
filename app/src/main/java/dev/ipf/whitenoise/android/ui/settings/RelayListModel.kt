@@ -146,7 +146,10 @@ internal data class RelaysUiState(
     val lists: AccountRelayListsFfi?,
     val refresh: RelayListRefresh = RelayListRefresh.Idle,
     val busy: Boolean = false,
-)
+) {
+    /** True once the initial relay-list read has produced lists or failed, so search reveal lands on final rows. */
+    val listsSettled: Boolean get() = lists != null || refresh == RelayListRefresh.Failed
+}
 
 /** The user-facing name of a relay list kind the projection reports as missing. */
 internal val MissingRelayListKindFfi.labelRes: Int
