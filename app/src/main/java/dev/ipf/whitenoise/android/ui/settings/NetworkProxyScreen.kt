@@ -107,7 +107,12 @@ internal fun NetworkProxyScreenContent(
         scope.launch {
             val saved = controller.save(endpointText, usernameText, passwordText)
             if (saved) {
-                val canonical = controller.uiState.savedStatus?.proxyEndpoint
+                val canonical =
+                    if (controller.uiState.selectedOption == NetworkProxyOption.CustomSocks5) {
+                        controller.uiState.savedStatus?.proxyEndpoint
+                    } else {
+                        null
+                    }
                 if (!canonical.isNullOrBlank() && endpointField.text.toString() != canonical) {
                     endpointField.setTextAndPlaceCursorAtEnd(canonical)
                 }

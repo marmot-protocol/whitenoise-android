@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -40,6 +42,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
+import dev.ipf.whitenoise.android.state.DEFAULT_CUSTOM_SOCKS5_ENDPOINT
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.ErrorPresentation
 import dev.ipf.whitenoise.android.state.NetworkPolicyController
@@ -61,6 +64,7 @@ import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -688,7 +692,42 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("network_proxy.save_button").assertIsNotEnabled()
     }
 
-    /** Verifies Sign in keeps its title clear of the icon-only Network & proxy action at 200% font scale. */
+    /** Verifies saving Tor (Orbot) does not copy Orbot's port into the Custom SOCKS5 endpoint field. */
+    @Test fun savingTorOrbotKeepsDefaultCustomSocks5Endpoint() {
+        val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
+        val gateway =
+            StaticNetworkPolicyGateway(
+                installed = direct,
+                saved = direct,
+                orbotInstalled = true,
+                saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+            )
+        val controller = NetworkPolicyController(gateway = gateway)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Tor (Orbot)").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(ORBOT_DEFAULT_ENDPOINT, gateway.lastSavedPolicy?.proxyEndpoint)
+        composeRule.onNodeWithText("Custom SOCKS5").performClick()
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag("network_proxy.endpoint_field")
+            .performScrollTo()
+            .assertTextEquals(
+                "Proxy address",
+                "Numeric IP and port, such as 127.0.0.1:1080",
+                DEFAULT_CUSTOM_SOCKS5_ENDPOINT,
+            )
+    }
+
+    /** Verifies Sign in keeps its title on one unclipped line beside the proxy action at 200% font scale. */
     @Test fun signInTopBarActionDoesNotOverlapTitleAt200PercentFontScale() {
         composeRule.setContent {
             ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f) {
@@ -704,12 +743,12 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
             }
         }
         composeRule.waitForIdle()
-        val titleBounds =
+        val titleNode =
             composeRule
                 .onAllNodesWithText("Sign in")
                 .fetchSemanticsNodes()
                 .minBy { it.boundsInRoot.top }
-                .boundsInRoot
+        val titleBounds = titleNode.boundsInRoot
         val proxyBounds =
             composeRule
                 .onNodeWithTag("onboarding.sign_in.network_proxy")
@@ -720,6 +759,21 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
             "Expected Sign in title ($titleBounds) not to overlap proxy action ($proxyBounds)",
             true,
             titleBounds.right <= proxyBounds.left,
+        )
+        val layouts = mutableListOf<TextLayoutResult>()
+        titleNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        val lineWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+        val maxSlotWidth = layout.layoutInput.constraints.maxWidth
+        assertEquals("Expected Sign in title to stay on one line at 200% font scale", 1, layout.lineCount)
+        assertFalse(
+            "Expected Sign in title to fit vertically and without ellipsis at 200% font scale",
+            layout.didOverflowHeight || layout.isLineEllipsized(0),
+        )
+        assertEquals(
+            "Expected Sign in title ($lineWidth px) to fit within its top-bar slot ($maxSlotWidth px)",
+            true,
+            lineWidth <= maxSlotWidth + 0.5f,
         )
     }
 }
