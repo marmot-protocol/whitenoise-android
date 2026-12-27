@@ -19,6 +19,7 @@ import dev.ipf.whitenoise.android.state.loadedLatestGroupMemberMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -77,6 +78,7 @@ internal class ProfileGroupLastMessageController(
     private var unconfirmed by mutableStateOf(loaded)
 
     private var projectionAvailable = true
+    private val projectionRetries = Channel<Unit>(Channel.CONFLATED)
     private var generation = 0L
     private var job: Job? = null
     private var confirmedExpiry: Job? = null
@@ -140,10 +142,14 @@ internal class ProfileGroupLastMessageController(
         launchRead()
     }
 
-    /** Re-attempts the last read after [ProfileGroupLastMessageUiState.Unavailable]. */
+    /** Reopens observation when it failed, or repeats a history read while observation is intact. */
     fun retry() {
-        if (scope != null && context != null) launchRead()
+        if (scope == null || context == null || !canApply()) return
+        if (projectionAvailable) launchRead() else projectionRetries.trySend(Unit)
     }
+
+    /** Lets the profile's existing subscription loop retry early without starting a second observer. */
+    suspend fun awaitProjectionRetry() = projectionRetries.receive()
 
     /** Revokes an affected row, or retains changes until a pending read can identify its answer. */
     fun refreshIfShownAffected(affectedMessageIdHexes: Collection<String>) {
@@ -204,10 +210,15 @@ internal class ProfileGroupLastMessageController(
         job?.cancel()
         affectedDuringRead.clear()
         newestArrivalDuringRead = null
-        if (!keepShown || !projectionAvailable) show(ProfileGroupLastMessageUiState.Loading)
-        val scope = scope?.takeIf { projectionAvailable } ?: return
-        val context = context ?: return
-        job = scope.launch { read(context, attempt) }
+        if (!projectionAvailable) {
+            show(ProfileGroupLastMessageUiState.Unavailable)
+            return
+        }
+        if (!keepShown) show(ProfileGroupLastMessageUiState.Loading)
+        val readScope = scope
+        val readContext = context
+        if (readScope == null || readContext == null) return
+        job = readScope.launch { read(readContext, attempt) }
     }
 
     /** Publishes an eligible answer and keeps watching it until its disappearing deadline. */

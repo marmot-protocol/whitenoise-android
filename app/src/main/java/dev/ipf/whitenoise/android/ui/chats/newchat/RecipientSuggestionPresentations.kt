@@ -1,0 +1,162 @@
+package dev.ipf.whitenoise.android.ui.chats.newchat
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.PicturePermission
+import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
+import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
+import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.PeoplePictures
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.cachedNpub
+import dev.ipf.whitenoise.android.state.groupPresentationChatsController
+import dev.ipf.whitenoise.android.state.readDefaultPseudonymOffMain
+import dev.ipf.whitenoise.android.state.readNpubPresentationOffMain
+import dev.ipf.whitenoise.android.ui.common.LocalFollowsNow
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.yield
+
+/** Loaded chat rows and the surviving older rows for the current picker session. */
+internal data class RecipientChats(
+    val active: List<ChatListItem>,
+    val older: List<ChatListItem>,
+    val snapshot: AccountWideForwardTargets?,
+)
+
+/** The locally known candidates and the live permission for their pictures. */
+internal data class RecipientSuggestions(
+    val candidates: List<RecipientSearch.Candidate>,
+    val pictures: PicturePermission,
+)
+
+private data class RecipientLocalPresentation(
+    val name: String?,
+    val avatarUrl: String?,
+    val npub: String?,
+    val pseudonym: String?,
+)
+
+private const val RECIPIENT_PRESENTATION_BATCH = 64
+
+/**
+ * Reads each local suggestion once during the same account/runtime visit, independently of eviction in the shared
+ * profile cache. Publishing a batch here never invalidates anybody else's profile presentation.
+ */
+@Composable
+internal fun rememberRecipientPresentations(
+    appState: WhiteNoiseAppState,
+    candidates: List<RecipientSearch.Candidate>,
+): List<RecipientSearch.Candidate> {
+    val account = appState.activeAccountRef
+    val runtime = appState.runtimeGeneration
+    val owns = appState.ownsRecipientPicker(account, runtime)
+    val ids = remember(candidates) { candidates.map { it.accountIdHex } }
+    val local = remember(appState, account, runtime, owns) { mutableStateMapOf<String, RecipientLocalPresentation>() }
+    val batch = remember(local) { mutableMapOf<String, RecipientLocalPresentation>() }
+    LaunchedEffect(local, ids, owns) {
+        if (!owns) return@LaunchedEffect
+        batch.keys.retainAll(ids.toSet())
+        for (id in ids) {
+            if (id in local) continue
+            val presentation = batch[id] ?: appState.readRecipientPresentation(id)
+            ensureActive()
+            if (!appState.ownsRecipientPicker(account, runtime)) return@LaunchedEffect
+            batch[id] = presentation
+            if (batch.size == RECIPIENT_PRESENTATION_BATCH) {
+                local.putAll(batch)
+                batch.clear()
+                yield()
+            }
+        }
+        local.putAll(batch)
+        batch.clear()
+    }
+    return remember(appState, candidates, local.toMap(), appState.profileRevisionForCompose, account, runtime, owns) {
+        if (!owns) emptyList() else candidates.map { appState.presentLocalRecipient(it, local[it.accountIdHex]) }
+    }
+}
+
+private suspend fun WhiteNoiseAppState.readRecipientPresentation(id: String): RecipientLocalPresentation {
+    val seed = profiles.loadAccountSwitchProfileSeed(id)
+    return RecipientLocalPresentation(
+        name = seed.displayName,
+        avatarUrl = seed.avatarUrl,
+        npub = profiles.readNpubPresentationOffMain(id),
+        pseudonym = if (seed.displayName == null) profiles.readDefaultPseudonymOffMain(id) else null,
+    )
+}
+
+private fun WhiteNoiseAppState.presentLocalRecipient(
+    candidate: RecipientSearch.Candidate,
+    local: RecipientLocalPresentation?,
+): RecipientSearch.Candidate {
+    val id = candidate.accountIdHex
+    val cached = profiles.cachedPresentation(id)
+    val publishedName = if (cached == null) local?.name else cached.displayName
+    val publishedAvatar = if (cached == null) local?.avatarUrl else cached.avatarUrl
+    val name =
+        contactNickname(id) ?: publishedName ?: profiles.notificationDisplayNameHint(id)
+            ?: accounts.firstOrNull { it.accountIdHex == id }?.label
+    val npub = profiles.cachedNpub(id) ?: local?.npub.orEmpty()
+    return candidate.copy(
+        displayName = name ?: local?.pseudonym ?: npub.shortRecipientKey().orEmpty(),
+        displayNameIsRealName = name != null,
+        npub = npub,
+        localChatAvatarUrl = publishedAvatar,
+    )
+}
+
+/** A list subtitle can format its already resolved key without warming the shared identity cache. */
+internal fun String.shortRecipientKey(): String? {
+    if (isBlank()) return null
+    return IdentityFormatter.short(this, prefix = 10, suffix = 8)
+}
+
+/** The locally held avatar and private override, without an implicit profile lookup. */
+internal fun WhiteNoiseAppState.localSuggestedAvatar(candidate: RecipientSearch.Candidate): String? {
+    val id = candidate.accountIdHex
+    val cached = profiles.cachedPresentation(id)
+    val published = if (cached == null) candidate.localChatAvatarUrl else cached.avatarUrl
+    val picture = contactDetails.privatePicture(id, activeAccountRef) ?: return published
+    return PrivateContactAvatarLoader.source(picture, published)
+}
+
+/** Rechecks the account, block list and chat evidence when an older suggestion's picture can load. */
+@Composable
+internal fun rememberRecipientPicturePermission(
+    appState: WhiteNoiseAppState,
+    older: List<ChatListItem>,
+    snapshot: AccountWideForwardTargets?,
+): PicturePermission {
+    val account = appState.activeAccountRef
+    val runtime = appState.runtimeGeneration
+    val controller = appState.groupPresentationChatsController
+    val rows = rememberUpdatedState(older)
+    val evidence = rememberUpdatedState(snapshot)
+    val follows = LocalFollowsNow.current
+    val active = remember(appState, account, runtime, controller) { mutableStateOf(true) }
+    DisposableEffect(active) { onDispose { active.value = false } }
+    return remember(active, follows) {
+        val people =
+            PeoplePictures(
+                appState = appState,
+                accountRef = account,
+                others = { rows.value },
+                isFollowed = follows,
+                isBlocked = { appState.runtimeMirrors.blocks.isBlockedOrUnresolved(account, it) },
+                canUseOlderChat = { evidence.value?.stillSupportsRecipientPictures(it) == true },
+            )
+        PicturePermission {
+            val ownsAccount = appState.ownsRecipientPicker(account, runtime)
+            val ownsChats = appState.groupPresentationChatsController === controller
+            active.value && ownsAccount && ownsChats && people.allows(it)
+        }
+    }
+}

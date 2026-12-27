@@ -46,7 +46,7 @@ internal fun RecipientPersonRow(
     // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
     val pendingFollow =
         candidate.isFollowing && followedAccount != null && LocalFollowedPeople.current === FollowedPeople.None
-    val pictures = picturesOf(candidate)
+    val pictures = picturesOf(candidate, person.suggestionPictures)
     WithPicturePermission(pictures) {
         PersonRow(
             title = candidate.displayName,

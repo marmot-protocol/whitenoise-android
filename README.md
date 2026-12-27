@@ -357,6 +357,26 @@ Always eyeball the regenerated PNGs before committing — that review is the poi
 of the check. If `verifyRoborazziDevZapstoreDebug` or `verifyRoborazziDevPlayDebug` fails on a change you did *not* intend,
 that is a caught regression: fix the UI, don't re-record.
 
+## People search
+
+In New message, New group, Add members and Share user, typing a name,
+NIP-05 address or bare domain searches profiles already on your device.
+Pressing Search on the keyboard keeps those searches local too. Entering a
+complete public key (npub or hex) or profile link can automatically fetch
+that profile from relays.
+
+- **Search public directory (Vertex)** sends your search to Vertex.
+- **Look up on example.com** asks that domain to verify a Nostr address
+  such as `alice@example.com`. For a bare domain like `example.com`, the
+  lookup uses `_@example.com`. The domain can redirect the HTTPS request to
+  another host. If the lookup succeeds, White Noise may ask relays for the
+  profile using the returned public key. If it fails, you can retry. White
+  Noise won't send the address to Vertex automatically.
+
+Each tap applies to the current search. If you edit the text, leave the
+screen or tap Cancel, the picker stops waiting and ignores late results.
+An HTTPS request that has already started can still finish.
+
 ## GIF search
 
 Set `GIPHY_API_KEY_WN_ANDROID` in `local.properties` or the build environment

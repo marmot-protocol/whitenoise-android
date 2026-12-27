@@ -55,6 +55,7 @@ internal class PeoplePictures(
     private val others: () -> List<ChatListItem> = noChats,
     private val isFollowed: (String) -> Boolean = nobody,
     private val isBlocked: (String) -> Boolean = nobody,
+    private val canUseOlderChat: ((String) -> Boolean)? = null,
 ) : PicturePermission {
     /** Whether the user knows [owner] apart from the chats, or a chat that knows them lets their picture load. */
     override fun allows(owner: String?): Boolean {
@@ -70,11 +71,23 @@ internal class PeoplePictures(
 
     /** Whether one of the chats that know [person] may have its pictures requested right now. */
     private fun aChatAllows(person: String): Boolean =
-        (appState.loadedChats(accountRef).asSequence() + others()).any { chat ->
-            chat.knows(person) &&
-                !chat.group.withholdsPictures &&
-                ChatPictures(appState, accountRef, chat.group.groupIdHex).allows(person)
+        appState.loadedChats(accountRef).any { chat -> chatAllows(chat, person, fromOlderList = false) } ||
+            others().any { chat -> chatAllows(chat, person, fromOlderList = true) }
+
+    private fun chatAllows(
+        chat: ChatListItem,
+        person: String,
+        fromOlderList: Boolean,
+    ): Boolean {
+        if (!chat.knows(person) || chat.group.withholdsPictures) return false
+        val id = chat.group.groupIdHex
+        val permission = ChatPictures(appState, accountRef, id)
+        return if (fromOlderList && canUseOlderChat != null) {
+            canUseOlderChat.invoke(id) && !permission.isWithheld()
+        } else {
+            permission.allows(person)
         }
+    }
 
     /** The same lists give the same permission, so a row that is drawn again keeps the picture it waits for. */
     override fun equals(other: Any?): Boolean =
@@ -83,7 +96,8 @@ internal class PeoplePictures(
             other.accountRef == accountRef &&
             other.others === others &&
             other.isFollowed == isFollowed &&
-            other.isBlocked == isBlocked
+            other.isBlocked == isBlocked &&
+            other.canUseOlderChat == canUseOlderChat
 
     /** Only the account, because equal permissions share it. */
     override fun hashCode(): Int = accountRef.hashCode()

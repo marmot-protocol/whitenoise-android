@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">隱藏</string>
+    <string name="relay_health_dismiss_named">隱藏：%1$s</string>
     <string name="explanation_relays_health_dismiss">暫時隱藏此警告。如果情況惡化或其中繼站有所變更，它會自動重新出現。</string>
     <string name="explanation_relays_health_show_dismissed">重新顯示你隱藏的中繼站警告。</string>
     <string name="relay_check_history">最近檢查</string>
@@ -19,6 +20,10 @@
     </plurals>
     <plurals name="relay_health_show_dismissed">
         <item quantity="other">顯示 %1$d 則已隱藏的警告</item>
+    </plurals>
+    <string name="relay_health_fewer_warnings">顯示較少警告</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="other">顯示另外 %1$d 則警告</item>
     </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="other">自 %2$s 起連續 %1$d 次檢查失敗</item>

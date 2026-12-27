@@ -10,11 +10,8 @@ import dev.ipf.whitenoise.android.core.ChatListIdentifierSearch
 import dev.ipf.whitenoise.android.core.Nip05Resolver
 import dev.ipf.whitenoise.android.core.ProfileFieldValidation
 import dev.ipf.whitenoise.android.core.RecipientReference
-import dev.ipf.whitenoise.android.core.RecipientSearch
-import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.currentProjectedItems
-import dev.ipf.whitenoise.android.state.defaultPseudonymOrNull
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
 import dev.ipf.whitenoise.android.state.mergeForwardTargets
 import dev.ipf.whitenoise.android.state.profileGroupPickerRevision
@@ -134,15 +131,28 @@ internal fun isPlainNameQuery(
  * account or runtime change.
  */
 @Composable
-internal fun rememberRecipientCandidates(
+internal fun rememberRecipientSuggestions(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
-): List<RecipientSearch.Candidate> {
+): RecipientSuggestions {
+    val chats = rememberRecipientChats(appState)
+    val candidates =
+        remember(chats.active, activeAccountIdHex) {
+            deriveRecipientCandidates(chats.active, activeAccountIdHex, displayName = { "" }, npub = { "" })
+        }
+    return RecipientSuggestions(
+        rememberRecipientPresentations(appState, candidates),
+        rememberRecipientPicturePermission(appState, chats.older, chats.snapshot),
+    )
+}
+
+@Composable
+private fun rememberRecipientChats(appState: WhiteNoiseAppState): RecipientChats {
     val accountRef = appState.activeAccountRef
     // During an account switch the chat list can still belong to the previous account.
     val chatsController =
         appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
-    val ownsChats = chatsController != null
+    val ownsChats = chatsController != null && appState.ownsRecipientPicker(accountRef, appState.runtimeGeneration)
     val holder =
         rememberProfileAccountWideGroups(
             appState,
@@ -165,48 +175,16 @@ internal fun rememberRecipientCandidates(
         remember(
             olderChats,
             chatsController,
+            ownsChats,
             chatsRevision,
             rosterRevision,
             invalidationRevision,
         ) {
-            val retained = chatsController?.currentProjectedItems().orEmpty()
+            val retained = if (ownsChats) chatsController?.currentProjectedItems().orEmpty() else emptyList()
             mergeForwardTargets(retained, olderChats).filterNot { it.group.archived }
         }
-    return remember(activeChats, activeAccountIdHex, appState.profileRevisionForCompose) {
-        deriveRecipientCandidates(appState, activeAccountIdHex, activeChats)
-    }
+    return RecipientChats(activeChats, olderChats, lastRead)
 }
-
-/**
- * Distinct, non-active-account recipient candidates derived on demand from the
- * [activeChats] held by the account or read beyond its retained window — UI-derived, not a
- * new cache of protocol data (AGENTS.md), since no profile-enumeration FFI exists.
- *
- * Candidates are ordered by recency of last activity (#831): the chat list is
- * walked most-recent-first so the first chat that surfaces a pubkey fixes its
- * position, letting the picker present a browsable list before the user types.
- * Each candidate carries a [RecipientSearch.Source] hint — "in DM" when the
- * person shares a 1:1 with the active account, otherwise "in N groups" — with
- * the DM signal winning over the group count.
- *
- * Every direct chat stays named as the existing chat, loaded or not. Opening revalidates that exact chat, reading
- * its row when the loaded list does not hold it.
- */
-private fun deriveRecipientCandidates(
-    appState: WhiteNoiseAppState,
-    activeAccountIdHex: String?,
-    activeChats: List<ChatListItem>,
-): List<RecipientSearch.Candidate> =
-    deriveRecipientCandidates(
-        chatListItems = activeChats,
-        activeAccountIdHex = activeAccountIdHex,
-        displayName = { id ->
-            appState.localSuggestedName(id) ?: appState.defaultPseudonymOrNull(id) ?: appState.shortNpub(id)
-        },
-        npub = appState::npubForDisplay,
-    ).map { candidate ->
-        candidate.copy(displayNameIsRealName = appState.localSuggestedName(candidate.accountIdHex) != null)
-    }
 
 internal fun canSubmitNewChatSheet(
     directMessage: Boolean,

@@ -66,7 +66,8 @@ class RelayRepairScreenTest {
         openPreview()
         val broken = row("remove.$BROKEN")
         assertTrue(broken, app.getString(R.string.relay_role_inbox) in broken)
-        assertTrue(broken, app.getString(R.string.nip_65) in broken)
+        assertTrue(broken, app.getString(R.string.profile) in broken)
+        assertTrue(broken, "Where I post" !in broken)
         assertTrue(broken, app.getString(R.string.relay_health_fault_retired) in broken)
         val new = row("add.$NEW")
         assertTrue(new, app.getString(R.string.relay_repair_reason_redundancy) in new)
@@ -77,7 +78,7 @@ class RelayRepairScreenTest {
         assertEquals(emptyList<Any>(), applied)
     }
 
-    /** A relay whose Where I post roles are split between two groups names the role each group is about. */
+    /** A relay whose profile roles are split between two groups names the role each group is about. */
     @Test fun splitPostingRolesAreNamed() {
         proposal =
             PROPOSAL.copy(
@@ -85,7 +86,7 @@ class RelayRepairScreenTest {
                 retaining = listOf(repairEntry(KEPT, roles = listOf(RelayRoleFfi.INBOX, RelayRoleFfi.READ))),
             )
         openPreview()
-        val list = app.getString(R.string.nip_65)
+        val list = app.getString(R.string.profile)
         val added = row("add.$KEPT")
         assertTrue(added, "$list (${app.getString(R.string.setup_review_role_write)})" in added)
         val kept = row("keep.$KEPT")

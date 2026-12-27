@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Divisor entre a lista de conversas e a conversa</string>
+    <string name="chat_pane_show_list">Mostrar apenas a lista de conversas</string>
+    <string name="chat_pane_show_both">Mostrar a lista de conversas e a conversa</string>
+    <string name="chat_pane_show_chat">Mostrar apenas a conversa</string>
+</resources>

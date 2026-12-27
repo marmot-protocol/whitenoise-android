@@ -1098,8 +1098,8 @@
     <string name="support_white_noise_detail">White Noise is free and open source. Donations keep it improving and available to all.</string>
     <string name="url" translatable="false">URL</string>
     <string name="error_invalid_relay_url">Enter a valid secure relay URL beginning with wss://.</string>
-    <string name="nip_65">Where I post</string>
-    <string name="inbox">Where I receive</string>
+    <string name="nip_65">Profile relays</string>
+    <string name="inbox">Inbox relays</string>
     <string name="no_relay_projection">Relay status isn\'t available yet.</string>
     <string name="publishing">Publishing</string>
     <string name="republish">Republish</string>
@@ -2429,16 +2429,17 @@
     <string name="setup_status_signer_pending">Waiting for signer</string>
     <string name="setup_reconnect_signer">Reconnect signer</string>
     <string name="setup_cancellation_saved_pending">Cancellation is still pending.</string>
-    <string name="setup_profile_optional_title">Add a profile?</string>
+    <string name="setup_profile_optional_title">Add a profile</string>
     <string name="setup_relay_retired_title">This relay is retired</string>
-    <string name="setup_relay_review_title">Save relay changes?</string>
-    <string name="setup_profile_review_title">Save profile?</string>
+    <string name="setup_relay_review_title">Review relay changes</string>
+    <string name="setup_profile_review_title">Save profile</string>
     <string name="setup_checks">Setup checks</string>
     <string name="setup_relay_to_remove">Relay to remove</string>
     <string name="setup_relay_to_add">Relay to add</string>
     <string name="setup_relay_unchanged">Unchanged relay</string>
     <string name="setup_detail_to_remove">Record detail to remove</string>
     <string name="setup_detail_to_add">Record detail to add</string>
+    <string name="setup_relay_other_entry">Additional list metadata</string>
     <string name="setup_review_role_read">Read</string>
     <string name="setup_review_role_write">Write</string>
     <string name="setup_review_role_both">Read &amp; write</string>
@@ -2481,7 +2482,7 @@
     <string name="setup_review_changes">Review changes</string>
     <string name="setup_step_profile">Profile</string>
     <string name="setup_step_follows">Follow list</string>
-    <string name="setup_step_relays">Read and write relays</string>
+    <string name="setup_step_relays">Profile relays</string>
     <string name="setup_step_inbox_relays">Inbox relays</string>
     <string name="setup_step_single_device">Device use</string>
     <string name="setup_step_key_package">Messaging keys</string>
@@ -3011,7 +3012,7 @@
     <string name="font_size_sample_sent">Yes, see you there! I’ll send you a message when I arrive.</string>
     <string name="font_size_save_failed">Couldn’t save the text size. The previous saved size is retained.</string>
     <string name="setup_finding_inspection_completed">Inspection completed. This alone does not confirm relay write support.</string>
-    <!-- Punctuation-only format; each argument is already localized. -->
+    <!-- %1$s is an already localized check name; translate the outcome word. -->
     <string name="setup_finding_check" translatable="false">%1$s · %2$s · %3$s</string>
     <string name="setup_finding_context_unknown">Unspecified source</string>
     <string name="setup_finding_context_discovery">Record discovery</string>
@@ -3028,6 +3029,22 @@
     <string name="setup_finding_outcome_unknown">Result unknown</string>
     <string name="setup_finding_outcome_success">Check succeeded</string>
     <string name="setup_finding_outcome_failure">Check failed</string>
+    <string name="setup_finding_summary_succeeded">%1$s: succeeded</string>
+    <string name="setup_finding_summary_failed">%1$s: failed</string>
+    <string name="setup_finding_summary_incomplete">%1$s: result unconfirmed</string>
+    <string name="setup_check_relay_lookup">Looking up your relay list</string>
+    <string name="setup_check_published_list">Checking your published relay list</string>
+    <string name="setup_check_published_profile">Checking your published profile</string>
+    <string name="setup_check_published_keys">Checking your messaging keys</string>
+    <string name="setup_check_relay">Checking relay</string>
+    <string name="setup_check_newer_changes">Checking for newer relay changes</string>
+    <string name="setup_check_validate_changes">Validating relay changes</string>
+    <string name="setup_check_publish_changes">Publishing relay changes</string>
+    <string name="setup_check_publish_profile">Publishing profile changes</string>
+    <string name="setup_check_publish_keys">Publishing messaging keys</string>
+    <string name="setup_check_account_lookup">Looking up your account</string>
+    <string name="setup_check_save_changes">Saving relay changes</string>
+    <string name="setup_check_generic">Setup check</string>
     <string name="public_jpeg_previews_title">Inline image previews</string>
     <string name="public_jpeg_previews_privacy">Off by default. Blossom JPEG links may reveal your IP to the host. Uses unmetered Wi-Fi and your photo download rules. Links still work when off.</string>
     <string name="public_jpeg_preview_image">Linked JPEG preview</string>

@@ -4,9 +4,9 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Known recipients retain real-name status alongside their display labels",
+        "surface": "Known recipients use locally held names and real-name status",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientResolution.kt",
-        "anchor": "fun deriveRecipientCandidates(",
+        "anchor": "rememberRecipientPresentations(appState, candidates)",
         "test_ids": [
           "PRO-019"
         ]
@@ -23,7 +23,7 @@
       {
         "surface": "People from chats beyond the loaded list",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientResolution.kt",
-        "anchor": "fun rememberRecipientCandidates(",
+        "anchor": "fun rememberRecipientSuggestions(",
         "test_ids": [
           "NCH-017"
         ]

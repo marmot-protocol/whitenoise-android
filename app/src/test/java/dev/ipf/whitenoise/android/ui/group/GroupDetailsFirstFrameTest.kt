@@ -174,6 +174,10 @@ class GroupDetailsFirstFrameTest {
         runBlocking { controller.refreshManagementState() }
         controller.accountDevices.readAhead()
         compose.waitUntil { controller.accountDevices.lastAnswer != null }
+        compose.runOnIdle {
+            controller.accountDevicesGroupRevision++
+            assertNull(controller.accountDevices.currentReadiness)
+        }
         compose.setUiOtherContent {
             GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
         }

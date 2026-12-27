@@ -170,7 +170,9 @@ private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
     val devices = controller.accountDevices
     val confirmed = devices.confirmedForVisit
     val readFailed = devices.freshReadFailed
-    groupAccountDevicesRows(readiness, controller.waitingNames(), !mutationsBlocked && confirmed) {
+    val cachedStatus =
+        devices.lastAnswer?.readiness?.takeUnless { it.activation == AccountDevicesActivationFfi.ELIGIBLE }
+    groupAccountDevicesRows(readiness ?: cachedStatus, controller.waitingNames(), !mutationsBlocked && confirmed) {
         if (devices.confirmedForVisit) onEnableRequested()
     }
     if (readFailed) {

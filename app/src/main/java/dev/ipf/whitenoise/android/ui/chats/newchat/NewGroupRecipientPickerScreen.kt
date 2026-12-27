@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -85,7 +86,7 @@ private fun NewGroupRecipientAccountScreen(
     val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
-    val candidates = rememberRecipientCandidates(appState, activeHex)
+    val (candidates, suggestionPictures) = rememberRecipientSuggestions(appState, activeHex)
     val profileRevision = appState.profileRevisionForCompose
     val matches =
         rememberNewGroupPickerMatches(
@@ -106,11 +107,12 @@ private fun NewGroupRecipientAccountScreen(
             followedLabel = followedLabel,
             resultLabel = resultLabel,
             profileRevision = profileRevision,
+            suggestionPictures = suggestionPictures,
         )
-    val selectedSnapshot = selected.toList()
+    val picked = selected.toList()
     val selectedPeople =
-        remember(selectedSnapshot, profileRevision) {
-            selectedSnapshot.asReversed().map { groupPickerPerson(appState, it) }
+        remember(picked, profileRevision, suggestionPictures) {
+            picked.asReversed().map { groupPickerPerson(appState, it, suggestionPictures = suggestionPictures) }
         }
 
     /** Adds or removes a candidate, never the active account itself. */
@@ -250,17 +252,32 @@ private fun rememberNewGroupPickerPeople(
     followedLabel: String,
     resultLabel: String,
     profileRevision: Any,
+    suggestionPictures: PicturePermission,
 ): List<NewMessagePerson> =
-    remember(matches, addressFallback, addressResultLabel, followedLabel, resultLabel, profileRevision) {
+    remember(
+        matches,
+        addressFallback,
+        addressResultLabel,
+        followedLabel,
+        resultLabel,
+        profileRevision,
+        suggestionPictures,
+    ) {
         matches.map { candidate ->
             val subtitle =
                 when {
                     addressFallback -> addressResultLabel
                     candidate.isFollowing -> followedLabel
                     candidate.searchProfile != null -> resultLabel
-                    else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                    else -> candidate.npub.shortRecipientKey()
                 }
-            groupPickerPerson(appState, candidate, subtitle, refreshOnMiss = false)
+            groupPickerPerson(
+                appState,
+                candidate,
+                subtitle,
+                refreshOnMiss = false,
+                suggestionPictures = suggestionPictures,
+            )
         }
     }
 

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Trennlinie zwischen Chatliste und Chat</string>
+    <string name="chat_pane_show_list">Nur die Chatliste anzeigen</string>
+    <string name="chat_pane_show_both">Chatliste und Chat anzeigen</string>
+    <string name="chat_pane_show_chat">Nur den Chat anzeigen</string>
+</resources>

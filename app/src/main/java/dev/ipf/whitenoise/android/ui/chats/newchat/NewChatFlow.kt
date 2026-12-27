@@ -220,7 +220,7 @@ private fun NewMessageAccountScreen(
     val activeHex = appState.activeAccount?.accountIdHex
     val myNpub = activeHex?.let(appState::npubForDisplay)
     val myQrContent = myNpub?.let { ProfileLink.parse(it)?.qrUri }
-    val candidates = rememberRecipientCandidates(appState, activeHex)
+    val (candidates, suggestionPictures) = rememberRecipientSuggestions(appState, activeHex)
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val lookup =
         rememberRecipientLookup(query, appState) { stage ->
@@ -441,12 +441,12 @@ private fun NewMessageAccountScreen(
     val people =
         rememberNewMessagePeople(
             appState = appState,
-            identifierQuery = identifierQuery,
-            resolutionHex = resolution.resolvedHex,
+            resolvedIdentifier = identifierQuery && resolution.resolvedHex != null,
             resolvedHex = resolvedHex,
             matches = matches,
             addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null,
             addressResultLabel = stringResource(R.string.user_search_address_result),
+            suggestionPictures = suggestionPictures,
         )
 
     /** True while the flow is current and no creation or scan is in progress. */

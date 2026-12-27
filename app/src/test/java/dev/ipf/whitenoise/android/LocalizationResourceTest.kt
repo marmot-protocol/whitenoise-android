@@ -273,6 +273,43 @@ class LocalizationResourceTest {
         )
     }
 
+    /** Refused-invite guidance must quote the exact localized Check inbox relays button label in every locale. */
+    @Test
+    fun refusedInviteInstructionsQuoteLocalizedCheckInboxRelaysLabel() {
+        val resDir =
+            listOf(File("src/main/res"), File("app/src/main/res"))
+                .first { it.exists() }
+        val dirs =
+            buildList {
+                add(File(resDir, "values"))
+                resDir
+                    .listFiles()
+                    .orEmpty()
+                    .filter { it.isDirectory && it.name.startsWith("values-") && File(it, "strings.xml").exists() }
+                    .sortedBy { it.name }
+                    .forEach(::add)
+            }
+        val mismatches =
+            dirs.mapNotNull { dir ->
+                val strings = parseStringsResource(dir).strings
+                val checkLabel =
+                    strings["relay_health_check"]
+                        ?: return@mapNotNull "${dir.name}: missing relay_health_check"
+                val instructions =
+                    strings["group_invite_inbox_instructions_refused_terminal"]
+                        ?: return@mapNotNull "${dir.name}: missing group_invite_inbox_instructions_refused_terminal"
+                if (checkLabel !in instructions) {
+                    "${dir.name}: \"$checkLabel\" not found in \"$instructions\""
+                } else {
+                    null
+                }
+            }
+        assertTrue(
+            "Refused-invite instructions mismatch relay_health_check:\n${mismatches.joinToString("\n")}",
+            mismatches.isEmpty(),
+        )
+    }
+
     private fun resourceNames(file: File): ResourceNames {
         val content = parseStringsResource(file)
         return ResourceNames(strings = content.strings.keys, plurals = content.plurals.keys)

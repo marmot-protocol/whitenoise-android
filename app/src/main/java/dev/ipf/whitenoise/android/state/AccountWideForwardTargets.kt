@@ -131,13 +131,25 @@ internal class AccountWideForwardTargets(
         val deletedIds = controller.locallyDeletedGroupIdsSince(membership.localDeletions)
         val accountId = controller.boundAccountIdHex()
         return presented
-            .filterNot {
-                val id = it.row.groupIdHex.lowercase(Locale.ROOT)
-                controller.containsGroup(id) ||
-                    id in deletedIds ||
-                    controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
-            }.map { controller.projectPresentedRow(it, accountId) }
+            .filter { canKeepRecipientChat(it.row.groupIdHex, deletedIds) }
+            .map { controller.projectPresentedRow(it, accountId) }
             .filterNot { it.group.archived }
+    }
+
+    /** Rechecks an older picture's membership proof when its request reaches the front of the queue. */
+    fun stillSupportsRecipientPictures(groupIdHex: String): Boolean =
+        coversCurrentMembership &&
+            groupIdHex.lowercase(Locale.ROOT) in presentedIds &&
+            canKeepRecipientChat(groupIdHex, controller.locallyDeletedGroupIdsSince(membership.localDeletions))
+
+    private fun canKeepRecipientChat(
+        groupIdHex: String,
+        deletedIds: Set<String>,
+    ): Boolean {
+        val id = groupIdHex.lowercase(Locale.ROOT)
+        return !controller.containsGroup(id) &&
+            id !in deletedIds &&
+            !controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
     }
 
     /** Projects the [rows] the retained window does not hold, keeping the eligible forward targets. */

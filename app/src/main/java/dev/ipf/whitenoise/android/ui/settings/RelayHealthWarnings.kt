@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,12 +35,17 @@ internal data class RelayWarningCopy(
     val namesRelays: Boolean,
 )
 
+/** The copy for [this] warning, differentiating tiered warning kinds by severity. */
+internal fun AccountRelayWarningFfi.warningCopy(): RelayWarningCopy = kind.copy(severity)
+
 /**
- * The copy for each warning MDK raises about the account's relay lists. Tiered kinds share one copy for both
- * severities, so it names the risk without MDK's thresholds.
+ * The copy for each warning MDK raises about the account's relay lists. Tiered kinds use distinct warning and
+ * notice copy so two consecutive cards never repeat the same heading.
  */
 @Suppress("CyclomaticComplexMethod") // One branch per MDK warning kind keeps the mapping exhaustive.
-internal fun RelayWarningKindFfi.copy(): RelayWarningCopy =
+internal fun RelayWarningKindFfi.copy(
+    severity: RelayWarningSeverityFfi = RelayWarningSeverityFfi.WARNING,
+): RelayWarningCopy =
     when (this) {
         RelayWarningKindFfi.INBOX_LIST_EMPTY ->
             RelayWarningCopy(R.string.relay_health_unreachable_title, R.string.relay_health_inbox_empty_detail, false)
@@ -72,11 +78,31 @@ internal fun RelayWarningKindFfi.copy(): RelayWarningCopy =
                 true,
             )
         RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL ->
-            RelayWarningCopy(R.string.relay_health_size_limit_title, R.string.relay_health_size_limit_detail, true)
+            if (severity == RelayWarningSeverityFfi.NOTICE) {
+                RelayWarningCopy(
+                    R.string.relay_health_size_limit_notice_title,
+                    R.string.relay_health_size_limit_notice_detail,
+                    true,
+                )
+            } else {
+                RelayWarningCopy(
+                    R.string.relay_health_size_limit_title,
+                    R.string.relay_health_size_limit_detail,
+                    true,
+                )
+            }
         RelayWarningKindFfi.INBOX_RELAY_RESTRICTS_SENDERS ->
             RelayWarningCopy(R.string.relay_health_restricts_title, R.string.relay_health_restricts_detail, true)
         RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW ->
-            RelayWarningCopy(R.string.relay_health_pow_title, R.string.relay_health_pow_detail, true)
+            if (severity == RelayWarningSeverityFfi.NOTICE) {
+                RelayWarningCopy(
+                    R.string.relay_health_pow_notice_title,
+                    R.string.relay_health_pow_notice_detail,
+                    true,
+                )
+            } else {
+                RelayWarningCopy(R.string.relay_health_pow_title, R.string.relay_health_pow_detail, true)
+            }
     }
 
 /**
@@ -88,8 +114,7 @@ internal fun AccountRelayHealthFfi.inboxWarningTitleRes(): Int? =
     (
         activeWarnings.firstOrNull { it.severity == RelayWarningSeverityFfi.CRITICAL }
             ?: activeWarnings.firstOrNull { it.severity == RelayWarningSeverityFfi.WARNING }
-    )?.kind
-        ?.copy()
+    )?.warningCopy()
         ?.titleRes
 
 /**
@@ -140,7 +165,7 @@ internal fun LazyListScope.relayHealthSection(
 ) {
     val delivery = view.health.activeWarnings.filterNot { it.isAccountWide }
     item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
-    relayWarningCallouts(delivery, view, busy)
+    relayWarningCallouts(delivery, view, busy, groupKey = "relay-warnings.delivery")
     if (delivery.isNotEmpty()) relayRepairAction(view, enabled = !busy && listsLoaded)
     item(key = RELAY_HEALTH_ACTIONS_TAG) {
         SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
@@ -160,37 +185,48 @@ internal fun LazyListScope.relayRepairAction(
     enabled: Boolean,
 ) {
     when (view.repair) {
-        RelayRepairModeFfi.APPLICABLE ->
-            item(key = RELAY_REPAIR_TAG) {
-                WhiteNoiseButton(
-                    onClick = view.onFixSetup,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                            .testTag(RELAY_REPAIR_TAG)
-                            .explainOnLongPress(
-                                R.string.relay_repair_action,
-                                R.string.explanation_relays_health_repair,
-                            ),
-                    enabled = enabled,
-                ) { Text(stringResource(R.string.relay_repair_action)) }
-            }
+        RelayRepairModeFfi.APPLICABLE -> item(key = RELAY_REPAIR_TAG) { RelayRepairActionContent(view, enabled) }
         RelayRepairModeFfi.MANUAL_REVIEW ->
-            item(key = RELAY_REPAIR_MANUAL_TAG) {
-                SettingsExplainer(
-                    stringResource(R.string.relay_repair_manual),
-                    modifier = Modifier.testTag(RELAY_REPAIR_MANUAL_TAG),
-                )
-            }
+            item(key = RELAY_REPAIR_MANUAL_TAG) { RelayRepairActionContent(view, enabled) }
         RelayRepairModeFfi.NO_CHANGES, null ->
             if (view.repairHeldBack) {
-                item(key = RELAY_REPAIR_HELD_BACK_TAG) {
-                    SettingsExplainer(
-                        stringResource(R.string.relay_repair_held_back),
-                        modifier = Modifier.testTag(RELAY_REPAIR_HELD_BACK_TAG),
-                    )
-                }
+                item(key = RELAY_REPAIR_HELD_BACK_TAG) { RelayRepairActionContent(view, enabled) }
+            }
+    }
+}
+
+/** Renders the single Fix setup button or repair explanation for the active relay warnings. */
+@Composable
+private fun RelayRepairActionContent(
+    view: RelayHealthView,
+    enabled: Boolean,
+) {
+    when (view.repair) {
+        RelayRepairModeFfi.APPLICABLE ->
+            WhiteNoiseButton(
+                onClick = view.onFixSetup,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                        .testTag(RELAY_REPAIR_TAG)
+                        .explainOnLongPress(
+                            R.string.relay_repair_action,
+                            R.string.explanation_relays_health_repair,
+                        ),
+                enabled = enabled,
+            ) { Text(stringResource(R.string.relay_repair_action)) }
+        RelayRepairModeFfi.MANUAL_REVIEW ->
+            SettingsExplainer(
+                stringResource(R.string.relay_repair_manual),
+                modifier = Modifier.testTag(RELAY_REPAIR_MANUAL_TAG),
+            )
+        RelayRepairModeFfi.NO_CHANGES, null ->
+            if (view.repairHeldBack) {
+                SettingsExplainer(
+                    stringResource(R.string.relay_repair_held_back),
+                    modifier = Modifier.testTag(RELAY_REPAIR_HELD_BACK_TAG),
+                )
             }
     }
 }

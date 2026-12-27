@@ -19,6 +19,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -170,7 +171,7 @@ class ProfileLastMessageInvalidationTest {
         runTest {
             var stored: ProfileGroupLastMessageResult =
                 ProfileGroupLastMessageResult.Found(SHOWN_ID, 10uL, "First", null)
-            val projection = ReopeningProjection()
+            val projection = ReopeningProjection(failedOpens = setOf(2, 3))
             var reads = 0
             val member = "ab".repeat(32)
             val context = ProfileGroupContext(ACCOUNT, GROUP, member)
@@ -182,36 +183,30 @@ class ProfileLastMessageInvalidationTest {
                     },
                     canApply = { true },
                 )
-            val observer =
-                backgroundScope.launch {
-                    observeProfileProjection(
-                        open = projection::open,
-                        hasRuntime = { true },
-                        start = { controller.start(backgroundScope, context) },
-                        lose = controller::loseProjection,
-                        recover = controller::restoreProjection,
-                        onEvent = { controller.onProjectionEvent(it, context) },
-                        io = StandardTestDispatcher(testScheduler),
-                    )
-                }
+            val observer = watchProjection(projection, controller, context)
             runCurrent()
             assertEquals(1, reads)
             assertEquals(SHOWN_ID, (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
             projection.first.close()
             runCurrent()
             assertEquals(1, projection.disposals)
-            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+            assertEquals(ProfileGroupLastMessageUiState.Unavailable, controller.state)
             advanceTimeBy(5_000)
             runCurrent()
             assertEquals(2, projection.opens)
 
             // The chat's deletion commits to local history while the profile stream cannot reopen.
             stored = ProfileGroupLastMessageResult.Exhausted
-            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+            assertEquals(ProfileGroupLastMessageUiState.Unavailable, controller.state)
             assertEquals(1, reads)
-            advanceTimeBy(5_000)
+            controller.retry()
             runCurrent()
             assertEquals(3, projection.opens)
+            assertEquals(ProfileGroupLastMessageUiState.Unavailable, controller.state)
+            assertEquals(1, reads)
+            controller.retry()
+            runCurrent()
+            assertEquals(4, projection.opens)
             assertEquals(2, reads)
             assertEquals(ProfileGroupLastMessageUiState.Exhausted, controller.state)
 
@@ -226,7 +221,53 @@ class ProfileLastMessageInvalidationTest {
             assertEquals(2, projection.disposals)
         }
 
-    private class ReopeningProjection {
+    /** The first open can fail too. Retry starts the read after a new subscription exists. */
+    @Test
+    fun firstProjectionFailureOffersRetryWithoutReadingUnobservedHistory() =
+        runTest {
+            val projection = ReopeningProjection(failedOpens = setOf(1))
+            var reads = 0
+            val context = ProfileGroupContext(ACCOUNT, GROUP, "ab".repeat(32))
+            val controller =
+                ProfileGroupLastMessageController(
+                    find = { _, _ ->
+                        reads++
+                        ProfileGroupLastMessageResult.Found(SHOWN_ID, 10uL, "First", null)
+                    },
+                    canApply = { true },
+                )
+            watchProjection(projection, controller, context)
+            runCurrent()
+            assertEquals(ProfileGroupLastMessageUiState.Unavailable, controller.state)
+            assertEquals(0, reads)
+
+            controller.retry()
+            runCurrent()
+            assertEquals(2, projection.opens)
+            assertEquals(1, reads)
+            assertEquals(SHOWN_ID, (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+        }
+
+    private fun TestScope.watchProjection(
+        projection: ReopeningProjection,
+        controller: ProfileGroupLastMessageController,
+        context: ProfileGroupContext,
+    ) = backgroundScope.launch {
+        observeProfileProjection(
+            open = projection::open,
+            hasRuntime = { true },
+            start = { controller.start(backgroundScope, context) },
+            lose = controller::loseProjection,
+            recover = controller::restoreProjection,
+            awaitRetry = controller::awaitProjectionRetry,
+            onEvent = { controller.onProjectionEvent(it, context) },
+            io = StandardTestDispatcher(testScheduler),
+        )
+    }
+
+    private class ReopeningProjection(
+        private val failedOpens: Set<Int>,
+    ) {
         val first = Channel<MarmotEventFfi>()
         val resumed = Channel<MarmotEventFfi>()
         var opens = 0
@@ -235,12 +276,9 @@ class ProfileLastMessageInvalidationTest {
             private set
 
         fun open(): RuntimeEventStream {
-            val events =
-                when (++opens) {
-                    1 -> first
-                    2 -> error("projection subscription could not reopen")
-                    else -> resumed
-                }
+            opens++
+            check(opens !in failedOpens) { "projection subscription could not open" }
+            val events = if (opens == 1) first else resumed
             return object : RuntimeEventStream {
                 override suspend fun next() = events.receiveCatching().getOrNull()
 

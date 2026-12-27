@@ -19,11 +19,11 @@ import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Finds projected changes that can replace the preview or remove its source message (#4892). */
 internal fun profileLastMessageAffectedIds(
@@ -146,6 +146,7 @@ internal fun rememberProfileLastMessageRefresh(
             start = { start(context) },
             lose = controller::loseProjection,
             recover = controller::restoreProjection,
+            awaitRetry = controller::awaitProjectionRetry,
             onEvent = { controller.onProjectionEvent(it, context) },
         )
     }
@@ -161,6 +162,7 @@ internal suspend fun observeProfileProjection(
     start: () -> Unit,
     lose: () -> Unit,
     recover: () -> Unit,
+    awaitRetry: suspend () -> Unit,
     onEvent: (MarmotEventFfi) -> Unit,
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
@@ -185,7 +187,7 @@ internal suspend fun observeProfileProjection(
         } finally {
             if (stream != null) withContext(NonCancellable) { stream.destroyOn(io) }
         }
-        if (hasRuntime()) delay(PROFILE_PROJECTION_RETRY_MILLIS)
+        if (hasRuntime()) withTimeoutOrNull(PROFILE_PROJECTION_RETRY_MILLIS) { awaitRetry() }
     } while (hasRuntime())
 }
 

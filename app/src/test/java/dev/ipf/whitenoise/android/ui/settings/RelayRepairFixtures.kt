@@ -42,7 +42,7 @@ internal fun repairProposal(
     retaining = retaining,
 )
 
-/** The Where I post list's own change that drops [url] for [reason], which [repairEntry] merges with the inbox's. */
+/** The Profile relays list's own change that drops [url] for [reason], which [repairEntry] merges with the inbox's. */
 internal fun postingRemoval(
     url: String,
     reason: RelayRepairReasonFfi,

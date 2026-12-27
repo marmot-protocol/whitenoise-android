@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
@@ -164,7 +165,7 @@ internal fun ContactPickerScreen(
     }
 
     val activeHex = appState.activeAccount?.accountIdHex
-    val candidates = rememberRecipientCandidates(appState, activeHex)
+    val (candidates, pictures) = rememberRecipientSuggestions(appState, activeHex)
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val discovered = lookup.search.candidates
     val followedIds = lookup.search.followedAccountIds
@@ -280,7 +281,7 @@ internal fun ContactPickerScreen(
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
                     }
-                    contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
+                    pickedContactRows(appState, selection, addingMembers, pictures, if (busy) null else ::toggle)
                     if (showingSelected || matches.isEmpty()) return@ContactPickerList
                 }
                 // A pasted/scanned self identifier is dropped like the browse
@@ -353,14 +354,16 @@ internal fun ContactPickerScreen(
                                 addressQuery -> stringResource(R.string.user_search_address_result)
                                 candidate.isFollowing -> stringResource(R.string.user_search_you_follow)
                                 candidate.searchProfile != null -> stringResource(R.string.user_search_result)
-                                else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                                else -> candidate.npub.shortRecipientKey()
                             }
                         RecipientPersonRow(
                             person =
                                 listedPerson(
                                     appState,
-                                    candidate.copy(npub = appState.npubForDisplay(candidate.accountIdHex)),
+                                    candidate,
                                     subtitle,
+                                    refreshOnMiss = candidate.isLookedUp,
+                                    suggestionPictures = pictures,
                                 ),
                             modifier = profileModifier,
                             index = index,
@@ -501,12 +504,12 @@ private fun LazyListScope.contactPickerEmptyState() {
 }
 
 /** Checked rows in Selected and above contacts in All. Match the public identity in group review. */
-private fun LazyListScope.contactPickerSelectedRows(
+private fun LazyListScope.pickedContactRows(
     appState: WhiteNoiseAppState,
     members: List<RecipientSearch.Candidate>,
-    busy: Boolean,
     addingMembers: Boolean,
-    onToggle: (RecipientSearch.Candidate) -> Unit,
+    suggestionPictures: PicturePermission,
+    onToggle: ((RecipientSearch.Candidate) -> Unit)?,
 ) {
     // Display the latest pick first, preserving the share caller's send order.
     val visible = if (addingMembers) members else members.asReversed()
@@ -536,6 +539,7 @@ private fun LazyListScope.contactPickerSelectedRows(
                         appState.contactAvatarSource(hex)
                             ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
                     },
+                    suggestionPictures = suggestionPictures,
                 ),
             modifier = profileModifier,
             index = index,
@@ -546,10 +550,10 @@ private fun LazyListScope.contactPickerSelectedRows(
             followedAccount = hex,
             readyAccount = hex,
             selectionState = true,
-            enabled = !busy,
-            onClick = { onToggle(member) },
+            enabled = onToggle != null,
+            onClick = onToggle?.let { toggle -> { toggle(member) } },
             onLongClick = profileClick,
-            publicKeyCopyEnabled = !busy,
+            publicKeyCopyEnabled = onToggle != null,
         )
     }
 }

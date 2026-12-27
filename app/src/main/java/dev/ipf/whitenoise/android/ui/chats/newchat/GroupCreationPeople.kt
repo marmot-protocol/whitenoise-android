@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -15,17 +16,20 @@ internal fun groupPickerPerson(
     candidate: RecipientSearch.Candidate,
     subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
     refreshOnMiss: Boolean = true,
+    suggestionPictures: PicturePermission? = null,
 ): NewMessagePerson {
     val id = candidate.accountIdHex
-    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(id)
-    return NewMessagePerson(
-        candidate.copy(
-            displayName = selectedMemberDisplayName(candidate, appState, refreshOnMiss),
-            npub = appState.npubForDisplay(id).ifBlank { candidate.npub },
-        ),
-        subtitle,
-        selectedMemberAvatarUrl(candidate, avatar),
-    )
+    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(candidate)
+    val person =
+        if (refreshOnMiss) {
+            candidate.copy(
+                displayName = selectedMemberDisplayName(candidate, appState),
+                npub = appState.npubForDisplay(id).ifBlank { candidate.npub },
+            )
+        } else {
+            candidate
+        }
+    return NewMessagePerson(person, subtitle, selectedMemberAvatarUrl(person, avatar), suggestionPictures)
 }
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
@@ -73,25 +77,25 @@ internal fun GroupCreationPersonRow(
 @Composable
 internal fun rememberNewMessagePeople(
     appState: WhiteNoiseAppState,
-    identifierQuery: Boolean,
-    resolutionHex: String?,
+    resolvedIdentifier: Boolean,
     resolvedHex: String?,
     matches: List<RecipientSearch.Candidate>,
     addressFallback: Boolean,
     addressResultLabel: String,
+    suggestionPictures: PicturePermission,
 ): List<NewMessagePerson> {
     val profileRevision = appState.profileRevisionForCompose
     return remember(
-        identifierQuery,
-        resolutionHex,
+        resolvedIdentifier,
         resolvedHex,
         matches,
         addressFallback,
         addressResultLabel,
         profileRevision,
+        suggestionPictures,
     ) {
         val displayed =
-            if (identifierQuery && resolutionHex != null) {
+            if (resolvedIdentifier) {
                 resolvedHex
                     ?.let {
                         val npub = appState.npubForDisplay(it)
@@ -103,14 +107,15 @@ internal fun rememberNewMessagePeople(
         displayed.map { person ->
             listedPerson(
                 appState,
-                candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
+                candidate = person,
                 subtitle =
                     if (addressFallback) {
                         addressResultLabel
                     } else {
-                        appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
+                        person.npub.shortRecipientKey()
                     },
                 refreshOnMiss = false,
+                suggestionPictures = suggestionPictures,
             )
         }
     }
@@ -122,12 +127,14 @@ internal fun listedPerson(
     candidate: RecipientSearch.Candidate,
     subtitle: String?,
     refreshOnMiss: Boolean = true,
+    suggestionPictures: PicturePermission? = null,
 ): NewMessagePerson {
     val id = candidate.accountIdHex
-    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(id)
+    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(candidate)
     return NewMessagePerson(
         candidate,
         subtitle,
         avatar ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+        suggestionPictures,
     )
 }

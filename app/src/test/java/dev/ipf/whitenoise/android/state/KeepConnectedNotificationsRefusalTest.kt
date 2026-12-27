@@ -4,12 +4,9 @@ import android.Manifest
 import android.app.NotificationManager
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -30,8 +27,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.coroutines.CoroutineContext
 
 /**
  * Taking White Noise's notifications away while the app is open stops a running Keep connected, and the choice
@@ -324,26 +319,30 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
     fun secondDefaultSetupReadFinishingAfterAdmissionDoesNotCancelTheFirst() =
         runBlocking {
             val platform = RecordingNativePushFallbackPlatform(context)
+            val switchReads = HeldSwitchReadContext(context)
+            val gate = FirstResumptionGate()
             val fixture =
                 fixture(
                     platform = platform,
                     nativeEnabled = false,
                     initialLocalEnabled = false,
                     fcmAvailable = false,
+                    appContext = switchReads,
                 )
             try {
                 fixture.bootstrap()
                 switchNotifications(on = true)
-                val secondReadResumed = CompletableDeferred<Runnable>()
-                val gate = HoldSecondDispatchDispatcher(secondReadResumed)
-                val second = async(gate) { fixture.appState.enableDefaultNotificationsIfReady() }
-                val resumeSecond = withTimeout(2_000L) { secondReadResumed.await() }
+                val second =
+                    switchReads.whileReadsWait {
+                        async(gate) { fixture.appState.enableDefaultNotificationsIfReady() }
+                    }
+                withTimeout(2_000L) { gate.awaitParked() }
 
                 val first = async { fixture.appState.enableDefaultNotificationsIfReady() }
                 awaitStart(fixture, platform)
 
                 // First call is admitted and awaiting service acknowledgement; resume the second call's post-read step.
-                resumeSecond.run()
+                gate.release()
                 val secondResult =
                     fixture.runWithMainLooperPumping { withTimeoutOrNull(2_000L) { second.await() } }
                 assertEquals("second call must exit without opening a transaction", false, secondResult)
@@ -356,6 +355,7 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                     fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled,
                 )
             } finally {
+                gate.release()
                 fixture.close()
             }
         }
@@ -489,24 +489,6 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                 firstLaunch.close()
             }
         }
-
-    /** Runs the first dispatch immediately and holds the second dispatch (post-IO resumption) in [heldSecond]. */
-    private class HoldSecondDispatchDispatcher(
-        private val heldSecond: CompletableDeferred<Runnable>,
-    ) : CoroutineDispatcher() {
-        private val firstDispatched = AtomicBoolean(false)
-
-        override fun dispatch(
-            context: CoroutineContext,
-            block: Runnable,
-        ) {
-            if (firstDispatched.compareAndSet(false, true)) {
-                block.run()
-            } else if (!heldSecond.complete(block)) {
-                block.run()
-            }
-        }
-    }
 
     /** Runs automatic default setup once, confirms Local starts without turning local rendering back on. */
     private suspend fun assertDefaultSetupRunsOnceWithoutEnablingLocal(

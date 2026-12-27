@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.ui.account.StartingAccount
 import dev.ipf.whitenoise.android.ui.account.StartingAccountIndicator
@@ -39,6 +40,7 @@ internal data class NewMessagePerson(
     val candidate: RecipientSearch.Candidate,
     val subtitle: String?,
     val avatarUrl: String?,
+    val suggestionPictures: PicturePermission? = null,
 )
 
 /** Screen callbacks stay with the existing flow owner, including QR and platform sharing. */

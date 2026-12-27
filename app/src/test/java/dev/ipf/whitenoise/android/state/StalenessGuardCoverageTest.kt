@@ -149,13 +149,22 @@ class StalenessGuardCoverageTest {
                     ),
                 "AppProfilePresentations.kt:refreshProfile" to
                     listOf(
-                        "profileCacheLifetime.capture",
-                        "if (!ownsProfileRefresh(epoch, account)) return\n",
-                        "if (!ownsProfileRefresh(epoch, account)) return@marmotIo null",
-                        "if (ownsProfileRefresh(epoch, account)) {",
+                        "refreshOwner(profileCacheLifetime.capture())",
+                        "var asked = isCurrentRefresh(owner)",
+                        "if (!asked) return\n",
+                        "refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }",
+                        "if (isCurrentRefresh(owner)) {",
                     ),
-                "AppProfilePresentations.kt:ownsProfileRefresh" to
-                    listOf("profileCacheLifetime.isCurrent(epoch)", "activeAccountRef == account"),
+                "ProfileRefreshOwner.kt:isCurrentRefresh" to
+                    listOf("profileCacheLifetime.isCurrent(owner.epoch)", "owner.accountRef == activeAccountRef"),
+                "ProfileRefreshOwner.kt:refreshProfileFor" to
+                    listOf(
+                        "if (!isCurrent()) return false",
+                        "accountNip65Relays(it)",
+                        "refreshProfile(accountIdHex, relays)",
+                    ),
+                "AppProfilePresentations.kt:requestProfile" to
+                    listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
                     listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
                 "AppStateNotificationContent.kt:processNotificationUpdate" to

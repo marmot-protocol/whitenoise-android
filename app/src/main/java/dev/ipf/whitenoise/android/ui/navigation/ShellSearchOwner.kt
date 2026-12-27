@@ -9,11 +9,11 @@ import dev.ipf.whitenoise.android.ui.conversation.ConversationSurfaceState
 
 /** One callback that always reads the latest search owner, so an opening chat gives the chat list no new input. */
 @Composable
-internal fun ShellNavigator.rememberSearchOwner(
+internal fun MainShellStateHolder.rememberSearchOwner(
     shellGeneration: () -> Long?,
     globalSearch: MainShellGlobalSearchStateHolder,
     surface: ConversationSurfaceState,
 ): () -> SearchNavigationOwner? {
-    val latestOwner by rememberUpdatedState { searchOwner(shellGeneration(), globalSearch, surface) }
+    val latestOwner by rememberUpdatedState { shellNavigator.searchOwner(shellGeneration(), globalSearch, surface) }
     return remember { { latestOwner() } }
 }
