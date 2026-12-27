@@ -6,6 +6,7 @@ internal class ProfileRefreshGate(
     private val retryCooldownMillis: Long,
     private val hydratedCooldownMillis: Long = retryCooldownMillis,
     private val missingBackoffMillis: LongArray = longArrayOf(retryCooldownMillis),
+    private val isCurrent: (ProfileRefreshOwner) -> Boolean = { true },
 ) {
     private val inFlight = mutableSetOf<Pair<String, ProfileRefreshOwner?>>()
     private val retryAfterMillis = mutableMapOf<String, Long>()
@@ -32,7 +33,7 @@ internal class ProfileRefreshGate(
     }
 
     /**
-     * Releases [accountIdHex] and records its next cooldown window.
+     * Releases the reservation even after an account switch. Only a current owner may update the shared cooldown.
      *
      * Hydrated profiles reset miss backoff and use [hydratedCooldownMillis]; normal unhydrated
      * completions advance [consecutiveMisses] through [missingBackoffMillis]; failed or cancelled
@@ -57,7 +58,7 @@ internal class ProfileRefreshGate(
         // (see #230). Pruning on every finish keeps the retained set bounded
         // by the number of pubkeys with a *live* (unexpired) cooldown.
         pruneExpired(nowMillis)
-        if (!asked) return
+        if (!asked || (owner != null && !isCurrent(owner))) return
         val cooldown =
             if (hydrated) {
                 consecutiveMisses.remove(accountIdHex)

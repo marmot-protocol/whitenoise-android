@@ -180,7 +180,7 @@ internal class AppProfilePresentations(
     // Bounds lazy local reads so a bind over hundreds of groups cannot park hundreds of FFI calls at once.
     internal val profileMaterializationGate = Semaphore(PROFILE_MATERIALIZATION_FANOUT)
 
-    private val profileRefreshGate = ProfileRefreshPolicy.createGate()
+    private val profileRefreshGate = ProfileRefreshPolicy.createGate(::isCurrentRefresh)
 
     suspend fun loadUserProfile(accountIdHex: String): UserProfileMetadataFfi? {
         val hostAttempt = beginHostPerformance(HostPerformanceOperationFfi.PROFILE_READ)
