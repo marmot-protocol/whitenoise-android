@@ -193,24 +193,25 @@ class UnlinkedDeviceWipeTest {
             assertFalse(state.wipeInProgress)
         }
 
-    /** A refused wipe keeps the account but retires the previous session's invitation and Retry action. */
+    /** A wipe that deletes the account ends its invitation result and Retry action. A refused one keeps both. */
     @Test
-    fun refusedActiveWipeStillRetiresTheOldInviteResultAndRetry() =
+    fun onlyACompletedWipeRetiresTheAccountsInviteResultAndRetry() =
         runMainLooperTest {
-            val state = appState(active = OTHER)
-            val owner = state.profileGroupInvites
-            val failure = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
-            val targets = listOf(ProfileGroupInviteTarget("group", "Family"))
-            assertTrue(owner.start(OTHER, "invitee", "Alex", targets, stillOwned = { true }) { _, _ -> failure })
-            shadowOf(Looper.getMainLooper()).idle()
-            val terminal = checkNotNull(owner.state.value)
-            assertTrue(terminal.canRetry)
-            localCleanupCompleted = false
-            assertFalse(checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
-            assertEquals(OTHER, wipeTarget)
-            assertEquals(OTHER, state.activeAccountRef)
-            assertNull(owner.state.value)
-            assertFalse(owner.retry(terminal.id))
+            for (completed in listOf(false, true)) {
+                val state = appState(active = OTHER)
+                val owner = state.profileGroupInvites
+                val failure = ProfileGroupInviteResult.Failed(ErrorPresentation(AppText.Plain("fail"), "report"))
+                val targets = listOf(ProfileGroupInviteTarget("group", "Family"))
+                assertTrue(owner.start(OTHER, "invitee", "Alex", targets, stillOwned = { true }) { _, _ -> failure })
+                shadowOf(Looper.getMainLooper()).idle()
+                val terminal = checkNotNull(owner.state.value)
+                assertTrue(terminal.canRetry)
+                localCleanupCompleted = completed
+                assertEquals(completed, checkNotNull(state.signOutAndWipeActiveAccount()).native.localCleanup.completed)
+                assertEquals(OTHER, wipeTarget)
+                assertEquals(if (completed) null else terminal, owner.state.value)
+                assertEquals(!completed, owner.retry(terminal.id))
+            }
         }
 
     @Test

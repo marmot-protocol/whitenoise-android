@@ -15,8 +15,14 @@ internal class AttachedChatList(
     var controller by mutableStateOf<ChatsController?>(null)
         private set
 
+    /** The lists that say whether a chat withholds its pictures. */
+    val answering = AnsweringChatLists(::forAccount)
+
     /** Tracks optimistic or awaiting-authority Join projections until positive native confirmation settles. */
     val unconfirmedInviteJoins = UnconfirmedInviteJoinTracker()
+
+    /** Chats whose leave the user confirmed and MDK has not recorded yet. */
+    val leavingChats = LeavingChats()
 
     /** Group names, descriptions and timers the user changed that MDK has not confirmed yet. */
     val pendingGroupEdits = PendingGroupEdits()
@@ -30,6 +36,7 @@ internal class AttachedChatList(
     /** Attaches or permanently detaches the chat-list projection without transferring private row state. */
     fun attach(controller: ChatsController?) {
         this.controller = controller
+        answering.attachedListChanged()
         bindDraftSortOrderCallback()
     }
 
@@ -41,6 +48,7 @@ internal class AttachedChatList(
     ) {
         val handoff = outgoing.takeIf { controller === it }?.captureOptimisticPreviewHandoff()
         controller = replacement
+        answering.attachedListChanged()
         handoff?.let { replacement.restoreOptimisticPreviewHandoff(it, activeAccountRef) }
         bindDraftSortOrderCallback()
     }

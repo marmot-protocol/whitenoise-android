@@ -2,16 +2,17 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.Nip05Address
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
-import dev.ipf.whitenoise.android.state.BlockListMirror
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.missingRetainedRosters
+import dev.ipf.whitenoise.android.state.currentProjectedItems
 import dev.ipf.whitenoise.android.state.networkDisplayNameOrNull
+import dev.ipf.whitenoise.android.state.offWindowChanges
 import dev.ipf.whitenoise.android.state.readRetainedPickerMembersLocally
 
 /**
@@ -65,11 +66,21 @@ internal fun readMissingRetainedRecipientRosters(
 ) {
     val withoutMembers =
         remember(chatsController, chatsRevision, rosterRevision, invalidationRevision) {
-            chatsController?.missingRetainedRosters { !it.group.archived }.orEmpty()
+            chatsController?.currentProjectedItems().orEmpty().missingRecipientRosterIds()
         }
     LaunchedEffect(chatsController, withoutMembers, invalidationRevision) {
         if (withoutMembers.isNotEmpty()) chatsController?.readRetainedPickerMembersLocally(withoutMembers)
     }
+}
+
+/** Refreshes after a settled off-window change, or immediately after a local action. */
+@Composable
+internal fun rememberOffWindowRecipientRevision(chatsController: ChatsController?): Long {
+    val revision = remember(chatsController) { mutableLongStateOf(0L) }
+    LaunchedEffect(chatsController) {
+        chatsController?.offWindowChanges()?.collect { revision.longValue += 1L }
+    }
+    return revision.longValue
 }
 
 /** Keeps eligible older chats from the last successful read while its replacement is pending. */
@@ -79,7 +90,6 @@ internal fun rememberSurvivingRecipientChats(
     chatsController: ChatsController?,
     rosterRevision: Long,
     invalidationRevision: Long?,
-    blocks: BlockListMirror,
 ): List<ChatListItem> {
     val membershipRevision = chatsController?.materializedGroupsRevision
     val archiveRevision = chatsController?.archiveActions?.committedArchives?.revision
@@ -90,19 +100,28 @@ internal fun rememberSurvivingRecipientChats(
         archiveRevision,
         rosterRevision,
         invalidationRevision,
-        blocks.revision,
-        blocks.available,
     ) {
         lastRead
             ?.takeIf { chatsController != null }
-            ?.survivingItems(blocks)
+            ?.survivingRecipientChats()
             .orEmpty()
-            .filterNot { it.group.archived }
     }
 }
+
+/** Recipient suggestions need local rosters even for chats that cannot receive a forward. */
+internal fun List<ChatListItem>.missingRecipientRosterIds(): Set<String> =
+    filter { !it.group.archived && it.memberSnapshot == null }.mapTo(linkedSetOf()) { it.group.groupIdHex }
 
 /** Browsing stored chats can hydrate a local name without queuing a relay lookup for everyone found there. */
 internal fun WhiteNoiseAppState.localSuggestedName(id: String): String? {
     val nickname = contactNickname(id)
     return nickname ?: profiles.networkDisplayNameOrNull(id, refreshOnMiss = false)
 }
+
+/** Uses the locally hydrated picture and private override without creating a relay refresh request. */
+internal fun WhiteNoiseAppState.localSuggestedAvatar(id: String): String? =
+    contactDetails.contactAvatarSource(
+        id,
+        activeAccountRef,
+        refreshOnMiss = false,
+    )

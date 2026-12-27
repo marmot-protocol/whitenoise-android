@@ -2,15 +2,20 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.EventsSubscription
 import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.GroupRosterFfi
+import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MarmotInterface
+import dev.ipf.marmotkit.NoPointer
 import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.marmotkit.SendAcceptDispositionFfi
 import dev.ipf.marmotkit.SendMaintenanceDispositionFfi
 import dev.ipf.marmotkit.SendSummaryFfi
+import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.awaitCancellation
 import org.junit.Assert.assertTrue
 import java.lang.reflect.Proxy
 
@@ -70,6 +75,17 @@ internal object ConversationActionFixtures {
                 else -> call(name, args.orEmpty())
             }
         } as MarmotInterface
+
+    /** Keeps profile projection live when a test drives changes through the attached conversation. */
+    fun quietEvents(): EventsSubscription = nativeHandleStub(QuietEvents::class.java)
+
+    private class QuietEvents : EventsSubscription(NoPointer) {
+        override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+
+        override fun destroy() = Unit
+
+        override fun close() = Unit
+    }
 
     /** A one-event send summary with the given acceptance outcome. */
     fun summary(disposition: SendAcceptDispositionFfi = SendAcceptDispositionFfi.PUBLISHED) =

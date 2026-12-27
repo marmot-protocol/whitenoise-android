@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 
 /** Admits native work on its captured runtime, then keeps cleanup scoped to the original account. */
 internal suspend fun ConversationController.dispatchPreparedBatchDelete(
+    deletion: MessageDeletion,
     account: String,
     messageId: String,
     onDispatch: () -> Unit,
@@ -18,7 +19,7 @@ internal suspend fun ConversationController.dispatchPreparedBatchDelete(
         requirePreparedBatchDeleteOwner()
         if (this !== conversationMarmot) throw CancellationException("Batch delete runtime replaced")
         onDispatch()
-        deleteMessage(account, groupId, messageId)
+        deletion.commit { deleteMessage(account, groupId, messageId) }
     }
     // A generation fence elsewhere stops further dispatch, but the successful delete still owes cleanup.
     if (!ownsBatchDeleteAccount()) throw CancellationException("Batch delete account retired")

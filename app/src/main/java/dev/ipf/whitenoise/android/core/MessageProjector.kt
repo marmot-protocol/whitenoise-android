@@ -520,14 +520,7 @@ object MessageProjector {
         return when {
             body == null -> ForwardEligibility.Blocked(ForwardBlockedReason.Unsupported)
             exceedsOutgoingMessageLimit(body.trim()) -> ForwardEligibility.Blocked(ForwardBlockedReason.TooLong)
-            else ->
-                ForwardEligibility.Eligible(
-                    ForwardMessagePayload.Text(
-                        sourceGroupIdHex = message.groupIdHex,
-                        sourceMessageIdHex = message.messageIdHex,
-                        text = body,
-                    ),
-                )
+            else -> ForwardEligibility.Eligible(forwardTextPayload(message, body))
         }
     }
 

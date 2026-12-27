@@ -157,15 +157,16 @@ class GroupDetailsFirstFrameTest {
         }
     }
 
-    /** After this visit's read fails, a tap reads again, and only a successful answer lets the admin turn it on. */
-    @Test fun aFailedFreshReadCanBeRetriedFromTheAction() {
+    /** A cached blocker stays visible after this visit fails, and only a fresh answer can enable the action. */
+    @Test fun aFailedFreshReadCanBeRetriedWithACachedBlocker() {
+        val blocked = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.MEMBERS_NEED_UPDATE, null, emptyList())
         val eligible = AccountDevicesReadinessFfi(AccountDevicesActivationFfi.ELIGIBLE, null, emptyList())
         val retried = CompletableDeferred<AccountDevicesReadinessFfi>()
         var reads = 0
         val controller =
             overviewController(admin = true) {
                 when (++reads) {
-                    1 -> eligible
+                    1 -> blocked
                     2 -> error("readiness read failed")
                     else -> retried.await()
                 }
@@ -176,22 +177,33 @@ class GroupDetailsFirstFrameTest {
         compose.setUiOtherContent {
             GroupDetailsScreen(controller.appState, controller, onBack = {}, onLeft = {})
         }
-        compose.waitUntil { reads == 2 }
-        compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
-        val confirmTitle = context.getString(R.string.group_account_devices_confirm_title)
+        try {
+            compose.waitUntil { controller.accountDevices.freshReadFailed }
+            compose.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+            val confirmTitle = context.getString(R.string.group_account_devices_confirm_title)
 
-        compose
-            .onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG)
-            .performScrollTo()
-            .assertIsEnabled()
-            .performClick()
-        compose.waitUntil { reads == 3 }
-        compose.onNodeWithText(confirmTitle).assertDoesNotExist()
-        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsNotEnabled()
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_STATUS_TAG).performScrollTo().assertExists()
+            compose
+                .onNodeWithTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG)
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            compose.waitUntil { reads == 3 }
+            compose.onNodeWithText(confirmTitle).assertDoesNotExist()
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertDoesNotExist()
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG).assertDoesNotExist()
+            compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_STATUS_TAG).assertExists()
 
-        compose.runOnIdle { retried.complete(eligible) }
-        compose.onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG).assertIsEnabled().performClick()
-        compose.onNodeWithText(confirmTitle).assertExists()
+            compose.runOnIdle { retried.complete(eligible) }
+            compose
+                .onNodeWithTag(GROUP_ACCOUNT_DEVICES_ENABLE_TAG)
+                .performScrollTo()
+                .assertIsEnabled()
+                .performClick()
+            compose.onNodeWithText(confirmTitle).assertExists()
+        } finally {
+            compose.runOnIdle { controller.onCleared() }
+        }
     }
 
     /** The first visible read can fail before the eligible action exists. */

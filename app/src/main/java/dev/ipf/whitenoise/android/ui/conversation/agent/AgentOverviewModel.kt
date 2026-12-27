@@ -58,13 +58,14 @@ internal data class AgentOverview(
 ) {
     val agentPubkeyHex: String get() = session.agentPubkeyHex
 
-    /** True when the session's settings and own actions can be used. New session does not need it. */
+    /** True when the session's own actions can be used. Settings (`set`) and New session do not need it. */
     val sessionCanSend: Boolean get() = session.sessionCanSend
 }
 
 /**
- * True when a session item's settings and own actions can be used: it is open and names its session. New session acts
- * on the agent's current session item whatever its state, so a closed or unnamed one still offers it.
+ * True when a session item can take session-scoped own actions: it is open and names its session. Settings (`set`) and
+ * New session act on the agent's current session item whatever its state (D-175, D-190), so a joined
+ * (`session == null`) or ended current session still offers them.
  */
 internal val AgentItem.sessionCanSend: Boolean get() = state.isOpen && !session.isNullOrBlank()
 

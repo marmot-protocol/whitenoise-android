@@ -28,6 +28,15 @@ class WelcomeScreenScreenshotTest : ShotsComposeTest() {
 
     @Test fun retainedProfilesLight() = render("welcome_retained_profiles_light", retained = true)
 
+    /** Retained-account Welcome on AMOLED keeps Continue as the sole bright-outlined primary CTA. */
+    @Test fun retainedProfilesAmoled() =
+        render(
+            "welcome_retained_profiles_amoled",
+            dark = true,
+            amoled = true,
+            retained = true,
+        )
+
     @Test fun retainedBusyLight() = render("welcome_retained_busy_light", retained = true, busy = true)
 
     /** Offline setup retry remains in the scrolling action column. */

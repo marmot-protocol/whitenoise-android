@@ -42,7 +42,6 @@ internal fun ConversationDictationController.canBeginCapture(
 ): Boolean {
     val reason =
         when {
-            ConversationDictationKey.from(accountRef, groupIdHex) in parkedRecoveries -> "retained_audio"
             foregroundLease.releaseDeferred ||
                 (state is ConversationDictationState.Failed && foregroundMicrophoneRequired) -> "capture_closing"
             state is ConversationDictationState.Failed && callerAudioHasPendingOr(true) -> "retained_audio"
@@ -84,12 +83,16 @@ internal fun ConversationDictationController.hasSameTarget(
             target.mode == mode
     } == true
 
-/** A completed transcript treats a failed local check as indeterminate, never as permission to erase text. */
+/**
+ * A completed transcript treats a failed local check as indeterminate, never as permission to erase text. A chat that
+ * was removed stays removed, because its account alone says nothing about it.
+ */
 internal fun ConversationDictationController.completedTargetValidation(
     target: ConversationDictationTarget,
     includeReply: Boolean = true,
-): ConversationDictationTargetValidation =
-    try {
+): ConversationDictationTargetValidation {
+    if (draftTargetRemoved) return ConversationDictationTargetValidation.DefinitelyRemoved
+    return try {
         val allowDetachedReply = requestedDeliveryMode == ConversationDictationDeliveryMode.SendOnFinish
         val available =
             if (includeReply) {
@@ -105,6 +108,7 @@ internal fun ConversationDictationController.completedTargetValidation(
     } catch (_: RuntimeException) {
         ConversationDictationTargetValidation.Indeterminate
     }
+}
 
 /**
  * Returns a [ConversationDictationState.DisclosureRequired] gate when the resolved provider is not

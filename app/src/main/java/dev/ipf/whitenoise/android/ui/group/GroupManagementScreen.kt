@@ -157,8 +157,8 @@ private fun GroupPolicySectionGroup(
 }
 
 /**
- * The linked-devices rows for a member. Only an answer read during this visit opens the confirmation. When that read
- * failed, tapping the row reads again instead, and the action turns on nothing until the new answer arrives.
+ * The linked-devices rows for a member. Cached status stays visible, but only an answer read during this visit
+ * opens the confirmation. If the read fails, Retry requests a new answer.
  */
 private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
     controller: ConversationController,
@@ -170,7 +170,10 @@ private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
     val devices = controller.accountDevices
     val confirmed = devices.confirmedForVisit
     val readFailed = devices.freshReadFailed
-    if (readiness == null && readFailed) {
+    groupAccountDevicesRows(readiness, controller.waitingNames(), !mutationsBlocked && confirmed) {
+        if (devices.confirmedForVisit) onEnableRequested()
+    }
+    if (readFailed) {
         actionRow(
             "retry_account_devices_readiness",
             R.string.retry,
@@ -180,11 +183,6 @@ private fun SettingsGroupScope.groupPolicyAccountDevicesRows(
             modifier = Modifier.testTag(GROUP_ACCOUNT_DEVICES_RETRY_TAG),
             enabled = !mutationsBlocked,
         )
-        return
-    }
-    val enabled = !mutationsBlocked && (confirmed || readFailed)
-    groupAccountDevicesRows(readiness, controller.waitingNames(), enabled) {
-        if (confirmed) onEnableRequested() else devices.revision?.let(devices::request)
     }
 }
 

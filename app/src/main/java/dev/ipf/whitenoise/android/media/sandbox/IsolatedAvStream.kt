@@ -4,7 +4,6 @@ package dev.ipf.whitenoise.android.media.sandbox
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Binder
 import android.os.Handler
 import android.os.HandlerThread
@@ -28,28 +27,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicIntegerArray
 
-internal sealed interface AvStreamFrame {
-    data class Video(
-        val bitmap: Bitmap,
-        val timestampUs: Long,
-    ) : AvStreamFrame
-
-    data class Audio(
-        val bytes: ByteArray,
-        val sampleRate: Int,
-        val channels: Int,
-        val timestampUs: Long,
-    ) : AvStreamFrame
-
-    data object End : AvStreamFrame
-
-    data object VideoEnd : AvStreamFrame
-
-    data object AudioEnd : AvStreamFrame
-
-    data object AudioDeferred : AvStreamFrame
-}
-
 /**
  * One app-process playback capability. Parsing and decoded buffers remain in the isolated worker;
  * each read returns an owned bounded copy. EOF retains the session so callers can seek or repeat.
@@ -64,7 +41,12 @@ internal class IsolatedAvStream private constructor(
     private val lane: AvStreamLane,
 ) : AutoCloseable {
     private val token = UUID.randomUUID().toString().replace("-", "")
-    private val instance = ids.incrementAndGet()
+    private val startTimeout =
+        WorkerStartTimeout(
+            context,
+            if (lane == AvStreamLane.Playback) "av_playback" else "av_analysis",
+            ids.incrementAndGet(),
+        )
     private val lifetime = AvStreamLifetime()
     private val processWitness = KernelProcessWitness()
     private val parentResources = MediaParentResources()
@@ -350,7 +332,7 @@ internal class IsolatedAvStream private constructor(
                 context.bindIsolatedService(
                     Intent(context, MediaAvPlaybackService::class.java),
                     lane.bindFlags(wantVideo),
-                    workerInstanceName(if (lane == AvStreamLane.Playback) "av_playback" else "av_analysis", instance),
+                    startTimeout.instance,
                     { command -> callbackHandler.post(command) },
                     connection,
                 )
@@ -637,6 +619,14 @@ internal class IsolatedAvStream private constructor(
     }
 
     /**
+     * Permits the unbind of a worker that Android stopped while it was still starting, but only once Android shows the
+     * app its record of that. Without the record the lane stays blocked until the app restarts.
+     */
+    private fun endStoppedStart() {
+        if (lifetime.closed && startTimeout.recorded(processWitness)) lifetime.bindingUnavailable()
+    }
+
+    /**
      * Releases admission only after process absence, connection cleanup, settled work and parent
      * resource closure.
      */
@@ -651,6 +641,7 @@ internal class IsolatedAvStream private constructor(
             }
             return
         }
+        endStoppedStart()
         if (lifetime.beginUnbind()) {
             val success =
                 try {

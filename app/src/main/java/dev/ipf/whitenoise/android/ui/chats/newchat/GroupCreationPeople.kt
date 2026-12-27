@@ -14,14 +14,19 @@ internal fun groupPickerPerson(
     appState: WhiteNoiseAppState,
     candidate: RecipientSearch.Candidate,
     subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
-) = NewMessagePerson(
-    candidate.copy(
-        displayName = selectedMemberDisplayName(candidate, appState),
-        npub = appState.npubForDisplay(candidate.accountIdHex).ifBlank { candidate.npub },
-    ),
-    subtitle,
-    selectedMemberAvatarUrl(candidate, appState.contactAvatarSource(candidate.accountIdHex)),
-)
+    refreshOnMiss: Boolean = true,
+): NewMessagePerson {
+    val id = candidate.accountIdHex
+    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(id)
+    return NewMessagePerson(
+        candidate.copy(
+            displayName = selectedMemberDisplayName(candidate, appState, refreshOnMiss),
+            npub = appState.npubForDisplay(id).ifBlank { candidate.npub },
+        ),
+        subtitle,
+        selectedMemberAvatarUrl(candidate, avatar),
+    )
+}
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
 internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =
@@ -89,13 +94,15 @@ internal fun rememberNewMessagePeople(
             if (identifierQuery && resolutionHex != null) {
                 resolvedHex
                     ?.let {
-                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
+                        val npub = appState.npubForDisplay(it)
+                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), npub, isLookedUp = true))
                     }.orEmpty()
             } else {
                 matches
             }
         displayed.map { person ->
-            NewMessagePerson(
+            listedPerson(
+                appState,
                 candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
                 subtitle =
                     if (addressFallback) {
@@ -103,10 +110,24 @@ internal fun rememberNewMessagePeople(
                     } else {
                         appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
                     },
-                avatarUrl =
-                    appState.contactAvatarSource(person.accountIdHex)
-                        ?: ProfileSanitizer.protocolImageUrl(person.searchProfile?.picture),
+                refreshOnMiss = false,
             )
         }
     }
+}
+
+/** One listed person with the user's own photo of them, or the picture of their profile or search result. */
+internal fun listedPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    subtitle: String?,
+    refreshOnMiss: Boolean = true,
+): NewMessagePerson {
+    val id = candidate.accountIdHex
+    val avatar = if (refreshOnMiss) appState.contactAvatarSource(id) else appState.localSuggestedAvatar(id)
+    return NewMessagePerson(
+        candidate,
+        subtitle,
+        avatar ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+    )
 }

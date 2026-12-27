@@ -123,19 +123,21 @@ internal class AccountWideForwardTargets(
         if (hasCurrentMembership) eligibleBeyondWindow(presented, blocks) else emptyList()
 
     /**
-     * The chats of this read that are safe to keep offering while its replacement is pending: none after a removal
+     * Recipient chats safe to keep offering while this read's replacement is pending: none after a removal
      * of unknown cause, and never one deleted from this device or archived here since the read.
      */
-    fun survivingItems(blocks: BlockListMirror = controller.appState.runtimeMirrors.blocks): List<ChatListItem> {
+    fun survivingRecipientChats(): List<ChatListItem> {
         if (!coversCurrentMembership) return emptyList()
         val deletedIds = controller.locallyDeletedGroupIdsSince(membership.localDeletions)
-        return eligibleBeyondWindow(
-            presented.filterNot {
+        val accountId = controller.boundAccountIdHex()
+        return presented
+            .filterNot {
                 val id = it.row.groupIdHex.lowercase(Locale.ROOT)
-                id in deletedIds || controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
-            },
-            blocks,
-        )
+                controller.containsGroup(id) ||
+                    id in deletedIds ||
+                    controller.archiveActions.committedArchives.archivedSince(id, archiveRevision)
+            }.map { controller.projectPresentedRow(it, accountId) }
+            .filterNot { it.group.archived }
     }
 
     /** Projects the [rows] the retained window does not hold, keeping the eligible forward targets. */

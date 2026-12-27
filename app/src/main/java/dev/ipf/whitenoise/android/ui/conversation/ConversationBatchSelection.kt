@@ -32,8 +32,6 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
 import dev.ipf.whitenoise.android.ui.conversation.media.DocumentSaveFallback
 import dev.ipf.whitenoise.android.ui.conversation.messages.BatchMessageDeleteConfirmation
 import dev.ipf.whitenoise.android.ui.conversation.messages.ForwardMessageSheet
-import dev.ipf.whitenoise.android.ui.conversation.messages.payloadsNeedNativeSubmitVerification
-import java.util.UUID
 
 internal data class ConversationBatchSelectionUiState(
     val selections: List<BatchMessageSelection>,
@@ -384,7 +382,7 @@ internal fun BatchForwardSheetHost(
     liveForwardPayloads: (() -> List<ForwardMessagePayload>)? = null,
     onDismiss: () -> Unit,
 ) {
-    val payloads = actionStates.forwardSnapshot.value
+    val payloads = rememberBatchForwardPayloads(actionStates, controller)
     val selectionValid = actionStates.isSelectionValid(payloads, liveForwardPayloads)
     val mediaStates =
         payloads
@@ -403,7 +401,7 @@ internal fun BatchForwardSheetHost(
     }
     if (payloads == null || !liveValid) return
     val mediaCacheRevision by appState.mediaCacheRevision.collectAsState()
-    val requestId = remember(payloads) { UUID.randomUUID().toString() }
+    val requestId = rememberBatchForwardRequestId(controller, actionStates)
     LaunchedEffect(requestId) { actionStates.forwardRequestId.value = requestId }
     val awaitingNative =
         actionStates.hasUnsettledNativeSlot(
@@ -413,13 +411,7 @@ internal fun BatchForwardSheetHost(
             runtimeGeneration = appState.runtimeGeneration,
             revision = mediaCacheRevision,
         )
-    val hasMedia = payloads.any { it is ForwardMessagePayload.Media }
-    val verifySubmit: (suspend () -> Boolean)? =
-        if (hasMedia || payloadsNeedNativeSubmitVerification(payloads, controller)) {
-            { verifyBatchForwardForSubmit(payloads, controller, appState, selectedMessages, actionStates) }
-        } else {
-            null
-        }
+    val verifySubmit = rememberBatchForwardVerifySubmit(payloads, controller, appState, selectedMessages, actionStates)
     ForwardMessageSheet(
         origin = actionStates.forwardOrigin.value,
         appState = appState,

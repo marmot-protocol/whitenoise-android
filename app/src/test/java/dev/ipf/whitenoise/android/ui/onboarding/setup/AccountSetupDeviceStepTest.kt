@@ -1,17 +1,21 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,9 +67,101 @@ class AccountSetupDeviceStepTest {
         composeRule.onAllNodesWithText(UNCHECKED_NOTE).assertCountEquals(1)
     }
 
-    /** On the routine step, found keys are stated once and explained as a device that can be linked after sign-in. */
-    @Test fun foundKeysAreStatedOnceOnTheRoutineStep() {
-        show(AccountSetupState(snapshot = foundSignInsSnapshot()))
+    /** Routine completed single-device step shows progress while auto-acknowledgement is in flight. */
+    @Test fun completedRoutineDeviceStepShowsProgressInsteadOfBlocking() {
+        show(AccountSetupState(snapshot = foundSignInsSnapshot(), busy = true))
+        composeRule.onNodeWithText("Connecting your account…").assertIsDisplayed()
+        composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(0)
+    }
+
+    /**
+     * Idle completed Stage 5 stays on Progress before auto-ack launches so the manual continue button cannot flash
+     * or bypass durable offer persistence, while error, unknown, or incomplete states fall back to Decision.
+     */
+    @Test fun idleCompleteDeviceStepShowsProgressAndFallsBackToDecisionOnFailureOrUnknown() {
+        val complete = foundSignInsSnapshot(discoveryComplete = true)
+        val unknown =
+            setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(OnboardingDeviceDiscoveryFfi.UNKNOWN, discoveryComplete = true)
+            }
+        val incomplete = foundSignInsSnapshot(discoveryComplete = false)
+        val state = mutableStateOf(AccountSetupState(snapshot = complete, busy = false))
+        composeRule.setUiOtherContent {
+            AccountSetupContent(state.value, {}, { _, _, _ -> }, {}, {}, {}, {}, {}, {}, { "" })
+        }
+
+        assertEquals(SetupSurface.Progress, state.value.setupSurface())
+        composeRule.onNodeWithText("Connecting your account…").assertIsDisplayed()
+        composeRule.onAllNodesWithText(CONTINUE_ANYWAY_BUTTON).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Chats on this device").assertCountEquals(0)
+
+        state.value = AccountSetupState(snapshot = complete, busy = false, error = true)
+        composeRule.waitForIdle()
+        assertEquals(SetupSurface.Decision, state.value.setupSurface())
+        composeRule.onNodeWithText("Chats on this device").assertIsDisplayed()
+        composeRule.onNodeWithTag("setup-resume-checks").assertIsDisplayed()
+
+        state.value = AccountSetupState(snapshot = unknown, busy = false)
+        composeRule.waitForIdle()
+        assertEquals(SetupSurface.Decision, state.value.setupSurface())
+        composeRule.onNodeWithText(CONTINUE_ANYWAY_BUTTON).assertIsDisplayed()
+
+        state.value = AccountSetupState(snapshot = incomplete, busy = false)
+        composeRule.waitForIdle()
+        assertEquals(SetupSurface.Decision, state.value.setupSurface())
+        composeRule.onNodeWithText(CONTINUE_ANYWAY_BUTTON).assertIsDisplayed()
+    }
+
+    /** Stage progress stays at 5 during CHECKING & auto-ack, and at 6 for manual/unknown Stage 5 even while busy. */
+    @Test fun stageProgressStaysConsistentAcrossUnknownManualConfirmAndAutoAck() {
+        val checking =
+            setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, emptyList()).also {
+                it.steps.first { step -> step.step == OnboardingStepFfi.SINGLE_DEVICE }.status =
+                    OnboardingStatusFfi.CHECKING
+            }
+        assertEquals(5, resolveStageProgress(AccountSetupState(snapshot = checking, busy = false)).total)
+
+        val unknown =
+            setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(OnboardingDeviceDiscoveryFfi.UNKNOWN, discoveryComplete = true)
+            }
+        val idleUnknown = resolveStageProgress(AccountSetupState(snapshot = unknown, busy = false))
+        val busyUnknown = resolveStageProgress(AccountSetupState(snapshot = unknown, busy = true))
+        val readyAfterUnknown =
+            setupSnapshot(ready = true).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(OnboardingDeviceDiscoveryFfi.UNKNOWN, discoveryComplete = true)
+            }
+        val readyUnknown = resolveStageProgress(AccountSetupState(snapshot = readyAfterUnknown, busy = false))
+        assertEquals(6, idleUnknown.total)
+        assertEquals(6, busyUnknown.total)
+        assertEquals(6, readyUnknown.total)
+        assertEquals(6, readyUnknown.completed)
+
+        val autoAck = foundSignInsSnapshot(discoveryComplete = true)
+        val idleAuto = resolveStageProgress(AccountSetupState(snapshot = autoAck, busy = false))
+        val busyAuto = resolveStageProgress(AccountSetupState(snapshot = autoAck, busy = true))
+        val readyAfterAuto =
+            setupSnapshot(ready = true).also {
+                it.singleDeviceNotice =
+                    setupDeviceNotice(
+                        OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                        discoveryComplete = true,
+                    )
+            }
+        val readyAuto = resolveStageProgress(AccountSetupState(snapshot = readyAfterAuto, busy = false))
+        assertEquals(5, idleAuto.total)
+        assertEquals(5, busyAuto.total)
+        assertEquals(5, readyAuto.total)
+        assertEquals(5, readyAuto.completed)
+    }
+
+    /** When discovery is incomplete, found keys are stated once and explained without auto-acknowledging. */
+    @Test fun foundKeysAreStatedOnceWhenDiscoveryIsIncomplete() {
+        val snapshot = foundSignInsSnapshot(discoveryComplete = false)
+        show(AccountSetupState(snapshot = snapshot))
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(1)
         composeRule.onNodeWithText(LINK_NEXT_HELP).performScrollTo().assertIsDisplayed()
     }
@@ -76,13 +172,14 @@ class AccountSetupDeviceStepTest {
         composeRule.onAllNodesWithText(FOUND_NOTE).assertCountEquals(1)
     }
 
-    /** A dated record gives the same sign-in finding as an undated record. */
+    /** A dated record gives the same sign-in finding as an undated record when discovery is incomplete. */
     @Test fun datedRecordsDoNotDateTheSignIn() {
         val snapshot = setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY))
         snapshot.singleDeviceNotice =
             setupDeviceNotice(
                 OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
                 publishedAt = listOf(NOON_UTC_2025_11_02, NOON_UTC_2026_03_15),
+                discoveryComplete = false,
             )
         show(AccountSetupState(snapshot = snapshot))
         composeRule.onAllNodesWithText("2026", substring = true).assertCountEquals(0)
@@ -112,14 +209,19 @@ class AccountSetupDeviceStepTest {
     }
 
     /** A device step whose discovery and native finding both report other sign-ins. */
-    private fun foundSignInsSnapshot() =
+    private fun foundSignInsSnapshot(discoveryComplete: Boolean = true) =
         setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also { snapshot ->
-            snapshot.singleDeviceNotice = setupDeviceNotice(OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE)
+            snapshot.singleDeviceNotice =
+                setupDeviceNotice(
+                    OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                    discoveryComplete = discoveryComplete,
+                )
             snapshot.steps.first { it.step == OnboardingStepFfi.SINGLE_DEVICE }.findings =
                 listOf(setupFinding(OnboardingIssueFfi.OTHER_INSTALLATION_POSSIBLE, null))
         }
 
     private companion object {
+        const val CONTINUE_ANYWAY_BUTTON = "I understand — continue"
         const val NONE_FOUND_NOTE =
             "We didn’t find signs you’ve signed in on another device or in another app."
         const val UNCHECKED_NOTE =

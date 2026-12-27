@@ -128,9 +128,10 @@ internal fun isPlainNameQuery(
 /**
  * People to suggest from every active chat of the account. The loaded chat-list rows answer the first frame. Chats
  * further down the list are read from local storage when the screen opens, a chat comes or goes, or an action changes
- * a chat outside the loaded rows. Missing member lists are read locally too. While a replacement read is pending,
- * the previous one keeps chats that cannot have been removed since. The loaded rows stay alone before the first
- * read settles, when a read fails, and after an account or runtime change.
+ * a chat outside the loaded rows. Changes from other devices trigger one read per settled burst. Missing member
+ * lists are read locally too. While a replacement read is pending, the previous one keeps chats that cannot have
+ * been removed since. The loaded rows stay alone before the first read settles, when a read fails, and after an
+ * account or runtime change.
  */
 @Composable
 internal fun rememberRecipientCandidates(
@@ -142,35 +143,24 @@ internal fun rememberRecipientCandidates(
     val chatsController =
         appState.groupPresentationChatsController?.takeIf { accountRef != null && it.accountRef == accountRef }
     val ownsChats = chatsController != null
-    val offWindowEvents = appState.runtimeMirrors.offWindowEvents
     val holder =
         rememberProfileAccountWideGroups(
             appState,
             enabled = ownsChats,
-            refreshRevision = offWindowEvents.actions + offWindowEvents.revision,
+            refreshRevision = rememberOffWindowRecipientRevision(chatsController),
         )
-    val accountWide = holder.current()
+    val lastRead = holder.value.snapshot
     val chatsRevision = chatsController?.forwardTargetsRevision
     val rosterRevision = appState.profileGroupPickerRevision
     val invalidationRevision = chatsController?.memberFetches?.invalidationRevision
-    val blocks = appState.runtimeMirrors.blocks
+    val olderChats =
+        rememberSurvivingRecipientChats(lastRead, chatsController, rosterRevision, invalidationRevision)
     // Keyed on the missing set and invalidation counter so a failed reread retries on the next invalidation.
-    val withoutMembers =
-        remember(accountWide.snapshot, rosterRevision, invalidationRevision) {
-            accountWide.snapshot?.missingMemberGroupIds { !it.group.archived }.orEmpty()
-        }
-    LaunchedEffect(holder, accountWide.snapshot, ownsChats, withoutMembers, invalidationRevision) {
+    val withoutMembers = remember(olderChats) { olderChats.missingRecipientRosterIds() }
+    LaunchedEffect(holder, lastRead, ownsChats, withoutMembers, invalidationRevision) {
         if (ownsChats && withoutMembers.isNotEmpty()) holder.readMembersLocally(withoutMembers)
     }
     readMissingRetainedRecipientRosters(chatsController, chatsRevision, rosterRevision, invalidationRevision)
-    val olderChats =
-        rememberSurvivingRecipientChats(
-            holder.value.snapshot,
-            chatsController,
-            rosterRevision,
-            invalidationRevision,
-            blocks,
-        )
     val activeChats =
         remember(
             olderChats,

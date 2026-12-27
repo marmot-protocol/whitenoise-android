@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.test.assertCountEquals
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
@@ -81,6 +84,9 @@ class HeldGifRetryTest {
     private var playingShown by mutableStateOf(true)
     private var restoreGiphyFetch = {}
 
+    /** Runs on the decoding thread before a picture is ready. */
+    @Volatile private var onDecode = {}
+
     /** Holds automatic images in an open chat, with a decoder and a GIPHY download that need no network. */
     @Before
     fun setUp() {
@@ -90,18 +96,8 @@ class HeldGifRetryTest {
         fixture.holdAutomaticImages()
         showInlineTestConversation(fixture.state, MediaDownloadIntegrationFixture.GROUP)
         openInlineTestChat(fixture.state)
-        restoreGiphyFetch = replaceGiphyFetch()
-        IsolatedMediaDecoder.installTestTransport(
-            object : MediaDecodeTransport by animations {
-                /** Red pixels. */
-                override fun decode(
-                    bytes: ByteArray,
-                    edge: Int,
-                    oriented: Boolean,
-                    operation: Int,
-                ): Bitmap = animations.pixels(Color.RED)
-            },
-        )
+        restoreGiphyFetch = replaceGiphyFetch(giphyFetches)
+        IsolatedMediaDecoder.installTestTransport(RedPictures(animations) { onDecode() })
     }
 
     /** Drops every shared picture, the test decoder and the test download. */
@@ -173,6 +169,23 @@ class HeldGifRetryTest {
         fixture.automaticPolicyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.SIZE_LIMIT
         rememberAttachment(moves = true)
         mount { Attachment() }
+        awaitRetry()
+        composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
+    }
+
+    /** A changed network permission makes the row ask again. MDK refuses the large file again, and Retry appears. */
+    @Test
+    fun aSizeRefusalStillOffersRetryAfterAPermissionRefresh() {
+        fixture.enableAutomaticImages()
+        fixture.automaticPolicyBlocks.set(1)
+        fixture.automaticPolicyBlockReason = dev.ipf.marmotkit.PolicyBlockReasonFfi.SIZE_LIMIT
+        fixture.onAutomaticPolicyBlock = {
+            fixture.onAutomaticPolicyBlock = {}
+            fixture.state.refreshNativeAttachmentPermissions()
+        }
+        rememberAttachment(moves = true)
+        mount { Attachment() }
+        awaitCondition { fixture.automaticDemands.get() >= 2 }
         awaitRetry()
         composeRule.runOnIdle { assertEquals(0, fixture.calls.size) }
     }
@@ -258,21 +271,9 @@ class HeldGifRetryTest {
     /** Enlarging a twice-evicted attachment tile must not reuse the earlier Retry consent without a fresh tap. */
     @Test
     fun resizingATwiceEvictedAttachmentGifDoesNotBypassRetryConsent() {
-        var tileSize by mutableStateOf(160.dp)
+        var tileSize by mutableStateOf(SMALL_TILE)
         rememberAttachment(moves = true)
-        mount {
-            MediaImageGridTile(
-                messageIdHex = MESSAGE,
-                attachmentIndex = 0,
-                reference = GIF,
-                controller = controller,
-                appState = fixture.state,
-                mine = false,
-                onTap = {},
-                overflowCount = 0,
-                modifier = Modifier.size(tileSize),
-            )
-        }
+        mount { AlbumTile(tileSize) }
         awaitRetry()
         retryButtons().onFirst().performClick()
         awaitCondition { fixture.calls.size == 1 }
@@ -289,36 +290,90 @@ class HeldGifRetryTest {
 
         // Enlarge the tile to raise requestedMaxEdgePx; must NOT auto-fetch without a new Retry tap.
         composeRule.runOnIdle { tileSize = 320.dp }
-        idleFrames()
+        letRequestsArrive()
         composeRule.runOnIdle { assertEquals("Resize must not reuse earlier Retry", 1, fixture.calls.size) }
         retryButtons().assertCountEquals(1)
     }
+
+    /** An album tile whose file arrives before its picture is ready, as on any device that needs time to decode. */
+    @Test
+    fun anAlbumTapAllowsOneDownloadWhenTheFileArrivesBeforeThePicture() {
+        verifyOneTapAllowsOneDownload { size -> AlbumTile(size) }
+    }
+
+    /** A single attachment whose file arrives before its picture is ready. The bubble grows with the display scale. */
+    @Test
+    fun anAttachmentTapAllowsOneDownloadWhenTheFileArrivesBeforeThePicture() {
+        verifyOneTapAllowsOneDownload { size ->
+            CompositionLocalProvider(LocalDensity provides Density(size / SMALL_TILE)) { Attachment() }
+        }
+    }
+
+    /** A tap on another attachment asks every loading tile again, and that is no second tap on this one. */
+    @Test
+    fun aTapOnAnotherAttachmentIsNoSecondTapOnThisOne() {
+        val tapAnother = {
+            composeRule.runOnIdle { assertTrue(fixture.state.attachmentOpens.requestDownload(request(1))) }
+            idleFrames()
+        }
+        verifyOneTapAllowsOneDownload(whileDownloading = tapAnother) { size -> AlbumTile(size) }
+    }
+
+    /**
+     * Taps Retry once and holds the picture back until the finished transfer has reported its file to the tile. Then
+     * the GIF plays, its file is lost and [surface] grows, which must wait for a new tap.
+     */
+    private fun verifyOneTapAllowsOneDownload(
+        whileDownloading: () -> Unit = {},
+        surface: @Composable (Dp) -> Unit,
+    ) {
+        val pictureAllowed = CountDownLatch(1)
+        onDecode = { check(pictureAllowed.await(WAIT_MS, TimeUnit.MILLISECONDS)) }
+        var size by mutableStateOf(SMALL_TILE)
+        rememberAttachment(moves = true)
+        mount { surface(size) }
+        awaitRetry()
+        val savedRequests = fixture.state.attachmentOpens.revision
+        retryButtons().onFirst().performClick()
+        // The tile's load must have used the tap up, and its own look for the file must have ended in a second request.
+        awaitCondition { fixture.calls.size == 1 && fixture.state.attachmentOpens.revision > savedRequests }
+        awaitCondition { fixture.explicitDemands.get() >= 2 }
+        idleFrames()
+        whileDownloading()
+        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+        // Without a picture, only the finished transfer can tell the tile that its file is here.
+        awaitCondition { !controller.hasAttachmentDownloadIntent(MESSAGE, 0) }
+        pictureAllowed.countDown()
+        awaitPlaying(started = 1)
+
+        loseAttachmentFile()
+        awaitRetry()
+        composeRule.runOnIdle { size = SMALL_TILE * 2 }
+        letRequestsArrive()
+        composeRule.runOnIdle { assertEquals("Only a new tap may download the file again", 1, fixture.calls.size) }
+        retryButtons().assertCountEquals(1)
+    }
+
+    /** Gives a download that nobody asked for time to reach the native side, which happens off the main thread. */
+    private fun letRequestsArrive() =
+        repeat(SETTLE_ROUNDS) {
+            idleFrames()
+            Thread.sleep(SETTLE_STEP_MS)
+        }
 
     /** Resizing a failed attachment GIF tile must not restart loading without a tap on Retry. */
     @Test
     fun resizingAFailedAttachmentGifDoesNotRestartLoadWithoutATap() {
         fixture.enableAutomaticImages()
-        var tileSize by mutableStateOf(160.dp)
+        var tileSize by mutableStateOf(SMALL_TILE)
         rememberAttachment(moves = true)
-        mount {
-            MediaImageGridTile(
-                messageIdHex = MESSAGE,
-                attachmentIndex = 0,
-                reference = GIF,
-                controller = controller,
-                appState = fixture.state,
-                mine = false,
-                onTap = {},
-                overflowCount = 0,
-                modifier = Modifier.size(tileSize),
-            )
-        }
+        mount { AlbumTile(tileSize) }
         awaitCondition { fixture.calls.size == 1 }
         composeRule.runOnIdle { fixture.calls.single().fail(java.io.IOException("offline")) }
         awaitRetry()
 
         composeRule.runOnIdle { tileSize = 320.dp }
-        idleFrames()
+        letRequestsArrive()
         composeRule.runOnIdle { assertEquals("Resize must not retry a failed GIF", 1, fixture.calls.size) }
         retryButtons().assertCountEquals(1)
     }
@@ -437,37 +492,83 @@ class HeldGifRetryTest {
     @Test
     fun anAlbumGifLostAgainNeedsATap() = verifyAttachmentLostAgain { AlbumTile() }
 
-    /** Plays an attachment GIF, loses its file again, verifies Retry appears, and confirms one tap reloads it. */
-    private fun verifyAttachmentLostAgain(surface: @Composable () -> Unit) {
+    /** The same for an attachment GIF that already plays from its kept picture while its own load still decodes. */
+    @Test
+    fun anAttachmentGifThatPlaysBeforeItsLoadEndsNeedsATapWhenLostAgain() {
+        verifyAttachmentLostAgain(playsBeforeLoadEnds = true) { Attachment() }
+    }
+
+    /** The same for an album GIF that already plays from its kept picture while its own load still decodes. */
+    @Test
+    fun anAlbumGifThatPlaysBeforeItsLoadEndsNeedsATapWhenLostAgain() {
+        verifyAttachmentLostAgain(playsBeforeLoadEnds = true) { AlbumTile() }
+    }
+
+    /**
+     * Plays an attachment GIF that loads by itself, loses its file again, verifies Retry appears, and confirms one tap
+     * reloads it. Playback and the row's own load both look for the file, in either order, so the test fixes the order.
+     */
+    private fun verifyAttachmentLostAgain(
+        playsBeforeLoadEnds: Boolean = false,
+        surface: @Composable () -> Unit,
+    ) {
         fixture.enableAutomaticImages()
         rememberAttachment(moves = true)
+        // Playback does not look for the file until the window has focus.
+        focused = false
         mount(surface)
         awaitCondition { fixture.calls.size == 1 }
+        val firstStarts = if (playsBeforeLoadEnds) playFromTheKeptPicture() else playAfterTheLoad()
+
+        // The mount fetch already reloaded the missing file once, so every further loss requires a tap.
+        for (loss in 1..2) {
+            loseAttachmentFile()
+            awaitRetry()
+            idleFrames()
+            composeRule.runOnIdle { assertEquals("Further loss $loss must wait for a tap", loss, fixture.calls.size) }
+
+            retryButtons().onFirst().performClick()
+            awaitCondition { fixture.calls.size == loss + 1 }
+            composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+            awaitPlaying(started = firstStarts + loss)
+            retryButtons().assertCountEquals(0)
+        }
+    }
+
+    /** Playback misses the file while it is still being downloaded. Returns its one start. */
+    private fun playAfterTheLoad(): Int {
+        letRequestsArrive()
+        val demandsBefore = foregroundDemandCount(fixture)
+        composeRule.runOnIdle { focused = true }
+        // Playback's miss restarts the row's load, which misses local/native lookups and rejoins the pending transfer.
+        awaitCondition { foregroundDemandCount(fixture) > demandsBefore }
         composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
         awaitPlaying(started = 1)
+        return 1
+    }
 
-        // The mount fetch already reloaded the missing file once, so losing it again requires a tap.
-        loseAttachmentFile()
-        awaitRetry()
-        idleFrames()
-        composeRule.runOnIdle { assertEquals("Second loss must wait for a tap", 1, fixture.calls.size) }
-
-        retryButtons().onFirst().performClick()
-        awaitCondition { fixture.calls.size == 2 }
-        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+    /**
+     * Playback finds the delivered file and starts from the kept picture while the row still decodes its own. That new
+     * picture then takes over and playback starts once more. Returns both starts.
+     */
+    private fun playFromTheKeptPicture(): Int {
+        val decoding = CountDownLatch(1)
+        val pictureAllowed = CountDownLatch(1)
+        onDecode = {
+            decoding.countDown()
+            pictureAllowed.await()
+        }
+        try {
+            composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+            awaitCondition { decoding.count == 0L }
+            composeRule.runOnIdle { focused = true }
+            awaitPlaying(started = 1)
+        } finally {
+            onDecode = {}
+            pictureAllowed.countDown()
+        }
         awaitPlaying(started = 2)
-        retryButtons().assertCountEquals(0)
-
-        loseAttachmentFile()
-        awaitRetry()
-        idleFrames()
-        composeRule.runOnIdle { assertEquals("Another loss must wait for a tap", 2, fixture.calls.size) }
-
-        retryButtons().onFirst().performClick()
-        awaitCondition { fixture.calls.size == 3 }
-        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
-        awaitPlaying(started = 3)
-        retryButtons().assertCountEquals(0)
+        return 2
     }
 
     /** Clears all local copies of the attachment and lets inline playback discover the missing file. */
@@ -639,17 +740,6 @@ class HeldGifRetryTest {
         return DecodedAttachmentPresentation.Static(pixels, animationDeferred = moves)
     }
 
-    /** Puts [giphyFetches] in place of the GIPHY download and returns the way back. */
-    private fun replaceGiphyFetch(): () -> Unit {
-        val field = RemoteGiphyAcquisition::class.java.getDeclaredField("fetch").apply { isAccessible = true }
-        val original = field.get(giphyAcquisition)
-        val replacement: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = {
-            CompletableDeferred<ByteArray?>().also(giphyFetches::add).await()
-        }
-        field.set(giphyAcquisition, replacement)
-        return { field.set(giphyAcquisition, original) }
-    }
-
     /** Lets a second of frames pass. */
     private fun idleFrames() {
         repeat(IDLE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
@@ -687,7 +777,7 @@ class HeldGifRetryTest {
 
     /** The production album tile. */
     @Composable
-    private fun AlbumTile() =
+    private fun AlbumTile(size: Dp = SMALL_TILE) =
         MediaImageGridTile(
             messageIdHex = MESSAGE,
             attachmentIndex = 0,
@@ -697,7 +787,7 @@ class HeldGifRetryTest {
             mine = false,
             onTap = {},
             overflowCount = 0,
-            modifier = Modifier.size(160.dp),
+            modifier = Modifier.size(size),
         )
 
     /** The production GIPHY row. */
@@ -713,19 +803,9 @@ class HeldGifRetryTest {
 
     /** Mounts [content] while [shown] is true. [focused] and [motionEnabled] say whether GIFs may play. */
     private fun mount(content: @Composable () -> Unit) {
-        val window =
-            object : WindowInfo {
-                override val isWindowFocused get() = focused
-            }
+        val window = FocusWindow { focused }
         composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalWindowInfo provides window,
-                    LocalSystemAnimationsEnabled provides motionEnabled,
-                ) {
-                    if (shown) content()
-                }
-            }
+            PlaybackSurroundings(window, motionEnabled) { if (shown) content() }
         }
     }
 
@@ -735,6 +815,7 @@ class HeldGifRetryTest {
         val GIF = reference(0).copy(mediaType = "image/gif")
         val GIPHY = RemoteGiphyMedia("https://media.giphy.com/media/held/giphy.gif", null)
         val PLAYING = RemoteGiphyMedia("https://media.giphy.com/media/playing/giphy.gif", null)
+        val SMALL_TILE = 160.dp
         const val WAIT_MS = 10_000L
 
         /** The attachment, the album tile and the GIPHY message. */
@@ -742,5 +823,69 @@ class HeldGifRetryTest {
 
         /** Long enough for a row that loads by itself to show it. */
         const val IDLE_FRAMES = 60
+
+        /** Half a second in steps, long enough for a request that a resize starts to be counted. */
+        const val SETTLE_ROUNDS = 10
+        const val SETTLE_STEP_MS = 50L
     }
+}
+
+/** A window that has focus while [focus] says so. */
+private class FocusWindow(
+    private val focus: () -> Boolean,
+) : WindowInfo {
+    override val isWindowFocused get() = focus()
+}
+
+/** Shows [content] with the app's theme in [window], where GIFs may move while [motionEnabled] is true. */
+@Composable
+private fun PlaybackSurroundings(
+    window: WindowInfo,
+    motionEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    WhiteNoiseTheme {
+        CompositionLocalProvider(
+            LocalWindowInfo provides window,
+            LocalSystemAnimationsEnabled provides motionEnabled,
+            content = content,
+        )
+    }
+}
+
+/** Decodes every picture to red pixels after [beforeEach], and animates through [animations]. */
+private class RedPictures(
+    private val animations: InlineAnimationTestTransport,
+    private val beforeEach: () -> Unit,
+) : MediaDecodeTransport by animations {
+    /** Red pixels. */
+    override fun decode(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+        operation: Int,
+    ): Bitmap {
+        beforeEach()
+        return animations.pixels(Color.RED)
+    }
+}
+
+/** Puts [fetches] in place of the GIPHY download and returns the way back. */
+private fun replaceGiphyFetch(fetches: MutableList<CompletableDeferred<ByteArray?>>): () -> Unit {
+    val field = RemoteGiphyAcquisition::class.java.getDeclaredField("fetch").apply { isAccessible = true }
+    val original = field.get(giphyAcquisition)
+    val replacement: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = {
+        CompletableDeferred<ByteArray?>().also(fetches::add).await()
+    }
+    field.set(giphyAcquisition, replacement)
+    return { field.set(giphyAcquisition, original) }
+}
+
+/** Reads how many foreground automatic loads have reached [fixture]'s download gate, including joins of active work. */
+private fun foregroundDemandCount(fixture: MediaDownloadIntegrationFixture): Long {
+    val gate = fixture.state.downloads.attachmentDownloadGate
+    val lockField = gate.javaClass.getDeclaredField("lock").apply { isAccessible = true }
+    val demandField = gate.javaClass.getDeclaredField("lastForegroundDemand").apply { isAccessible = true }
+    val lock = checkNotNull(lockField.get(gate))
+    return synchronized(lock) { demandField.getLong(gate) }
 }

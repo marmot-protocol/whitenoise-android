@@ -198,6 +198,7 @@ class ProfileGroupLastMessageLocalHideTest {
             ConversationActionFixtures.appState(
                 ConversationActionFixtures.native { name, args ->
                     when (name) {
+                        "subscribeEvents" -> ConversationActionFixtures.quietEvents()
                         "timelineMessages" -> {
                             reads.incrementAndGet()
                             TimelinePageFfi(listOf(older, newest), hasMoreBefore = false, hasMoreAfter = false)

@@ -34,13 +34,13 @@ internal data class AgentSelectorEntry(
     /** The model the session named before, for when [settings] name none: not read yet, or left out of a refresh. */
     val knownModel: String? = null,
 ) {
-    /** The exact model name the agent's session reported, if any. */
+    /** The display label for the model the agent's session reported, if any. */
     val modelValue: String?
         get() =
             settings
                 .firstOrNull { it.setting.id == AGENT_MODEL_SETTING_ID }
                 ?.setting
-                ?.value
+                ?.displayValue
                 ?.takeIf { it.isNotBlank() } ?: knownModel
 
     /**
@@ -71,11 +71,12 @@ internal data class AgentSelectorAgent(
     val lastActivityAt: ULong,
 )
 
-/** The mark and exact model an agent last showed, and the session it showed them for. */
+/** The mark, wire model, and display label an agent last showed, and the session it showed them for. */
 internal data class SeenAgentMark(
     val session: String?,
     val lab: AgentLab?,
     val model: String?,
+    val modelLabel: String? = model,
 )
 
 /** A known agent of the chat, with its read overview once a read has found its session. */
@@ -146,9 +147,9 @@ private val AgentStatus.urgency: Int
         }
 
 /**
- * The overview's settings, gated as the agent overview gates them: nothing changes while [readOnly], while the session
- * cannot take requests or while a request is in flight ([requestIdle] false), and each setting needs the right the
- * agent states for it.
+ * The overview's settings, gated as the agent overview gates them: nothing changes while [readOnly] or while a
+ * request is in flight ([requestIdle] false), and each setting needs the right the agent states for it. Settings act
+ * on the current session item whatever its state (D-175, D-190).
  */
 internal fun agentSelectorSettings(
     overview: AgentOverview,
@@ -156,7 +157,7 @@ internal fun agentSelectorSettings(
     readOnly: Boolean,
     requestIdle: Boolean,
 ): List<AgentSelectorSetting> {
-    val canSend = !readOnly && overview.sessionCanSend && requestIdle
+    val canSend = !readOnly && requestIdle
     return overview.body.settings.map { setting ->
         AgentSelectorSetting(setting, canSend && overview.body.rights.allowsChange(setting, viewerPubkeyHex))
     }

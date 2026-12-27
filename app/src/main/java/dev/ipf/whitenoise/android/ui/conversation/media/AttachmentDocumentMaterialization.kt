@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.media.AttachmentBodyRetiredException
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.AttachmentPlaintext
 import dev.ipf.whitenoise.android.media.MediaCacheDirs
+import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
 import dev.ipf.whitenoise.android.media.SharedMediaOwnership
 import dev.ipf.whitenoise.android.media.SharedPlaintextWrite
 import dev.ipf.whitenoise.android.media.captureSharedPlaintextWrite
@@ -176,6 +177,7 @@ private suspend fun publishNewDocumentArtifact(
             validatedAttachmentCacheFile(artifact)?.takeIf { it.length() == source.size }?.let {
                 return@withSharedPlaintextWrite it
             }
+            SharedAttachmentLinks.forget(artifact)
             val published =
                 AttachmentCachePublication.publishSourceWithPermit(
                     attachmentKey,

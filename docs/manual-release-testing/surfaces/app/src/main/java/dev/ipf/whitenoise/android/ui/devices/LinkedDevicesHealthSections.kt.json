@@ -4,21 +4,94 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "Linked devices: R.string.devices_closed_chats",
+        "surface": "LinkedDevicesAlertStrip",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.devices_closed_chats",
+        "anchor": "fun LinkedDevicesAlertStrip(",
+        "test_ids": [
+          "SET-065",
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "LinkedDevicesAlertStripBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "fun LinkedDevicesAlertStripBody(",
+        "test_ids": [
+          "SET-065",
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "ProtectYourAccountDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "fun ProtectYourAccountDialog(",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "RemovedDeviceChatsDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "fun RemovedDeviceChatsDialog(",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "RepairDeviceLinkDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "fun RepairDeviceLinkDialog(",
         "test_ids": [
           "SET-064",
           "SET-065"
         ]
       },
       {
-        "surface": "Linked devices: R.string.devices_closed_chats_detail",
+        "surface": "Linked devices: R.string.compromise_dialog_hide",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.devices_closed_chats_detail",
+        "anchor": "R.string.compromise_dialog_hide",
         "test_ids": [
-          "SET-064",
-          "SET-065"
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.compromise_dialog_hide_disclaimer",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.compromise_dialog_hide_disclaimer",
+        "test_ids": [
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.compromise_dialog_keep",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.compromise_dialog_keep",
+        "test_ids": [
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.compromise_dialog_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.compromise_dialog_title",
+        "test_ids": [
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.compromise_strip_action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.compromise_strip_action",
+        "test_ids": [
+          "SET-078"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.compromise_strip_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.compromise_strip_title",
+        "test_ids": [
+          "SET-078"
         ]
       },
       {
@@ -31,9 +104,9 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.devices_leftover_chats",
+        "surface": "Linked devices: R.plurals.devices_leftover_chats_strip",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.devices_leftover_chats",
+        "anchor": "R.plurals.devices_leftover_chats_strip",
         "test_ids": [
           "SET-064",
           "SET-065"
@@ -67,27 +140,49 @@
         ]
       },
       {
-        "surface": "Linked devices: R.string.devices_stalled",
+        "surface": "Linked devices: R.string.devices_stalled_action",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.devices_stalled",
+        "anchor": "R.string.devices_stalled_action",
         "test_ids": [
-          "SET-064",
           "SET-065"
         ]
       },
       {
-        "surface": "RepairDeviceLinkDialog",
+        "surface": "Linked devices: R.string.devices_stalled_strip",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "fun RepairDeviceLinkDialog(",
+        "anchor": "R.string.devices_stalled_strip",
         "test_ids": [
-          "SET-064",
           "SET-065"
         ]
       },
       {
         "surface": "Unconfirmed device-group repair",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
-        "anchor": "R.string.device_repair_confirm_again",
+        "anchor": "R.string.device_repair_confirm_in_screen",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Missed device link attempts",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.link_request_expired_attempt",
+        "test_ids": [
+          "SET-077"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.linked_chats_why",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.linked_chats_why",
+        "test_ids": [
+          "SET-065"
+        ]
+      },
+      {
+        "surface": "Linked devices: R.string.ok",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/devices/LinkedDevicesHealthSections.kt",
+        "anchor": "R.string.ok",
         "test_ids": [
           "SET-065"
         ]

@@ -73,10 +73,11 @@ internal fun selectedMemberDisplayName(
 internal fun selectedMemberDisplayName(
     member: RecipientSearch.Candidate,
     appState: WhiteNoiseAppState,
+    refreshOnMiss: Boolean = true,
 ): String {
     val live = appState.contactDisplayNameCachedOrNull(member.accountIdHex)
-    // Same in-composition prefetch appState.displayName() would have done.
-    if (live == null) appState.requestProfile(member.accountIdHex)
+    // Browsing account-wide suggestions leaves relay lookup to an explicit profile action.
+    if (live == null && refreshOnMiss) appState.requestProfile(member.accountIdHex)
     return selectedMemberDisplayName(member, live)
 }
 

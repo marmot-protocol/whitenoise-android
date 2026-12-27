@@ -1,12 +1,17 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.BlockListSnapshotFfi
+import dev.ipf.marmotkit.BlockedUserFfi
 import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.MarmotEventFfi
@@ -17,12 +22,15 @@ import dev.ipf.whitenoise.android.state.AccountSwitchLocalSnapshot
 import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.MembershipRemoval
+import dev.ipf.whitenoise.android.state.OFF_WINDOW_SETTLE_MS
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyLocalArchiveUpdate
 import dev.ipf.whitenoise.android.state.applyLocalGroupProjection
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.foldGroupRecordForTest
 import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
+import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.state.noteOffWindowChatEvent
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRow
@@ -36,6 +44,7 @@ import dev.ipf.whitenoise.android.ui.share.group
 import dev.ipf.whitenoise.android.ui.share.member
 import dev.ipf.whitenoise.android.ui.share.profile
 import dev.ipf.whitenoise.android.ui.share.testAccount
+import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
 import org.junit.After
@@ -46,6 +55,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.ConcurrentLinkedQueue
 
 /** New chat and the people pickers suggest people from chats the loaded chat list does not hold (#6403). */
 @RunWith(RobolectricTestRunner::class)
@@ -244,6 +255,44 @@ class RecipientSuggestionsAllChatsTest {
         assertFalse(controller.containsGroup(OLDER))
     }
 
+    /** Several off-window changes across separate frames reread the whole list once, after the burst settles. */
+    @Test
+    fun anOffWindowBurstRefreshesTheOpenPickerOnce() {
+        var joined = false
+        val state =
+            suggestionsState(presented = {
+                if (joined) {
+                    listOf(presentedRow(LOADED), olderRow("Joined", archived = false))
+                } else {
+                    listOf(presentedRow(LOADED))
+                }
+            })
+        val controller = controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { listReads == 1 && suggestedPeople() == listOf(PEER_A) }
+
+        composeRule.mainClock.autoAdvance = false
+        try {
+            repeat(3) { change ->
+                composeRule.runOnUiThread {
+                    joined = change == 2
+                    controller.noteOffWindowChange(OLDER)
+                    Snapshot.sendApplyNotifications()
+                }
+                // Give each change its own recomposition before the next change arrives.
+                composeRule.mainClock.advanceTimeBy(32L)
+                composeRule.runOnIdle { assertEquals(1, listReads) }
+            }
+            composeRule.mainClock.advanceTimeBy(OFF_WINDOW_SETTLE_MS)
+        } finally {
+            composeRule.mainClock.autoAdvance = true
+        }
+
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople() == listOf(PEER_A, PEER_B) }
+        assertEquals(2, listReads)
+        assertFalse(controller.containsGroup(OLDER))
+    }
+
     /** Retained chats suggest people even when an invite, departure or cold block list bars forwarding. */
     @Test
     fun retainedSuggestionsDoNotDependOnForwardEligibility() {
@@ -265,6 +314,106 @@ class RecipientSuggestionsAllChatsTest {
         collect(state)
         assertEquals(setOf(PEER_A, PEER_B, PEER_C), suggestedPeople().toSet())
     }
+
+    /** An unrelated block can withhold an unknown forward target without hiding its known message sender. */
+    @Test
+    fun anOlderSelfOnlyDmSuggestsItsSenderWhenSomeoneElseIsBlocked() {
+        val older = olderRow(name = "", archived = false)
+        val dm = older.copy(row = older.row.copy(lastMessage = messagePreview(PEER_B, 2uL)))
+        val state =
+            suggestionsState(
+                olderName = "",
+                olderRoster = { listOf(member(ACCOUNT_HEX, local = true)) },
+                presented = { listOf(dm) },
+            )
+        state.runtimeMirrors.blocks.install(
+            BlockListSnapshotFfi(1uL, listOf(BlockedUserFfi(PEER_C, isPrivate = false, createdAtMs = 1L))),
+            ACCOUNT_REF,
+        )
+
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { PEER_B in suggestedPeople() }
+        val peer = suggestions.single { it.accountIdHex == PEER_B }
+        assertEquals(OLDER, peer.existingDmGroupIdHex)
+    }
+
+    /** Off-window pending and departed groups still contribute their locally stored people. */
+    @Test
+    fun olderPendingAndDepartedGroupsSuggestTheirRoster() {
+        val departed = presentedRow(LEFT)
+        val invited = presentedRow(INVITED)
+        val state =
+            suggestionsState(
+                olderRosterById = { if (it == LEFT) roster(PEER_B) else roster(PEER_C) },
+                presented = {
+                    listOf(
+                        departed.copy(row = departed.row.copy(selfMembership = SelfMembershipFfi.REMOVED)),
+                        invited.copy(row = invited.row.copy(pendingConfirmation = true)),
+                    )
+                },
+            )
+
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestedPeople().toSet() == setOf(PEER_A, PEER_B, PEER_C) }
+    }
+
+    /** New chat's real list can open with cold avatars without discovering off-screen contacts on relays. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun openingNewChatDoesNotRefreshOffscreenProfiles() = browseColdAvatars(newGroup = false)
+
+    /** New group's real list keeps browsing on local profile data. */
+    @Test
+    @Config(qualifiers = "en-w360dp-h800dp-mdpi")
+    fun openingNewGroupDoesNotRefreshOffscreenProfiles() = browseColdAvatars(newGroup = true)
+
+    private fun browseColdAvatars(newGroup: Boolean) {
+        val requests = ConcurrentLinkedQueue<String>()
+        val visible = mutableStateOf(true)
+        val people = (1..24).map { (32 + it).toString(16).repeat(32) }
+        val rows =
+            people.mapIndexed { index, peer ->
+                val row = presentedRow((96 + index).toString(16).repeat(32))
+                val activityAt = (index + 2).toULong()
+                val latest = messagePreview(peer, activityAt)
+                row.copy(row = row.row.copy(lastMessage = latest, activitySortAt = activityAt))
+            }
+        val state = suggestionsState(profileRefresh = { requests.add(it) }, presented = { rows })
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                if (visible.value) {
+                    if (newGroup) {
+                        NewGroupRecipientPickerScreen(state, remember { mutableStateListOf() }, {}, {})
+                    } else {
+                        NewMessageScreen(state, {}, {}, { _, _ -> })
+                    }
+                }
+            }
+        }
+        val prefix = if (newGroup) "new_group" else "creation"
+        val newestTag = "$prefix.person.${people.last()}"
+        composeRule.waitUntil(WAIT_MS) {
+            composeRule.onAllNodesWithTag(newestTag).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("$prefix.person.${people.first()}").assertDoesNotExist()
+        composeRule.runOnIdle { visible.value = false }
+        composeRule.waitForIdle()
+
+        assertFalse(
+            "Opening the picker requested local suggestions from relays: $requests",
+            requests.any { it in people },
+        )
+    }
+
+    private fun messagePreview(
+        sender: String,
+        at: ULong,
+    ) = StateRecords.chatListPreview(
+        messageIdHex = "message-$sender",
+        sender = sender,
+        plaintext = "Hello",
+        timelineAt = at,
+    )
 
     /** Older suggestions hydrate local names without queuing a relay refresh for every unseen contact. */
     @Test
@@ -511,6 +660,7 @@ class RecipientSuggestionsAllChatsTest {
         olderArchived: Boolean = false,
         olderRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_B) },
         retainedRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_A) },
+        olderRosterById: suspend (String) -> List<AppGroupMemberRecordFfi> = { olderRoster() },
         retainedRow: ChatListRowFfi = chatRow(LOADED),
         profileRefresh: suspend (String) -> Unit = {},
         presented: suspend () -> List<PresentedChatRowFfi> = {
@@ -547,7 +697,7 @@ class RecipientSuggestionsAllChatsTest {
                         emptyList(),
                         emptyList(),
                     ),
-                memberSnapshotLoader = { _, id -> if (id == LOADED) retainedRoster() else olderRoster() },
+                memberSnapshotLoader = { _, id -> if (id == LOADED) retainedRoster() else olderRosterById(id) },
             ).also(controllers::add)
         controller.applyChatListRow(retainedRow)
         controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))

@@ -234,9 +234,20 @@ internal data class AttachmentCollectionOperation(
     val cleanupOnly: Boolean = false,
     val sentCaption: CollectionSentCaption? = null,
     val sentEarly: Boolean = false,
+    /** Group-agent npubs addressed by this collection so follow-up chunks keep reaching them without caption prose. */
+    val followUpAgentMentions: List<String> = emptyList(),
     /** In-memory only. Restore must leave this ID alone while the journal admits it. */
     val admitting: Boolean = false,
 ) {
+    /** Mention prefix carried by follow-up chunks (and resumed runs without prose), or null when unaddressed. */
+    val followUpCaption: String?
+        get() =
+            followUpAgentMentions
+                .mapNotNull { it.trim().removePrefix("@").takeIf(String::isNotEmpty) }
+                .distinct()
+                .takeIf { it.isNotEmpty() }
+                ?.joinToString(" ") { "@$it" }
+
     /** The timeline row identity of [chunk], keyed on its plan position so a replan keeps the row. */
     fun presentationId(chunk: CollectionChunk): String = "collection:$id:${chunk.index}"
 

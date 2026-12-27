@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">¿Por qué no están todos los chats aquí?</string>
     <string name="linked_chat_sync_title_not_syncing">Chats sin sincronizar</string>
-    <string name="linked_chat_sync_how">Cómo funcionan los chats en varios dispositivos</string>
+    <string name="linked_chat_sync_how">Cómo reciben tus chats los dispositivos vinculados</string>
     <string name="linked_chat_sync_update_title">Todos tienen que actualizar</string>
     <string name="linked_chat_sync_update_detail">Los chats antiguos pueden incluir dispositivos vinculados cuando todos sus miembros actualicen White Noise.</string>
     <string name="linked_chat_sync_admin_title">Luego se activa solo</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">Los chats nuevos permiten dispositivos vinculados</string>
     <string name="linked_chat_sync_new_detail">Los chats nuevos con contactos actualizados incluyen tus dispositivos vinculados cuando «Añadir a todos mis chats» está activado.</string>
     <string name="linked_chats_adding_keep_open">Mantén White Noise abierto mientras se sincronizan tus chats.</string>
-    <string name="linked_chats_missing_title">¿Faltan chats antiguos?</string>
-    <string name="linked_chats_missing_detail">Puede que alguien de tus chats antiguos aún tenga que actualizar White Noise. Un administrador también puede permitir los dispositivos vinculados.</string>
-    <string name="linked_chats_why">¿Por qué?</string>
+    <string name="linked_chats_missing_title">Es posible que algunos chats antiguos no estén aquí</string>
+    <string name="linked_chats_missing_detail">Es posible que alguien en esos chats tenga que actualizar White Noise primero.</string>
+    <string name="linked_chats_why">Más información</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d chat de este dispositivo aún no puede añadir dispositivos vinculados.</item>
         <item quantity="other">%1$d chats de este dispositivo aún no pueden añadir dispositivos vinculados.</item>

@@ -37,6 +37,9 @@ import dev.ipf.whitenoise.android.core.SnippetHighlight
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.PersonAvatar
+import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.rememberChatPictures
 import dev.ipf.whitenoise.android.ui.common.rememberedRelativeTime
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
@@ -64,7 +67,8 @@ internal data class GlobalSearchResultPresentation(
 
 /**
  * One matching message (#1944): the sender's avatar, "sender in chat" with the time at the end, the snippet with
- * the match highlighted, then the attachment it carries. The whole row is one button at least 72dp tall that
+ * the match highlighted, then the attachment it carries. The message belongs to its chat, so the sender shows initials
+ * while that chat withholds its pictures (#6279). The whole row is one button at least 72dp tall that
  * opens the chat at this message; TalkBack reads its lines as one item, and [selected] marks the row a return
  * from that chat landed on.
  */
@@ -101,13 +105,17 @@ internal fun GlobalSearchResultRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(WhiteNoiseSpacing.FormField),
     ) {
-        PersonAvatar(
-            presentation.senderLabel,
-            result.senderIdHex,
-            WhiteNoiseSizes.AvatarCompact,
-            presentation.avatarUrl,
-            followedAccount = result.senderIdHex,
-        )
+        val pictures = appState?.let { rememberChatPictures(it, accountRef, result.groupIdHex) }
+        WithPicturePermission(pictures) {
+            PersonAvatar(
+                presentation.senderLabel,
+                result.senderIdHex,
+                WhiteNoiseSizes.AvatarCompact,
+                presentation.avatarUrl,
+                followedAccount = result.senderIdHex,
+                allowRemoteFetch = pictures?.mayRequest(result.senderIdHex) != false,
+            )
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             GlobalSearchResultOrigin(presentation)
             GlobalSearchResultSnippet(resolvedSnippet)

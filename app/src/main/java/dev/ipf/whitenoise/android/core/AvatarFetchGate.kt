@@ -31,6 +31,12 @@ internal object AvatarPreWarmPolicy {
                 connectivity.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
         return !lowData && !powerSave && !restricted
     }
+
+    /**
+     * Whether a picture may be loaded ahead at this moment: every one of [permissions] says yes, and then the savers
+     * too. They come last because they ask the system, so call this off the main thread.
+     */
+    fun allows(vararg permissions: (() -> Boolean)?): Boolean = permissions.all { it == null || it() } && allowed()
 }
 
 internal sealed interface AvatarByteFetchResult {

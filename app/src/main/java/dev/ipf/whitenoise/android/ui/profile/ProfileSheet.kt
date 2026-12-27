@@ -57,7 +57,6 @@ import dev.ipf.whitenoise.android.state.startProfileGroupInvites
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.account.startingAccount
-import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeScope
 import dev.ipf.whitenoise.android.ui.common.LocalWhiteNoiseTextFieldContainerColor
 import dev.ipf.whitenoise.android.ui.common.PreparedGroupAvatarContent
 import dev.ipf.whitenoise.android.ui.common.VISIBLE_GROUP_AVATAR_LIMIT
@@ -287,7 +286,7 @@ internal fun ProfileSheet(
         if (!owner.canAct()) return
         if (appState.startProfileGroupInvites(targetHex, displayTitle, selected)) {
             owner.leave { onReturnToChats() }
-        } else if (appState.profileGroupInvites.isRunningForCurrentOwner()) {
+        } else if (appState.profileGroupInvites.isRunning) {
             appState.present(R.string.profile_group_invite_already_running)
             feedback = appState.toast
         }
@@ -302,7 +301,7 @@ internal fun ProfileSheet(
             try {
                 owner.requireCurrent()
                 val previousToast = appState.toast
-                val confirmation = appState.promoteProfileInGroup(targetHex, group.group.groupIdHex)
+                val confirmation = appState.promoteProfileInGroup(targetHex, group)
                 if (owner.canAct()) {
                     feedback = personProfileFeedback(previousToast, appState.toast)
                     if (confirmation != null) {
@@ -432,11 +431,9 @@ internal fun ProfileSheet(
         )
     }
 
-    // A profile opened from Contacts can show its own promotion without adopting other group notices.
-    val promotionScope = appState.transientNotice?.takeIf { it === promotionNotice }?.conversation
     MeasuredPlaybackDialog(
         origin = appState.pendingProfileOrigin,
-        noticeScope = promotionScope ?: LocalTopNoticeScope.current,
+        noticeScope = profileNoticeScope(appState, promotionNotice, groupContextController),
         sourceContour = appState.pendingProfileContour,
         ownerKey = owner to appState.pendingProfilePresentationId,
         dismissEnabled = { !creatingChat && !promotingAdmin },
@@ -648,6 +645,7 @@ internal fun ProfileSheet(
                                 groupAnimation = { id ->
                                     sharedItems[id]?.let { rememberChatListGroupAvatar(appState, it).groupAnimation }
                                 },
+                                announcedGroupId = groupContextController?.group?.groupIdHex,
                             )
                         }
                     ProfileSheetPage.NOTIFICATIONS -> {

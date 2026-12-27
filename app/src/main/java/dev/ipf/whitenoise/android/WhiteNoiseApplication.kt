@@ -92,7 +92,8 @@ open class WhiteNoiseApplication :
         )
     }
 
-    // The scheduler reaches WorkManager only for a durable push-sync marker or a wake with attempts left.
+    // The scheduler reaches WorkManager only for a durable push-sync marker, a wake with attempts left, or a spent
+    // wake whose cooldown owes one reopen.
     private val pushWakeRecoveryStart =
         PushWakeRecoveryStart {
             applicationScope.launch(Dispatchers.IO) {
@@ -281,6 +282,8 @@ open class WhiteNoiseApplication :
         dev.ipf.whitenoise.android.media.sandbox.MediaWorkerResidency
             .attach(this)
         dev.ipf.whitenoise.android.core.AvatarPreWarmPolicy
+            .attach(this)
+        dev.ipf.whitenoise.android.core.AppNetworkPolicy
             .attach(this)
         DictationDiagnostics.attach(this)
         DmCreationDiagnostics.attach(this)

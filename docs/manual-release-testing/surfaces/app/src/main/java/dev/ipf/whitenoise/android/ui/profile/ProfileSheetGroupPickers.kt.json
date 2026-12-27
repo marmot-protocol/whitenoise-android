@@ -197,7 +197,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/profile/ProfileSheetGroupPickers.kt",
         "anchor": "matchesName(",
         "test_ids": [
-          "PRO-023"
+          "PRO-025"
         ]
       }
     ]

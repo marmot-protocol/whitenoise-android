@@ -29,6 +29,9 @@ internal sealed interface ProfileGroupInviteResult {
 
     data object Waited : ProfileGroupInviteResult
 
+    /** The change stopped applying before the user chose to wait. The strip lists the group as [Waited]. */
+    data object Unanswered : ProfileGroupInviteResult
+
     data class Failed(
         val error: ErrorPresentation,
     ) : ProfileGroupInviteResult
@@ -85,27 +88,38 @@ internal class ProfileGroupInvites(
     private var request: InviteRequest? = null
     private var nextId = 0L
 
-    /** Hides previous-account or runtime progress as soon as its activation changes. */
-    fun isVisible(id: Long): Boolean = state.value?.id == id && request?.let(::owns) == true
+    /** Shows an operation only while its own account is in view. Switching away hides it and leaves it running. */
+    fun isVisible(id: Long): Boolean = state.value?.id == id && request?.let { owns(it) && it.isShown() } == true
 
-    /** Whether a background invite run is currently active for the owning account and runtime. */
-    fun isRunningForCurrentOwner(): Boolean = state.value?.let { !it.isTerminal && isVisible(it.id) } == true
+    /** Whether an operation still has work to do, in view or not. Only one runs at a time, whatever its account. */
+    val isRunning: Boolean
+        get() = state.value?.isTerminal == false && request?.let(::owns) == true
 
-    /** The person the running operation invites, or null when nothing runs for the current account and runtime. */
+    /** The person the running operation invites, or null when nothing runs for the account in view. */
     val runningRecipientIdHex: String?
-        get() = request?.recipientIdHex?.takeIf { isRunningForCurrentOwner() }
+        get() = request?.recipientIdHex?.takeIf { isRunning && request?.isShown?.invoke() == true }
 
-    /** Publishes the review immediately and dispatches its first destination after the caller can navigate. */
+    /**
+     * Publishes the review immediately and dispatches its first destination after the caller can navigate. The
+     * operation runs for as long as [stillOwned] holds. [isShown] says whether [account] is in view, and [staysInView]
+     * also that no switch is taking it away. Otherwise [reportHidden] gets the destinations that failed once the
+     * operation settles, and those whose question closed unanswered once another account's operation replaces it.
+     */
+    @Suppress("LongParameterList")
     fun start(
         account: String,
         recipientIdHex: String,
         recipientName: String,
         targets: List<ProfileGroupInviteTarget>,
         stillOwned: () -> Boolean,
+        isShown: () -> Boolean = { true },
+        staysInView: () -> Boolean = isShown,
+        reportHidden: (notAdded: List<ProfileGroupInviteTarget>) -> Unit = {},
         invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
     ): Boolean {
-        if (isRunningForCurrentOwner() || targets.isEmpty() || !stillOwned()) return false
-        val next = InviteRequest(recipientIdHex, stillOwned, invite)
+        if (isRunning || targets.isEmpty() || !stillOwned()) return false
+        request?.takeIf { state.value?.account != account }?.reportUnanswered()
+        val next = InviteRequest(recipientIdHex, stillOwned, isShown, staysInView, reportHidden, invite)
         request = next
         val groups = targets.map { ProfileGroupInviteProgress(it) }
         nextId += 1
@@ -131,6 +145,7 @@ internal class ProfileGroupInvites(
             clear()
             return false
         }
+        if (!lastRequest.isShown()) return false
         val groups =
             current.groups.map { group ->
                 if (group.result is ProfileGroupInviteResult.Failed) {
@@ -139,6 +154,8 @@ internal class ProfileGroupInvites(
                     group
                 }
             }
+        lastRequest.attemptFailures.clear()
+        lastRequest.hiddenFailures.clear()
         launch(
             lastRequest,
             current.copy(groups = groups, phase = ProfileGroupInvitePhase.Running, attempt = current.attempt + 1L),
@@ -172,10 +189,21 @@ internal class ProfileGroupInvites(
                 for ((index, group) in pending) {
                     if (!stillWanted()) break
                     publishResult(index, ProfileGroupInviteResult.Adding)
-                    val result = current.invite(group.target, stillWanted)
+                    val reply = current.invite(group.target, stillWanted)
                     if (owns(current)) {
+                        val unanswered = reply == ProfileGroupInviteResult.Unanswered
+                        val result = if (unanswered) ProfileGroupInviteResult.Waited else reply
                         // Stopping while a question is open cancels that destination too.
                         val cancelledQuestion = !stillWanted() && result == ProfileGroupInviteResult.Waited
+                        if (unanswered && !cancelledQuestion && !current.staysInView()) {
+                            current.unanswered += group.target
+                        }
+                        if (result.needsHiddenNotice()) {
+                            current.attemptFailures += group.target
+                            if (!current.staysInView()) {
+                                current.hiddenFailures += group.target
+                            }
+                        }
                         publishResult(index, if (cancelledQuestion) ProfileGroupInviteResult.Cancelled else result)
                     }
                 }
@@ -215,6 +243,13 @@ internal class ProfileGroupInvites(
         val cancelled = groups.any { it.result == ProfileGroupInviteResult.Cancelled }
         val phase = if (cancelled) ProfileGroupInvitePhase.Cancelled else ProfileGroupInvitePhase.Finished
         snapshots.value = current.copy(groups = groups, phase = phase)
+        val failed =
+            if (!request.staysInView()) {
+                request.attemptFailures.toList()
+            } else {
+                request.hiddenFailures.toList()
+            }
+        if (failed.isNotEmpty()) request.reportHidden(failed)
     }
 
     /** Drops both the visible snapshot and its retained retry handler. */
@@ -223,14 +258,36 @@ internal class ProfileGroupInvites(
         snapshots.value = null
     }
 
-    /** True only while [current] is still the latest request and its account/runtime still owns it. */
+    /** Drops [account]'s operation, leaving another account's in place. */
+    fun clear(account: String) {
+        if (state.value?.account == account) clear()
+    }
+
+    /** True only while [current] is still the latest request and its account and runtime still allow it. */
     private fun owns(current: InviteRequest): Boolean = request === current && current.stillOwned()
 
     private data class InviteRequest(
         val recipientIdHex: String,
         val stillOwned: () -> Boolean,
+        val isShown: () -> Boolean,
+        val staysInView: () -> Boolean,
+        val reportHidden: (notAdded: List<ProfileGroupInviteTarget>) -> Unit,
         val invite: suspend (ProfileGroupInviteTarget, stillWanted: () -> Boolean) -> ProfileGroupInviteResult,
-    )
+    ) {
+        /** Destinations still waiting although the user never chose to wait, as their account was leaving view. */
+        val unanswered = mutableListOf<ProfileGroupInviteTarget>()
+
+        /** Destinations that failed or settled unconfirmed during the current attempt. */
+        val attemptFailures = mutableListOf<ProfileGroupInviteTarget>()
+
+        /** Destinations that failed or settled unconfirmed out of view during the current attempt. */
+        val hiddenFailures = mutableListOf<ProfileGroupInviteTarget>()
+
+        /** Names those destinations in a notice, as another account's operation replaces the strip that lists them. */
+        fun reportUnanswered() {
+            if (stillOwned() && unanswered.isNotEmpty()) reportHidden(unanswered.toList())
+        }
+    }
 }
 
 /**
@@ -253,3 +310,8 @@ private fun ProfileGroupInviteResult.isIncomplete(): Boolean =
         ProfileGroupInviteResult.Pending, ProfileGroupInviteResult.Adding -> true
         else -> false
     }
+
+/** True for destinations whose outcome failed or could not be confirmed by MDK. */
+private fun ProfileGroupInviteResult.needsHiddenNotice(): Boolean =
+    this is ProfileGroupInviteResult.Failed ||
+        (this is ProfileGroupInviteResult.Accepted && acceptance == InviteAcceptance.UNCONFIRMED)

@@ -143,9 +143,12 @@ internal fun AppProfilePresentations.userProfile(accountIdHex: String): UserProf
 }
 
 /** Public profile picture URL for display, requesting the profile once when no avatar is known yet. */
-internal fun AppProfilePresentations.avatarUrl(accountIdHex: String): String? {
+internal fun AppProfilePresentations.avatarUrl(
+    accountIdHex: String,
+    refreshOnMiss: Boolean = true,
+): String? {
     val avatar = profilePresentation(accountIdHex).avatarUrl
-    if (avatar == null) requestProfile(accountIdHex)
+    if (avatar == null && refreshOnMiss) requestProfile(accountIdHex)
     return avatar
 }
 

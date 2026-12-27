@@ -48,7 +48,7 @@ internal suspend fun ConversationController.deleteMessageResult(
                 onCancellation = { rollbackOptimisticDelete(target) },
             ) {
                 deleteMessageForEveryone(account, target) {
-                    appState.marmotIo { deleteMessage(account, group.groupIdHex, target) }
+                    appState.marmotIo { commit { deleteMessage(account, group.groupIdHex, target) } }
                 }
             }.onFailure { failure ->
                 rollbackOptimisticDelete(target)
@@ -189,7 +189,7 @@ private suspend fun ConversationController.commitPreparedBatchRemoteDelete(
                 checkPreparedBatchDelete(target)
                 if (!latest.hasBatchDeleteTombstone(target)) {
                     latest.requireBatchDeleteAuthority(record)
-                    dispatchPreparedBatchDelete(account, target, onDispatch)
+                    dispatchPreparedBatchDelete(this, account, target, onDispatch)
                 }
             }
             if (ownsPreparedBatchDelete()) {

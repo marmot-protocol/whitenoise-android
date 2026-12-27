@@ -144,7 +144,8 @@ internal fun rememberProfileLastMessageRefresh(
             open = { appState.openRuntimeEventStream() },
             hasRuntime = { appState.marmotOrNull() != null },
             start = { start(context) },
-            recover = controller::rereadFromHidden,
+            lose = controller::loseProjection,
+            recover = controller::restoreProjection,
             onEvent = { controller.onProjectionEvent(it, context) },
         )
     }
@@ -153,20 +154,23 @@ internal fun rememberProfileLastMessageRefresh(
 /** Delay between attempts to reopen a profile's projection subscription after a missed interval. */
 private const val PROFILE_PROJECTION_RETRY_MILLIS = 5_000L
 
-/** Subscribes before the first read and covers the missed interval with a fresh read on reconnection. */
+/** Subscribes before reading, withdraws answers on stream loss and rereads on reconnection. */
 internal suspend fun observeProfileProjection(
     open: suspend () -> RuntimeEventStream,
     hasRuntime: () -> Boolean,
     start: () -> Unit,
+    lose: () -> Unit,
     recover: () -> Unit,
     onEvent: (MarmotEventFfi) -> Unit,
     io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     var started = false
     do {
-        val stream = if (hasRuntime()) runCatchingCancellable { open() }.getOrNull() else null
+        val runtime = hasRuntime()
+        val stream = if (runtime) runCatchingCancellable { open() }.getOrNull() else null
         try {
             if (!started) {
+                if (runtime && stream == null) lose()
                 start()
                 started = true
             } else if (stream != null) {
@@ -176,6 +180,7 @@ internal suspend fun observeProfileProjection(
                 runCatchingCancellable {
                     while (true) onEvent(withContext(io) { stream.next() } ?: break)
                 }
+                lose()
             }
         } finally {
             if (stream != null) withContext(NonCancellable) { stream.destroyOn(io) }

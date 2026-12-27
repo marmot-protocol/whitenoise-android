@@ -14,6 +14,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.audio.LEGACY_DICTATION_CHANNEL_ID
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -58,12 +59,23 @@ class ConversationDictationNotificationNoticeTest {
     /** A blocked category opens that exact category instead of asking for an already granted permission. */
     @Test
     fun channelDenialOpensDictationCategory() {
+        assertSettingsTarget(ConversationDictationForegroundService.CHANNEL_ID)
+    }
+
+    /** An upgrade must open the channel Android still holds the user lock on. */
+    @Test
+    fun anEarlierBlockedChannelOpensItsOwnSettings() {
+        assertSettingsTarget(LEGACY_DICTATION_CHANNEL_ID)
+    }
+
+    /** Follows the notice to Android settings and checks the category that was actually blocked. */
+    private fun assertSettingsTarget(channelId: String) {
         val context = RuntimeEnvironment.getApplication()
         val manager = context.getSystemService(NotificationManager::class.java)
         shadowOf(manager).setNotificationsEnabled(true)
         manager.createNotificationChannel(
             NotificationChannel(
-                ConversationDictationForegroundService.CHANNEL_ID,
+                channelId,
                 "Dictation",
                 NotificationManager.IMPORTANCE_NONE,
             ),
@@ -73,7 +85,7 @@ class ConversationDictationNotificationNoticeTest {
         val intent = shadowOf(context).nextStartedActivity
         assertEquals(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS, intent.action)
         assertEquals(
-            ConversationDictationForegroundService.CHANNEL_ID,
+            channelId,
             intent.getStringExtra(Settings.EXTRA_CHANNEL_ID),
         )
     }

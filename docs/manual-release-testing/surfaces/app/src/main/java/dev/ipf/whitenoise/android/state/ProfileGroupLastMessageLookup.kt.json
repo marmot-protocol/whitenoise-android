@@ -24,7 +24,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ProfileGroupLastMessageLookup.kt",
         "anchor": "fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(",
         "test_ids": [
-          "PRO-023",
+          "PRO-025",
           "PRO-016"
         ]
       }

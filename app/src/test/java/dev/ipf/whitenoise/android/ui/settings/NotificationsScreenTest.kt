@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.settings
 
+import android.content.Context
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -8,10 +9,13 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.notifications.NativePushCapability
 import dev.ipf.whitenoise.android.state.NotificationDeliveryMode
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +63,17 @@ class NotificationsScreenTest {
             composeRule.runOnIdle { capability.value = unavailableCapability }
             composeRule.onNodeWithTag("notification-delivery.fcm").assertDoesNotExist()
             composeRule.onNodeWithTag("notification-delivery.local").assertIsSelected()
+        }
+    }
+
+    /** Every unavailable push subtitle explicitly names push notifications rather than starting with "Unavailable:". */
+    @Test fun unavailableCapabilitiesExplicitlyNamePushNotifications() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val unavailable = NativePushCapability.entries.filterNot { it.isAvailable }
+        unavailable.forEach { capability ->
+            val subtitle = context.getString(capability.subtitleResource())
+            assertTrue("Expected '$subtitle' to name Push notifications", subtitle.startsWith("Push notifications"))
+            assertFalse("Unexpected ambiguous prefix in '$subtitle'", subtitle.startsWith("Unavailable:"))
         }
     }
 

@@ -44,12 +44,13 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 f.controller.requestStart(ACCOUNT, GROUP, f.drafts.getValue(key()))
                 platform.listener.onReady()
                 if (alreadyProcessing) platform.listener.onEndOfSpeech()
+                // The provider ended its own turn while the microphone stays open, so it may take as long as a drain.
                 val processingSchedules = if (alreadyProcessing) 1 else 0
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(20_000L))
+                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(90_000L))
                 f.controller.send()
-                assertEquals(1, f.scheduler.scheduledTaskCount(90_000L))
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(20_000L))
-                assertEquals(0, f.scheduler.liveTaskCount(20_000L))
+                assertEquals(processingSchedules + 1, f.scheduler.scheduledTaskCount(90_000L))
+                assertEquals(1, f.scheduler.liveTaskCount(90_000L))
+                assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.controller.onAppBackgrounded()
                 f.edit(other, TextFieldValue("edited in another chat"))
                 // Simulate a slow 30-second caller-audio chunk after the accepted Send.
@@ -61,9 +62,9 @@ class ConversationDictationDeadlineCoverageTest : ConversationDictationControlle
                 f.scheduler.runDelay(50L)
                 platform.listener.onReady()
                 platform.listener.onEndOfSpeech()
-                assertEquals(1, f.scheduler.scheduledTaskCount(90_000L))
-                assertEquals(processingSchedules, f.scheduler.scheduledTaskCount(20_000L))
-                assertEquals(0, f.scheduler.liveTaskCount(20_000L))
+                assertEquals(processingSchedules + 1, f.scheduler.scheduledTaskCount(90_000L))
+                assertEquals(1, f.scheduler.liveTaskCount(90_000L))
+                assertEquals(0, f.scheduler.scheduledTaskCount(20_000L))
                 f.scheduler.advanceBy(30_000L)
                 assertTrue(sent.isEmpty())
                 platform.pendingCallerAudio = false

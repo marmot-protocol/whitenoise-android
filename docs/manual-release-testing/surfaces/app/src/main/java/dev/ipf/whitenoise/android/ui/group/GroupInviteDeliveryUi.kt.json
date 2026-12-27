@@ -43,6 +43,16 @@
         ]
       },
       {
+        "surface": "Plain invite pending subtitle for invitees with a resolved display name",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
+        "anchor": "R.string.invite_pending_plain",
+        "test_ids": [
+          "GRP-001",
+          "GRP-005",
+          "GRP-055"
+        ]
+      },
+      {
         "surface": "Prepared Waiting invitation: passive row below the roster and member status, toast_invitation_queued",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/GroupInviteDeliveryUi.kt",
         "anchor": "R.string.toast_invitation_queued",

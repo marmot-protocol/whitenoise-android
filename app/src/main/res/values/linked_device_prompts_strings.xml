@@ -2,7 +2,7 @@
 <resources>
     <string name="linked_chat_sync_title">Why aren’t all chats here?</string>
     <string name="linked_chat_sync_title_not_syncing">Chats not syncing</string>
-    <string name="linked_chat_sync_how">How multi-device chats work</string>
+    <string name="linked_chat_sync_how">How linked devices get your chats</string>
     <string name="linked_chat_sync_update_title">Everyone needs to update</string>
     <string name="linked_chat_sync_update_detail">Older chats can include linked devices once everyone in them updates White Noise.</string>
     <string name="linked_chat_sync_admin_title">Then it turns on by itself</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">New chats allow linked devices</string>
     <string name="linked_chat_sync_new_detail">New chats with updated contacts include your linked devices when Add to all my chats is on.</string>
     <string name="linked_chats_adding_keep_open">Keep White Noise open while your chats sync.</string>
-    <string name="linked_chats_missing_title">Missing older chats?</string>
-    <string name="linked_chats_missing_detail">Someone in your older chats may still need to update White Noise. An admin can also allow linked devices.</string>
-    <string name="linked_chats_why">Why?</string>
+    <string name="linked_chats_missing_title">Some older chats may not be here</string>
+    <string name="linked_chats_missing_detail">Someone in those chats may need to update White Noise first.</string>
+    <string name="linked_chats_why">Learn more</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d chat on this device can’t add linked devices yet.</item>
         <item quantity="other">%1$d chats on this device can’t add linked devices yet.</item>

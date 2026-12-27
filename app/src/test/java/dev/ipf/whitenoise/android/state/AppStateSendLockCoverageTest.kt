@@ -364,7 +364,8 @@ class AppStateSendLockCoverageTest {
         assertTrue(
             "the retention sweep core must be the engine's atomic gate+prune call",
             Regex(
-                """marmotIo\s*\{\s*sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
+                """marmotIo\s*\{[^{}]*try\s*\{\s*""" +
+                    """sweepExpiredRetention\s*\(\s*accountRef\s*,\s*nowMillis\.toULong\(\)\s*\)\s*\}""",
             ).containsMatchIn(body),
         )
         assertFalse(

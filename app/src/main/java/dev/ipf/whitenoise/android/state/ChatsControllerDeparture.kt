@@ -253,6 +253,7 @@ internal suspend fun ChatsController.departWithoutChatRow(
     val details = chatDepartureGroupDetails(attempt.account, attempt.groupId)
     if (!attempt.isCurrent()) return false
     return if (details == null) {
+        appState.withholdDeletedChatPictures(attempt.account, attempt.groupId)
         attempt.cleanupOnly = true
         true
     } else {
@@ -463,7 +464,7 @@ internal suspend fun ChatsController.confirmChatListDeparture(
             appState.marmotIo { chatListRow(account, groupIdHex) }
         }.getOrNull()
     if (!isCurrent()) return false
-    departureRow?.let { foldChatRow(it) }
+    departureRow?.let { foldDeparture(it) }
     val confirmed =
         departureRow != null && !departureRow.leaveRequestPending && departureRow.selfMembership.isNonMember()
     if (!confirmed) presentLeaveUnconfirmed()

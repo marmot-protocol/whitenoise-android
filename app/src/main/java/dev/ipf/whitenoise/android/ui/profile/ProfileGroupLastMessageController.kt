@@ -76,6 +76,7 @@ internal class ProfileGroupLastMessageController(
     /** The loaded answer while it is shown and no read has confirmed it yet. */
     private var unconfirmed by mutableStateOf(loaded)
 
+    private var projectionAvailable = true
     private var generation = 0L
     private var job: Job? = null
     private var confirmedExpiry: Job? = null
@@ -126,6 +127,18 @@ internal class ProfileGroupLastMessageController(
 
     /** Hides whatever is shown and reads again, after what may be shown about this member changed. */
     fun rereadFromHidden() = launchRead()
+
+    /** Withdraws the current preview immediately and waits for observation to be restored. */
+    fun loseProjection() {
+        projectionAvailable = false
+        launchRead()
+    }
+
+    /** Rereads local history after resubscribing, to cover every event missed while disconnected. */
+    fun restoreProjection() {
+        projectionAvailable = true
+        launchRead()
+    }
 
     /** Re-attempts the last read after [ProfileGroupLastMessageUiState.Unavailable]. */
     fun retry() {
@@ -191,8 +204,8 @@ internal class ProfileGroupLastMessageController(
         job?.cancel()
         affectedDuringRead.clear()
         newestArrivalDuringRead = null
-        if (!keepShown) show(ProfileGroupLastMessageUiState.Loading)
-        val scope = scope ?: return
+        if (!keepShown || !projectionAvailable) show(ProfileGroupLastMessageUiState.Loading)
+        val scope = scope?.takeIf { projectionAvailable } ?: return
         val context = context ?: return
         job = scope.launch { read(context, attempt) }
     }

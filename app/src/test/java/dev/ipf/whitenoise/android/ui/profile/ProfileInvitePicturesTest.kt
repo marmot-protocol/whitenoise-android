@@ -29,7 +29,8 @@ class ProfileInvitePicturesTest {
     @get:Rule
     val composeRule = createComposeRule()
     private val fixture = InvitedProfileFixture()
-    private val invite = ProfileInviteContext(InvitedProfileFixture.ACCOUNT_REF, InvitedProfileFixture.GROUP)
+    private val invite =
+        ProfileInviteContext(InvitedProfileFixture.ACCOUNT_REF, InvitedProfileFixture.GROUP, withheldAtOpening = true)
     private val opened = mutableStateOf<Pair<ProfileInviteContext?, String>?>(null)
     private var shown: Sources? = null
     private val privatePhoto =

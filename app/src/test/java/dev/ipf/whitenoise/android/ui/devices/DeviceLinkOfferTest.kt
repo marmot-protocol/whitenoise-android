@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.devices
 import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -22,10 +23,12 @@ import dev.ipf.marmotkit.NoPointer
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.editor.nativeHandleStub
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.DeviceLinkOfferStage
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.DraftStore
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
+import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -76,6 +79,34 @@ class DeviceLinkOfferTest {
         compose.runOnIdle { offers.clear(account.accountIdHex) }
     }
 
+    /** Blocking/unmounting the offer host mid-exit animation after Not now still records the Reminder stage. */
+    @Test fun notNowPersistsReminderImmediatelyEvenIfHostIsBlockedMidAnimation() {
+        val account = AccountSummaryFfi("local", "aa11", true, false, false, true, false)
+        val app =
+            WhiteNoiseAppState(
+                context = context,
+                draftStore = DraftStore.forContext(context),
+                accountIdHexResolver = { account.accountIdHex },
+                accounts = listOf(account),
+                activeAccountRef = account.label,
+            )
+        offers.recordSignIn(account.accountIdHex, otherInstallationFound = true)
+        val blocked = mutableStateOf(false)
+        compose.setContent {
+            CompositionLocalProvider(LocalSystemAnimationsEnabled provides true) {
+                WhiteNoiseTheme { DeviceLinkOfferHost(app, blocked = blocked.value) }
+            }
+        }
+        compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertIsDisplayed()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
+        // Immediately lock/unmount the host before any dialog exit animation can complete.
+        blocked.value = true
+        compose.mainClock.advanceTimeByFrame()
+        assertEquals(DeviceLinkOfferStage.Reminder, offers.stage(account.accountIdHex))
+        offers.clear(account.accountIdHex)
+    }
+
     /** Link this device on the offer asks to link and does not postpone. */
     @Test fun theOfferLinks() {
         var links = 0
@@ -90,8 +121,16 @@ class DeviceLinkOfferTest {
     @Test fun notNowAndBackPostpone() {
         var links = 0
         var postponed = 0
-        compose.setContent { WhiteNoiseTheme { DeviceLinkOfferDialog({ links++ }, { postponed++ }) } }
+        val open = mutableStateOf(true)
+        compose.setContent {
+            WhiteNoiseTheme {
+                if (open.value) DeviceLinkOfferDialog({ links++ }, { postponed++ })
+            }
+        }
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
+        compose.runOnIdle { open.value = false }
+        compose.runOnIdle { open.value = true }
+        compose.onNodeWithTag(DEVICE_LINK_OFFER_TAG).assertIsDisplayed()
         Espresso.pressBack()
         compose.runOnIdle { assertEquals(0 to 2, links to postponed) }
     }

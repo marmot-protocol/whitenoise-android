@@ -166,16 +166,14 @@ class ProfileLastMessageInvalidationTest {
 
     /** Reopening a closed stream covers the missed arrival and continues receiving later events. */
     @Test
-    fun aClosedProjectionSubscriptionRereadsAndKeepsWatching() =
+    fun aClosedProjectionWithdrawsThePreviewAcrossFailedReopenAndKeepsWatching() =
         runTest {
-            var stored = ProfileGroupLastMessageResult.Found(SHOWN_ID, 10uL, "First", null)
-            var opens = 0
-            var disposals = 0
+            var stored: ProfileGroupLastMessageResult =
+                ProfileGroupLastMessageResult.Found(SHOWN_ID, 10uL, "First", null)
+            val projection = ReopeningProjection()
             var reads = 0
             val member = "ab".repeat(32)
             val context = ProfileGroupContext(ACCOUNT, GROUP, member)
-            val first = Channel<MarmotEventFfi>()
-            val resumed = Channel<MarmotEventFfi>()
             val controller =
                 ProfileGroupLastMessageController(
                     find = { _, _ ->
@@ -187,44 +185,71 @@ class ProfileLastMessageInvalidationTest {
             val observer =
                 backgroundScope.launch {
                     observeProfileProjection(
-                        open = {
-                            val events = if (++opens == 1) first else resumed
-                            object : RuntimeEventStream {
-                                override suspend fun next() = events.receiveCatching().getOrNull()
-
-                                override fun destroy() {
-                                    disposals++
-                                }
-                            }
-                        },
+                        open = projection::open,
                         hasRuntime = { true },
                         start = { controller.start(backgroundScope, context) },
-                        recover = controller::rereadFromHidden,
+                        lose = controller::loseProjection,
+                        recover = controller::restoreProjection,
                         onEvent = { controller.onProjectionEvent(it, context) },
                         io = StandardTestDispatcher(testScheduler),
                     )
                 }
             runCurrent()
             assertEquals(1, reads)
-            first.close()
-            stored = ProfileGroupLastMessageResult.Found("missed", 20uL, "Missed", null)
+            assertEquals(SHOWN_ID, (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+            projection.first.close()
             runCurrent()
-            assertEquals(1, disposals)
+            assertEquals(1, projection.disposals)
+            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
             advanceTimeBy(5_000)
             runCurrent()
+            assertEquals(2, projection.opens)
+
+            // The chat's deletion commits to local history while the profile stream cannot reopen.
+            stored = ProfileGroupLastMessageResult.Exhausted
+            assertEquals(ProfileGroupLastMessageUiState.Loading, controller.state)
+            assertEquals(1, reads)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(3, projection.opens)
             assertEquals(2, reads)
-            assertEquals("missed", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
+            assertEquals(ProfileGroupLastMessageUiState.Exhausted, controller.state)
 
             stored = ProfileGroupLastMessageResult.Found("live", 30uL, "Live", null)
             val event = projectionEvent(listOf(upsert(record(GROUP, "live", at = 30uL, sender = member))))
-            assertTrue(resumed.trySend(event).isSuccess)
+            assertTrue(projection.resumed.trySend(event).isSuccess)
             runCurrent()
             assertEquals(3, reads)
             assertEquals("live", (controller.state as ProfileGroupLastMessageUiState.Found).messageIdHex)
             observer.cancel()
             runCurrent()
-            assertEquals(2, disposals)
+            assertEquals(2, projection.disposals)
         }
+
+    private class ReopeningProjection {
+        val first = Channel<MarmotEventFfi>()
+        val resumed = Channel<MarmotEventFfi>()
+        var opens = 0
+            private set
+        var disposals = 0
+            private set
+
+        fun open(): RuntimeEventStream {
+            val events =
+                when (++opens) {
+                    1 -> first
+                    2 -> error("projection subscription could not reopen")
+                    else -> resumed
+                }
+            return object : RuntimeEventStream {
+                override suspend fun next() = events.receiveCatching().getOrNull()
+
+                override fun destroy() {
+                    disposals++
+                }
+            }
+        }
+    }
 
     private fun upsert(
         message: TimelineMessageRecordFfi,

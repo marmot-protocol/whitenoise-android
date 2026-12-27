@@ -1189,6 +1189,30 @@
         "test_ids": [
           "SET-042"
         ]
+      },
+      {
+        "surface": "R.string.network_proxy_search_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.network_proxy_search_summary",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.network_proxy_title",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.settings_search_alias_network_proxy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/SettingsSearchCatalog.kt",
+        "anchor": "R.string.settings_search_alias_network_proxy",
+        "test_ids": [
+          "SEC-031"
+        ]
       }
     ],
     "composable_surfaces": [

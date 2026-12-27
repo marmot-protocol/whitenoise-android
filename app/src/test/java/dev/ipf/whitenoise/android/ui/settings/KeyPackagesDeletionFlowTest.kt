@@ -34,6 +34,7 @@ import dev.ipf.marmotkit.KeyPackageSlotStatusFfi
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DraftStore
@@ -60,6 +61,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h800dp-mdpi")
 class KeyPackagesDeletionFlowTest {
+    @get:Rule
+    val directNetworkPolicy = DirectNetworkPolicyRule()
+
     @get:Rule
     val composeRule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Context>()

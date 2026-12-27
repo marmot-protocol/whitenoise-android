@@ -454,7 +454,7 @@ class ChatsController private constructor(
         return nextActivitySequence
     }
 
-    internal val chatRowsByGroup = LinkedHashMap<String, ChatListRowFfi>()
+    internal val chatRowsByGroup = RetainedChatRows()
     internal var selectedAvatarAssetsByGroup: Map<String, AvatarAssetFfi> = emptyMap()
 
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
@@ -1141,7 +1141,7 @@ class ChatsController private constructor(
             if (!archiveActions.ownsIntent(groupIdHex, intent)) return@withGroupCommitLock false
             val updated = groupArchivedUpdater(account, groupIdHex, archived)
             if (currentCoroutineContext().isActive && archiveActions.ownsCompletion(groupIdHex, intent)) {
-                applyLocalArchiveUpdate(updated)
+                applyLocalArchiveUpdate(updated.keepingDepartureOf(groupRecordsById[groupIdHex]))
                 true
             } else {
                 false
@@ -1171,7 +1171,7 @@ class ChatsController private constructor(
         groupIdHex: String,
         deleteAfterLeave: Boolean = false,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean = runChatListDeparture(groupIdHex, deleteAfterLeave, onStage)
+    ): Boolean = whileLeaving(groupIdHex) { runChatListDeparture(groupIdHex, deleteAfterLeave, onStage) }
 
     /** Explicit single-chat departure; unconfirmed leave never admits local deletion. */
     suspend fun leaveAndDeleteFromChatList(
@@ -1207,7 +1207,7 @@ class ChatsController private constructor(
         groupIdHex: String,
         newAdmin: AppGroupMemberRecordFfi,
         onStage: (ChatDepartureStage) -> Unit = {},
-    ): Boolean = runChatListAdminHandover(groupIdHex, newAdmin, onStage)
+    ): Boolean = whileLeaving(groupIdHex) { runChatListAdminHandover(groupIdHex, newAdmin, onStage) }
 
     private val batchActions = ChatListBatchActions(this)
 
@@ -1527,11 +1527,7 @@ class ChatsController private constructor(
     }
 
     private fun resetBackingState() {
-        selectedAvatarAssetsByGroup = emptyMap()
-        replaceChatRows(emptyList())
-        selectedPresentationsByGroup = emptyMap()
-        selectedPreviewsByGroup = emptyMap()
-        selectedActionsByGroup = emptyMap()
+        resetChatRows()
         groupRecordsById = emptyMap()
         groupRecordsLoaded = false
         invitationReads.clear()

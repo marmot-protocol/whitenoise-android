@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Zone de recadrage</string>
+    <string name="identity_crop_move_left">Déplacer la photo vers la gauche</string>
+    <string name="identity_crop_move_right">Déplacer la photo vers la droite</string>
+    <string name="identity_crop_move_up">Déplacer la photo vers le haut</string>
+    <string name="identity_crop_move_down">Déplacer la photo vers le bas</string>
+    <string name="identity_crop_moved_left">Déplacée vers la gauche</string>
+    <string name="identity_crop_moved_right">Déplacée vers la droite</string>
+    <string name="identity_crop_moved_up">Déplacée vers le haut</string>
+    <string name="identity_crop_moved_down">Déplacée vers le bas</string>
+</resources>

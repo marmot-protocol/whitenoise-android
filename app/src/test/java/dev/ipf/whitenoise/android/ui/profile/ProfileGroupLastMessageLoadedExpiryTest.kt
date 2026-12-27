@@ -139,7 +139,10 @@ class ProfileGroupLastMessageLoadedExpiryTest {
         val staleAnswerReturned = CompletableDeferred<Unit>()
         val appState =
             ConversationActionFixtures.appState(
-                ConversationActionFixtures.native { name, _ -> error("no event stream: $name") },
+                ConversationActionFixtures.native { name, _ ->
+                    check(name == "subscribeEvents") { "unexpected call: $name" }
+                    ConversationActionFixtures.quietEvents()
+                },
             )
         appState.runtimeMirrors.blocks.install(BlockListSnapshotFfi(1uL, emptyList()), TARGET_REF)
         var reads = 0

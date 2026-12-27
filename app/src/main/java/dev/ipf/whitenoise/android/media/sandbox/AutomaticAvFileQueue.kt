@@ -78,7 +78,7 @@ internal class AutomaticAvFileQueue(
         // Set by the lane's holder under the lane's lock, before this caller's wait in line returns.
         @Volatile var paired = false
 
-        // Set and read on the caller's own thread: its reply arrived, but the shared worker's retirement did not.
+        // The caller needs one solo turn after a missed start or an unconfirmed first reply.
         var stranded = false
         val done = CountDownLatch(1)
         var outcome: Outcome? = null

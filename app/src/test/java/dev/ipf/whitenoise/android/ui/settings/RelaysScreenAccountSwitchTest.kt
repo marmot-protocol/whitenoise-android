@@ -20,6 +20,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.state.AppMarmotRuntime
 import dev.ipf.whitenoise.android.state.AppText
 import dev.ipf.whitenoise.android.state.DestructiveAccountWipeRuntimeState
@@ -51,6 +52,9 @@ import java.lang.reflect.Proxy
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h1600dp-mdpi")
 class RelaysScreenAccountSwitchTest {
+    @get:Rule
+    val directNetworkPolicyRule = DirectNetworkPolicyRule()
+
     @get:Rule
     val compose = createComposeRule()
     private val app = ApplicationProvider.getApplicationContext<Context>()
