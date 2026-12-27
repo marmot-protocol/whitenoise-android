@@ -628,7 +628,7 @@ internal fun MainShell(
         commitExplicitConversationOpen(item.group.groupIdHex)
         selectedChatJustCreated = false
         selectedChatOpenedAsDmHint = false
-        shellStateHolder.jumpToTranscript(routeOf(item, ConversationOpenContext()))
+        shellNav(ShellNavEvent.JumpToConversation(routeOf(item, ConversationOpenContext())))
     }
 
     val stageShareToChats:
@@ -1545,7 +1545,7 @@ internal fun MainShell(
                                             panes.room &&
                                                 selectedChat?.id == item.id &&
                                                 conversationAccountRef == chatListBindAccountRef
-                                        if (sameConversation) shellStateHolder.revealHiddenConversation(panes)
+                                        if (sameConversation) shellStateHolder.revealHiddenConversation()
                                         if (chatListOwner() != null && (!sameConversation || focusMessageId != null)) {
                                             if (sameConversation) {
                                                 // Reveal the transcript while keeping the open chat's read ownership.

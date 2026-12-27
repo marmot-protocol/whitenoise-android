@@ -106,19 +106,20 @@ private fun ConversationSurfaceState.revealForProfileOpen(
     returnToGroupDetailsOnBack.value = decision.returnToGroupDetails
 }
 
-/** Opens [target] over any section, on its transcript also when it is already open on its details. */
-internal fun MainShellStateHolder.jumpToTranscript(target: ShellRoute.Conversation) {
+/**
+ * Shows the transcript when [event] asks for the chat that is already open but hidden, or asks for it from another
+ * section. The chat itself was asked for, not the details it was left on.
+ */
+internal fun MainShellStateHolder.revealRequestedTranscript(event: ShellNavEvent) {
+    val target = event.requestedConversation ?: return
     val open = conversationRoot(shellNavigator.stack)
-    if (open?.isSameChat(target.accountRef, target.groupIdHex) == true) revealOpenTranscript()
-    dispatchShellNav(ShellNavEvent.JumpToConversation(target))
+    if (open?.isSameChat(target.accountRef, target.groupIdHex) != true) return
+    if (paneStops.conversationHidden || event is ShellNavEvent.JumpToConversation) revealOpenTranscript()
 }
 
-/**
- * Brings the open chat back when [panes] hide it. The full-width list was asked for the chat itself, so it shows its
- * transcript, not the details it was left on. Beside the list the chat stays as it is.
- */
-internal fun MainShellStateHolder.revealHiddenConversation(panes: ChatPanes) {
-    if (panes.conversationShown) return
+/** Brings the open chat back on its transcript when the list hides it. Beside the list the chat stays as it is. */
+internal fun MainShellStateHolder.revealHiddenConversation() {
+    if (!paneStops.conversationHidden) return
     revealOpenTranscript()
     paneStops.revealConversation()
 }

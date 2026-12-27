@@ -153,9 +153,9 @@ internal class ChatPaneMotion(
         position = (position + delta).coerceIn(ends.min(), ends.max())
     }
 
-    /** Whether a held divider leaves no part of the conversation in the frame. */
-    val hidesConversation: Boolean
-        get() = track?.let { dragging && it.conversationStart(listEnd(it)) >= it.width } == true
+    /** How many pixels of the conversation a held divider leaves in the frame. */
+    val conversationWidth: Int
+        get() = track?.let { it.width - it.conversationStart(listEnd(it)) } ?: 0
 
     /** Lets go and returns the nearest [offered] stop, or null when nothing was held. */
     fun endDrag(offered: List<ChatPaneStop>): ChatPaneStop? {

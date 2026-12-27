@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -65,6 +66,8 @@ internal fun ChatPaneHandleTouchArea(
     val offered by rememberUpdatedState(panes.offered)
     val description = stringResource(R.string.chat_pane_handle)
     val resources = LocalResources.current
+    // Too narrow to show a message. A finger reaches the screen's edge before it can cover the last of the chat.
+    val unreadableWidth = with(LocalDensity.current) { ChatPaneHandleTouchSize.width.toPx() }
     // A fold or a resize can remove the handle under a finger, which then never reports its release.
     DisposableEffect(motion, stops) {
         onDispose {
@@ -87,7 +90,7 @@ internal fun ChatPaneHandleTouchArea(
                 },
                 onMove = {
                     motion.dragBy(it, offered)
-                    stops.heldOverConversation = motion.hidesConversation
+                    stops.heldOverConversation = motion.conversationWidth <= unreadableWidth
                 },
                 onEnd = {
                     motion.endDrag(offered)?.let { stops.chosen = it }

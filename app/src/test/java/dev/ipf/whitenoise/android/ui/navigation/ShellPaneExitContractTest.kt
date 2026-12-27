@@ -77,6 +77,29 @@ class ShellPaneExitContractTest {
         }
     }
 
+    /** The support chat in Settings and the player bar jump to a hidden chat, and its messages show. */
+    @Test fun jumpingToAChatHiddenOnItsRelaysShowsItsMessages() {
+        askingForTheHiddenChatShowsItsMessages { ShellNavEvent.JumpToConversation(it) }
+    }
+
+    /** A profile's Groups in common opens a hidden chat without a message to focus, and its messages show. */
+    @Test fun openingAHiddenChatFromAProfileShowsItsMessages() {
+        askingForTheHiddenChatShowsItsMessages { ShellNavEvent.OpenConversation(it) }
+    }
+
+    /** A notification of the hidden chat shows its messages too. */
+    @Test fun aNotificationOfAChatHiddenOnItsRelaysShowsItsMessages() {
+        askingForTheHiddenChatShowsItsMessages { ShellNavEvent.CommitNotificationRoute(it) }
+    }
+
+    /** Asks for the hidden chat with [event] as its route does, and asserts its transcript shows. */
+    private fun askingForTheHiddenChatShowsItsMessages(event: (ShellRoute.Conversation) -> ShellNavEvent) {
+        withRelaysBehindTheList { _, holder ->
+            val open = requireNotNull(conversationRoot(holder.shellNavigator.stack))
+            composeRule.runOnIdle { holder.dispatchShellNav(event(open.copy(open = ConversationOpenContext()))) }
+        }
+    }
+
     /** Opens Settings beside the chat, covers it with the chat, runs [leave] and asserts the whole list is back. */
     private fun leavingTheChatShowsTheChatList(leave: () -> Unit) {
         withOpenChat { _, holder ->

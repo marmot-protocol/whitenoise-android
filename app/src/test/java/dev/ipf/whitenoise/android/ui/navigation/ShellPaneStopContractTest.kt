@@ -78,26 +78,27 @@ class ShellPaneStopContractTest {
     }
 
     /**
-     * A finger that holds the divider at the end hides the whole chat before any stop is chosen, so a message that
-     * arrives then stays unread and notifies. Any part of the chat back on screen makes it the active one again.
+     * A finger that holds the divider at the screen's edge leaves only a strip of the chat that shows no message, so a
+     * message that arrives then stays unread and notifies. A readable part of the chat makes it the active one again.
      */
     @Test fun aChatHeldOffScreenIsNotActiveBeforeTheFingerLetsGo() {
         withOpenChat { fixture, holder ->
             val handle = composeRule.onNodeWithTag(CHAT_PANE_HANDLE_TAG)
+            val bounds = handle.fetchSemanticsNode().boundsInRoot
+            val toEdge = SCREEN_WIDTH - 1f - bounds.center.x
             handle.performTouchInput {
                 down(center)
                 moveBy(Offset(viewConfiguration.touchSlop, 0f))
-                moveBy(Offset(FULL_WIDTH, 0f))
+                moveBy(Offset(toEdge - viewConfiguration.touchSlop, 0f))
             }
             composeRule.waitForIdle()
             assertEquals(ChatPaneStop.Both, holder.paneStops.chosen)
-            composer().assertIsNotDisplayed()
             assertActive(fixture, active = false)
-            handle.performTouchInput { moveBy(Offset(-FULL_WIDTH / 2, 0f)) }
+            handle.performTouchInput { moveBy(Offset(-toEdge / 2, 0f)) }
             composeRule.waitForIdle()
             assertActive(fixture, active = true)
             handle.performTouchInput {
-                moveBy(Offset(FULL_WIDTH, 0f))
+                moveBy(Offset(toEdge / 2, 0f))
                 up()
             }
             shell.settle()
@@ -418,7 +419,7 @@ class ShellPaneStopContractTest {
         const val DRAG_FRAMES = 12
 
         /** The width of the test's screen, which the shell fills, in pixels at density 1. */
-        const val FULL_WIDTH = 1280f
+        const val SCREEN_WIDTH = 1280f
 
         /** The shell, its frame, and the screens, lists and rows of both panes. */
         val PANE_PARTS =

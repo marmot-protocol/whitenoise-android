@@ -159,12 +159,18 @@ internal enum class ShellPane {
     Content,
 }
 
-/** Whether someone asked to see the event's conversation. A restored or refreshed one keeps the panes as they are. */
-internal val ShellNavEvent.opensConversation: Boolean
+/**
+ * The conversation someone asked to see with this event, or null. A restored or refreshed one is not asked for and
+ * keeps the panes as they are.
+ */
+internal val ShellNavEvent.requestedConversation: ShellRoute.Conversation?
     get() =
-        this is ShellNavEvent.OpenConversation ||
-            this is ShellNavEvent.JumpToConversation ||
-            this is ShellNavEvent.CommitNotificationRoute
+        when (this) {
+            is ShellNavEvent.OpenConversation -> conversation
+            is ShellNavEvent.JumpToConversation -> conversation
+            is ShellNavEvent.CommitNotificationRoute -> conversation
+            else -> null
+        }
 
 /** The event's stable name for shadow records and debug logs, with no field values. */
 internal val ShellNavEvent.eventName: String

@@ -80,13 +80,14 @@ internal fun Modifier.conversationRouteHeaderMotion(): Modifier {
  */
 internal fun MainShellStateHolder.dispatchShellNav(
     event: ShellNavEvent,
-    reveal: Boolean = event.opensConversation,
+    reveal: Boolean = event.requestedConversation != null,
 ) {
     if (event !is ShellNavEvent.SectionOnly || sectionState.hasOwner) {
         // Retire a share even if the user leaves its destination before the chat list has loaded.
         val leavesTarget =
             event is ShellNavEvent.AccountSwitched && event.previous == pendingStagedShareOpen?.accountRef
         if (leavesTarget || event is ShellNavEvent.OpenSettings) pendingStagedShareOpen = null
+        if (reveal) revealRequestedTranscript(event)
         shellNavigator.dispatch(event)
         if (reveal) paneStops.revealConversation()
     }

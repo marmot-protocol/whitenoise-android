@@ -37,7 +37,7 @@ internal class ChatPaneStops {
     /** True while a finger holds the divider, when a pane that is hidden at rest can be partly on screen. */
     var dragging by mutableStateOf(false)
 
-    /** True while the held divider leaves no part of the conversation on screen, before a stop is chosen. */
+    /** True while the held divider leaves no readable part of the conversation on screen, before a stop is chosen. */
     var heldOverConversation by mutableStateOf(false)
 
     /** What the open conversation shows, a transcript or its details, for asking for its transcript again. */
@@ -46,19 +46,22 @@ internal class ChatPaneStops {
     /** Whether the window has a divider to move. An upright window or a hinge shows the chat whatever is [chosen]. */
     var adjustable = true
 
+    /** The chat list fills a window that has a divider, so an open conversation is off screen. */
+    val conversationHidden: Boolean get() = adjustable && chosen == ChatPaneStop.ListOnly
+
     /**
      * Brings a hidden conversation on screen, as every way of opening a chat does. Both panes stay as they are, and
      * so does the stop chosen for another posture while this one shows the chat anyway.
      */
     fun revealConversation() {
-        if (adjustable && chosen == ChatPaneStop.ListOnly) chosen = ChatPaneStop.ConversationOnly
+        if (conversationHidden) chosen = ChatPaneStop.ConversationOnly
     }
 }
 
 /**
  * What the window shows. [room] says two panes fit, [visible] says which of them are on screen, and [offered] lists
  * the stops the divider can be moved to, empty when it has no handle. A window without [room] shows one pane, as a
- * phone held upright does. [heldOver] says a finger holds the divider with the whole conversation off screen.
+ * phone held upright does. [heldOver] says a finger holds the divider with no message left on screen.
  */
 @Immutable
 internal data class ChatPanes(
