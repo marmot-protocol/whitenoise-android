@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.ui.devices
 
+import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,7 +14,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.AppMarmotRuntime
+import dev.ipf.whitenoise.android.state.DraftStore
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
@@ -22,7 +29,15 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
+import kotlin.coroutines.resumeWithException
 
 /** What a device shows once another device unlinked it, and the hint a newly linked device shows for its chats. */
 @RunWith(RobolectricTestRunner::class)
@@ -136,6 +151,108 @@ class UnlinkedAccountTest {
         }
         assertEquals(1, closes)
         assertEquals(0, removals)
+    }
+
+    /** A queued Close delivered during a retry wipe must not suppress the prompt if the wipe fails. */
+    @Test fun queuedCloseDuringRetryWipeDoesNotSuppressPromptAfterFailure() {
+        val listAttempts = AtomicInteger(0)
+        val retryStarted = CountDownLatch(1)
+        val releaseRetry = CountDownLatch(1)
+        val appState = failingRetryAppState(listAttempts, retryStarted, releaseRetry)
+
+        compose.setContent { WhiteNoiseTheme { UnlinkedAccountPromptHost(appState = appState, blocked = false) } }
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).performClick()
+        awaitMain { listAttempts.get() == 1 && !appState.wipeInProgress }
+        compose.waitForIdle()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).assertIsDisplayed()
+
+        compose.mainClock.autoAdvance = false
+        val removeAction =
+            compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        val closeAction =
+            compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        compose.runOnUiThread {
+            removeAction.action?.invoke()
+            closeAction.action?.invoke()
+        }
+        assertTrue(appState.wipeInProgress)
+        awaitMain { retryStarted.count == 0L }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_PROMPT_TAG).assertDoesNotExist()
+
+        releaseRetry.countDown()
+        awaitMain { !appState.wipeInProgress }
+        compose.waitForIdle()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_PROMPT_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).assertIsDisplayed()
+    }
+
+    /** Builds an app state with one active unlinked account whose first removal fails and second waits on latches. */
+    private fun failingRetryAppState(
+        listAttempts: AtomicInteger,
+        retryStarted: CountDownLatch,
+        releaseRetry: CountDownLatch,
+    ): WhiteNoiseAppState {
+        val marmot =
+            Proxy.newProxyInstance(
+                MarmotInterface::class.java.classLoader,
+                arrayOf(MarmotInterface::class.java),
+            ) { proxy, method, arguments ->
+                when (method.name) {
+                    "listAccounts" -> {
+                        if (listAttempts.incrementAndGet() > 1) {
+                            retryStarted.countDown()
+                            releaseRetry.await(10, TimeUnit.SECONDS)
+                        }
+                        error("removal failed")
+                    }
+                    "toString" -> "UnlinkedPromptRetryFake"
+                    "hashCode" -> System.identityHashCode(proxy)
+                    "equals" -> proxy === arguments?.firstOrNull()
+                    else -> {
+                        val failure = UnsupportedOperationException("Unexpected Marmot call: ${method.name}")
+                        val continuation = arguments?.lastOrNull() as? Continuation<Any?> ?: throw failure
+                        continuation.resumeWithException(failure)
+                        COROUTINE_SUSPENDED
+                    }
+                }
+            } as MarmotInterface
+        val unlinked =
+            AccountSummaryFfi(
+                label = "unlinked",
+                accountIdHex = "00000001",
+                localSigning = true,
+                externalSigning = false,
+                signedOut = true,
+                running = false,
+                unlinked = true,
+            )
+        val app = context.applicationContext as Application
+        return WhiteNoiseAppState(
+            context = app,
+            draftStore = DraftStore.forContext(app),
+            accountIdHexResolver = { null },
+            accounts = listOf(unlinked),
+            activeAccountRef = unlinked.label,
+        ).also { state ->
+            WhiteNoiseAppState::class.java
+                .getDeclaredField("marmotRuntime")
+                .apply { isAccessible = true }
+                .set(state, AppMarmotRuntime(rootPath = "test", marmot = marmot))
+        }
+    }
+
+    /** Pumps the main looper until [done] returns true or times out. */
+    private fun awaitMain(done: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!done()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            check(System.nanoTime() < deadline) { "timed out waiting for main looper condition" }
+            Thread.sleep(2)
+        }
     }
 
     /** Closing one account's prompt does not hide it after another account, linked or not, was in view. */

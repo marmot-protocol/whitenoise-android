@@ -756,7 +756,7 @@
     <string name="republish">重新整理金鑰套件</string>
     <string name="published">已發表</string>
     <string name="no_key_packages_found">找不到金鑰套件</string>
-    <string name="no_key_packages_found_help">本機沒有快取內容，此帳戶的中繼清單也沒有傳回金鑰包事件。請嘗試「釋出新 金鑰軟體包」。</string>
+    <string name="no_key_packages_found_help">本機沒有快取內容，此帳戶的中繼清單也沒有傳回金鑰套件事件。請嘗試「發布新金鑰套件」。</string>
     <string name="retained_key_packages_not_published_help">保留的本機資料由系統自動管理，不會發布。</string>
     <string name="delete_key_package_question">刪除密鑰包？</string>
     <string name="delete_key_package_help">發布刪除事件，並從本機快取清除。</string>
@@ -2323,7 +2323,7 @@
     <string name="profile_image_failed">無法載入此圖片。請選擇其他圖片或重試。</string>
     <string name="profile_publish_failed">您的配置檔案無法儲存 。 檢查你的細節再試一次</string>
     <string name="developer_republish_help">將此裝置目前的金鑰套件重新傳送到你的中繼站。金鑰套件本身不會改變。</string>
-    <string name="developer_publish_new">釋出新 金鑰軟體包</string>
+    <string name="developer_publish_new">發布新金鑰套件</string>
     <string name="developer_rotate_help">建立新的金鑰套件並發布，用於日後的邀請。現有金鑰套件會保留。</string>
     <string name="developer_not_published">沒有已發布的金鑰套件。發布一個才能接收群組邀請。</string>
     <string name="developer_seen_on">看見了</string>
@@ -2340,12 +2340,12 @@
     <string name="app_unlock_checking">正在檢查應用程式保護…</string>
     <string name="support_contact_title">White Noise 支援</string>
     <string name="support_contact_explainer">向 White Noise 的開發團隊提問、回報問題或提供意見。</string>
-    <string name="support_relays_attention">個人資料中繼需要處理</string>
-    <string name="support_open_relays">開啟中繼</string>
-    <string name="support_relays_review">檢查此個人資料的收件匣中繼清單。</string>
-    <string name="support_receiving_relay_required">請先新增並發布一個收件匣中繼。</string>
-    <string name="support_relays_loading">正在檢查此個人資料的中繼設定…</string>
-    <string name="support_relays_unavailable">無法檢查中繼。請重試或開啟「網路中繼站」。</string>
+    <string name="support_relays_attention">個人資料中繼站需要處理</string>
+    <string name="support_open_relays">開啟中繼站</string>
+    <string name="support_relays_review">檢查此個人資料的收件匣中繼站清單。</string>
+    <string name="support_receiving_relay_required">請先新增並發布一個收件匣中繼站。</string>
+    <string name="support_relays_loading">正在檢查此個人資料的中繼站設定…</string>
+    <string name="support_relays_unavailable">無法檢查中繼站。請重試或開啟「網路中繼站」。</string>
     <string name="app_self_update_remind_later">忽略更新</string>
     <string name="app_self_update_verifying">正在驗證更新</string>
     <string name="app_self_update_verifying_body">在安裝前檢查已完成的下載 。</string>

@@ -41,6 +41,7 @@ internal fun UnlinkedAccountPromptHost(
         unlinkedLabel = appState.activeAccount?.takeIf { it.unlinked }?.label,
         inView = appState.activeAccountRef,
         hidden = blocked || appState.wipeInProgress,
+        canClose = { !blocked && !appState.wipeInProgress },
         onRemove = { label -> launchUnlinkedProfileRemoval(appState, label, epoch, requireInView = true) },
     )
 }
@@ -57,6 +58,7 @@ internal fun UnlinkedAccountPromptGate(
     unlinkedLabel: String?,
     hidden: Boolean,
     inView: String? = unlinkedLabel,
+    canClose: () -> Boolean = { !hidden },
     onRemove: (String) -> Unit,
 ) {
     var attemptedFor by remember { mutableStateOf<String?>(null) }
@@ -75,6 +77,7 @@ internal fun UnlinkedAccountPromptGate(
             onRemove(label)
         },
         onClose = { closedFor = label }.takeIf { attemptedFor == label },
+        canClose = { canClose() && closedFor != label },
     )
 }
 
@@ -87,6 +90,7 @@ internal fun UnlinkedAccountPromptGate(
 internal fun UnlinkedAccountPrompt(
     onRemove: () -> Unit,
     onClose: (() -> Unit)? = null,
+    canClose: () -> Boolean = { true },
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = {},
@@ -111,7 +115,7 @@ internal fun UnlinkedAccountPrompt(
             onClose?.let { close ->
                 {
                     TextButton(
-                        onClick = { closeNow(close) },
+                        onClick = { if (canClose()) closeNow(close) },
                         enabled = acceptsInput,
                         modifier = Modifier.testTag(UNLINKED_ACCOUNT_CLOSE_TAG),
                     ) {
