@@ -150,8 +150,8 @@ internal class SharedContentHub(
  * The overview must observe the empty state before the optional row exists. A prepopulated
  * overview, a returning child route and a page still opening all need their full height at once.
  *
- * Links are searched only once no attachment offers the row. When the last attachment goes, the row stays until that
- * search has settled, so a chat with links does not lose it for a moment.
+ * Older links are searched only once no attachment offers the row. When the last attachment goes, the row stays until
+ * the attachments are known and that search has settled, so a chat with links does not lose it for a moment.
  */
 @Composable
 internal fun rememberSharedContentHub(
@@ -165,8 +165,8 @@ internal fun rememberSharedContentHub(
         categories.firstOrNull { it != SharedContentCategory.Links || tiles.urls.isNotEmpty() }
             ?: categories.firstOrNull().takeIf { history != null }
     val offered = remember(owner) { OfferedShared() }
-    val awaitingLinks = offered.now && history != null && tiles.linkStatus?.loading == true
-    val shown = category ?: SharedContentCategory.Links.takeIf { awaitingLinks }
+    val pending = history == null || tiles.linkStatus?.loading == true
+    val shown = category ?: SharedContentCategory.Links.takeIf { offered.now && pending }
     SideEffect { offered.now = shown != null }
     var presented by remember(owner) { mutableStateOf(shown != null) }
     if (shown == null) return null

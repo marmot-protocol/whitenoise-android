@@ -8,9 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -45,7 +43,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
@@ -62,13 +59,21 @@ internal data class SharedHistoryLink(
     val expiresAt: ULong?,
 )
 
+/** How far back a search for links goes. */
+internal enum class SharedLinkReach {
+    NewestPage,
+    FirstMatch,
+    FullHistory,
+    ;
+
+    /** Whether a search that has read a page, and [found] a link or not, goes on to the page before it. */
+    fun readsOn(found: Boolean): Boolean = this == FullHistory || (this == FirstMatch && !found)
+}
+
 /**
- * Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit.
- *
- * A chat without links makes the probe read all of its messages, so Details starts it only while no attachment offers
- * Shared: [attachments] is empty, or still unknown with nothing in the loaded messages. Reading [attachments] can take
- * many pages of custom emoji, and a recent link must not wait for that, so the newest page is read meanwhile. Older
- * pages wait for an empty answer. Otherwise links are read only while Shared is open ([openCategory]).
+ * Details looks for links only on the newest page, unless the chat has no attachments to offer Shared: a chat without
+ * links would otherwise have all of its messages read on every visit. An open Shared page looks for the first link, and
+ * opening Links keeps the full history for the rest of that visit. [attachments] is null until it is known.
  */
 @Composable
 internal fun rememberSharedMediaTiles(
@@ -86,54 +91,44 @@ internal fun rememberSharedMediaTiles(
     val group = controller.group.groupIdHex
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
-            // Only the first build of the loaded messages holds the search back; later ones must not restart it.
-            var loadedOnce by remember { mutableStateOf(false) }
-            if (!loaded.isLoading) loadedOnce = true
-            val attachmentsOfferShared =
-                if (attachments == null) !loadedOnce || loaded.hasAttachments else attachments.isNotEmpty()
-            val needsLinks = openCategory != null || !attachmentsOfferShared
-            val olderPages = rememberUpdatedState(openCategory != null || attachments?.isEmpty() == true)
-            if (needsLinks) {
-                var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
-                val (links, status) =
-                    rememberSharedLinks(controller, appState, account, group, openedLinks) {
-                        snapshotFlow { olderPages.value }.first { it }
-                    }
-                links to status.copy(onOpen = { openedLinks = true })
-            } else {
-                SharedLinkRows() to null
-            }
+            var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
+            val noAttachments = attachments?.isEmpty() == true && !loaded.hasAttachments
+            val reach =
+                when {
+                    openedLinks -> SharedLinkReach.FullHistory
+                    openCategory != null || noAttachments -> SharedLinkReach.FirstMatch
+                    else -> SharedLinkReach.NewestPage
+                }
+            val (links, status) = rememberSharedLinks(controller, appState, account, group, reach)
+            links to status.copy(onOpen = { openedLinks = true })
         }
     return loaded.copy(urls = rows.urls, urlSections = rows.sections, linkStatus = status)
 }
 
-/**
- * A scan holds only its link rows and derives their month sections off the composition thread. It reads the newest page
- * at once and each older one after [awaitOlderPages], which must stay valid across recompositions.
- */
-@Suppress("CyclomaticComplexMethod", "LongParameterList")
+/** A scan holds only its link rows and derives their month sections off the composition thread. */
+@Suppress("CyclomaticComplexMethod")
 @Composable
 private fun rememberSharedLinks(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     account: String,
     group: String,
-    fullHistory: Boolean,
-    awaitOlderPages: suspend () -> Unit,
+    reach: SharedLinkReach,
 ): Pair<SharedLinkRows, SharedLinkStatus> {
+    val fullHistory = reach == SharedLinkReach.FullHistory
     val generation = appState.runtimeGeneration
     val hiddenKey = remember(account, group) { MessageHidePreferences.preferenceKey(account, group) }
     val observedHidden = hiddenKey?.let { appState.hiddenMessageIdsByAccountGroup[it]?.value }
     val suppressed = controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds
     val owner = remember(observedHidden, suppressed, appState.runtimeMirrors.blocks.users) { Any() }
-    val readOwner = remember(owner, fullHistory) { Any() }
+    val readOwner = remember(owner, reach) { Any() }
     val invalidations = remember(owner) { MutableStateFlow(SharedLinkInvalidation()) }
     val invalidation by invalidations.collectAsState()
     // Keep observing across Details and Shared so presenting probe rows does not leave an observation gap.
     val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations)
     var history by rememberSharedLinkHistory(owner)
     var startedReading by remember(owner) { mutableStateOf(false) }
-    var pendingInitialRead by remember(readOwner) { mutableStateOf(true) }
+    var pendingInitialRead by remember(readOwner) { mutableStateOf(invalidations.value.needsRead(reach, history)) }
     var failed by remember(readOwner) { mutableStateOf(false) }
 
     fun stillOwnsRead(): Boolean =
@@ -141,8 +136,8 @@ private fun rememberSharedLinks(
             appState.activeAccountRef == account &&
             controller.acceptsConversationActionOwner(account, group)
     LaunchedEffect(readOwner) {
-        // The observer starts the first read. A mode change requests a new read on the same subscription.
-        if (startedReading) wakeups.trySend(Unit)
+        // The observer starts the first read. A new reach that needs one reads again on the same subscription.
+        if (startedReading && pendingInitialRead) wakeups.trySend(Unit)
         for (ignored in wakeups) {
             startedReading = true
             if (failed) pendingInitialRead = true
@@ -166,7 +161,7 @@ private fun rememberSharedLinks(
                 }
             val read =
                 runCatchingCancellable {
-                    readChatLinkHistory(appState, account, group, suppressed, fullHistory, firstRows, awaitOlderPages)
+                    readChatLinkHistory(appState, account, group, suppressed, reach, firstRows)
                 }
             if (!stillOwnsRead()) break
             if (invalidations.compareAndSet(before, SharedLinkInvalidation())) {
@@ -208,6 +203,12 @@ private data class SharedLinkInvalidation(
     val ids: Set<String> = emptySet(),
     val all: Boolean = false,
 ) {
+    /** Whether a search of a new [reach] has to read, or a link in [rows] that no change affects already answers it. */
+    fun needsRead(
+        reach: SharedLinkReach,
+        rows: SharedLinkRows,
+    ): Boolean = reach == SharedLinkReach.FullHistory || all || ids.isNotEmpty() || !rows.hasVisibleLinks(ids)
+
     /** An event with unknown affected rows withdraws the whole projection until the next complete read. */
     fun withChanged(changed: Set<String>) =
         SharedLinkInvalidation(
@@ -355,17 +356,14 @@ private const val MILLIS_PER_SECOND = 1_000L
 /**
  * Resolve the chat's local hides, then read one bounded native page at a time. An unreadable hide list fails the
  * read with [HiddenMessageStoreUnavailableException], so no link from a message hidden with "Delete for me" shows.
- * [beforeOlderPage] runs before every page but the newest and can hold the read back.
  */
-@Suppress("LongParameterList")
 private suspend fun readChatLinkHistory(
     appState: WhiteNoiseAppState,
     account: String,
     group: String,
     suppressed: Set<String>,
-    fullHistory: Boolean,
+    reach: SharedLinkReach,
     firstRows: ((SharedLinkRows) -> Boolean)?,
-    beforeOlderPage: suspend () -> Unit,
 ): SharedLinkRows =
     withContext(Dispatchers.Default) {
         val hidden = withContext(Dispatchers.IO) { appState.requireHiddenMessageIdsInGroup(account, group) }
@@ -373,7 +371,7 @@ private suspend fun readChatLinkHistory(
             readSharedLinkHistory(
                 group,
                 hidden + suppressed,
-                stopAfterFirstMatch = !fullHistory,
+                reach = reach,
                 readCanonicalHides = { canonical ->
                     withContext(Dispatchers.IO) { appState.requireHiddenMessageIdsInGroup(account, canonical) }
                 },
@@ -387,7 +385,6 @@ private suspend fun readChatLinkHistory(
                         }
                     },
             ) { query ->
-                if (query.before != null) beforeOlderPage()
                 appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, query) } }
             }
         links.toSharedLinkRows()
@@ -412,7 +409,7 @@ internal suspend fun readSharedLinkHistory(
     group: String,
     hiddenIds: Set<String>,
     nowSeconds: () -> ULong = { (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong() },
-    stopAfterFirstMatch: Boolean = false,
+    reach: SharedLinkReach = SharedLinkReach.FullHistory,
     readCanonicalHides: suspend (String) -> Set<String> = { emptySet() },
     onFirstLinks: (suspend (List<SharedHistoryLink>) -> Boolean)? = null,
     readPage: suspend (TimelineMessageQueryFfi) -> TimelinePageFfi,
@@ -458,7 +455,7 @@ internal suspend fun readSharedLinkHistory(
             offerFirstLinks = onFirstLinks?.invoke(links.toList()) == false
         }
         cursor = next
-    } while (page.hasMoreBefore && (!stopAfterFirstMatch || links.isEmpty()))
+    } while (page.hasMoreBefore && reach.readsOn(found = links.isNotEmpty()))
     return links
 }
 

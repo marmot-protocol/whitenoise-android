@@ -144,7 +144,7 @@ class SharedLinkHistoryCoverageTest {
                 )
             val queries = mutableListOf<TimelineMessageQueryFfi>()
             val links =
-                readSharedLinkHistory(GROUP, emptySet(), nowSeconds = { 100uL }, stopAfterFirstMatch = true) { query ->
+                readSharedLinkHistory(GROUP, emptySet(), { 100uL }, SharedLinkReach.FirstMatch) { query ->
                     queries += query
                     if (queries.size == 1) {
                         page(record(GROUP, "04", 20uL), record(GROUP, "05", 30uL), hasMore = true)

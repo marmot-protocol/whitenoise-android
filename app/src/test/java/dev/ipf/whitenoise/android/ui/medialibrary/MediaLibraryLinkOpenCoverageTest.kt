@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentCategoryFfi
+import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
@@ -32,8 +33,14 @@ import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.marmotkit.MarmotEventFfi
+import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineMessageChangeFfi
+import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.marmotkit.TimelineProjectionUpdateFfi
+import dev.ipf.marmotkit.TimelineUpdateTriggerFfi
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
@@ -51,6 +58,7 @@ import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -296,6 +304,10 @@ class MediaLibraryLinkOpenCoverageTest {
             }
             composeRule.onNodeWithText("Shared in chat").performClick()
             media.assertIsSelected()
+            // The Links tab moves the tabs after it, so a tap must wait for it.
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
+            }
             voice.performClick().assertIsSelected()
             val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
@@ -323,41 +335,40 @@ class MediaLibraryLinkOpenCoverageTest {
         }
     }
 
-    /** A chat with a known attachment reads history for links only while Shared is open. */
-    @Test fun detailsReadNoHistoryWhileAnAttachmentAlreadyOffersShared() {
+    /** Details never reads past the newest page while an attachment offers Shared; an open Shared page does. */
+    @Test fun detailsReadOnlyTheNewestPageWhileAnAttachmentOffersShared() {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
         val controller = ConversationController(fixture.state, group, startOnConstruction = false)
         controller.timeline = listOf(loadedPhoto())
-        val reads = AtomicInteger()
-        fixture.onTimelineMessages = {
-            reads.incrementAndGet()
-            recentLinkPage(group.groupIdHex).copy(hasMoreBefore = false)
-        }
+        val history = NewestPageWithoutLinks(group.groupIdHex)
+        fixture.onTimelineMessages = history::page
         var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
         try {
             composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
             awaitShared()
             settleReads()
-            assertEquals("Details with a loaded photo, before the native categories", 0, reads.get())
+            assertEquals("Details with a loaded photo, before the native categories", 0, history.olderReads.get())
+            composeRule.runOnIdle { categories = emptySet() }
+            settleReads()
+            assertEquals("a loaded photo that the categories do not list yet", 0, history.olderReads.get())
             composeRule.runOnIdle { categories = setOf(AttachmentCategoryFfi.IMAGE) }
             settleReads()
             composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
-            assertEquals("Details with an attachment", 0, reads.get())
+            assertEquals("Details with an attachment", 0, history.olderReads.get())
 
             composeRule.onNodeWithText("Shared in chat").performClick()
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
             }
-            assertTrue("Shared looks for links", reads.get() > 0)
+            assertTrue("Shared looks for older links", history.olderReads.get() > 0)
 
-            // A link reader that outlives Shared would switch back to its probe on Back and read again.
             composeRule.onNodeWithTag("shared.category.Links").performClick()
             settleReads()
-            val readsInShared = reads.get()
+            val readsInShared = history.olderReads.get()
             composeRule.onNodeWithContentDescription("Back").performClick()
             composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
             settleReads()
-            assertEquals("Details after Shared", readsInShared, reads.get())
+            assertEquals("Details after Shared", readsInShared, history.olderReads.get())
         } finally {
             controller.onCleared()
         }
@@ -382,6 +393,13 @@ class MediaLibraryLinkOpenCoverageTest {
             settleReads()
             composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
             assertEquals("the finished scan keeps the same probe", 1, reads.get())
+
+            // A failed first category read reports every category, which must not drop a link that is already known.
+            composeRule.runOnIdle { categories = AttachmentCategoryFfi.entries.toSet() }
+            settleReads()
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            composeRule.onNodeWithTag("shared.category.Links").assertIsDisplayed()
+            assertEquals("the known link needs no other read", 1, reads.get())
         } finally {
             controller.onCleared()
         }
@@ -391,61 +409,85 @@ class MediaLibraryLinkOpenCoverageTest {
     @Test fun olderLinkPagesWaitUntilTheAttachmentCategoriesAreKnownToBeEmpty() {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
         val controller = ConversationController(fixture.state, group, startOnConstruction = false)
-        val reads = AtomicInteger()
-        fixture.onTimelineMessages = {
-            if (reads.incrementAndGet() == 1) {
-                val plain = record(group.groupIdHex, "31", 90uL)
-                TimelinePageFfi(listOf(plain), hasMoreBefore = true, hasMoreAfter = false)
-            } else {
-                recentLinkPage(group.groupIdHex)
-            }
-        }
+        val history = NewestPageWithoutLinks(group.groupIdHex)
+        fixture.onTimelineMessages = history::page
         var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
         try {
             composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
-            composeRule.waitUntil(5_000) { reads.get() > 0 }
+            composeRule.waitUntil(5_000) { history.newestReads.get() > 0 }
             settleReads()
-            assertEquals("only the newest page is read before the attachment answer", 1, reads.get())
+            assertEquals("before the attachment answer", 0, history.olderReads.get())
             composeRule.runOnIdle { categories = setOf(AttachmentCategoryFfi.IMAGE) }
             awaitShared()
             settleReads()
-            assertEquals("a photo already offers the row", 1, reads.get())
-            composeRule.runOnIdle {
-                reads.set(0)
-                categories = emptySet()
-            }
+            assertEquals("a photo already offers the row", 0, history.olderReads.get())
+            composeRule.runOnIdle { categories = emptySet() }
             settleReads()
             awaitShared()
-            assertEquals("with no attachment the search goes on to the page with a link", 2, reads.get())
+            assertEquals("the search goes on to the page with a link", 1, history.olderReads.get())
         } finally {
             controller.onCleared()
         }
     }
 
-    /** When the last attachment goes, links are searched for the first time; the row must not leave meanwhile. */
+    /** A link that arrives while the attachment answer is pending is on the newest page, so it shows at once. */
+    @Test fun aNewLinkOffersSharedBeforeTheAttachmentCategoriesAreKnown() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val history = NewestPageWithoutLinks(group.groupIdHex)
+        fixture.onTimelineMessages = history::page
+        val events = Channel<MarmotEventFfi>(Channel.UNLIMITED).also { fixture.runtimeEvents = it }
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, null) {} }
+            composeRule.waitUntil(5_000) { history.newestReads.get() > 0 }
+            settleReads()
+            composeRule.onNodeWithText("Shared in chat").assertDoesNotExist()
+            history.newest = recentLinkPage(group.groupIdHex)
+            events.trySend(newMessage(group.groupIdHex, history.newest.messages.last()))
+            awaitShared()
+            assertEquals("no older page is read for it", 0, history.olderReads.get())
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** When the last attachment goes, older links are searched for the first time; the row must not leave meanwhile. */
     @Test fun sharedStaysWhileLinksAreReadAfterTheLastAttachmentGoes() {
+        assertSharedStaysAfterTheLastAttachmentGoes(setOf(AttachmentCategoryFfi.IMAGE))
+    }
+
+    /** The same holds when the photo goes before the native categories are known. */
+    @Test fun sharedStaysWhenTheLoadedPhotoGoesBeforeTheCategoriesAreKnown() {
+        assertSharedStaysAfterTheLastAttachmentGoes(null)
+    }
+
+    /** Removes the only photo while the native categories are [known], then holds the search for an older link. */
+    private fun assertSharedStaysAfterTheLastAttachmentGoes(known: Set<AttachmentCategoryFfi>?) {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
         val controller = ConversationController(fixture.state, group, startOnConstruction = false)
         controller.timeline = listOf(loadedPhoto())
+        val history = NewestPageWithoutLinks(group.groupIdHex)
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)
-        fixture.onTimelineMessages = {
-            started.countDown()
-            check(release.await(20, TimeUnit.SECONDS))
-            recentLinkPage(group.groupIdHex)
+        fixture.onTimelineMessages = { query ->
+            if (query.before != null) {
+                started.countDown()
+                check(release.await(20, TimeUnit.SECONDS))
+            }
+            history.page(query)
         }
-        var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(setOf(AttachmentCategoryFfi.IMAGE))
+        var categories by mutableStateOf(known)
         try {
             composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
             awaitShared()
             settleReads()
-            assertEquals("no link search while the photo offers the row", 1L, started.count)
-            composeRule.runOnIdle {
-                controller.timeline = emptyList()
-                categories = emptySet()
-            }
+            assertEquals("no older page is read while the photo offers the row", 1L, started.count)
+            composeRule.runOnIdle { controller.timeline = emptyList() }
             settleReads()
-            assertTrue("the link search starts", started.await(5, TimeUnit.SECONDS))
+            composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
+            composeRule.runOnIdle { categories = emptySet() }
+            settleReads()
+            assertTrue("the older search starts", started.await(5, TimeUnit.SECONDS))
             composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
             release.countDown()
             settleReads()
@@ -453,6 +495,38 @@ class MediaLibraryLinkOpenCoverageTest {
         } finally {
             release.countDown()
             controller.onCleared()
+        }
+    }
+
+    /** The runtime event for a [message] that has just arrived. */
+    private fun newMessage(
+        groupId: String,
+        message: TimelineMessageRecordFfi,
+    ): MarmotEventFfi {
+        val change = TimelineMessageChangeFfi.Upsert(TimelineUpdateTriggerFfi.NEW_MESSAGE, message)
+        val account = requireNotNull(fixture.state.activeAccountRef)
+        val update =
+            TimelineProjectionUpdateFfi(groupId, emptyList(), listOf(change), null, ChatListUpdateTriggerFfi.NEW_GROUP)
+        return MarmotEventFfi.ProjectionUpdated(RuntimeProjectionUpdateFfi("ff".repeat(32), account, update))
+    }
+
+    /** A chat whose newest page has no link while the page before it does. */
+    private inner class NewestPageWithoutLinks(
+        private val groupId: String,
+    ) {
+        val newestReads = AtomicInteger()
+        val olderReads = AtomicInteger()
+
+        @Volatile var newest =
+            TimelinePageFfi(listOf(record(groupId, "31", 90uL)), hasMoreBefore = true, hasMoreAfter = false)
+
+        fun page(query: TimelineMessageQueryFfi): TimelinePageFfi {
+            if (query.before == null) {
+                newestReads.incrementAndGet()
+                return newest
+            }
+            olderReads.incrementAndGet()
+            return recentLinkPage(groupId).copy(hasMoreBefore = false)
         }
     }
 

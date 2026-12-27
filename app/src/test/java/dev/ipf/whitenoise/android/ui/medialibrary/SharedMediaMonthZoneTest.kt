@@ -38,6 +38,7 @@ import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -75,7 +76,7 @@ class SharedMediaMonthZoneTest {
         savedZone = TimeZone.getDefault()
         TimeZone.setDefault(NEW_YORK)
         fixture = MediaDownloadIntegrationFixture()
-        fixture.allowsQuietEvents = true
+        fixture.runtimeEvents = Channel()
         fixture.historyEntries =
             SHARED_KINDS.flatMapIndexed { kind, (category, mediaType) ->
                 listOf(sharedEntry(kind * 2, BOUNDARY, category, mediaType)) +

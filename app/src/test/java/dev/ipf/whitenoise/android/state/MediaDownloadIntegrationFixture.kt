@@ -283,8 +283,8 @@ internal class MediaDownloadIntegrationFixture(
             )
         }
 
-    /** When set, `subscribeEvents` opens a feed that stays silent; otherwise the call is unexpected. */
-    @Volatile var allowsQuietEvents = false
+    /** When set, `subscribeEvents` delivers only what is sent here; otherwise the call is unexpected. */
+    @Volatile var runtimeEvents: Channel<MarmotEventFfi>? = null
 
     private val handoffScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handoffLeaseSeq = AtomicInteger()
@@ -545,8 +545,8 @@ internal class MediaDownloadIntegrationFixture(
                     onFetchStickerAsset(args!![0] as String, args[1] as dev.ipf.marmotkit.StickerRefFfi)
                 "timelineMessages" -> onTimelineMessages(args!![1] as TimelineMessageQueryFfi)
                 "subscribeEvents" -> {
-                    check(allowsQuietEvents) { "Unexpected native method: subscribeEvents" }
-                    nativeStub(QuietEvents::class.java)
+                    val events = checkNotNull(runtimeEvents) { "Unexpected native method: subscribeEvents" }
+                    nativeStub(FixtureEvents::class.java).also { it.events = events }
                 }
                 "downloadMedia" -> error("Legacy network fallback is forbidden")
                 "toString" -> "SyntheticMediaBoundary"
@@ -573,10 +573,12 @@ internal class MediaDownloadIntegrationFixture(
         override fun close() = Unit
     }
 
-    /** Delivers no event and holds no native handle, so an observer neither wakes nor retries. */
-    private class QuietEvents : EventsSubscription(NoPointer) {
-        /** Waits until the observer is cancelled. */
-        override suspend fun next(): MarmotEventFfi? = awaitCancellation()
+    /** Holds no native handle and never ends by itself, so an observer does not retry. */
+    private class FixtureEvents : EventsSubscription(NoPointer) {
+        lateinit var events: Channel<MarmotEventFfi>
+
+        /** Waits for the next event the test sends. */
+        override suspend fun next(): MarmotEventFfi? = events.receive()
 
         /** Has no native handle to release. */
         override fun destroy() = Unit
