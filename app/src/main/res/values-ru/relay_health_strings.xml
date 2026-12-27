@@ -99,4 +99,10 @@
     <string name="relay_repair_unconfirmed_title">Не удалось подтвердить изменения</string>
     <string name="relay_repair_unconfirmed_detail">Опубликован как минимум один список, но ваши списки могут не совпадать с изменениями, которые вы подтвердили.</string>
     <string name="relay_health_dismiss_named">Скрыть: %1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="one">%1$d предупреждение о релеях аккаунта</item>
+        <item quantity="few">%1$d предупреждения о релеях аккаунта</item>
+        <item quantity="many">%1$d предупреждений о релеях аккаунта</item>
+        <item quantity="other">%1$d предупреждения о релеях аккаунта</item>
+    </plurals>
 </resources>

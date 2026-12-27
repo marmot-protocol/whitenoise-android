@@ -4,6 +4,33 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "RelayWarningCalloutsGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun RelayWarningCalloutsGroup(",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "SecondaryWarningGroup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun SecondaryWarningGroup(",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "AccountWarningsSummaryRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun AccountWarningsSummaryRow(",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
         "surface": "RelayWarningRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
         "anchor": "fun RelayWarningRow(",
@@ -75,6 +102,33 @@
         "surface": "R.string.onboarding_details_collapsed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
         "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.setup_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.setup_details",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.setup_hide_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.setup_hide_details",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.plurals.relay_health_account_warnings_summary",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.plurals.relay_health_account_warnings_summary",
         "test_ids": [
           "SET-093",
           "SET-127"

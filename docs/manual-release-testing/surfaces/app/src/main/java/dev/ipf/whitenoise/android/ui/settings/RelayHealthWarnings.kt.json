@@ -291,6 +291,15 @@
         "test_ids": [
           "SET-053"
         ]
+      },
+      {
+        "surface": "RelayRepairActionContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayHealthWarnings.kt",
+        "anchor": "fun RelayRepairActionContent(",
+        "test_ids": [
+          "SET-093",
+          "SET-130"
+        ]
       }
     ],
     "source_coverage": [

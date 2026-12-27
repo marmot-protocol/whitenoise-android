@@ -99,4 +99,8 @@
     <string name="relay_repair_unconfirmed_title">Impossible de confirmer les modifications</string>
     <string name="relay_repair_unconfirmed_detail">Au moins une liste a été publiée, mais vos listes ne correspondent peut-être pas aux modifications que vous avez confirmées.</string>
     <string name="relay_health_dismiss_named">Ignorer : %1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="one">%1$d avertissement de relais du compte</item>
+        <item quantity="other">%1$d avertissements de relais du compte</item>
+    </plurals>
 </resources>

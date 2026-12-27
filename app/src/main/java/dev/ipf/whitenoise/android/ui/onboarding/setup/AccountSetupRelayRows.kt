@@ -42,27 +42,21 @@ internal fun SetupRelayEditorRows(
     val current = fields.current(editor)
     val endpoints =
         (
-            current.originalReads.lines() + current.originalWrites.lines() +
-                current.reads.lines() + current.writes.lines()
-        ).map(String::trim).filter(String::isNotBlank).distinct()
+            current.originalReads.trimmedLines() + current.originalWrites.trimmedLines() +
+                current.reads.trimmedLines() + current.writes.trimmedLines()
+        ).distinct()
+    val displayLabels = resolveDisplayEndpoints(endpoints)
     var undo by remember(fields) { mutableStateOf<RelayRemovalUndo?>(null) }
     endpoints.forEachIndexed { index, endpoint ->
-        val reads =
-            current.reads
-                .lines()
-                .map(String::trim)
-                .filter(String::isNotBlank)
-        val writes =
-            current.writes
-                .lines()
-                .map(String::trim)
-                .filter(String::isNotBlank)
+        val reads = current.reads.trimmedLines()
+        val writes = current.writes.trimmedLines()
         val selected = endpoint in reads || endpoint in writes
         if (selected) {
+            val displayLabel = displayLabels.getValue(endpoint)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        displayRelayEndpoint(endpoint),
+                        displayLabel,
                         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                     )
                     Text(
@@ -80,7 +74,7 @@ internal fun SetupRelayEditorRows(
                         Text(stringResource(setupFindingTitle(it.issue)), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                val removeLabel = stringResource(R.string.remove_named_relay, displayRelayEndpoint(endpoint))
+                val removeLabel = stringResource(R.string.remove_named_relay, displayLabel)
                 IconButton(
                     onClick = {
                         val before = fields.current(editor)
@@ -117,6 +111,21 @@ internal fun SetupRelayEditorRows(
         ) {
             Text(stringResource(R.string.setup_undo_removal))
         }
+    }
+}
+
+private fun String.trimmedLines(): List<String> = lines().map(String::trim).filter(String::isNotBlank)
+
+/** Maps each endpoint to its stripped display text, keeping the full address when stripped labels collide. */
+private fun resolveDisplayEndpoints(endpoints: List<String>): Map<String, String> {
+    val colliding =
+        endpoints
+            .groupingBy(::displayRelayEndpoint)
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys
+    return endpoints.associateWith { endpoint ->
+        displayRelayEndpoint(endpoint).let { if (it in colliding) endpoint else it }
     }
 }
 

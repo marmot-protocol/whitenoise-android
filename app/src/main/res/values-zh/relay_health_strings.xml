@@ -99,4 +99,7 @@
     <string name="relay_repair_unconfirmed_title">无法确认更改</string>
     <string name="relay_repair_unconfirmed_detail">至少有一个列表已发布，但你的列表可能与你确认的更改不一致。</string>
     <string name="relay_health_dismiss_named">关闭：%1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="other">%1$d 条账号中继警告</item>
+    </plurals>
 </resources>

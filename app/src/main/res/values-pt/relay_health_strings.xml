@@ -99,4 +99,8 @@
     <string name="relay_repair_unconfirmed_title">Não foi possível confirmar as alterações</string>
     <string name="relay_repair_unconfirmed_detail">Pelo menos uma lista foi publicada, mas suas listas podem não corresponder às alterações que você confirmou.</string>
     <string name="relay_health_dismiss_named">Dispensar: %1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="one">%1$d aviso dos relays da conta</item>
+        <item quantity="other">%1$d avisos dos relays da conta</item>
+    </plurals>
 </resources>

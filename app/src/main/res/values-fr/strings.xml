@@ -2281,7 +2281,7 @@
     <string name="setup_finding_publication_failed">Impossible de terminer l’enregistrement. Réessayez pour reprendre.</string>
     <string name="setup_finding_signer_unavailable">Votre application de signature est indisponible. Reconnectez-la pour continuer.</string>
     <string name="setup_finding_signer_rejected">La demande de signature a été refusée. Vous pourrez réessayer lorsque vous serez prêt.</string>
-    <string name="setup_finding_record_changed">Cet élément a été modifié sur un autre appareil. Vérifiez la dernière version avant de continuer.</string>
+    <string name="setup_finding_record_changed">Ces informations ont changé. Vérifiez la dernière version avant de continuer.</string>
     <string name="setup_finding_interrupted">La configuration a été interrompue. Vous pouvez reprendre l’étape enregistrée.</string>
     <string name="setup_finding_too_many_relays">La liste contient trop de relais.</string>
     <string name="setup_finding_multi_device_unsupported">Les conversations ne sont pas synchronisées entre les appareils.</string>

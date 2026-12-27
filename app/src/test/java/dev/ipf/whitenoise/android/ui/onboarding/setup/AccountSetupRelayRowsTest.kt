@@ -170,4 +170,33 @@ class AccountSetupRelayRowsTest {
             assertEquals(plain, fields.writes.text.toString())
         }
     }
+
+    /** Colliding wss:// and scheme-less draft entries fall back to full addresses for display, Remove, and Undo. */
+    @Test fun collidingSchemeAndSchemelessEndpointsKeepDistinctRemoveLabels() {
+        val withScheme = "wss://example.org/room"
+        val withoutScheme = "example.org/room"
+        val editor =
+            editor().copy(
+                step = OnboardingStepFfi.INBOX_RELAYS,
+                reads = "$withScheme\n$withoutScheme",
+                writes = "",
+                originalReads = "$withScheme\n$withoutScheme",
+                originalWrites = "",
+            )
+        val fields = SetupEditorFields(editor)
+        rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
+        rule.onAllNodesWithText(withScheme).assertCountEquals(1)
+        rule.onAllNodesWithText(withoutScheme).assertCountEquals(1)
+        rule.onNodeWithTag("setup.relay.remove.0").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Remove $withScheme")),
+        )
+        rule
+            .onNodeWithTag("setup.relay.remove.1")
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Remove $withoutScheme")),
+            ).performClick()
+        rule.runOnIdle { assertEquals(withScheme, fields.reads.text.toString()) }
+        rule.onNodeWithTag("setup.relay.undo").performClick()
+        rule.runOnIdle { assertEquals("$withScheme\n$withoutScheme", fields.reads.text.toString()) }
+    }
 }

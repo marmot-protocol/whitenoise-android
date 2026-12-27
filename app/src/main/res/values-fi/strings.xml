@@ -2406,7 +2406,7 @@
     <string name="setup_finding_publication_failed">Tallennusta ei saatu valmiiksi. Jatka yrittämällä uudelleen.</string>
     <string name="setup_finding_signer_unavailable">Allekirjoittajasi ei ole käytettävissä. Jatka yhdistämällä uudelleen.</string>
     <string name="setup_finding_signer_rejected">Allekirjoituspyyntö hylättiin. Voit yrittää uudelleen, kun olet valmis.</string>
-    <string name="setup_finding_record_changed">Tämä muuttui toisella laitteella. Tarkista uusin versio ennen jatkamista.</string>
+    <string name="setup_finding_record_changed">Nämä tiedot muuttuivat. Tarkista uusin versio ennen jatkamista.</string>
     <string name="setup_finding_interrupted">Käyttöönotto keskeytyi. Voit jatkaa tallennetusta vaiheesta.</string>
     <string name="setup_finding_too_many_relays">Luettelossa on liian monta relettä.</string>
     <string name="setup_finding_multi_device_unsupported">Keskustelut eivät synkronoidu laitteiden välillä.</string>

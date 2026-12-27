@@ -71,6 +71,11 @@ class RelayHealthScreenshotTest : ShotsComposeTest() {
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING").assertExists()
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").assertExists()
         composeRule.onAllNodesWithTag(RELAY_REPAIR_TAG).assertCountEquals(1)
+        val firstRelay = composeRule.onNodeWithTag("relays.row.$WORKING").getBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Expected first relay visible inside 780dp viewport with 5 warnings, was ${firstRelay.top}",
+            firstRelay.top < 780.dp,
+        )
     }
 
     /** MDK leaves the repair to the person: a text says so where Fix setup would be. */

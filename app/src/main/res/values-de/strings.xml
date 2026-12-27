@@ -2295,7 +2295,7 @@
     <string name="setup_finding_publication_failed">Speichern konnte nicht abgeschlossen werden. Versuche es erneut, um fortzufahren.</string>
     <string name="setup_finding_signer_unavailable">Dein Signer ist nicht verfügbar. Verbinde ihn erneut, um fortzufahren.</string>
     <string name="setup_finding_signer_rejected">Die Signierungsanfrage wurde abgelehnt. Du kannst es erneut versuchen, wenn du bereit bist.</string>
-    <string name="setup_finding_record_changed">Dies wurde auf einem anderen Gerät geändert. Prüfe die neueste Version, bevor du fortfährst.</string>
+    <string name="setup_finding_record_changed">Diese Informationen wurden geändert. Prüfe die neueste Version, bevor du fortfährst.</string>
     <string name="setup_finding_interrupted">Die Einrichtung wurde unterbrochen. Du kannst den gespeicherten Schritt fortsetzen.</string>
     <string name="setup_finding_too_many_relays">Die Liste enthält zu viele Relays.</string>
     <string name="setup_finding_multi_device_unsupported">Unterhaltungen werden nicht zwischen Geräten synchronisiert.</string>

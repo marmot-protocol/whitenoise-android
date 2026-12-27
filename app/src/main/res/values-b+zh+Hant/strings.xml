@@ -2219,7 +2219,7 @@
     <string name="setup_finding_publication_failed">無法完成儲存。再試一次即可繼續。</string>
     <string name="setup_finding_signer_unavailable">你的簽署應用程式無法使用。請重新連線以繼續。</string>
     <string name="setup_finding_signer_rejected">簽章請求已遭拒絕。準備好後可以重試。</string>
-    <string name="setup_finding_record_changed">這項資料已在其他裝置上變更。請先檢視最新版本再繼續。</string>
+    <string name="setup_finding_record_changed">這項資訊已變更。請先檢視最新版本再繼續。</string>
     <string name="setup_finding_interrupted">設定已中斷。你可以繼續已儲存的步驟。</string>
     <string name="setup_finding_too_many_relays">清單中的中繼站過多。</string>
     <string name="setup_finding_multi_device_unsupported">對話不會在裝置之間同步。</string>

@@ -99,4 +99,8 @@
     <string name="relay_repair_unconfirmed_title">Değişiklikler doğrulanamadı</string>
     <string name="relay_repair_unconfirmed_detail">En az bir liste yayımlandı, ancak listelerin onayladığın değişikliklerle eşleşmeyebilir.</string>
     <string name="relay_health_dismiss_named">Kapat: %1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="one">%1$d hesap rölesi uyarısı</item>
+        <item quantity="other">%1$d hesap rölesi uyarısı</item>
+    </plurals>
 </resources>

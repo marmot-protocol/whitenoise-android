@@ -4,13 +4,17 @@ package dev.ipf.whitenoise.android.ui.settings
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -22,10 +26,12 @@ import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
 import dev.ipf.whitenoise.android.R
-import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButton
+import dev.ipf.whitenoise.android.ui.common.WhiteNoiseButtonDefaults
 import dev.ipf.whitenoise.android.ui.common.explainOnLongPress
 import dev.ipf.whitenoise.android.ui.navigation.SettingsDetail
+import dev.ipf.whitenoise.android.ui.theme.Dimens
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
+import dev.ipf.whitenoise.android.ui.theme.amoledOutlineBorder
 
 /** A warning's title and its detail, which names the relays it is about when the kind has any. */
 internal data class RelayWarningCopy(
@@ -159,13 +165,20 @@ internal fun LazyListScope.relayHealthSection(
     listsLoaded: Boolean,
 ) {
     val delivery = view.health.activeWarnings.filterNot { it.isAccountWide }
-    item(key = RELAY_HEALTH_SECTION_TAG) { SettingsSection(stringResource(R.string.relay_health_delivery)) }
-    relayWarningCallouts(delivery, view, busy)
-    if (delivery.isNotEmpty()) relayRepairAction(view, enabled = !busy && listsLoaded)
-    item(key = RELAY_HEALTH_ACTIONS_TAG) {
-        SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
-            relayHealthCheckRow(view, busy)
-            restoreDismissedWarningsRow(view, busy)
+    item(key = RELAY_HEALTH_SECTION_TAG) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        ) {
+            SettingsSection(stringResource(R.string.relay_health_delivery))
+            if (delivery.isNotEmpty()) {
+                RelayWarningCalloutsGroup(delivery, view, busy)
+                RelayRepairActionContent(view, enabled = !busy && listsLoaded)
+            }
+            SettingsGroup(modifier = Modifier.testTag(RELAY_HEALTH_ACTIONS_TAG)) {
+                relayHealthCheckRow(view, busy)
+                restoreDismissedWarningsRow(view, busy)
+            }
         }
     }
 }
@@ -179,38 +192,48 @@ internal fun LazyListScope.relayRepairAction(
     view: RelayHealthView,
     enabled: Boolean,
 ) {
+    val key =
+        when (view.repair) {
+            RelayRepairModeFfi.APPLICABLE -> RELAY_REPAIR_TAG
+            RelayRepairModeFfi.MANUAL_REVIEW -> RELAY_REPAIR_MANUAL_TAG
+            RelayRepairModeFfi.NO_CHANGES, null -> if (view.repairHeldBack) RELAY_REPAIR_HELD_BACK_TAG else return
+        }
+    item(key = key) { RelayRepairActionContent(view, enabled) }
+}
+
+@Composable
+private fun RelayRepairActionContent(
+    view: RelayHealthView,
+    enabled: Boolean,
+) {
     when (view.repair) {
         RelayRepairModeFfi.APPLICABLE ->
-            item(key = RELAY_REPAIR_TAG) {
-                WhiteNoiseButton(
-                    onClick = view.onFixSetup,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
-                            .testTag(RELAY_REPAIR_TAG)
-                            .explainOnLongPress(
-                                R.string.relay_repair_action,
-                                R.string.explanation_relays_health_repair,
-                            ),
-                    enabled = enabled,
-                ) { Text(stringResource(R.string.relay_repair_action)) }
-            }
+            Button(
+                onClick = view.onFixSetup,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                        .testTag(RELAY_REPAIR_TAG)
+                        .explainOnLongPress(
+                            R.string.relay_repair_action,
+                            R.string.explanation_relays_health_repair,
+                        ),
+                enabled = enabled,
+                colors = WhiteNoiseButtonDefaults.colors(loading = false),
+                border = amoledOutlineBorder(enabled),
+            ) { Text(stringResource(R.string.relay_repair_action)) }
         RelayRepairModeFfi.MANUAL_REVIEW ->
-            item(key = RELAY_REPAIR_MANUAL_TAG) {
-                SettingsExplainer(
-                    stringResource(R.string.relay_repair_manual),
-                    modifier = Modifier.testTag(RELAY_REPAIR_MANUAL_TAG),
-                )
-            }
+            SettingsExplainer(
+                stringResource(R.string.relay_repair_manual),
+                modifier = Modifier.testTag(RELAY_REPAIR_MANUAL_TAG),
+            )
         RelayRepairModeFfi.NO_CHANGES, null ->
             if (view.repairHeldBack) {
-                item(key = RELAY_REPAIR_HELD_BACK_TAG) {
-                    SettingsExplainer(
-                        stringResource(R.string.relay_repair_held_back),
-                        modifier = Modifier.testTag(RELAY_REPAIR_HELD_BACK_TAG),
-                    )
-                }
+                SettingsExplainer(
+                    stringResource(R.string.relay_repair_held_back),
+                    modifier = Modifier.testTag(RELAY_REPAIR_HELD_BACK_TAG),
+                )
             }
     }
 }

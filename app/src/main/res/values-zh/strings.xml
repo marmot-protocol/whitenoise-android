@@ -2218,7 +2218,7 @@
     <string name="setup_finding_publication_failed">无法完成保存。请重试以继续。</string>
     <string name="setup_finding_signer_unavailable">你的签名应用不可用。请重新连接以继续。</string>
     <string name="setup_finding_signer_rejected">签名请求已被拒绝。准备好后可以重试。</string>
-    <string name="setup_finding_record_changed">此内容已在其他设备上更改。请先查看最新版本再继续。</string>
+    <string name="setup_finding_record_changed">此信息已更改。请先查看最新版本再继续。</string>
     <string name="setup_finding_interrupted">设置已中断。你可以继续已保存的步骤。</string>
     <string name="setup_finding_too_many_relays">列表中的中继器过多。</string>
     <string name="setup_finding_multi_device_unsupported">对话不会在设备之间同步。</string>

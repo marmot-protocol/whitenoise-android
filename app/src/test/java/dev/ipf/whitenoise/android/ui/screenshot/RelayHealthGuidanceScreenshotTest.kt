@@ -1,7 +1,9 @@
 package dev.ipf.whitenoise.android.ui.screenshot
 
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
@@ -35,8 +37,15 @@ import org.robolectric.annotation.Config
 class RelayHealthGuidanceScreenshotTest : ShotsComposeTest() {
     @get:Rule val clock = ShotsClockRule()
 
-    /** Seventeen relays: the count warning leads Account relays, an offline inbox relay leads delivery, in light. */
-    @Test fun countWarningLight() = captureList("relay_health_count_warning_light.png", ShotsLook.Light)
+    /** Seventeen relays: compact warnings keep the first relay visible inside a 780dp phone viewport, in light. */
+    @Test fun countWarningLight() {
+        captureList("relay_health_count_warning_light.png", ShotsLook.Light)
+        val firstRelay = composeRule.onNodeWithTag("relays.row.$WORKING").getBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Expected first relay visible inside 780dp viewport with count warning, was ${firstRelay.top}",
+            firstRelay.top < 780.dp,
+        )
+    }
 
     /** The same list in dark. */
     @Test fun countWarningDark() = captureList("relay_health_count_warning_dark.png", ShotsLook.Dark)

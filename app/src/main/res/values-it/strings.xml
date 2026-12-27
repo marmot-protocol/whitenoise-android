@@ -2281,7 +2281,7 @@
     <string name="setup_finding_publication_failed">Impossibile completare il salvataggio. Riprova per riprendere.</string>
     <string name="setup_finding_signer_unavailable">La tua app di firma non è disponibile. Riconnettila per continuare.</string>
     <string name="setup_finding_signer_rejected">La richiesta di firma è stata rifiutata. Puoi riprovare quando vuoi.</string>
-    <string name="setup_finding_record_changed">Questo elemento è cambiato su un altro dispositivo. Controlla la versione più recente prima di continuare.</string>
+    <string name="setup_finding_record_changed">Queste informazioni sono cambiate. Controlla la versione più recente prima di continuare.</string>
     <string name="setup_finding_interrupted">La configurazione è stata interrotta. Puoi riprendere il passaggio salvato.</string>
     <string name="setup_finding_too_many_relays">L’elenco contiene troppi relay.</string>
     <string name="setup_finding_multi_device_unsupported">Le conversazioni non si sincronizzano tra dispositivi.</string>

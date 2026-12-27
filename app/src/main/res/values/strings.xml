@@ -2521,7 +2521,7 @@
     <string name="setup_finding_publication_failed">Couldn’t finish saving. Try again to resume.</string>
     <string name="setup_finding_signer_unavailable">Your signer is unavailable. Reconnect to continue.</string>
     <string name="setup_finding_signer_rejected">The signing request was denied. You can retry when ready.</string>
-    <string name="setup_finding_record_changed">This changed on another device. Review the latest version before continuing.</string>
+    <string name="setup_finding_record_changed">This information changed. Review the latest version before continuing.</string>
     <string name="setup_finding_interrupted">Setup was interrupted. You can resume the saved step.</string>
     <string name="setup_finding_too_many_relays">The list contains too many relays.</string>
     <string name="setup_finding_multi_device_unsupported">Conversations do not sync across devices.</string>

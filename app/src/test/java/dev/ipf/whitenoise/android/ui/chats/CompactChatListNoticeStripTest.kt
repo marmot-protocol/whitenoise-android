@@ -15,9 +15,11 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
@@ -102,6 +104,55 @@ class CompactChatListNoticeStripTest {
         composeRule.runOnIdle {
             assertEquals(1, reviews)
             assertEquals(1, dismisses)
+        }
+    }
+
+    /** Overflowing long copy remains scrollable and actionable in both inline and stacked constrained windows. */
+    @Test fun overflowingNoticesRemainScrollableInInlineAndStackedLayouts() {
+        val longBody =
+            "A very long localized explanation that intentionally overflows a constrained short landscape window " +
+                "so the user can still scroll inside the strip to reach the primary and dismiss actions safely."
+        var inlineActed = 0
+        var stackedActed = 0
+        composeRule.setUiOtherContent {
+            Column {
+                Box(Modifier.size(360.dp, 220.dp)) {
+                    CompactChatListNoticeStrip(
+                        spec =
+                            CompactNoticeSpec(
+                                title = "Inline notice",
+                                body = longBody,
+                                actionLabel = "Open",
+                                onAction = { inlineActed++ },
+                                tag = "notice.inline",
+                                actionTag = "notice.inline.action",
+                            ),
+                    )
+                }
+                Box(Modifier.size(280.dp, 220.dp)) {
+                    CompactChatListNoticeStrip(
+                        spec =
+                            CompactNoticeSpec(
+                                title = "Stacked notice",
+                                body = longBody,
+                                actionLabel = "Save",
+                                onAction = { stackedActed++ },
+                                tag = "notice.stacked",
+                                actionTag = "notice.stacked.action",
+                                dismissLabel = "Later",
+                                onDismiss = {},
+                                dismissTag = "notice.stacked.dismiss",
+                            ),
+                    )
+                }
+            }
+        }
+        composeRule.onAllNodes(hasScrollAction()).assertCountEquals(2)
+        composeRule.onNodeWithTag("notice.inline.action").assert(hasScrollAction()).performClick()
+        composeRule.onNodeWithTag("notice.stacked.action").performScrollTo().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, inlineActed)
+            assertEquals(1, stackedActed)
         }
     }
 }

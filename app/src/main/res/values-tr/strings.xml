@@ -2273,7 +2273,7 @@
     <string name="setup_finding_publication_failed">Kaydetme tamamlanamadı. Devam etmek için tekrar deneyin.</string>
     <string name="setup_finding_signer_unavailable">İmzalayıcınız kullanılamıyor. Devam etmek için yeniden bağlanın.</string>
     <string name="setup_finding_signer_rejected">İmzalama isteği reddedildi. Hazır olduğunuzda yeniden deneyebilirsiniz.</string>
-    <string name="setup_finding_record_changed">Bu bilgi başka bir cihazda değişti. Devam etmeden önce en son sürümü inceleyin.</string>
+    <string name="setup_finding_record_changed">Bu bilgiler değişti. Devam etmeden önce en son sürümü inceleyin.</string>
     <string name="setup_finding_interrupted">Kurulum kesintiye uğradı. Kaydedilen adımdan devam edebilirsiniz.</string>
     <string name="setup_finding_too_many_relays">Listede çok fazla röle var.</string>
     <string name="setup_finding_multi_device_unsupported">Sohbetler cihazlar arasında eşitlenmez.</string>

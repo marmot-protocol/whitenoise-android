@@ -118,8 +118,9 @@ class AccountSetupDisclosureTest {
         show(AccountSetupState(snapshot = snapshot))
         composeRule.onNodeWithTag("setup-details").performClick()
         composeRule.onNodeWithText("relay list", substring = true, ignoreCase = true).assertDoesNotExist()
+        composeRule.onNodeWithText("another device", substring = true, ignoreCase = true).assertDoesNotExist()
         composeRule
-            .onNodeWithText("This changed on another device. Review the latest version before continuing.")
+            .onNodeWithText("This information changed. Review the latest version before continuing.")
             .assertExists()
     }
 

@@ -99,4 +99,8 @@
     <string name="relay_repair_unconfirmed_title">Muutoksia ei voitu vahvistaa</string>
     <string name="relay_repair_unconfirmed_detail">Ainakin yksi lista julkaistiin, mutta listasi eivät ehkä vastaa vahvistamiasi muutoksia.</string>
     <string name="relay_health_dismiss_named">Ohita: %1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="one">%1$d tilin välityspalvelinvaroitus</item>
+        <item quantity="other">%1$d tilin välityspalvelinvaroitusta</item>
+    </plurals>
 </resources>

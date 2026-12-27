@@ -99,4 +99,7 @@
     <string name="relay_repair_unconfirmed_title">無法確認變更</string>
     <string name="relay_repair_unconfirmed_detail">至少有一個列表已發佈，但你的列表可能與你確認的變更不一致。</string>
     <string name="relay_health_dismiss_named">關閉：%1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="other">%1$d 則帳號中繼警告</item>
+    </plurals>
 </resources>

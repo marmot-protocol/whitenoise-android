@@ -99,4 +99,8 @@
     <string name="relay_repair_unconfirmed_title">Änderungen konnten nicht bestätigt werden</string>
     <string name="relay_repair_unconfirmed_detail">Mindestens eine Liste wurde veröffentlicht, aber deine Listen entsprechen möglicherweise nicht den Änderungen, die du bestätigt hast.</string>
     <string name="relay_health_dismiss_named">Ausblenden: %1$s</string>
+    <plurals name="relay_health_account_warnings_summary">
+        <item quantity="one">%1$d Warnung zu Konto-Relays</item>
+        <item quantity="other">%1$d Warnungen zu Konto-Relays</item>
+    </plurals>
 </resources>

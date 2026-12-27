@@ -73,8 +73,8 @@ internal val RelayHealthView.rechecking: Boolean
 
 /**
  * Compact warning callouts for [warnings]. Critical warnings keep their own error surface and remain expanded;
- * non-critical warnings share one grouped surface and collapse secondary detail rows when multiple warnings appear
- * together so relays stay visible on phone viewports.
+ * non-critical warnings share one grouped surface and collapse secondary detail rows whenever multiple warnings appear
+ * on the screen so relays stay visible on phone viewports.
  */
 internal fun LazyListScope.relayWarningCallouts(
     warnings: List<AccountRelayWarningFfi>,
@@ -83,57 +83,130 @@ internal fun LazyListScope.relayWarningCallouts(
 ) {
     if (warnings.isEmpty()) return
     val groupKey = if (warnings.first().isAccountWide) "relay-warnings.account" else "relay-warnings.delivery"
+    item(key = groupKey) { RelayWarningCalloutsGroup(warnings, view, busy) }
+}
+
+/** Renders the grouped warning callout cards for [warnings]. */
+@Composable
+internal fun RelayWarningCalloutsGroup(
+    warnings: List<AccountRelayWarningFfi>,
+    view: RelayHealthView,
+    busy: Boolean,
+) {
+    if (warnings.isEmpty()) return
+    val accountWide = warnings.first().isAccountWide
     val (critical, secondary) = warnings.partition { it.severity == RelayWarningSeverityFfi.CRITICAL }
-    item(key = groupKey) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
-        ) {
-            critical.forEach { warning ->
-                key(warning.composeKey) {
-                    val colors = relayWarningColors(critical = true)
-                    Surface(
-                        modifier = Modifier.fillMaxWidth().testTag(warning.tag),
-                        color = colors.container,
-                        contentColor = colors.content,
-                        border = colors.border,
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        RelayWarningRow(warning, view, busy, colors, collapsible = false)
-                    }
-                }
-            }
-            if (secondary.isNotEmpty()) {
-                val colors = relayWarningColors(critical = false)
-                val collapsible = secondary.size > 1
+    val allActive = view.health.activeWarnings
+    val totalSecondary = allActive.count { it.severity != RelayWarningSeverityFfi.CRITICAL }
+    val deliveryCount = allActive.count { !it.isAccountWide }
+    val summarizeAccountGroup = accountWide && secondary.size > 1 && deliveryCount > 1
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+    ) {
+        critical.forEach { warning ->
+            key(warning.composeKey) {
+                val colors = relayWarningColors(critical = true)
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag(warning.tag),
                     color = colors.container,
                     contentColor = colors.content,
                     border = colors.border,
                     shape = MaterialTheme.shapes.large,
                 ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        secondary.forEachIndexed { index, warning ->
-                            if (index > 0) {
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            }
-                            key(warning.composeKey) {
-                                RelayWarningRow(
-                                    warning = warning,
-                                    view = view,
-                                    busy = busy,
-                                    colors = colors,
-                                    collapsible = collapsible,
-                                    modifier = Modifier.testTag(warning.tag),
-                                )
-                            }
-                        }
+                    RelayWarningRow(warning, view, busy, colors, collapsible = false)
+                }
+            }
+        }
+        if (secondary.isNotEmpty()) {
+            SecondaryWarningGroup(
+                warnings = secondary,
+                view = view,
+                busy = busy,
+                collapsible = totalSecondary > 1,
+                summarizeInitially = summarizeAccountGroup,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SecondaryWarningGroup(
+    warnings: List<AccountRelayWarningFfi>,
+    view: RelayHealthView,
+    busy: Boolean,
+    collapsible: Boolean,
+    summarizeInitially: Boolean,
+) {
+    val colors = relayWarningColors(critical = false)
+    var groupExpanded by rememberSaveable(summarizeInitially) { mutableStateOf(false) }
+    val showSummaryOnly = summarizeInitially && !groupExpanded
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = colors.container,
+        contentColor = colors.content,
+        border = colors.border,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            if (summarizeInitially) {
+                AccountWarningsSummaryRow(
+                    warnings = warnings,
+                    colors = colors,
+                    expanded = groupExpanded,
+                    onToggle = { groupExpanded = !groupExpanded },
+                )
+            }
+            if (!showSummaryOnly) {
+                warnings.forEachIndexed { index, warning ->
+                    if (index > 0 || summarizeInitially) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                    key(warning.composeKey) {
+                        RelayWarningRow(
+                            warning = warning,
+                            view = view,
+                            busy = busy,
+                            colors = colors,
+                            collapsible = collapsible,
+                            modifier = Modifier.testTag(warning.tag),
+                        )
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AccountWarningsSummaryRow(
+    warnings: List<AccountRelayWarningFfi>,
+    colors: RelayWarningColors,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val summaryState =
+        stringResource(
+            if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
+        )
+    val summaryAction = stringResource(if (expanded) R.string.setup_hide_details else R.string.setup_details)
+    RelayWarningBody(
+        iconRes = warnings.first().severity.iconRes(),
+        displayTitle =
+            pluralStringResource(R.plurals.relay_health_account_warnings_summary, warnings.size, warnings.size),
+        detail = null,
+        colors = colors,
+        collapsible = true,
+        expanded = expanded,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = WarningRowMinHeight)
+                .clickable(onClickLabel = summaryAction, role = Role.Button, onClick = onToggle)
+                .semantics { stateDescription = summaryState }
+                .testTag("relay-warnings.account.summary")
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+    )
 }
 
 private val AccountRelayWarningFfi.composeKey: String
@@ -153,12 +226,13 @@ private fun RelayWarningRow(
     val detail = relayWarningDetail(warning, copy, view.health)
     val displayTitle = if (view.rechecking && warning.restsOnCheck(view.health)) previousResult(title) else title
     val dismissible = warning.severity != RelayWarningSeverityFfi.CRITICAL
-    var expanded by rememberSaveable(warning.composeKey) { mutableStateOf(!collapsible) }
+    var expanded by rememberSaveable(warning.composeKey) { mutableStateOf(false) }
     val showDetail = !collapsible || expanded
     val stateLabel =
         stringResource(if (showDetail) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed)
+    val actionLabel = stringResource(if (showDetail) R.string.setup_hide_details else R.string.setup_details)
     Row(
-        modifier = modifier.fillMaxWidth().padding(end = if (dismissible) Dimens.spaceXs else 0.dp),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = if (showDetail) Alignment.Top else Alignment.CenterVertically,
     ) {
         val contentModifier =
@@ -166,7 +240,7 @@ private fun RelayWarningRow(
                 Modifier
                     .weight(1f)
                     .defaultMinSize(minHeight = WarningRowMinHeight)
-                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .clickable(onClickLabel = actionLabel, role = Role.Button) { expanded = !expanded }
                     .semantics { stateDescription = stateLabel }
                     .padding(
                         start = WhiteNoiseSpacing.CompactScreenMargin,
@@ -217,7 +291,7 @@ private fun RelayWarningBody(
     val showDetail = detail != null
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
         verticalAlignment = if (showDetail) Alignment.Top else Alignment.CenterVertically,
     ) {
         Icon(
@@ -227,7 +301,7 @@ private fun RelayWarningBody(
             modifier = Modifier.padding(top = if (showDetail) Dimens.spaceXxs else 0.dp).size(WarningIconSize),
         )
         Column(
-            modifier = Modifier.weight(1f).padding(vertical = Dimens.spaceXxs),
+            modifier = Modifier.weight(1f).padding(vertical = if (showDetail) Dimens.spaceXxs else 0.dp),
             verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
         ) {
             Text(

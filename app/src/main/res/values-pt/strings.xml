@@ -2281,7 +2281,7 @@
     <string name="setup_finding_publication_failed">Não foi possível concluir o salvamento. Tente novamente para retomar.</string>
     <string name="setup_finding_signer_unavailable">Seu app de assinatura está indisponível. Reconecte-o para continuar.</string>
     <string name="setup_finding_signer_rejected">A solicitação de assinatura foi negada. Você pode tentar novamente quando quiser.</string>
-    <string name="setup_finding_record_changed">Isto mudou noutro dispositivo. Reveja a versão mais recente antes de continuar.</string>
+    <string name="setup_finding_record_changed">Estas informações mudaram. Reveja a versão mais recente antes de continuar.</string>
     <string name="setup_finding_interrupted">A configuração foi interrompida. Você pode retomar a etapa salva.</string>
     <string name="setup_finding_too_many_relays">A lista contém relays demais.</string>
     <string name="setup_finding_multi_device_unsupported">As conversas não são sincronizadas entre dispositivos.</string>
