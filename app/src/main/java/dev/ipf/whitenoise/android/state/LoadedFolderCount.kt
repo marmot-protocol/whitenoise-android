@@ -31,7 +31,10 @@ internal class LoadedFolderRows(
     /** Whether the rules match other rows than the ones counted. */
     val filtered: Boolean get() = active !== countedActive || archived !== countedArchived
 
-    // Computed once per rows by the worker that counts them, however many folders ask.
+    /** How many rows the rules match over. */
+    val size: Int get() = active.size + archived.size
+
+    // Computed once per rows by the thread that counts them, however many folders ask.
     private val everyRow by lazy { allLoadedFolderChats(active, archived) }
     private val everyCountedRow by lazy {
         if (filtered) allLoadedFolderChats(countedActive, countedArchived) else everyRow

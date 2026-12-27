@@ -19,12 +19,30 @@ internal data class LoadedFolderOwner(
     val runtimeGeneration: Int,
 )
 
+/** The most rows counted on the caller's thread: the first page of the active chats and of the archived ones. */
+private const val FIRST_PAGE_ROWS = 100
+
 /** One round of folder counts to have ready: [owner]'s folders by ID, and how that account shows a chat's title. */
 internal class LoadedFolderRequest(
     val owner: LoadedFolderOwner,
     val folders: Map<String, LoadedFolderInput>,
     val displayTitle: (ChatListItem) -> String,
-)
+) {
+    /** Whether there is any chat to count. */
+    val hasRows: Boolean get() = folders.values.any { it.rows.size > 0 }
+
+    /**
+     * Counts the first page of chats on the caller's thread, so the first frame that shows them has their folder
+     * chips too instead of adding them a moment later. Empty when there are more rows than that, which only a worker
+     * counts.
+     */
+    fun firstPageCounts(): Map<String, LoadedFolderCount> =
+        if (folders.values.any { it.rows.size > FIRST_PAGE_ROWS }) {
+            emptyMap()
+        } else {
+            folders.mapValues { it.value.count(displayTitle) }
+        }
+}
 
 /**
  * The folder counts last evaluated for one chat list, shared by its chips and Settings → Chat folders and kept while
@@ -42,12 +60,15 @@ internal class LoadedFolderCounts(
     private var evaluated: Pair<LoadedFolderOwner, Map<String, EvaluatedFolder>>? = null
 
     // Equal counts compare equal, so a round that changes no count recomposes no reader.
-    private var published by mutableStateOf<Pair<LoadedFolderOwner, Map<String, LoadedFolderCount>>?>(null)
+    private var published by mutableStateOf<PublishedFolderCounts?>(null)
+
+    /** Whether a round has counted any chat of [owner] yet. Until then an empty result only means nothing is loaded. */
+    fun hasCountedRows(owner: LoadedFolderOwner): Boolean = published?.let { it.owner == owner && it.hasRows } == true
 
     /** The latest counts of [owner]'s folders by ID, without the folders no round has counted yet. */
     fun latest(owner: LoadedFolderOwner): Map<String, LoadedFolderCount> {
-        val latest = published?.takeIf { it.first == owner }
-        return latest?.second.orEmpty()
+        val latest = published?.takeIf { it.owner == owner }
+        return latest?.counts.orEmpty()
     }
 
     /** Keeps the newest of [requests] counted. Those that arrive during a round fold into one more round. */
@@ -66,9 +87,17 @@ internal class LoadedFolderCounts(
                     }
                 }
             evaluated = request.owner to folders
-            published = request.owner to folders.mapValues { it.value.count }
+            published =
+                PublishedFolderCounts(request.owner, request.hasRows, folders.mapValues { it.value.count })
         }
     }
+
+    /** The counts of one finished round, and whether it had any chat to count. */
+    private data class PublishedFolderCounts(
+        val owner: LoadedFolderOwner,
+        val hasRows: Boolean,
+        val counts: Map<String, LoadedFolderCount>,
+    )
 
     /** A folder's count with the inputs it was evaluated from. */
     private class EvaluatedFolder(

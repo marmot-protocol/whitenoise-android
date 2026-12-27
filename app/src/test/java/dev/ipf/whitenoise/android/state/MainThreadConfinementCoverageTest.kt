@@ -396,7 +396,10 @@ class MainThreadConfinementCoverageTest {
         assertTrue("readFactsOffMain must dispatch to ioDispatcher", "withContext(ioDispatcher)" in readBody)
     }
 
-    /** Folder counts over loaded rows run on Default, and no Settings or chip source evaluates one itself (#6474). */
+    /**
+     * Folder counts over loaded rows run on Default, and no Settings or chip source evaluates one itself (#6474). Only
+     * an account's first page may be counted by the caller, which is bounded.
+     */
     @Test
     fun loadedFolderCountsAreEvaluatedOffMain() {
         val store = sourceFile("LoadedFolderCounts.kt").readText()
@@ -405,6 +408,11 @@ class MainThreadConfinementCoverageTest {
         val offMain = update.indexOf("withContext(dispatcher)")
         assertTrue("a round must leave the caller's thread", offMain >= 0)
         assertTrue("folders must be evaluated inside that switch", update.indexOf("input.count(") > offMain)
+        val firstPage = store.functionSection("firstPageCounts")
+        val bound = firstPage.indexOf("it.rows.size > FIRST_PAGE_ROWS")
+        assertTrue("the caller's thread may only count a bounded page", bound >= 0)
+        assertTrue("the bound comes before the count", firstPage.indexOf(".count(displayTitle)") > bound)
+        assertTrue("a page is two windows of 50 rows", "FIRST_PAGE_ROWS = 100" in store)
         val readers =
             listOf(
                 "ui/settings/ChatFolderCounts.kt",

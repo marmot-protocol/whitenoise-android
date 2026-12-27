@@ -35,11 +35,14 @@ import kotlinx.coroutines.flow.filterNotNull
 internal class ChatFolderCountReader(
     private val request: LoadedFolderRequest?,
     private val counts: List<LoadedFolderCounts>,
+    private val firstPage: Map<String, LoadedFolderCount>,
 ) {
     /** [folderId]'s count, or null until its first evaluation ends. Rows that may miss chats prove no exact count. */
     fun count(folderId: String): LoadedFolderCount? {
         val input = request?.folders?.get(folderId) ?: return null
-        val latest = input.native ?: counts.firstNotNullOfOrNull { it.latest(request.owner)[folderId] }
+        val latest =
+            input.native ?: firstPage[folderId]
+                ?: counts.firstNotNullOfOrNull { it.latest(request.owner)[folderId] }
         return latest?.let { if (input.rowsMayMissChats) it.copy(lowerBound = true) else it }
     }
 }
@@ -48,7 +51,8 @@ internal class ChatFolderCountReader(
  * Keeps [folders]' counts over [rows] current while composed. The inputs are captured here and evaluated on a worker,
  * where inputs that change during a round fold into one more round with the newest ones. Every surface of
  * [controller]'s list shares its counts, so reopening one shows them on its first frame. Rows the unread filter
- * narrowed are counted apart, and never reach a surface that counts every row.
+ * narrowed are counted apart, and never reach a surface that counts every row. Only the first page of an account's
+ * chats is counted here, until the first round over it ends, so the list's first frame already has its chips.
  */
 @Composable
 internal fun rememberChatFolderCounts(
@@ -100,7 +104,10 @@ internal fun rememberChatFolderCounts(
     val counts = if (rows.filtered) narrowed else shared
     val current by rememberUpdatedState(request)
     LaunchedEffect(counts, request?.owner) { counts.follow(snapshotFlow { current }.filterNotNull()) }
-    return remember(request, counts, shared) { ChatFolderCountReader(request, listOf(counts, shared).distinct()) }
+    val sources = remember(counts, shared) { listOf(counts, shared).distinct() }
+    val counted = request?.let { current -> sources.any { it.hasCountedRows(current.owner) } } == true
+    val firstPage = remember(request, counted) { request?.takeUnless { counted }?.firstPageCounts().orEmpty() }
+    return remember(request, sources, firstPage) { ChatFolderCountReader(request, sources, firstPage) }
 }
 
 /** Fills [input] with [folderId]'s stored rule, manual chats and exclusions, and MarmotKit's count when it has one. */
