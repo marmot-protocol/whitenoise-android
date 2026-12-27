@@ -25,7 +25,8 @@ import java.util.regex.Pattern
  *
  * Kotlin's [Regex.findAll] starts a new Matcher for each match, and on Android each Matcher keeps a native copy of the
  * whole input. The JVM's Matcher shares the input, so no JVM test can see that cost, and the second test instead keeps
- * Read Aloud's sources on [scanAll], which uses one Matcher for the whole scan.
+ * the sources of Read Aloud, and the emoji scan the text file reader runs over a whole file (#6475), on [scanAll],
+ * which uses one Matcher for the whole scan.
  */
 class SpeechRegexCostCoverageTest {
     /** Verifies no speech-package pattern overflows a small stack on a long run of any repeated separator. */
@@ -43,7 +44,7 @@ class SpeechRegexCostCoverageTest {
         assertEquals("patterns that recurse once per repetition", emptyList<String>(), recursive)
     }
 
-    /** Verifies no Read Aloud source scans text with Kotlin's findAll, which starts a Matcher for every match. */
+    /** Verifies no Read Aloud or emoji scan source uses Kotlin's findAll, which starts a Matcher for every match. */
     @Test
     fun readAloudSourcesScanTextWithOneMatcher() {
         val root = mainSourceFile()
@@ -56,10 +57,10 @@ class SpeechRegexCostCoverageTest {
                     "${file.relativeTo(root).path}:${index + 1}".takeIf { perMatchScan.containsMatchIn(line) }
                 }
             }
-        assertEquals("Read Aloud scans that start a Matcher per match, use scanAll", emptyList<String>(), perMatchScans)
+        assertEquals("Scans that start a Matcher per match, use scanAll", emptyList<String>(), perMatchScans)
     }
 
-    /** The Kotlin sources of Read Aloud: the `audio/tts` tree and the speakable-text and passage files in `ui`. */
+    /** The `audio/tts` tree, the speakable-text and passage files in `ui`, and the emoji shortcode scan. */
     private fun readAloudSources(root: File): List<File> {
         val audio = File(root, "audio/tts").walkTopDown()
         val ui =
@@ -150,12 +151,13 @@ class SpeechRegexCostCoverageTest {
     private companion object {
         val patternTypes = setOf(Regex::class.java, Pattern::class.java)
         val perMatchScan = Regex("""\bfindAll\s*\(|::findAll\b""")
-        val READ_ALOUD_UI_PREFIXES = listOf("MarkdownSpeakable", "Tts")
+        val READ_ALOUD_UI_PREFIXES = listOf("MarkdownSpeakable", "Tts", "EmojiShortcodes")
 
         // One file from each place the walk covers, so a moved root fails the gate instead of scanning nothing.
         val REQUIRED_SOURCES =
             listOf(
                 "SpokenForms.kt",
+                "EmojiShortcodes.kt",
                 "TtsWordTimingEstimate.kt",
                 "MarkdownSpeakableMappedText.kt",
                 "TtsPassageHighlight.kt",
