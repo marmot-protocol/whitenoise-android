@@ -24,6 +24,8 @@ import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.forwardLocalCandidateIndices
+import dev.ipf.whitenoise.android.state.isLoadedTextSourceGone
+import dev.ipf.whitenoise.android.state.localExpirySeconds
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardCandidateIndices
 import dev.ipf.whitenoise.android.ui.conversation.rememberForwardEligibilityNowSeconds
 import kotlinx.coroutines.CoroutineScope
@@ -96,10 +98,15 @@ internal fun messageBubbleCanCopyText(
         else -> displayedBody.isNotBlank()
     }
 
-/** Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. */
+/**
+ * Lazily projects eligibility for menu/accessibility and rechecks the source on gesture commit. [isTextSourceGone]
+ * reads the controller's current row, so an open text picker closes and refuses confirm once its source is deleted or
+ * invalidated other than by a failed send (#6383).
+ */
 internal class MessageBubbleForwardAvailability(
     val eligibility: State<ForwardEligibility>,
     val isReprobing: State<Boolean>,
+    val isTextSourceGone: () -> Boolean = { false },
     val resolvePayload: () -> ForwardMessagePayload?,
 )
 
@@ -175,7 +182,11 @@ private fun rememberBubbleLocalForwardCacheState(
     }
 }
 
-/** Deadline and cache signals invalidate eligibility only where a forward affordance actually reads it. */
+/**
+ * Deadline and cache signals invalidate eligibility only where a forward affordance actually reads it. A pending send
+ * has no deadline from MDK yet, so its timer runs to the local deadline its forward captures, and an open picker
+ * closes then (#6383).
+ */
 @Composable
 @Suppress("LongParameterList")
 internal fun rememberMessageBubbleForwardAvailability(
@@ -188,7 +199,7 @@ internal fun rememberMessageBubbleForwardAvailability(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
 ): MessageBubbleForwardAvailability {
-    val expiry = item.record.retentionExpiresAt?.takeIf { it > 0uL }
+    val expiry = item.record.retentionExpiresAt?.takeIf { it > 0uL } ?: controller.localExpirySeconds(item)
     val deadline =
         if (expiry != null) rememberForwardEligibilityNowSeconds(listOf(expiry)) else 0uL
     val messageId = item.record.messageIdHex
@@ -212,6 +223,7 @@ internal fun rememberMessageBubbleForwardAvailability(
         MessageBubbleForwardAvailability(
             eligibility = derivedStateOf(structuralEqualityPolicy()) { resolve(cacheState.cachedSources.value) },
             isReprobing = cacheState.isProbing,
+            isTextSourceGone = { deleted || controller.isLoadedTextSourceGone(messageId) },
             resolvePayload = {
                 resolveLiveBubbleForwardPayload(
                     controller = controller,

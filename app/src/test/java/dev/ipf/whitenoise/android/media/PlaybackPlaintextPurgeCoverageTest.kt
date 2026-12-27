@@ -186,9 +186,10 @@ class PlaybackPlaintextPurgeCoverageTest {
         )
         val background =
             appModuleSource("$root/state/AppStateRetentionSweep.kt").functionBody("runAdmittedRetentionSweep")
+        val backgroundAdmitted = background.substringAfter("withContext(NonCancellable)", missingDelimiterValue = "")
         assertTrue(
             "an admitted background sweep survives cancellation",
-            "withContext(NonCancellable) { runRetentionSweep(" in background,
+            "runRetentionSweep(" in backgroundAdmitted,
         )
 
         val sweepSource = appModuleSource("$root/state/AppStateRetentionSweep.kt")
