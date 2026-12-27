@@ -450,6 +450,15 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
 internal val WhiteNoiseAppState.dictatingInApp: Boolean
     get() = initializedConversationDictation()?.run { inActiveRecognitionState || followUp.capturing } == true
 
+/** Advances the stale-send fence without a text change, so a send already under way leaves this draft alone. */
+private fun WhiteNoiseAppState.keepDraftFromEarlierSends(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    val draft = draftStore.getDraft(accountRef, groupIdHex) ?: return
+    composerDraftExpansionBridge.setDraft(accountRef, groupIdHex, draft.textFieldValue, textChanged = true)
+}
+
 /**
  * The conversation's unsaved edits. When a message edit ends, a dictation meant for it ends too. A changed translation
  * keeps its original from being cleared by an earlier send, and keeps waiting recordings from being sent without it.
@@ -458,7 +467,7 @@ internal fun ConversationController.dictationAwareUnsavedEdits() =
     ConversationUnsavedEdits(
         onTranslationChanged = {
             boundAccountRef?.let { account ->
-                appState.composerDraftExpansionBridge.keepDraftFromEarlierSends(account, group.groupIdHex)
+                appState.keepDraftFromEarlierSends(account, group.groupIdHex)
                 appState.dictation.initializedController()?.keepQueuedWordsInDraft(account, group.groupIdHex)
             }
         },

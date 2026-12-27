@@ -53,15 +53,6 @@ internal class ComposerDraftExpansionBridge(
         expansionRetention.onDraftGenerationAdvanced(accountRef, groupIdHex, generation.value)
     }
 
-    /** Advances the stale-send fence without a text change, so a send already under way leaves this draft alone. */
-    fun keepDraftFromEarlierSends(
-        accountRef: String,
-        groupIdHex: String,
-    ) {
-        val draft = draftStore.getDraft(accountRef, groupIdHex) ?: return
-        setDraft(accountRef, groupIdHex, draft.textFieldValue, textChanged = true)
-    }
-
     /** Applies a delayed producer only while both draft and geometry still share its generation. */
     fun setDraftIfCurrent(
         accountRef: String,

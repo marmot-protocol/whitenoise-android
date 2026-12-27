@@ -215,7 +215,10 @@ internal data class ComposerTextDraftAdmission(
 )
 
 /** What a send publishes for [text]. Only text the person edited for sending keeps the white space at its ends. */
-internal fun ComposerTextDraftAdmission?.publishedText(text: String): String = if (this?.exactText == true) text else text.trim()
+internal fun ComposerTextDraftAdmission?.publishedText(text: String): String {
+    val exact = this?.exactText == true
+    return if (exact) text else text.trim()
+}
 
 /**
  * The reply this text send publishes, resolved together with the owner's handover so both still hold in the
