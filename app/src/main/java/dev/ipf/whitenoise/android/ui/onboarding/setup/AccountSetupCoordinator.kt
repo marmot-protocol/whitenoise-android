@@ -7,14 +7,12 @@ import dev.ipf.marmotkit.AccountSummaryFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.OnboardingOptionsFfi
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
-import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.state.DeviceLinkOffers
 import dev.ipf.whitenoise.android.state.PendingAmberReconnectSelection
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.appStateDebug
 import dev.ipf.whitenoise.android.state.discoveryRelaysFor
-import dev.ipf.whitenoise.android.state.foundOtherInstallation
 import dev.ipf.whitenoise.android.state.markRemoteSignerPairingEndedIfPresent
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
 import dev.ipf.whitenoise.android.state.whiteNoiseInboxRelays
@@ -250,6 +248,8 @@ internal class AccountSetupCoordinator(
     }
 
     private inner class Commands {
+        private val offerTracker = SingleDeviceOfferTracker()
+
         /**
          * Drains any prior setup controller and mounts one bound to [snapshot], [owner], and [mayMount].
          * [replaceSavedDiscovery] is set for a restricted sign-in or a fresh attempt of an already restricted account.
@@ -297,6 +297,14 @@ internal class AccountSetupCoordinator(
                         // Only new recoveries count; the current generation is the network this screen opened on.
                         connectivityRestored = app.validatedConnectivityRecoveryGeneration.drop(1),
                         automaticRetryAllowed = { app.appLock.foregroundWorkAllowed },
+                        onBeforeAutoAcknowledgeSingleDevice = { notice ->
+                            offerTracker.beforeAutoAck(
+                                token,
+                                DeviceLinkOffers.shared(app.appContext),
+                                account,
+                                notice,
+                            )
+                        },
                     ).apply { signerApproval = SetupSignerApprovalPort(app, runtime, account, isMountCurrent) }
                 if (app.phase == AppPhase.Bootstrapping) onPhaseChange(AppPhase.Onboarding)
             }
@@ -337,6 +345,7 @@ internal class AccountSetupCoordinator(
 
         suspend fun drain(): Long {
             val token = ++generation
+            offerTracker.reset()
             val previous = controller
             controller = null
             previous?.close()
@@ -374,26 +383,12 @@ internal class AccountSetupCoordinator(
                     onActivated = { onPhaseChange(AppPhase.Ready) },
                 )
             if (activated) {
-                recordDeviceLinkOffer(app, client, account)
+                offerTracker.onFinish(token, DeviceLinkOffers.shared(app.appContext), client, account)
                 scope.launch { if (generation == token) close() }
             }
             return activated
         }
     }
-}
-
-/**
- * Remembers whether MDK's sign-in device check found [account] on another installation, so the chat list can offer
- * to link this device. Nothing is recorded in a build without linked devices, and a failed read offers nothing.
- */
-private suspend fun recordDeviceLinkOffer(
-    app: WhiteNoiseAppState,
-    client: AccountSetupClient,
-    account: String,
-) {
-    if (!linkedDevicesAvailable()) return
-    val notice = runCatchingCancellable { client.snapshot() }.getOrNull()?.singleDeviceNotice
-    DeviceLinkOffers.shared(app.appContext).recordSignIn(account, foundOtherInstallation(notice))
 }
 
 /** A cancelled or unfinished checkpoint can never certify chat readiness. */

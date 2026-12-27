@@ -161,8 +161,9 @@ private fun MarmotInterface.ownedLocalSendEventId(
     }
 
 /**
- * Prevents a control from an older activity page acting on a session the UI has since replaced. New session acts on the
- * current session item whatever its state; every other request needs that item to be open and to name its session.
+ * Prevents a control from an older activity page acting on a session the UI has since replaced. New session and
+ * setting changes (`set`) act on the current session item whatever its state (D-175, D-190); own actions still need
+ * that item to be open and to name its session.
  */
 private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
     native: MarmotInterface,
@@ -179,7 +180,9 @@ private suspend fun WhiteNoiseAppState.isCurrentAgentSession(
         }
     val item = currentSession?.agentItem
     val takesRequest =
-        request is AgentRequest.NewSession || (item?.isOpen == true && !item.session.isNullOrBlank())
+        request is AgentRequest.NewSession ||
+            request is AgentRequest.Set ||
+            (item?.isOpen == true && !item.session.isNullOrBlank())
     return currentSession?.messageIdHex == target.rowId && takesRequest
 }
 

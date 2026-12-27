@@ -13,6 +13,7 @@ import dev.ipf.whitenoise.android.state.applyGroupState
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.BANNER_URL
 import dev.ipf.whitenoise.android.ui.chats.InvitedProfileFixture.Companion.PICTURE_URL
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.conversation.ConversationInvitePreview
 import dev.ipf.whitenoise.android.ui.conversation.INVITE_CONTEXT_HEADER_TAG
 import dev.ipf.whitenoise.android.ui.screenshot.ShotsComposeV2Test
@@ -88,14 +89,8 @@ class InvitedProfileScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/invited_profile_$name.png")
     }
 
-    /** Finishes the opening motion and lets image loads that already started reach the page. */
-    private fun settle() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Finishes the opening motion and waits until every image the page can ask for was requested or turned down. */
+    private fun settle() = composeRule.awaitPictureWork(invited.workers)
 
     /** A striped banner and a plain picture with a dot, which cannot be mistaken for initials or an empty page. */
     private fun publishedImage(url: String): ByteArray {

@@ -157,10 +157,10 @@ composer stays editable and sendable. Dictate remains visible in compact and
 expanded layouts: completion needs no Keep/Discard or partial-send decision
 dialog. Automatic recovery retries sealed PCM within its existing finite budget,
 without reopening the microphone or replaying an earlier Send. If recognition
-cannot finish, available text stays in the original draft and an empty attempt
-ends cleanly. Idle private audio does not add a stopped-audio banner; a fresh
-explicit Dictate gesture retires only its origin's old take and starts normally.
-Pending native closure and indeterminate audio state remain nonmodal and fail
+cannot finish, available text stays in the original draft and the kept recording
+is offered with its reason, Retry and Discard above the composer and on the card.
+A fresh explicit Dictate gesture sets that recording aside for its chat and starts
+normally; it never destroys it. Pending native closure and indeterminate audio state remain nonmodal and fail
 closed. An uncertain send retains its independent
 Delivery not confirmed warning and cannot be replayed.
 
@@ -173,7 +173,10 @@ volatile and can be lost if Android stops the app; successfully saved draft text
 persists. A service restart must not resume old capture. Neither a 119 ms final
 NoMatch nor repeated long empty decodes prove silence, audio loss, or a native
 crash. Keep their exact unresolved PCM under the existing finite retry and buffer
-policy until acknowledgment or the user's explicit discard.
+policy until acknowledgment or the user's explicit discard. The one exception
+needs both signs at once: while the microphone is still open, a chunk that never
+reached speech level and that the provider finished without a word is released, so
+a long pause cannot end the dictation.
 
 ## Android 17 multi-provider acceptance matrix (not device results)
 

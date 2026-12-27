@@ -60,10 +60,12 @@ private fun validateTranslationInput(
     source: String,
     target: String,
 ) {
-    val validText = text.isNotBlank() && text.length <= MAX_TRANSLATION_TEXT
-    if (!validText || !OfflineTranslatorLanguageCatalog.supportsRequest(source, target)) {
+    if (!text.isTranslatable() || !OfflineTranslatorLanguageCatalog.supportsRequest(source, target)) {
         throw TranslationException(TranslationFailure.INVALID_REQUEST)
     }
 }
+
+/** Whether the translator can be asked about this text: it is not blank and not longer than one request may be. */
+internal fun String.isTranslatable(): Boolean = isNotBlank() && length <= MAX_TRANSLATION_TEXT
 
 internal const val MAX_TRANSLATION_TEXT = 16_384

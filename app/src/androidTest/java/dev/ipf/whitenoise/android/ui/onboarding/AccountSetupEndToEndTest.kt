@@ -16,6 +16,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.state.AppPhase
 import dev.ipf.whitenoise.android.ui.onboarding.setup.AccountSetupController
+import dev.ipf.whitenoise.android.ui.onboarding.setup.autoAcknowledgeSingleDevice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -74,18 +75,40 @@ class AccountSetupEndToEndTest {
                 !setup.state.value.busy
         }
         click(OnboardingActionFfi.APPROVE_REPAIR)
-        waitForDecision(setup, OnboardingStepFfi.SINGLE_DEVICE)
-        openDecision(OnboardingStepFfi.SINGLE_DEVICE)
-        assertNotEquals(setup.account, app.activeAccountRef)
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
-        assertEquals(setup.account, app.accountSetup.controller?.account)
-        openDecision(OnboardingStepFfi.SINGLE_DEVICE)
-        click(OnboardingActionFfi.CONTINUE_ANYWAY)
-        composeRule.waitUntil(30_000) {
-            app.accountSetup.controller == null && app.activeAccountRef == setup.account && app.phase == AppPhase.Ready
-        }
+        completeSingleDeviceOrWaitReady(setup)
         assertEquals(setup.account, app.activeAccountRef)
+    }
+
+    /** Waits for auto-ack to reach Ready, or completes manual Stage 5 if discovery is incomplete. */
+    private fun completeSingleDeviceOrWaitReady(setup: AccountSetupController) {
+        composeRule.waitUntil(120_000) {
+            val ready =
+                app.accountSetup.controller == null &&
+                    app.activeAccountRef == setup.account &&
+                    app.phase == AppPhase.Ready
+            val state = setup.state.value
+            val step = state.currentStep
+            val manualSingleDevice =
+                !state.busy &&
+                    step?.step == OnboardingStepFfi.SINGLE_DEVICE &&
+                    !state.autoAcknowledgeSingleDevice &&
+                    step.actions.isNotEmpty()
+            ready || manualSingleDevice
+        }
+        if (app.accountSetup.controller != null) {
+            openDecision(OnboardingStepFfi.SINGLE_DEVICE)
+            assertNotEquals(setup.account, app.activeAccountRef)
+            composeRule.activityRule.scenario.recreate()
+            composeRule.waitForIdle()
+            assertEquals(setup.account, app.accountSetup.controller?.account)
+            openDecision(OnboardingStepFfi.SINGLE_DEVICE)
+            click(OnboardingActionFfi.CONTINUE_ANYWAY)
+            composeRule.waitUntil(30_000) {
+                app.accountSetup.controller == null &&
+                    app.activeAccountRef == setup.account &&
+                    app.phase == AppPhase.Ready
+            }
+        }
     }
 
     /** Waits for an idle native checkpoint and verifies the requested step is the actionable decision. */

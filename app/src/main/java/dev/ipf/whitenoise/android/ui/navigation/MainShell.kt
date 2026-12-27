@@ -767,7 +767,7 @@ internal fun MainShell(
     }
 
     DisposableEffect(Unit) {
-        onDispose { appState.clearActiveConversation() }
+        onDispose { clearMainShellConversationOwnership(appState) }
     }
 
     LaunchedEffect(appState.activeAccountRef) {
@@ -1042,7 +1042,8 @@ internal fun MainShell(
 
     // Notification, share, update and read-aloud routes cover the whole frame, as on a phone,
     // so the previous account's list cannot be tapped while they resolve.
-    val listBesideConversation = twoPane && !routingAnySpecial && pendingTtsDestinationNavigation == null
+    val routing = routingAnySpecial || pendingTtsDestinationNavigation != null
+    val listBesideConversation = twoPane && !routing
     val relayChatsVisible = {
         navAccountStable &&
             shellStateHolder.sectionState.sectionName == MainSection.Chats.name &&
@@ -1166,9 +1167,10 @@ internal fun MainShell(
                 } == true &&
                     appState.pendingProfileNpub == null &&
                     profileGroupForegroundState.initialMember == null &&
-                    !routingAnySpecial &&
-                    pendingTtsDestinationNavigation == null,
+                    !routing,
+            routing = routing || inboundChatLinkPending,
         )
+    DictationLandingEffect(appState.conversationDictation, dictationComposerRoute)
     val attachmentOpenSelectedChat = selectedChat
     val attachmentOpenDestinationAccountRef =
         selectedConversationController
@@ -1179,8 +1181,7 @@ internal fun MainShell(
                     attachmentOpenChatSelectionMatches(attachmentOpenSelectedChat?.id, controllerChatId) &&
                     appState.pendingProfileNpub == null &&
                     profileGroupForegroundState.initialMember == null &&
-                    !routingAnySpecial &&
-                    pendingTtsDestinationNavigation == null
+                    !routing
             }
     val attachmentOpenDestinationGroupId =
         attachmentOpenSelectedChat?.group?.groupIdHex.takeIf { attachmentOpenDestinationAccountRef != null }
@@ -1211,11 +1212,10 @@ internal fun MainShell(
             attachmentOpenNavigationGeneration = attachmentOpenDestinationGeneration
         }
     }
-    // Follow the selected controller directly so a chat-to-chat switch never hops through null. The account-stability
-    // guard is essential: during an ordinary account switch the old selection survives for one composition, but it is
-    // no longer rendered. Never rebind that stale group to the new account and dismiss the destination account's
-    // notifications. A routed early open remains stable through its pinned-account exception above.
-    ConversationNotificationOwnershipEffect(
+    // Follow the selected controller directly without hopping through null; the account-stability guard prevents
+    // rebinding a stale selection during an account switch.
+    MainShellConversationOwnershipEffect(
+        appState = appState,
         selectedChatId = selectedChat?.id,
         selectedGroupIdHex = selectedChat?.group?.groupIdHex,
         renderedChatId = controllerChatId,
@@ -1223,9 +1223,7 @@ internal fun MainShell(
         navigationAccountStable = navAccountStable,
         timelineVisible = selectedConversationTimelineVisible,
         openDismissalHeld = inboundChatLinkPending,
-    ) { accountRef, groupIdHex, dismissOpened ->
-        appState.setActiveConversationFromUi(accountRef, groupIdHex, dismissOpened)
-    }
+    )
     // Preloading, selected, and outgoing routes can briefly own different
     // controllers during a rapid Back -> open gesture. Keep each instance alive
     // for as long as any route slot references it; a single "current" effect
@@ -1294,10 +1292,7 @@ internal fun MainShell(
         handoffOwner = appState.activeAccountRef to appState.runtimeGeneration,
         handoffDestination =
             when {
-                !navAccountStable ||
-                    appState.appLock.screenVisible ||
-                    routingAnySpecial ||
-                    pendingTtsDestinationNavigation != null -> null
+                !navAccountStable || appState.appLock.screenVisible || routing -> null
                 // The morph between the list's New message button and the composer assumes one
                 // pane replaces the other. Beside each other both stay put.
                 twoPane -> null
@@ -1374,10 +1369,8 @@ internal fun MainShell(
             }
 
             fun backOutOfConversation(content: ConversationTransitionContent) {
-                // Invalidate notification ownership before retaining
-                // the outgoing screen for its Back animation. That
-                // retained screen must never republish its account.
-                appState.clearActiveConversation()
+                // Clear notification and route ownership before retaining the outgoing screen for Back motion.
+                clearMainShellConversationOwnership(appState)
                 // Flush the hidden list before exposing it, so the first
                 // drawn return frame already has the optimistic preview
                 // in its final recency slot (#900).
@@ -1670,7 +1663,7 @@ internal fun MainShell(
                             val commitNotificationReadThrough = rememberNotificationReadThrough(appState, content)
                             // Scope the conversation's banners, details and modals to this route (#3312).
                             ConversationScope(
-                                appState,
+                                content.controller,
                                 content.accountRef,
                                 chat.group.groupIdHex,
                                 LocalRetainedGroupAvatarPixels provides retainedAvatarPreparation,

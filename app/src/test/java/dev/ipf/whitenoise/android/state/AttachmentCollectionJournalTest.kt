@@ -102,6 +102,34 @@ class AttachmentCollectionJournalTest {
         assertNull(decodeCollectionOperation(encodeCollectionOperation(base, withUris = true)).sentCaption)
     }
 
+    /** Follow-up agent npub mentions survive the journal without ever storing user caption prose. */
+    @Test
+    fun followUpAgentMentionsRoundTripWithoutCaptionProse() {
+        val journal = journal()
+        val mentions =
+            listOf(
+                "npub1agentaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "npub1agentbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            )
+        val written = operation(id = "addressed").copy(followUpAgentMentions = mentions)
+        assertTrue(journal.write(written))
+        val read = journal.read("account", "group").single()
+        assertEquals(mentions, read.followUpAgentMentions)
+        assertEquals("@${mentions[0]} @${mentions[1]}", read.followUpCaption)
+        val text =
+            folder.root
+                .walkTopDown()
+                .filter { it.isFile }
+                .single()
+                .readText()
+        assertFalse("captions or names never reach the journal", text.contains("caption\":\""))
+        assertTrue(
+            decodeCollectionOperation(encodeCollectionOperation(operation(id = "plain"), withUris = true))
+                .followUpAgentMentions
+                .isEmpty(),
+        )
+    }
+
     /** A captured caption waits for cleanup only once MDK accepted the chunk its token names. */
     @Test
     fun sentCaptionIsPendingOnlyAfterItsTokenIsAccepted() {

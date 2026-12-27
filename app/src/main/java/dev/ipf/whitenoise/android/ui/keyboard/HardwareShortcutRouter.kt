@@ -137,7 +137,10 @@ internal class HardwareShortcutRouter(
     private val heldKeys = mutableSetOf<Int>()
     private var splitPanes: () -> Boolean = { false }
     private var conversationPaneOwnsKeys: () -> Boolean = { false }
-    private val blocked: Boolean get() = blockers > 0 || inputBlocked()
+
+    /** Whether a menu, sheet or flow over the screen owns its input, also one that leaves the window its focus. */
+    val screenCovered: Boolean get() = blockers > 0
+    private val blocked: Boolean get() = screenCovered || inputBlocked()
 
     // A compact conversation (its return route registered, usable or not) covers Chats, even while a retained
     // Chats screen is still composed for a route transition. An in-place Chats flow covers it too.

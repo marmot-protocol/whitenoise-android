@@ -3,16 +3,20 @@ package dev.ipf.whitenoise.android.ui.screenshot
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
+import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.ui.chats.newchat.PersonRow
 import dev.ipf.whitenoise.android.ui.group.GroupMemberMutationStatus
 import dev.ipf.whitenoise.android.ui.group.PendingGroupInviteRow
+import dev.ipf.whitenoise.android.ui.group.pendingInviteSubtitle
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -28,7 +32,7 @@ class GroupRosterMutationScreenshotTest : ShotsComposeTest() {
                     Column {
                         PendingGroupInviteRow(
                             title = "Ada Lovelace",
-                            subtitle = "Invite pending: npub1ada…4x7q",
+                            subtitle = "Invite pending",
                             avatarSeed = "ada",
                             avatarUrl = null,
                             onClick = {},
@@ -68,7 +72,7 @@ class GroupRosterMutationScreenshotTest : ShotsComposeTest() {
             WhiteNoiseTheme {
                 PendingGroupInviteRow(
                     title = "Ada Lovelace",
-                    subtitle = "Invite pending: npub1ada…4x7q",
+                    subtitle = "Invite pending",
                     avatarSeed = "ada",
                     avatarUrl = null,
                     onClick = { copyCount += 1 },
@@ -77,6 +81,23 @@ class GroupRosterMutationScreenshotTest : ShotsComposeTest() {
         }
         composeRule.onNodeWithText("Ada Lovelace").performClick()
         composeRule.runOnIdle { assertEquals(1, copyCount) }
+    }
+
+    /** Resolved display names show plain "Invite pending", while nameless invitees keep the shortened npub fallback. */
+    @Test fun pendingInviteSubtitleUsesPlainTextForNamedAndShortNpubForNameless() {
+        val npub = "npub1yqsjygeyy5nzw2pf9g4jctfw9ucrzv3nxs6nvdec8yark0pa8clst3m4tg"
+        val shortNpub = IdentityFormatter.short(npub)
+        val hex = "20".repeat(32)
+        composeRule.setContent {
+            WhiteNoiseTheme {
+                Column {
+                    Text(pendingInviteSubtitle(name = "Ada Lovelace", inviteNpub = npub, memberRef = hex))
+                    Text(pendingInviteSubtitle(name = shortNpub, inviteNpub = npub, memberRef = hex))
+                }
+            }
+        }
+        composeRule.onNodeWithText("Invite pending").assertIsDisplayed()
+        composeRule.onNodeWithText("Invite pending: $shortNpub").assertIsDisplayed()
     }
 
     private companion object {

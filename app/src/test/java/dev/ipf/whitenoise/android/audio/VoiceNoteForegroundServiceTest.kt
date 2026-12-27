@@ -54,6 +54,7 @@ class VoiceNoteForegroundServiceTest {
     @After
     fun restoreSeams() {
         VoiceNoteForegroundService.ownerResolver = defaultOwnerResolver
+        ConversationDictationForegroundService.hostResolver = defaultDictationResolver
         NotificationStreamForegroundService.foregroundPublisher = defaultPublisher
         NotificationStreamForegroundService.foregroundRemover = defaultRemover
     }
@@ -431,6 +432,50 @@ class VoiceNoteForegroundServiceTest {
         fixture.release()
     }
 
+    /** A failed dictation that waits underneath never replaces the card of the voice note being recorded. */
+    @Test
+    fun returningToTheAppKeepsTheVoiceCardOverAWaitingDictation() =
+        runTest {
+            val dictation = DictationForegroundTestHost()
+            ConversationDictationForegroundService.hostResolver = { dictation }
+            val fixture = Fixture(this)
+            VoiceNoteForegroundService.ownerResolver = { fixture.owner }
+            val lifecycle = Robolectric.buildService(NotificationStreamForegroundService::class.java).create()
+            val service = lifecycle.get()
+            val manager = service.getSystemService(NotificationManager::class.java)
+            val controller = dictation.conversationDictation
+            val dictationStart =
+                Intent(service, NotificationStreamForegroundService::class.java)
+                    .setAction(ConversationDictationForegroundService.ACTION_START)
+                    .putExtra(
+                        ConversationDictationForegroundService.EXTRA_SESSION_TOKEN,
+                        controller.notificationSessionToken,
+                    )
+            service.onStartCommand(dictationStart, 0, 1)
+            dictation.platform.pendingCallerAudio = true
+            dictation.failRecognition()
+            val recorder = fixture.owner.bind(chat) { true }
+            runCurrent()
+            assertTrue(recorder.start())
+            runCurrent()
+            service.onStartCommand(startIntent(service, fixture.startedTokens.single()), 0, 2)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(VOICE_CARD), manager.activeNotifications.map { it.id })
+
+            NotificationStreamForegroundService.onAppForegrounded(controller)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(VOICE_CARD), manager.activeNotifications.map { it.id })
+
+            recorder.stop()
+            advanceTimeBy(VoiceRecordingController.RECORDING_TAIL_MS)
+            runCurrent()
+            Snapshot.sendApplyNotifications()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(DICTATION_CARD), manager.activeNotifications.map { it.id })
+            lifecycle.destroy()
+            fixture.release()
+        }
+
     /** App Lock and Recents dismissal cut an in-progress Stop tail immediately while preserving the draft (#5130). */
     @Test
     fun appLockAndTaskRemovalCutPendingStopTailImmediatelyWhilePreservingDraft() =
@@ -569,7 +614,10 @@ class VoiceNoteForegroundServiceTest {
     }
 
     private companion object {
+        const val VOICE_CARD = NotificationStreamForegroundService.VOICE_NOTIFICATION_ID
+        const val DICTATION_CARD = NotificationStreamForegroundService.DICTATION_NOTIFICATION_ID
         val defaultOwnerResolver = VoiceNoteForegroundService.ownerResolver
+        val defaultDictationResolver = ConversationDictationForegroundService.hostResolver
         val defaultPublisher = NotificationStreamForegroundService.foregroundPublisher
         val defaultRemover = NotificationStreamForegroundService.foregroundRemover
     }
