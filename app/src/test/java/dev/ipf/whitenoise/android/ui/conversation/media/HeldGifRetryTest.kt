@@ -96,21 +96,8 @@ class HeldGifRetryTest {
         fixture.holdAutomaticImages()
         showInlineTestConversation(fixture.state, MediaDownloadIntegrationFixture.GROUP)
         openInlineTestChat(fixture.state)
-        restoreGiphyFetch = replaceGiphyFetch()
-        IsolatedMediaDecoder.installTestTransport(
-            object : MediaDecodeTransport by animations {
-                /** Red pixels. */
-                override fun decode(
-                    bytes: ByteArray,
-                    edge: Int,
-                    oriented: Boolean,
-                    operation: Int,
-                ): Bitmap {
-                    onDecode()
-                    return animations.pixels(Color.RED)
-                }
-            },
-        )
+        restoreGiphyFetch = replaceGiphyFetch(giphyFetches)
+        IsolatedMediaDecoder.installTestTransport(RedPictures(animations) { onDecode() })
     }
 
     /** Drops every shared picture, the test decoder and the test download. */
@@ -505,37 +492,83 @@ class HeldGifRetryTest {
     @Test
     fun anAlbumGifLostAgainNeedsATap() = verifyAttachmentLostAgain { AlbumTile() }
 
-    /** Plays an attachment GIF, loses its file again, verifies Retry appears, and confirms one tap reloads it. */
-    private fun verifyAttachmentLostAgain(surface: @Composable () -> Unit) {
+    /** The same for an attachment GIF that already plays from its kept picture while its own load still decodes. */
+    @Test
+    fun anAttachmentGifThatPlaysBeforeItsLoadEndsNeedsATapWhenLostAgain() {
+        verifyAttachmentLostAgain(playsBeforeLoadEnds = true) { Attachment() }
+    }
+
+    /** The same for an album GIF that already plays from its kept picture while its own load still decodes. */
+    @Test
+    fun anAlbumGifThatPlaysBeforeItsLoadEndsNeedsATapWhenLostAgain() {
+        verifyAttachmentLostAgain(playsBeforeLoadEnds = true) { AlbumTile() }
+    }
+
+    /**
+     * Plays an attachment GIF that loads by itself, loses its file again, verifies Retry appears, and confirms one tap
+     * reloads it. Playback and the row's own load both look for the file, in either order, so the test fixes the order.
+     */
+    private fun verifyAttachmentLostAgain(
+        playsBeforeLoadEnds: Boolean = false,
+        surface: @Composable () -> Unit,
+    ) {
         fixture.enableAutomaticImages()
         rememberAttachment(moves = true)
+        // Playback does not look for the file until the window has focus.
+        focused = false
         mount(surface)
         awaitCondition { fixture.calls.size == 1 }
+        val firstStarts = if (playsBeforeLoadEnds) playFromTheKeptPicture() else playAfterTheLoad()
+
+        // The mount fetch already reloaded the missing file once, so every further loss requires a tap.
+        for (loss in 1..2) {
+            loseAttachmentFile()
+            awaitRetry()
+            idleFrames()
+            composeRule.runOnIdle { assertEquals("Further loss $loss must wait for a tap", loss, fixture.calls.size) }
+
+            retryButtons().onFirst().performClick()
+            awaitCondition { fixture.calls.size == loss + 1 }
+            composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+            awaitPlaying(started = firstStarts + loss)
+            retryButtons().assertCountEquals(0)
+        }
+    }
+
+    /** Playback misses the file while it is still being downloaded. Returns its one start. */
+    private fun playAfterTheLoad(): Int {
+        letRequestsArrive()
+        val demandsBefore = foregroundDemandCount(fixture)
+        composeRule.runOnIdle { focused = true }
+        // Playback's miss restarts the row's load, which misses local/native lookups and rejoins the pending transfer.
+        awaitCondition { foregroundDemandCount(fixture) > demandsBefore }
         composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
         awaitPlaying(started = 1)
+        return 1
+    }
 
-        // The mount fetch already reloaded the missing file once, so losing it again requires a tap.
-        loseAttachmentFile()
-        awaitRetry()
-        idleFrames()
-        composeRule.runOnIdle { assertEquals("Second loss must wait for a tap", 1, fixture.calls.size) }
-
-        retryButtons().onFirst().performClick()
-        awaitCondition { fixture.calls.size == 2 }
-        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
+    /**
+     * Playback finds the delivered file and starts from the kept picture while the row still decodes its own. That new
+     * picture then takes over and playback starts once more. Returns both starts.
+     */
+    private fun playFromTheKeptPicture(): Int {
+        val decoding = CountDownLatch(1)
+        val pictureAllowed = CountDownLatch(1)
+        onDecode = {
+            decoding.countDown()
+            pictureAllowed.await()
+        }
+        try {
+            composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+            awaitCondition { decoding.count == 0L }
+            composeRule.runOnIdle { focused = true }
+            awaitPlaying(started = 1)
+        } finally {
+            onDecode = {}
+            pictureAllowed.countDown()
+        }
         awaitPlaying(started = 2)
-        retryButtons().assertCountEquals(0)
-
-        loseAttachmentFile()
-        awaitRetry()
-        idleFrames()
-        composeRule.runOnIdle { assertEquals("Another loss must wait for a tap", 2, fixture.calls.size) }
-
-        retryButtons().onFirst().performClick()
-        awaitCondition { fixture.calls.size == 3 }
-        composeRule.runOnIdle { fixture.calls.last().succeed(twoFrameGif()) }
-        awaitPlaying(started = 3)
-        retryButtons().assertCountEquals(0)
+        return 2
     }
 
     /** Clears all local copies of the attachment and lets inline playback discover the missing file. */
@@ -707,17 +740,6 @@ class HeldGifRetryTest {
         return DecodedAttachmentPresentation.Static(pixels, animationDeferred = moves)
     }
 
-    /** Puts [giphyFetches] in place of the GIPHY download and returns the way back. */
-    private fun replaceGiphyFetch(): () -> Unit {
-        val field = RemoteGiphyAcquisition::class.java.getDeclaredField("fetch").apply { isAccessible = true }
-        val original = field.get(giphyAcquisition)
-        val replacement: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = {
-            CompletableDeferred<ByteArray?>().also(giphyFetches::add).await()
-        }
-        field.set(giphyAcquisition, replacement)
-        return { field.set(giphyAcquisition, original) }
-    }
-
     /** Lets a second of frames pass. */
     private fun idleFrames() {
         repeat(IDLE_FRAMES) { composeRule.mainClock.advanceTimeByFrame() }
@@ -781,19 +803,9 @@ class HeldGifRetryTest {
 
     /** Mounts [content] while [shown] is true. [focused] and [motionEnabled] say whether GIFs may play. */
     private fun mount(content: @Composable () -> Unit) {
-        val window =
-            object : WindowInfo {
-                override val isWindowFocused get() = focused
-            }
+        val window = FocusWindow { focused }
         composeRule.setContent {
-            WhiteNoiseTheme {
-                CompositionLocalProvider(
-                    LocalWindowInfo provides window,
-                    LocalSystemAnimationsEnabled provides motionEnabled,
-                ) {
-                    if (shown) content()
-                }
-            }
+            PlaybackSurroundings(window, motionEnabled) { if (shown) content() }
         }
     }
 
@@ -816,4 +828,64 @@ class HeldGifRetryTest {
         const val SETTLE_ROUNDS = 10
         const val SETTLE_STEP_MS = 50L
     }
+}
+
+/** A window that has focus while [focus] says so. */
+private class FocusWindow(
+    private val focus: () -> Boolean,
+) : WindowInfo {
+    override val isWindowFocused get() = focus()
+}
+
+/** Shows [content] with the app's theme in [window], where GIFs may move while [motionEnabled] is true. */
+@Composable
+private fun PlaybackSurroundings(
+    window: WindowInfo,
+    motionEnabled: Boolean,
+    content: @Composable () -> Unit,
+) {
+    WhiteNoiseTheme {
+        CompositionLocalProvider(
+            LocalWindowInfo provides window,
+            LocalSystemAnimationsEnabled provides motionEnabled,
+            content = content,
+        )
+    }
+}
+
+/** Decodes every picture to red pixels after [beforeEach], and animates through [animations]. */
+private class RedPictures(
+    private val animations: InlineAnimationTestTransport,
+    private val beforeEach: () -> Unit,
+) : MediaDecodeTransport by animations {
+    /** Red pixels. */
+    override fun decode(
+        bytes: ByteArray,
+        edge: Int,
+        oriented: Boolean,
+        operation: Int,
+    ): Bitmap {
+        beforeEach()
+        return animations.pixels(Color.RED)
+    }
+}
+
+/** Puts [fetches] in place of the GIPHY download and returns the way back. */
+private fun replaceGiphyFetch(fetches: MutableList<CompletableDeferred<ByteArray?>>): () -> Unit {
+    val field = RemoteGiphyAcquisition::class.java.getDeclaredField("fetch").apply { isAccessible = true }
+    val original = field.get(giphyAcquisition)
+    val replacement: suspend (RemoteGiphyMedia.ImageRequest) -> ByteArray? = {
+        CompletableDeferred<ByteArray?>().also(fetches::add).await()
+    }
+    field.set(giphyAcquisition, replacement)
+    return { field.set(giphyAcquisition, original) }
+}
+
+/** Reads how many foreground automatic loads have reached [fixture]'s download gate, including joins of active work. */
+private fun foregroundDemandCount(fixture: MediaDownloadIntegrationFixture): Long {
+    val gate = fixture.state.downloads.attachmentDownloadGate
+    val lockField = gate.javaClass.getDeclaredField("lock").apply { isAccessible = true }
+    val demandField = gate.javaClass.getDeclaredField("lastForegroundDemand").apply { isAccessible = true }
+    val lock = checkNotNull(lockField.get(gate))
+    return synchronized(lock) { demandField.getLong(gate) }
 }
