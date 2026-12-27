@@ -11,6 +11,7 @@ import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
 import dev.ipf.whitenoise.android.media.attachmentHandoffAccountsRoot
 import dev.ipf.whitenoise.android.media.attachmentHandoffAuthority
 import dev.ipf.whitenoise.android.media.isSharedPlaintextWipePending
+import dev.ipf.whitenoise.android.media.sharedPlaintextPrefix
 import java.nio.file.Files
 import java.nio.file.LinkOption
 
@@ -61,6 +62,8 @@ private fun liveHandoff(
             AttachmentHandoffProvider.allowedRootOverride ?: attachmentHandoffAccountsRoot(context),
         )
     val entry = (lookup as? HandoffProviderLookup.Valid)?.entry ?: return null
+    // A wipe keeps its record until its handoffs have ended, so an account being removed serves nothing here either.
+    if (isSharedPlaintextWipePending(context, sharedPlaintextPrefix(context, entry.accountRef))) return null
     return HandedOutAttachment(entry.canonicalFile, entry.displayName, entry.verifiedMime)
         .takeIf { it.file.length() == entry.byteCount }
 }

@@ -221,11 +221,12 @@ internal class AttachmentHandoffCoordinator(
         )
     }
 
-    /** Retires active leases and awaits matching in-flight opens, async releases, and pending retries. */
+    /** Ends matching links, then settles opens, releases, and retries; without [awaitSettlement] in the background. */
     suspend fun retireMessages(
         accountRef: String,
         messageIdsHex: Set<String>,
         ciphertextSha256: Set<String> = emptySet(),
+        awaitSettlement: Boolean = true,
         onFailure: (String, Throwable) -> Unit = { _, _ -> },
     ): Boolean {
         if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return true
@@ -251,6 +252,7 @@ internal class AttachmentHandoffCoordinator(
             },
             matchesPending = { it.matchesMessage(accountRef, normalizedIds, normalizedHashes) },
             onFailure = onFailure,
+            awaitSettlement = awaitSettlement,
         )
     }
 
@@ -324,6 +326,7 @@ internal class AttachmentHandoffCoordinator(
         removeHandlesLocked: () -> List<RegisteredAttachmentHandoff>,
         matchesPending: (HandoffReleaseIdentity) -> Boolean,
         onFailure: (String, Throwable) -> Unit,
+        awaitSettlement: Boolean = true,
     ): Boolean =
         withContext(NonCancellable + ioDispatcher) {
             val (opens, existingReleases, ownReleases) =
@@ -335,16 +338,20 @@ internal class AttachmentHandoffCoordinator(
                     val created = settlement.enqueueAsyncReleasesLocked(removeHandlesLocked())
                     Triple(matchingOpens, activeReleases, created)
                 }
-            settlement.finishAwaitedRetirement(
-                opens = opens,
-                existingReleases = existingReleases,
-                ownReleases = ownReleases,
-                snapshotLateLocked = {
-                    snapshotReleasesLocked() to settlement.enqueueAsyncReleasesLocked(removeHandlesLocked())
-                },
-                matchesPending = matchesPending,
-                onFailure = onFailure,
-            )
+            val settle =
+                coordinatorScope.async(NonCancellable) {
+                    settlement.finishAwaitedRetirement(
+                        opens = opens,
+                        existingReleases = existingReleases,
+                        ownReleases = ownReleases,
+                        snapshotLateLocked = {
+                            snapshotReleasesLocked() to settlement.enqueueAsyncReleasesLocked(removeHandlesLocked())
+                        },
+                        matchesPending = matchesPending,
+                        onFailure = onFailure,
+                    )
+                }
+            !awaitSettlement || settle.await()
         }
 
     /** Atomically captures fences, publishes a lazy job into [inFlightAcquisitions], and runs [open] shielded. */

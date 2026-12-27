@@ -42,14 +42,16 @@ internal fun shouldStopVoicePlaybackOnRemoval(
  * recoverable plaintext behind (#674), and stops the voice clip playing from one of them. Copies are matched
  * exactly: by [messageIdsHex], or by [ciphertextSha256] when only the expired attachment is known (retention
  * sweeps). A clip stops only when its own message is among [messageIdsHex] or owned one of the deleted copies, so
- * other messages keep playing. Copies still held by a player or reader go when released. Returns the copies found.
- * A failed step does not skip the others, and is thrown once they have run.
+ * other messages keep playing. Copies still held by a player or reader go when released. Returns the copies found,
+ * and gives them to [onPurged] first, because a failed step is thrown once the others have run. The messages'
+ * handoff links have ended on return; their native releases settle on their own.
  */
 internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
     accountRef: String,
     groupIdHex: String,
     messageIdsHex: Set<String>,
     ciphertextSha256: Set<String> = emptySet(),
+    onPurged: (Set<PlaybackPlaintextName>) -> Unit = {},
 ): Set<PlaybackPlaintextName> {
     if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return emptySet()
     return withContext(NonCancellable) {
@@ -59,14 +61,14 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
                     purgeMessagePlaybackPlaintext(appContext.cacheDir, messageIdsHex, ciphertextSha256)
                 }
             }
-        val purged = playback.getOrDefault(emptySet())
+        val purged = playback.getOrDefault(emptySet()).also(onPurged)
         val removed = messageIdsHex + purged.map { it.messageIdHex }
         val removedHashes = ciphertextSha256 + purged.mapNotNull { it.ciphertextSha256 }
         val shared =
             runCatchingCancellable { purgeMessageSharedPlaintext(appContext, removed, removedHashes) }
                 // Without the ownership index nothing says which copies are these messages', so none may come back.
                 .onFailure { SharedAttachmentLinks.forgetAll() }
-        attachmentHandoffs.retireMessages(accountRef, removed, removedHashes)
+        attachmentHandoffs.retireMessages(accountRef, removed, removedHashes, awaitSettlement = false)
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
             if (shouldStopVoicePlaybackOnRemoval(source, accountRef, groupIdHex, removed)) {
@@ -143,11 +145,12 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
                     .map { it.attachmentKey }
                     .filter { it.startsWith(prefix, ignoreCase = true) }
             }
-        val played =
-            runCatchingCancellable { purgeRemovedMessagePlayback(account, groupIdHex, setOf(messageIdHex)) }
-                .onFailure { android.util.Log.w("RemovedMessageMedia", "copy_cleanup_failed") }
-                .getOrDefault(emptySet())
-                .map { mediaCacheKey(account, groupIdHex, it.messageIdHex, it.attachmentIndex) }
+        // The purged copies may be all that names their originals, so keep them when a later step fails.
+        var purged = emptySet<PlaybackPlaintextName>()
+        runCatchingCancellable {
+            purgeRemovedMessagePlayback(account, groupIdHex, setOf(messageIdHex), onPurged = { purged = it })
+        }.onFailure { android.util.Log.w("RemovedMessageMedia", "copy_cleanup_failed") }
+        val played = purged.map { mediaCacheKey(account, groupIdHex, it.messageIdHex, it.attachmentIndex) }
         withContext(Dispatchers.IO) {
             (resident + thumbnailed + played).forEach { key ->
                 runCatching { removeMediaDiskCacheEntry(key) }
