@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayEditor
 import dev.ipf.whitenoise.android.ui.settings.AccountRelayRole
@@ -26,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,6 +40,9 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AccountRelaySettingsEditTest {
+    @get:Rule
+    val directNetworkPolicyRule = DirectNetworkPolicyRule()
+
     /** Two quick switches on one list: the second builds on the first one's result and keeps the read-only relay. */
     @Test
     fun queuedSwitchesBuildOnEachOther() =

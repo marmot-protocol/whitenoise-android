@@ -77,6 +77,7 @@ class SentenceCaseStringsTest {
                 "Marmot",
                 "Noise",
                 "Nostr",
+                "Orbot",
                 "TeX",
                 "Tor",
                 "White",

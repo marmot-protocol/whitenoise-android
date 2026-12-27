@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.updates
 
+import dev.ipf.whitenoise.android.core.applyAppNetworkPolicy
 import dev.ipf.whitenoise.android.core.nostr.NostrEvent
 import dev.ipf.whitenoise.android.core.nostr.NostrEventVerifier
 import dev.ipf.whitenoise.android.core.nostr.NostrRelayQueryClient
@@ -148,6 +149,7 @@ class ZapstoreReleaseClient internal constructor(
         internal fun defaultHttpClient(): OkHttpClient =
             OkHttpClient
                 .Builder()
+                .applyAppNetworkPolicy()
                 .limitNostrRelayMessages()
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .connectTimeout(10, TimeUnit.SECONDS)

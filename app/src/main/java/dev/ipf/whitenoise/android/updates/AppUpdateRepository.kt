@@ -196,7 +196,7 @@ class AppUpdateRepository(
     private fun installedVersionName(): String = cachedInstalledVersion
 
     companion object {
-        private const val PREFERENCES_NAME = "darkmatter_app_updates"
+        internal const val PREFERENCES_NAME = "darkmatter_app_updates"
         private const val KEY_LATEST_VERSION = "latest_version"
         private const val KEY_LAST_SUCCESSFUL_CHECK_MS = "last_successful_check_ms"
         private const val KEY_LAST_ATTEMPT_MS = "last_attempt_ms"

@@ -8899,6 +8899,22 @@
       "second_device": [
         "DIC-033"
       ]
+    },
+    {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyScreen.kt",
+      "symbol": "NetworkProxyScreen",
+      "bindings": [
+        {
+          "case": "settings-privacy",
+          "selector": {
+            "id": "network_proxy.mode_group"
+          },
+          "scope": "Network & proxy screen opened from Privacy & security, asserting the proxy mode selector group and Back.",
+          "opened_by": {
+            "text": "Network & proxy"
+          }
+        }
+      ]
     }
   ]
 }
