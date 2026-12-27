@@ -180,6 +180,15 @@
         "test_ids": [
           "ONB-030"
         ]
+      },
+      {
+        "surface": "R.string.setup_relay_retired_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupStepGuidance.kt",
+        "anchor": "R.string.setup_relay_retired_title",
+        "test_ids": [
+          "ONB-017",
+          "ONB-030"
+        ]
       }
     ]
   },

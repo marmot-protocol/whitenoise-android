@@ -65,7 +65,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
         "anchor": "fun CompactChatListNoticeStrip(",
         "test_ids": [
-          "CHL-042"
+          "CHL-042",
+          "CHL-052",
+          "CHL-053"
         ]
       },
       {
@@ -73,7 +75,9 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
         "anchor": "fun InlineNoticeStripContent(",
         "test_ids": [
-          "CHL-042"
+          "CHL-042",
+          "CHL-052",
+          "CHL-053"
         ]
       },
       {
@@ -89,7 +93,19 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
         "anchor": "fun StackedNoticeStripContent(",
         "test_ids": [
-          "CHL-042"
+          "CHL-042",
+          "CHL-052",
+          "CHL-053"
+        ]
+      },
+      {
+        "surface": "NoticeCopyColumn",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
+        "anchor": "fun NoticeCopyColumn(",
+        "test_ids": [
+          "CHL-042",
+          "CHL-052",
+          "CHL-053"
         ]
       }
     ]

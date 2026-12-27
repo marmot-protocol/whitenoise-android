@@ -2281,7 +2281,7 @@
     <string name="setup_finding_publication_failed">No se pudo terminar de guardar. Inténtalo de nuevo para reanudar.</string>
     <string name="setup_finding_signer_unavailable">Tu app de firma no está disponible. Reconéctala para continuar.</string>
     <string name="setup_finding_signer_rejected">Se rechazó la solicitud de firma. Puedes volver a intentarlo cuando quieras.</string>
-    <string name="setup_finding_record_changed">Tu lista de relés cambió en otro lugar. Revisa la lista más reciente antes de continuar.</string>
+    <string name="setup_finding_record_changed">Esto cambió en otro dispositivo. Revisa la versión más reciente antes de continuar.</string>
     <string name="setup_finding_interrupted">La configuración se interrumpió. Puedes reanudar el paso guardado.</string>
     <string name="setup_finding_too_many_relays">La lista contiene demasiados relés.</string>
     <string name="setup_finding_multi_device_unsupported">Las conversaciones no se sincronizan entre dispositivos.</string>
@@ -3132,6 +3132,14 @@
     <plurals name="trusted_people_count">
         <item quantity="one">%d persona</item>
         <item quantity="other">%d personas</item>
+    </plurals>
+    <plurals name="setup_preserved_extra_details">
+        <item quantity="one">Se conserva %1$d detalle adicional de la cuenta</item>
+        <item quantity="other">Se conservan %1$d detalles adicionales de la cuenta</item>
+    </plurals>
+    <plurals name="setup_relay_role_entries">
+        <item quantity="one">%1$s (%2$d entrada)</item>
+        <item quantity="other">%1$s (%2$d entradas)</item>
     </plurals>
 </resources>
 

@@ -98,4 +98,5 @@
     <string name="relay_repair_failed_detail">Hiçbir röle onaylamadı. Bağlantını ve imzalama uygulamanı kontrol edip yeniden dene.</string>
     <string name="relay_repair_unconfirmed_title">Değişiklikler doğrulanamadı</string>
     <string name="relay_repair_unconfirmed_detail">En az bir liste yayımlandı, ancak listelerin onayladığın değişikliklerle eşleşmeyebilir.</string>
+    <string name="relay_health_dismiss_named">Kapat: %1$s</string>
 </resources>

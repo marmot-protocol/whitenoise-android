@@ -1,9 +1,25 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -12,39 +28,80 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Verifies tap-anywhere and inline dismiss behavior on the compact chat-list notice strips. */
+/** Verifies single-action accessibility semantics, inline dismiss, and short-window behavior on notice strips. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "en-w360dp-h780dp-mdpi")
 class CompactChatListNoticeStripTest {
     @get:Rule val composeRule = createComposeRule()
 
-    /** Tapping either the strip body or its trailing Review action opens relay review once per tap. */
-    @Test fun relayWarningStripSupportsBodyTapAndActionTap() {
+    /** Relay warning strip exposes one labeled button action (no nested duplicate clickables) and triggers review. */
+    @Test fun relayWarningStripExposesSingleAccessibleAction() {
         var reviews = 0
         composeRule.setUiOtherContent {
             ChatRelayWarningBanner(critical = true, changed = false, onReview = { reviews++ })
         }
-        composeRule.onNodeWithTag("chats.relay.warning").assertIsDisplayed().performClick()
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        composeRule
+            .onNodeWithTag("chats.relay.review")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(
+                SemanticsMatcher("has Review relays click label") {
+                    it.config.getOrNull(SemanticsActions.OnClick)?.label == "Review relays"
+                },
+            ).performClick()
         composeRule.runOnIdle { assertEquals(1, reviews) }
-        composeRule.onNodeWithTag("chats.relay.review").assertIsDisplayed().performClick()
-        composeRule.runOnIdle { assertEquals(2, reviews) }
     }
 
-    /** Private-key reminder strip supports tapping the strip or Save key, and inline dismiss calls onNotNow. */
-    @Test fun privateKeyReminderStripSupportsTapAndInlineDismiss() {
+    /** Private-key reminder exposes one labeled Save key action and one sibling Not now dismiss button. */
+    @Test fun privateKeyReminderStripExposesTwoDistinctControls() {
         var saves = 0
         var dismisses = 0
         composeRule.setUiOtherContent {
             PrivateKeyReminderBanner(onSaveKey = { saves++ }, onNotNow = { dismisses++ })
         }
-        composeRule.onNodeWithTag(PRIVATE_KEY_REMINDER_TAG).assertIsDisplayed().performClick()
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(2)
+        composeRule
+            .onNodeWithTag(PRIVATE_KEY_REMINDER_SAVE_TAG)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(
+                SemanticsMatcher("has Save key click label") {
+                    it.config.getOrNull(SemanticsActions.OnClick)?.label == "Save key"
+                },
+            ).performClick()
         composeRule.runOnIdle { assertEquals(1, saves) }
-        composeRule.onNodeWithTag(PRIVATE_KEY_REMINDER_SAVE_TAG).assertIsDisplayed().performClick()
-        composeRule.runOnIdle { assertEquals(2, saves) }
-        composeRule.onNodeWithTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG).assertIsDisplayed().performClick()
+        composeRule
+            .onNodeWithTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Not now")))
+            .performClick()
         composeRule.runOnIdle {
             assertEquals(1, dismisses)
-            assertEquals(2, saves)
+            assertEquals(1, saves)
+        }
+    }
+
+    /** Simultaneous relay warning and private-key reminder remain usable in a 360x320dp short window at 1.3x font. */
+    @Test fun simultaneousNoticesStayUsableInConstrainedHeight() {
+        var reviews = 0
+        var dismisses = 0
+        composeRule.setUiOtherContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = 1.3f)) {
+                Box(Modifier.size(360.dp, 320.dp)) {
+                    Column {
+                        ChatRelayWarningBanner(critical = true, changed = true, onReview = { reviews++ })
+                        PrivateKeyReminderBanner(onSaveKey = {}, onNotNow = { dismisses++ })
+                    }
+                }
+            }
+        }
+        composeRule.onNodeWithTag("chats.relay.review").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG).assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertEquals(1, reviews)
+            assertEquals(1, dismisses)
         }
     }
 }

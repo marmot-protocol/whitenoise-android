@@ -4,9 +4,29 @@
   "categories": {
     "composable_surfaces": [
       {
-        "surface": "RelayWarningCallout",
+        "surface": "RelayWarningRow",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
-        "anchor": "fun RelayWarningCallout(",
+        "anchor": "fun RelayWarningRow(",
+        "test_ids": [
+          "SET-093",
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "RelayWarningBody",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun RelayWarningBody(",
+        "test_ids": [
+          "SET-093",
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "relayWarningDetail",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun relayWarningDetail(",
         "test_ids": [
           "SET-093",
           "SET-127",
@@ -31,6 +51,33 @@
         "test_ids": [
           "SET-127",
           "SET-138"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_dismiss_named",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.relay_health_dismiss_named",
+        "test_ids": [
+          "SET-127",
+          "SET-138"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
         ]
       },
       {

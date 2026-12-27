@@ -2295,7 +2295,7 @@
     <string name="setup_finding_publication_failed">Speichern konnte nicht abgeschlossen werden. Versuche es erneut, um fortzufahren.</string>
     <string name="setup_finding_signer_unavailable">Dein Signer ist nicht verfügbar. Verbinde ihn erneut, um fortzufahren.</string>
     <string name="setup_finding_signer_rejected">Die Signierungsanfrage wurde abgelehnt. Du kannst es erneut versuchen, wenn du bereit bist.</string>
-    <string name="setup_finding_record_changed">Deine Relay-Liste wurde anderswo geändert. Prüfe die aktuelle Liste, bevor du fortfährst.</string>
+    <string name="setup_finding_record_changed">Dies wurde auf einem anderen Gerät geändert. Prüfe die neueste Version, bevor du fortfährst.</string>
     <string name="setup_finding_interrupted">Die Einrichtung wurde unterbrochen. Du kannst den gespeicherten Schritt fortsetzen.</string>
     <string name="setup_finding_too_many_relays">Die Liste enthält zu viele Relays.</string>
     <string name="setup_finding_multi_device_unsupported">Unterhaltungen werden nicht zwischen Geräten synchronisiert.</string>
@@ -3146,6 +3146,14 @@
     <plurals name="trusted_people_count">
         <item quantity="one">%d Person</item>
         <item quantity="other">%d Personen</item>
+    </plurals>
+    <plurals name="setup_preserved_extra_details">
+        <item quantity="one">%1$d weiteres Kontodetail beibehalten</item>
+        <item quantity="other">%1$d weitere Kontodetails beibehalten</item>
+    </plurals>
+    <plurals name="setup_relay_role_entries">
+        <item quantity="one">%1$s (%2$d Eintrag)</item>
+        <item quantity="other">%1$s (%2$d Einträge)</item>
     </plurals>
 </resources>
 

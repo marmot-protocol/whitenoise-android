@@ -2273,7 +2273,7 @@
     <string name="setup_finding_publication_failed">Kaydetme tamamlanamadı. Devam etmek için tekrar deneyin.</string>
     <string name="setup_finding_signer_unavailable">İmzalayıcınız kullanılamıyor. Devam etmek için yeniden bağlanın.</string>
     <string name="setup_finding_signer_rejected">İmzalama isteği reddedildi. Hazır olduğunuzda yeniden deneyebilirsiniz.</string>
-    <string name="setup_finding_record_changed">Röle listeniz başka bir yerde değişti. Devam etmeden önce güncel listeyi inceleyin.</string>
+    <string name="setup_finding_record_changed">Bu bilgi başka bir cihazda değişti. Devam etmeden önce en son sürümü inceleyin.</string>
     <string name="setup_finding_interrupted">Kurulum kesintiye uğradı. Kaydedilen adımdan devam edebilirsiniz.</string>
     <string name="setup_finding_too_many_relays">Listede çok fazla röle var.</string>
     <string name="setup_finding_multi_device_unsupported">Sohbetler cihazlar arasında eşitlenmez.</string>
@@ -3124,6 +3124,14 @@
     <plurals name="trusted_people_count">
         <item quantity="one">%d kişi</item>
         <item quantity="other">%d kişi</item>
+    </plurals>
+    <plurals name="setup_preserved_extra_details">
+        <item quantity="one">%1$d diğer hesap ayrıntısı korundu</item>
+        <item quantity="other">%1$d diğer hesap ayrıntısı korundu</item>
+    </plurals>
+    <plurals name="setup_relay_role_entries">
+        <item quantity="one">%1$s (%2$d kayıt)</item>
+        <item quantity="other">%1$s (%2$d kayıt)</item>
     </plurals>
 </resources>
 

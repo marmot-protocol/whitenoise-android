@@ -77,7 +77,7 @@
     <string name="relay_health_pow_detail">%1$s può richiedere lavoro antispam extra per ogni evento, rallentando o bloccando la pubblicazione da questo dispositivo.</string>
     <string name="relay_repair_action">Ripara configurazione</string>
     <string name="relay_repair_manual">White Noise non può risolvere questo problema per te. Aggiorna i tuoi elenchi pubblicati o controlla i tuoi relay qui sotto.</string>
-    <string name="relay_repair_held_back">«Correggi configurazione» non è disponibile perché rimuoverebbe relay del profilo ancora funzionanti. Puoi modificare i relay qui sotto.</string>
+    <string name="relay_repair_held_back">«Ripara configurazione» non è disponibile perché rimuoverebbe relay del profilo ancora funzionanti. Puoi modificare i relay qui sotto.</string>
     <string name="relay_repair_publish">Pubblica modifiche</string>
     <string name="relay_repair_removing">Relay da rimuovere</string>
     <string name="relay_repair_adding">Relay da aggiungere</string>
@@ -98,4 +98,5 @@
     <string name="relay_repair_failed_detail">Nessun relay le ha confermate. Controlla la connessione e l’app di firma, poi riprova.</string>
     <string name="relay_repair_unconfirmed_title">Impossibile confermare le modifiche</string>
     <string name="relay_repair_unconfirmed_detail">Almeno un elenco è stato pubblicato, ma i tuoi elenchi potrebbero non corrispondere alle modifiche che hai confermato.</string>
+    <string name="relay_health_dismiss_named">Ignora: %1$s</string>
 </resources>

@@ -98,4 +98,5 @@
     <string name="relay_repair_failed_detail">Kein Relay hat sie bestätigt. Prüfe deine Verbindung und deine Signatur-App und versuche es erneut.</string>
     <string name="relay_repair_unconfirmed_title">Änderungen konnten nicht bestätigt werden</string>
     <string name="relay_repair_unconfirmed_detail">Mindestens eine Liste wurde veröffentlicht, aber deine Listen entsprechen möglicherweise nicht den Änderungen, die du bestätigt hast.</string>
+    <string name="relay_health_dismiss_named">Ausblenden: %1$s</string>
 </resources>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -47,8 +49,27 @@ internal const val PRIVATE_KEY_REMINDER_TAG = "chats.private_key_reminder"
 internal const val PRIVATE_KEY_REMINDER_SAVE_TAG = "chats.private_key_reminder.save"
 internal const val PRIVATE_KEY_REMINDER_NOT_NOW_TAG = "chats.private_key_reminder.not_now"
 private const val REMINDER_WINDOW_HEIGHT_FRACTION = 0.45f
+private const val NOTICE_STACK_FONT_SCALE = 1.5f
+private val NoticeStackTextSize = 20.sp
 private val NoticeIconSize = 20.dp
 private val NoticeStackMinWidth = 320.dp
+private val NoticeTouchMinHeight = 48.dp
+
+/** Cohesive configuration for a compact chat-list notice strip. */
+internal data class CompactNoticeSpec(
+    val title: String,
+    val body: String,
+    val actionLabel: String,
+    val onAction: () -> Unit,
+    val tag: String,
+    val actionTag: String,
+    @param:DrawableRes val icon: Int? = null,
+    val iconTint: Color? = null,
+    val announce: Boolean = false,
+    val dismissLabel: String? = null,
+    val onDismiss: (() -> Unit)? = null,
+    val dismissTag: String? = null,
+)
 
 /**
  * Reminds the active account to save its private key once it has a conversation (#4279). Only an account created by
@@ -84,49 +105,40 @@ internal fun PrivateKeyReminderBanner(
     modifier: Modifier = Modifier,
 ) {
     CompactChatListNoticeStrip(
-        title = stringResource(R.string.private_key_reminder_title),
-        body = stringResource(R.string.private_key_reminder_body),
-        actionLabel = stringResource(R.string.private_key_reminder_save),
-        onAction = onSaveKey,
-        tag = PRIVATE_KEY_REMINDER_TAG,
-        actionTag = PRIVATE_KEY_REMINDER_SAVE_TAG,
+        spec =
+            CompactNoticeSpec(
+                title = stringResource(R.string.private_key_reminder_title),
+                body = stringResource(R.string.private_key_reminder_body),
+                actionLabel = stringResource(R.string.private_key_reminder_save),
+                onAction = onSaveKey,
+                tag = PRIVATE_KEY_REMINDER_TAG,
+                actionTag = PRIVATE_KEY_REMINDER_SAVE_TAG,
+                icon = R.drawable.ic_settings_key,
+                dismissLabel = stringResource(R.string.private_key_reminder_not_now),
+                onDismiss = onNotNow,
+                dismissTag = PRIVATE_KEY_REMINDER_NOT_NOW_TAG,
+            ),
         modifier = modifier,
-        icon = R.drawable.ic_settings_key,
-        dismissLabel = stringResource(R.string.private_key_reminder_not_now),
-        onDismiss = onNotNow,
-        dismissTag = PRIVATE_KEY_REMINDER_NOT_NOW_TAG,
     )
 }
 
 /**
  * Compact tappable chat-list notice strip matching the account-history notice rhythm: leading icon, title, concise
- * supporting line, inline trailing action, and optional inline dismiss control. Switches to a stacked layout at
- * large font scales or narrow widths so text and actions stay legible without pushing chats off screen.
+ * supporting line, single primary action, and optional sibling dismiss control. Scrolls inside constrained windows
+ * and switches to a stacked layout at large font scales or narrow widths so text and actions stay accessible.
  */
-@Suppress("LongParameterList", "LongMethod")
 @Composable
 internal fun CompactChatListNoticeStrip(
-    title: String,
-    body: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    tag: String,
-    actionTag: String,
+    spec: CompactNoticeSpec,
     modifier: Modifier = Modifier,
-    @DrawableRes icon: Int? = null,
-    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    announce: Boolean = false,
-    dismissLabel: String? = null,
-    onDismiss: (() -> Unit)? = null,
-    dismissTag: String? = null,
 ) {
     BoxWithConstraints(modifier) {
         val stackActions =
-            LocalDensity.current.fontScale >= 1.5f ||
-                MaterialTheme.typography.bodyMedium.fontSize >= 20.sp ||
+            LocalDensity.current.fontScale >= NOTICE_STACK_FONT_SCALE ||
+                MaterialTheme.typography.bodyMedium.fontSize >= NoticeStackTextSize ||
                 maxWidth < NoticeStackMinWidth
+        val iconTint = spec.iconTint ?: MaterialTheme.colorScheme.onSurfaceVariant
         Surface(
-            onClick = onAction,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -134,7 +146,7 @@ internal fun CompactChatListNoticeStrip(
                     .padding(
                         horizontal = WhiteNoiseSpacing.NoticeHorizontalInset,
                         vertical = WhiteNoiseSpacing.NoticeVerticalInset,
-                    ).testTag(tag),
+                    ).testTag(spec.tag),
             color =
                 if (isAmoledSurfaceTheme()) {
                     MaterialTheme.colorScheme.surface
@@ -145,127 +157,80 @@ internal fun CompactChatListNoticeStrip(
             shape = MaterialTheme.shapes.medium,
             border = amoledOutlineBorder(),
         ) {
-            val copyModifier = if (announce) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier
             if (stackActions) {
-                StackedNoticeStripContent(
-                    title = title,
-                    body = body,
-                    actionLabel = actionLabel,
-                    onAction = onAction,
-                    actionTag = actionTag,
-                    icon = icon,
-                    iconTint = iconTint,
-                    copyModifier = copyModifier,
-                    dismissLabel = dismissLabel,
-                    onDismiss = onDismiss,
-                    dismissTag = dismissTag,
-                )
+                StackedNoticeStripContent(spec, iconTint)
             } else {
-                InlineNoticeStripContent(
-                    title = title,
-                    body = body,
-                    actionLabel = actionLabel,
-                    onAction = onAction,
-                    actionTag = actionTag,
-                    icon = icon,
-                    iconTint = iconTint,
-                    copyModifier = copyModifier,
-                    dismissLabel = dismissLabel,
-                    onDismiss = onDismiss,
-                    dismissTag = dismissTag,
-                )
+                InlineNoticeStripContent(spec, iconTint)
             }
         }
     }
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun InlineNoticeStripContent(
-    title: String,
-    body: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    actionTag: String,
-    @DrawableRes icon: Int?,
+    spec: CompactNoticeSpec,
     iconTint: Color,
-    copyModifier: Modifier,
-    dismissLabel: String?,
-    onDismiss: (() -> Unit)?,
-    dismissTag: String?,
 ) {
+    val onDismiss = spec.onDismiss
+    val dismissLabel = spec.dismissLabel
     if (onDismiss != null && dismissLabel != null) {
-        DismissibleInlineNoticeStrip(
-            title,
-            body,
-            actionLabel,
-            onAction,
-            actionTag,
-            icon,
-            iconTint,
-            copyModifier,
-            dismissLabel,
-            onDismiss,
-            dismissTag,
-        )
+        DismissibleInlineNoticeStrip(spec, iconTint, dismissLabel, onDismiss)
         return
     }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .fadingVerticalScroll(rememberScrollState())
+                .defaultMinSize(minHeight = NoticeTouchMinHeight)
+                .clickable(onClickLabel = spec.actionLabel, role = Role.Button, onClick = spec.onAction)
+                .testTag(spec.actionTag)
                 .padding(
-                    start = WhiteNoiseSpacing.CompactScreenMargin,
-                    top = Dimens.spaceSm,
-                    end = Dimens.spaceXs,
-                    bottom = Dimens.spaceSm,
+                    horizontal = WhiteNoiseSpacing.CompactScreenMargin,
+                    vertical = Dimens.spaceSm,
                 ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
     ) {
-        if (icon != null) {
-            Icon(painterResource(icon), null, tint = iconTint, modifier = Modifier.size(NoticeIconSize))
-        }
-        Column(
-            modifier = copyModifier.weight(1f).padding(vertical = Dimens.spaceXxs),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(
-                body,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        spec.icon?.let {
+            Icon(
+                painterResource(it),
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(NoticeIconSize),
             )
         }
-        TextButton(onClick = onAction, modifier = Modifier.testTag(actionTag)) { Text(actionLabel) }
+        NoticeCopyColumn(spec, Modifier.weight(1f).padding(vertical = Dimens.spaceXxs))
+        Text(
+            text = spec.actionLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 
 @Composable
-@Suppress("LongParameterList")
 private fun DismissibleInlineNoticeStrip(
-    title: String,
-    body: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    actionTag: String,
-    @DrawableRes icon: Int?,
+    spec: CompactNoticeSpec,
     iconTint: Color,
-    copyModifier: Modifier,
     dismissLabel: String,
     onDismiss: () -> Unit,
-    dismissTag: String?,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(end = Dimens.spaceXs),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .fadingVerticalScroll(rememberScrollState())
+                .padding(end = Dimens.spaceXs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier =
                 Modifier
                     .weight(1f)
-                    .clickable(onClickLabel = actionLabel, onClick = onAction)
-                    .testTag(actionTag)
+                    .defaultMinSize(minHeight = NoticeTouchMinHeight)
+                    .clickable(onClickLabel = spec.actionLabel, role = Role.Button, onClick = spec.onAction)
+                    .testTag(spec.actionTag)
                     .padding(
                         start = WhiteNoiseSpacing.CompactScreenMargin,
                         top = Dimens.spaceSm,
@@ -275,20 +240,15 @@ private fun DismissibleInlineNoticeStrip(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
         ) {
-            if (icon != null) {
-                Icon(painterResource(icon), null, tint = iconTint, modifier = Modifier.size(NoticeIconSize))
-            }
-            Column(
-                modifier = copyModifier.weight(1f).padding(vertical = Dimens.spaceXxs),
-                verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs),
-            ) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            spec.icon?.let {
+                Icon(
+                    painterResource(it),
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(NoticeIconSize),
                 )
             }
+            NoticeCopyColumn(spec, Modifier.weight(1f).padding(vertical = Dimens.spaceXxs))
             Icon(
                 painterResource(R.drawable.ic_chevron_right),
                 contentDescription = null,
@@ -298,7 +258,7 @@ private fun DismissibleInlineNoticeStrip(
         }
         IconButton(
             onClick = onDismiss,
-            modifier = if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier,
+            modifier = if (spec.dismissTag != null) Modifier.testTag(spec.dismissTag) else Modifier,
         ) {
             Icon(
                 painterResource(R.drawable.ic_close),
@@ -311,19 +271,9 @@ private fun DismissibleInlineNoticeStrip(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-@Suppress("LongParameterList")
 private fun StackedNoticeStripContent(
-    title: String,
-    body: String,
-    actionLabel: String,
-    onAction: () -> Unit,
-    actionTag: String,
-    @DrawableRes icon: Int?,
+    spec: CompactNoticeSpec,
     iconTint: Color,
-    copyModifier: Modifier,
-    dismissLabel: String?,
-    onDismiss: (() -> Unit)?,
-    dismissTag: String?,
 ) {
     Column(
         Modifier
@@ -341,35 +291,46 @@ private fun StackedNoticeStripContent(
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
             verticalAlignment = Alignment.Top,
         ) {
-            if (icon != null) {
+            spec.icon?.let {
                 Icon(
-                    painterResource(icon),
+                    painterResource(it),
                     contentDescription = null,
                     tint = iconTint,
                     modifier = Modifier.padding(top = Dimens.spaceXxs).size(NoticeIconSize),
                 )
             }
-            Column(copyModifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    body,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            NoticeCopyColumn(spec, Modifier.weight(1f))
         }
         FlowRow(
             modifier = Modifier.align(Alignment.End),
             horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs, Alignment.End),
         ) {
+            val onDismiss = spec.onDismiss
+            val dismissLabel = spec.dismissLabel
             if (onDismiss != null && dismissLabel != null) {
                 TextButton(
                     onClick = onDismiss,
-                    modifier = if (dismissTag != null) Modifier.testTag(dismissTag) else Modifier,
+                    modifier = if (spec.dismissTag != null) Modifier.testTag(spec.dismissTag) else Modifier,
                 ) { Text(dismissLabel) }
             }
-            TextButton(onClick = onAction, modifier = Modifier.testTag(actionTag)) { Text(actionLabel) }
+            TextButton(onClick = spec.onAction, modifier = Modifier.testTag(spec.actionTag)) { Text(spec.actionLabel) }
         }
+    }
+}
+
+@Composable
+private fun NoticeCopyColumn(
+    spec: CompactNoticeSpec,
+    modifier: Modifier = Modifier,
+) {
+    val copyModifier = if (spec.announce) modifier.semantics { liveRegion = LiveRegionMode.Polite } else modifier
+    Column(copyModifier, verticalArrangement = Arrangement.spacedBy(Dimens.spaceXxs)) {
+        Text(spec.title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            spec.body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

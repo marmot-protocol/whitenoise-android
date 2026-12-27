@@ -166,6 +166,7 @@ internal fun AccountSetupContent(
         SetupErrors(state, onReconnect)
         if (signerApproval != null && snapshot?.ready != true) RemoteSignerApprovalPromptBody(signerApproval)
         SetupSurfaceBody(state, snapshot, step, fields, randomName)
+        if (!state.showsDetailsToggle()) SetupAlternativeActions(state, onAction, onEdit)
         SetupDetailsSection(state, onToggleDetails, onAction, onEdit)
     }
 }
@@ -324,17 +325,19 @@ private fun SetupDecisionContent(state: AccountSetupState) {
             SetupSingleDeviceNotice(snapshot.singleDeviceNotice)
         }
         snapshot.proposal?.takeIf { it.step == step.step }?.let { proposal ->
+            val headingCoversRetired = state.headingCoversRetiredRelay()
             if (OnboardingActionFfi.APPROVE_REPAIR !in step.actions) {
                 val publicationExplained = state.stepGuidance()?.problem == R.string.setup_problem_publication_failed
                 step.findings.distinct().forEach { finding ->
                     val summarized = publicationExplained && finding.issue == OnboardingIssueFfi.PUBLICATION_FAILED
+                    val retiredCovered = headingCoversRetired && finding.issue == OnboardingIssueFfi.RETIRED_RELAY
                     SetupFindingContent(
                         finding,
-                        showTitle = !summarized && !snapshot.deviceNoticeCovers(step.step, finding),
+                        showTitle = !summarized && !retiredCovered && !snapshot.deviceNoticeCovers(step.step, finding),
                     )
                 }
             }
-            SetupProposalContent(proposal, step.findings)
+            SetupProposalContent(proposal, step.findings, suppressRetiredReason = headingCoversRetired)
         }
     }
 }
@@ -401,6 +404,7 @@ private fun SetupSingleDeviceNotice(notice: OnboardingSingleDeviceNoticeFfi?) {
 private fun SetupProposalContent(
     proposal: OnboardingRepairProposalFfi,
     findings: List<OnboardingFindingFfi>,
+    suppressRetiredReason: Boolean = false,
 ) {
     if (proposal.step == OnboardingStepFfi.PROFILE) {
         Text(stringResource(R.string.setup_profile_scope_help))
@@ -411,7 +415,7 @@ private fun SetupProposalContent(
     } else if (proposal.relayRepair != null) {
         // MDK built this on a check some source never answered, so approving it is the user's informed risk.
         if (proposal.inconclusive) SetupNotice(stringResource(R.string.setup_repair_inconclusive_warning))
-        SetupRelayRepairContent(checkNotNull(proposal.relayRepair), findings)
+        SetupRelayRepairContent(checkNotNull(proposal.relayRepair), findings, suppressRetiredReason)
     } else {
         if (proposal.inconclusive) SetupNotice(stringResource(R.string.setup_repair_inconclusive_warning))
         if (proposal.previousEventId != null) SetupNotice(stringResource(R.string.setup_replacement_warning))

@@ -208,21 +208,27 @@ internal fun ChatRelayWarningBanner(
 ) {
     if (!critical && !changed) return
     CompactChatListNoticeStrip(
-        title = stringResource(if (changed) R.string.chats_relay_list_changed else R.string.chats_inbox_relay_warning),
-        body =
-            stringResource(
-                when {
-                    critical && changed -> R.string.chats_changed_inbox_relay_warning_detail
-                    critical -> R.string.chats_inbox_relay_warning_detail
-                    else -> R.string.chats_relay_list_changed_detail
-                },
+        spec =
+            CompactNoticeSpec(
+                title =
+                    stringResource(
+                        if (changed) R.string.chats_relay_list_changed else R.string.chats_inbox_relay_warning,
+                    ),
+                body =
+                    stringResource(
+                        when {
+                            critical && changed -> R.string.chats_changed_inbox_relay_warning_detail
+                            critical -> R.string.chats_inbox_relay_warning_detail
+                            else -> R.string.chats_relay_list_changed_detail
+                        },
+                    ),
+                actionLabel = stringResource(R.string.relay_review_action),
+                onAction = onReview,
+                tag = "chats.relay.warning",
+                actionTag = "chats.relay.review",
+                icon = if (critical) R.drawable.ic_error else R.drawable.ic_warning,
+                iconTint = MaterialTheme.colorScheme.error,
+                announce = true,
             ),
-        actionLabel = stringResource(R.string.relay_review_action),
-        onAction = onReview,
-        tag = "chats.relay.warning",
-        actionTag = "chats.relay.review",
-        icon = if (critical) R.drawable.ic_error else R.drawable.ic_warning,
-        iconTint = MaterialTheme.colorScheme.error,
-        announce = true,
     )
 }

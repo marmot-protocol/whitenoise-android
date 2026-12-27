@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -46,73 +47,59 @@ import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import java.io.StringWriter
 
-/** The approval surface shows every changed native entry and its exact endpoint or opaque fields. */
+/** Grouped visible summary of one endpoint's native tag entries under the same disposition. */
+private data class GroupedRelayChange(
+    val disposition: OnboardingRelayTagDispositionFfi,
+    val endpoint: String?,
+    val roles: List<OnboardingRelayTagRoleFfi>,
+    val removalReasons: List<OnboardingRelayRemovalReasonFfi>,
+)
+
+/** The approval surface shows grouped plain-English relay changes; raw tag arrays stay in Technical details. */
 @Composable
 internal fun SetupRelayRepairContent(
     repair: OnboardingRelayRepairFfi,
     findings: List<OnboardingFindingFfi> = emptyList(),
+    suppressRetiredReason: Boolean = false,
 ) {
     if (repair.mode == OnboardingRelayRepairModeFfi.MANUAL_REVIEW) {
         Text(stringResource(R.string.setup_repair_manual))
     }
-    repair.changes
-        .filter { it.disposition != OnboardingRelayTagDispositionFfi.RETAINED }
-        .forEach { SetupRelayChange(it, findings) }
+    groupRelayChanges(repair.changes.filter { it.disposition != OnboardingRelayTagDispositionFfi.RETAINED })
+        .forEach { SetupRelayChange(it, findings, suppressRetiredReason) }
 }
 
-/** Unchanged entries rendered in plain English under Details before the collapsed technical section. */
+/** Unchanged relays rendered in plain English; retained opaque metadata stays behind Technical details. */
 @Composable
 internal fun SetupRelayUnchangedRows(
     repair: OnboardingRelayRepairFfi,
     findings: List<OnboardingFindingFfi> = emptyList(),
 ) {
     val retained = repair.changes.filter { it.disposition == OnboardingRelayTagDispositionFfi.RETAINED }
-    if (retained.isNotEmpty()) {
+    val (endpointRows, opaqueRows) = retained.partition { it.endpoint != null }
+    if (endpointRows.isNotEmpty() || opaqueRows.isNotEmpty()) {
         Text(stringResource(R.string.setup_unchanged_relays), style = MaterialTheme.typography.titleMedium)
-        retained.forEach { SetupRelayChange(it, findings) }
+        groupRelayChanges(endpointRows).forEach { SetupRelayChange(it, findings) }
+        if (opaqueRows.isNotEmpty()) {
+            Text(
+                pluralStringResource(R.plurals.setup_preserved_extra_details, opaqueRows.size, opaqueRows.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
-}
-
-/** The shared Details region holds unchanged entries and a collapsed Technical details expander for raw payloads. */
-@Composable
-internal fun SetupRelayRepairDetails(
-    repair: OnboardingRelayRepairFfi,
-    findings: List<OnboardingFindingFfi> = emptyList(),
-) {
-    SetupRelayUnchangedRows(repair, findings)
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    val stateLabel =
-        stringResource(
-            if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
-        )
-    TextButton(
-        onClick = { expanded = !expanded },
-        contentPadding =
-            PaddingValues(start = 0.dp, top = Dimens.spaceSm, end = Dimens.spaceMd, bottom = Dimens.spaceSm),
-        modifier = Modifier.testTag("setup.repair.technical").semantics { stateDescription = stateLabel },
-    ) {
-        Text(stringResource(R.string.setup_technical_details))
-        Spacer(Modifier.width(Dimens.spaceXs))
-        Icon(
-            painterResource(R.drawable.ic_expand_more),
-            contentDescription = null,
-            modifier = Modifier.size(18.dp).rotate(if (expanded) SETUP_CHEVRON_EXPANDED_DEGREES else 0f),
-        )
-    }
-    if (expanded) SetupRelayTechnicalRecords(repair)
 }
 
 /**
- * Keeps raw account keys, full relay URLs, check-provenance triples, and raw JSON tag payloads collapsed until the
- * user explicitly expands Technical details.
+ * Keeps raw account keys, full relay URLs, check-provenance triples from all setup steps, and raw JSON tag payloads
+ * collapsed until the user explicitly expands Technical details.
  */
 @Composable
 internal fun SetupTechnicalDetailsExpander(
     accountLabel: String,
     repair: OnboardingRelayRepairFfi?,
-    findings: List<OnboardingFindingFfi>,
     snapshot: OnboardingSnapshotFfi,
-    step: OnboardingStepFfi?,
+    currentStep: OnboardingStepFfi? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val stateLabel =
@@ -135,17 +122,29 @@ internal fun SetupTechnicalDetailsExpander(
     }
     if (!expanded) return
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceSm)) {
-        EmojiLabel(accountLabel, style = MaterialTheme.typography.labelMedium)
-        findings
-            .filter { !it.endpoint.isNullOrBlank() || it.hasDiagnosticEvidence() }
-            .distinct()
-            .forEach { finding ->
+        if (accountLabel.isNotBlank()) {
+            EmojiLabel(accountLabel, style = MaterialTheme.typography.labelMedium)
+        }
+        val stepGroups =
+            snapshot.steps.mapNotNull { stepState ->
+                val technical =
+                    stepState.findings
+                        .filter { !it.endpoint.isNullOrBlank() || it.hasDiagnosticEvidence() }
+                        .distinct()
+                if (technical.isEmpty()) null else stepState.step to technical
+            }
+        stepGroups.forEach { (stepKind, stepFindings) ->
+            if (stepGroups.size > 1 || stepKind != currentStep) {
+                Text(stringResource(setupStepTitle(stepKind)), style = MaterialTheme.typography.labelLarge)
+            }
+            stepFindings.forEach { finding ->
                 SetupFindingContent(
                     finding,
-                    showTitle = !snapshot.deviceNoticeCovers(step, finding),
+                    showTitle = !snapshot.deviceNoticeCovers(stepKind, finding),
                     showTechnicalEvidence = true,
                 )
             }
+        }
         repair?.let { SetupRelayTechnicalRecords(it) }
     }
 }
@@ -183,14 +182,33 @@ internal fun SetupRelayTechnicalRecords(repair: OnboardingRelayRepairFfi) {
     }
 }
 
-/** Strips `wss://` and trailing slashes for clean display text while preserving non-wss schemes. */
-internal fun displayRelayEndpoint(endpoint: String): String = endpoint.removePrefix("wss://").trimEnd('/')
+/** Strips only the `wss://` scheme so distinct trailing-slash relay paths remain distinguishable. */
+internal fun displayRelayEndpoint(endpoint: String): String = endpoint.removePrefix("wss://")
 
-/** A native change keeps its relay name, role, disposition and relevant plain-English reason together. */
+/** Groups native changes by exact endpoint and disposition while preserving first-seen order. */
+private fun groupRelayChanges(changes: List<OnboardingRelayTagChangeFfi>): List<GroupedRelayChange> {
+    val grouped =
+        LinkedHashMap<Pair<OnboardingRelayTagDispositionFfi, String?>, MutableList<OnboardingRelayTagChangeFfi>>()
+    changes.forEach { change ->
+        val key = change.disposition to change.endpoint
+        grouped.getOrPut(key) { mutableListOf() }.add(change)
+    }
+    return grouped.map { (key, entries) ->
+        GroupedRelayChange(
+            disposition = key.first,
+            endpoint = key.second,
+            roles = entries.map { it.role },
+            removalReasons = entries.map { it.removalReason },
+        )
+    }
+}
+
+/** A grouped change keeps its relay name once, combined roles, and distinct plain-English reasons together. */
 @Composable
 private fun SetupRelayChange(
-    change: OnboardingRelayTagChangeFfi,
+    change: GroupedRelayChange,
     findings: List<OnboardingFindingFfi>,
+    suppressRetiredReason: Boolean = false,
 ) {
     val heading =
         when (change.disposition) {
@@ -215,38 +233,64 @@ private fun SetupRelayChange(
             )
             Text(stringResource(heading), style = MaterialTheme.typography.titleSmall)
         }
+        change.endpoint?.let { endpoint ->
+            Text(
+                displayRelayEndpoint(endpoint),
+                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+            )
+        }
         Text(
-            change.endpoint?.let(::displayRelayEndpoint) ?: relayTagJson(change.fields),
-            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-        )
-        Text(
-            stringResource(relayReviewRoleLabel(change.role)),
+            groupedRoleLabel(change.roles),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val endpointFindings =
-            findings.filter { it.endpoint != null && it.endpoint == change.endpoint }.distinctBy { it.issue }
-        endpointFindings.forEach {
-            Text(stringResource(setupFindingTitle(it.issue)), style = MaterialTheme.typography.bodySmall)
+        change.visibleReasons(findings, suppressRetiredReason).forEach { issue ->
+            Text(stringResource(setupFindingTitle(issue)), style = MaterialTheme.typography.bodySmall)
         }
-        removalReasonIssue(change)
-            ?.takeIf { reason -> endpointFindings.none { it.issue == reason } }
-            ?.let { Text(stringResource(setupFindingTitle(it)), style = MaterialTheme.typography.bodySmall) }
     }
 }
 
-/** Why MDK removes this entry, when no finding beside it already says so. */
-private fun removalReasonIssue(change: OnboardingRelayTagChangeFfi): OnboardingIssueFfi? =
-    if (change.disposition != OnboardingRelayTagDispositionFfi.REMOVED) {
-        null
-    } else {
-        when (change.removalReason) {
-            OnboardingRelayRemovalReasonFfi.NONE -> null
-            OnboardingRelayRemovalReasonFfi.RETIRED -> OnboardingIssueFfi.RETIRED_RELAY
-            OnboardingRelayRemovalReasonFfi.AUTHENTICATION_REQUIRED -> OnboardingIssueFfi.AUTHENTICATION_REQUIRED
-            OnboardingRelayRemovalReasonFfi.PAYMENT_REQUIRED -> OnboardingIssueFfi.PAYMENT_REQUIRED
+/** Collects distinct plain-English reasons for a grouped relay change, suppressing duplicate retirement prose. */
+private fun GroupedRelayChange.visibleReasons(
+    findings: List<OnboardingFindingFfi>,
+    suppressRetiredReason: Boolean,
+): List<OnboardingIssueFfi> =
+    buildList {
+        findings.filter { it.endpoint != null && it.endpoint == endpoint }.mapTo(this) { it.issue }
+        if (disposition == OnboardingRelayTagDispositionFfi.REMOVED) {
+            removalReasons.mapNotNullTo(this) { reason ->
+                when (reason) {
+                    OnboardingRelayRemovalReasonFfi.NONE -> null
+                    OnboardingRelayRemovalReasonFfi.RETIRED -> OnboardingIssueFfi.RETIRED_RELAY
+                    OnboardingRelayRemovalReasonFfi.AUTHENTICATION_REQUIRED ->
+                        OnboardingIssueFfi.AUTHENTICATION_REQUIRED
+                    OnboardingRelayRemovalReasonFfi.PAYMENT_REQUIRED -> OnboardingIssueFfi.PAYMENT_REQUIRED
+                }
+            }
         }
+    }.distinct()
+        .filterNot { suppressRetiredReason && it == OnboardingIssueFfi.RETIRED_RELAY }
+
+/** Formats combined roles for a grouped relay change, preserving duplicate entry counts when roles repeat. */
+@Composable
+private fun groupedRoleLabel(roles: List<OnboardingRelayTagRoleFfi>): String {
+    val distinct = roles.distinct()
+    val base =
+        when {
+            distinct.containsAll(listOf(OnboardingRelayTagRoleFfi.READ, OnboardingRelayTagRoleFfi.WRITE)) &&
+                distinct.all {
+                    it == OnboardingRelayTagRoleFfi.READ ||
+                        it == OnboardingRelayTagRoleFfi.WRITE ||
+                        it == OnboardingRelayTagRoleFfi.UNMARKED
+                } -> stringResource(R.string.setup_review_role_both)
+            else -> distinct.map { stringResource(relayReviewRoleLabel(it)) }.joinToString(" · ")
+        }
+    return if (roles.size > distinct.size) {
+        pluralStringResource(R.plurals.setup_relay_role_entries, roles.size, base, roles.size)
+    } else {
+        base
     }
+}
 
 /** Quotes opaque fields as JSON while keeping relay URL slashes readable. */
 internal fun relayTagJson(fields: List<String>): String =

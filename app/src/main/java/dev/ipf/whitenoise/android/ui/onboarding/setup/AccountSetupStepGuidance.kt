@@ -194,8 +194,8 @@ internal fun SetupPassedWarnings(
 }
 
 /**
- * Hides Details on Stage 1 when the profile step is quiet (no findings, proposal, editor or error), so the user sees
- * only the plain-English profile choice.
+ * Hides Details on Stage 1 whenever the profile step has no findings, proposal, error, or warnings from other steps,
+ * including while editing the profile. Native alternative actions stay reachable independently of Details.
  */
 internal fun AccountSetupState.showsDetailsToggle(): Boolean {
     val active = snapshot ?: return false
@@ -205,23 +205,17 @@ internal fun AccountSetupState.showsDetailsToggle(): Boolean {
         step?.step == OnboardingStepFfi.PROFILE &&
             step.findings.isEmpty() &&
             active.proposal == null &&
-            editor == null &&
             !error &&
             !disconnected &&
-            !staleDecision
+            !staleDecision &&
+            active.steps.none { it.step != OnboardingStepFfi.PROFILE && it.passedWarnings().isNotEmpty() }
     return !quietStageOne
 }
 
-/** Whether the decision heading already states "This relay is retired", so rows below need not repeat it. */
+/** Whether the rendered decision heading already states "This relay is retired", so rows below need not repeat it. */
 internal fun AccountSetupState.headingCoversRetiredRelay(): Boolean {
-    val step = currentStep ?: return false
-    val active = snapshot ?: return false
-    val proposal = active.proposal?.takeIf { it.step == step.step }
-    return !active.cancellationPending &&
-        proposal == null &&
-        step.status != OnboardingStatusFfi.WAITING_FOR_SIGNER &&
-        !focusesRelayTimeout() &&
-        step.findings.any { it.issue == OnboardingIssueFfi.RETIRED_RELAY }
+    val heading = setupDecisionHeadingTitleRes(this)
+    return heading == R.string.setup_relay_retired_title
 }
 
 /** A checklist row's leading inset, icon and gap, so warnings start under the step title. */

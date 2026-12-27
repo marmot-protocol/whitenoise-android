@@ -1,14 +1,18 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayWarningFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
@@ -62,19 +66,97 @@ class RelaysGuidanceContentTest {
 
     /** Tiered size-limit and PoW warnings render distinct titles and independent inline dismiss controls. */
     @Test fun tieredWarningsShowDistinctTitlesAndInlineDismiss() {
-        val severe =
+        val sizeWarning =
             warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.WARNING, listOf(INBOX))
-        val notice =
+        val sizeNotice =
             warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE, listOf(POSTING))
-        render(warnings = listOf(severe, notice))
+        val powWarning =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.WARNING, listOf(INBOX))
+        val powNotice =
+            warning(RelayWarningKindFfi.RELAY_REQUIRES_HIGH_POW, RelayWarningSeverityFfi.NOTICE, listOf(OTHER))
+        render(warnings = listOf(sizeWarning, sizeNotice, powWarning, powNotice))
         composeRule
             .onNodeWithText(app.getString(R.string.relay_health_size_limit_title))
             .assertIsDisplayed()
         composeRule
             .onNodeWithText(app.getString(R.string.relay_health_size_limit_notice_title))
             .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(app.getString(R.string.relay_health_pow_title))
+            .assertIsDisplayed()
+        composeRule
+            .onNodeWithText(app.getString(R.string.relay_health_pow_notice_title))
+            .assertIsDisplayed()
+        val dismissLabel =
+            app.getString(
+                R.string.relay_health_dismiss_named,
+                app.getString(R.string.relay_health_pow_notice_title),
+            )
+        composeRule.onNodeWithContentDescription(dismissLabel).assertIsDisplayed()
         composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE.dismiss").performClick()
-        composeRule.runOnIdle { assertEquals(listOf(notice), dismissed) }
+        composeRule.runOnIdle { assertEquals(listOf(sizeNotice), dismissed) }
+    }
+
+    /** With stacked tiered warnings, the first relay fits inside a 360x780dp viewport and rows expand on tap. */
+    @Test fun phoneViewportKeepsRelayVisibleWithStackedWarnings() {
+        val warnings =
+            listOf(
+                warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, relays = listOf(INBOX, POSTING)),
+                warning(
+                    RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                    RelayWarningSeverityFfi.NOTICE,
+                    listOf(OTHER),
+                ),
+            )
+        val view =
+            RelayHealthView(
+                health(
+                    rows =
+                        listOf(
+                            healthRow(url = INBOX),
+                            healthRow(url = POSTING, roles = listOf(RelayRoleFfi.WRITE)),
+                            healthRow(url = OTHER, roles = listOf(RelayRoleFfi.WRITE)),
+                        ),
+                    warnings = warnings,
+                ),
+                repair = dev.ipf.marmotkit.RelayRepairModeFfi.APPLICABLE,
+                onDismissWarning = { dismissed += it },
+                onRestoreWarnings = { restores++ },
+            )
+        composeRule.setUiOtherContent(darkTheme = false) {
+            RelaysContent(
+                state = RelaysUiState(lists = relayLists(nip65 = listOf(POSTING, OTHER), inbox = listOf(INBOX))),
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = view,
+            )
+        }
+        val warningOne =
+            composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.WARNING").getBoundsInRoot()
+        val warningTwo =
+            composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").getBoundsInRoot()
+        val collapsedHeight = warningTwo.bottom - warningOne.top
+        assertTrue(
+            "Expected compact collapsed warning group (<= 140dp), was $collapsedHeight",
+            collapsedHeight <= 140.dp,
+        )
+        val noticeTitle = app.getString(R.string.relay_health_size_limit_notice_title)
+        composeRule
+            .onNodeWithText(noticeTitle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+            .performClick()
+        composeRule
+            .onNodeWithText(noticeTitle)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
+        composeRule
+            .onNodeWithText(app.getString(R.string.relay_health_size_limit_detail, "other.example.com"))
+            .assertIsDisplayed()
+        val expandedBottom =
+            composeRule.onNodeWithTag("relay-warning.RELAY_EVENT_LIMIT_TOO_SMALL.NOTICE").getBoundsInRoot().bottom
+        assertTrue(expandedBottom > warningTwo.bottom)
     }
 
     /** Relay list headings and explanations standardize on Profile relays and Inbox relays. */

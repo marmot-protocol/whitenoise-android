@@ -98,4 +98,5 @@
     <string name="relay_repair_failed_detail">No relay confirmed them. Check your connection and signer app, then try again.</string>
     <string name="relay_repair_unconfirmed_title">Couldn’t confirm the changes</string>
     <string name="relay_repair_unconfirmed_detail">At least one list was published, but your lists may not match the changes you confirmed.</string>
+    <string name="relay_health_dismiss_named">Dismiss: %1$s</string>
 </resources>

@@ -138,4 +138,36 @@ class AccountSetupRelayRowsTest {
         rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, true) } } }
         rule.onNodeWithTag("setup.relay.remove.1").assertIsNotEnabled()
     }
+
+    /** Trailing-slash paths stay distinguishable in visible text, accessible Remove labels, and removal callbacks. */
+    @Test fun distinctTrailingSlashPathsStayDistinguishableAndRemoveIndependently() {
+        val plain = "wss://example.org/room"
+        val slash = "wss://example.org/room/"
+        val editor =
+            editor().copy(
+                reads = "$plain\n$slash",
+                writes = "$plain\n$slash",
+                originalReads = "$plain\n$slash",
+                originalWrites = "$plain\n$slash",
+            )
+        val fields = SetupEditorFields(editor)
+        rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
+        rule.onAllNodesWithText("example.org/room").assertCountEquals(1)
+        rule.onAllNodesWithText("example.org/room/").assertCountEquals(1)
+        rule.onNodeWithTag("setup.relay.remove.0").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Remove example.org/room")),
+        )
+        rule
+            .onNodeWithTag("setup.relay.remove.1")
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ContentDescription,
+                    listOf("Remove example.org/room/"),
+                ),
+            ).performClick()
+        rule.runOnIdle {
+            assertEquals(plain, fields.reads.text.toString())
+            assertEquals(plain, fields.writes.text.toString())
+        }
+    }
 }

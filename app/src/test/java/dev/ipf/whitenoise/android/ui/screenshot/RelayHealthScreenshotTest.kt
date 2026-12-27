@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui.screenshot
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.captureRoboImage
 import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthRowFfi
@@ -42,8 +44,15 @@ import org.robolectric.annotation.Config
 class RelayHealthScreenshotTest : ShotsComposeTest() {
     @get:Rule val clock = ShotsClockRule()
 
-    /** A refused inbox relay beside a working one: its warning, Fix setup, and each row's status, in light. */
-    @Test fun warningsLight() = captureList(name = "relay_health_warnings_light.png")
+    /** A refused inbox relay beside a working one: its compact warnings keep the first relay inside a 780dp screen. */
+    @Test fun warningsLight() {
+        captureList(name = "relay_health_warnings_light.png")
+        val firstRelay = composeRule.onNodeWithTag("relays.row.$WORKING").getBoundsInRoot()
+        org.junit.Assert.assertTrue(
+            "Expected first relay inside 780dp phone viewport, was ${firstRelay.top}..${firstRelay.bottom}",
+            firstRelay.bottom <= 780.dp,
+        )
+    }
 
     /** Four displayed relays, one in both lists, with the total above and guidance below the list. */
     @Test fun relayCountGuidanceLight() = captureCount("relay_count_guidance_light.png", ShotsLook.Light)

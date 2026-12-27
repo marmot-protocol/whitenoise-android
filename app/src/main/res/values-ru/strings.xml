@@ -2393,7 +2393,7 @@
     <string name="setup_finding_publication_failed">Не удалось завершить сохранение. Повторите попытку, чтобы продолжить.</string>
     <string name="setup_finding_signer_unavailable">Ваше приложение для подписи недоступно. Подключите его заново, чтобы продолжить.</string>
     <string name="setup_finding_signer_rejected">Запрос подписи отклонён. Вы можете повторить попытку, когда будете готовы.</string>
-    <string name="setup_finding_record_changed">Ваш список реле изменился в другом месте. Проверьте актуальный список перед продолжением.</string>
+    <string name="setup_finding_record_changed">Эти данные изменились на другом устройстве. Проверьте последнюю версию, прежде чем продолжить.</string>
     <string name="setup_finding_interrupted">Настройка прервана. Вы можете продолжить сохранённый шаг.</string>
     <string name="setup_finding_too_many_relays">В списке слишком много реле.</string>
     <string name="setup_finding_multi_device_unsupported">Разговоры не синхронизируются между устройствами.</string>
@@ -3272,6 +3272,18 @@
         <item quantity="few">%d человека</item>
         <item quantity="many">%d человек</item>
         <item quantity="other">%d человека</item>
+    </plurals>
+    <plurals name="setup_preserved_extra_details">
+        <item quantity="one">Сохранён ещё %1$d параметр аккаунта</item>
+        <item quantity="few">Сохранены ещё %1$d параметра аккаунта</item>
+        <item quantity="many">Сохранены ещё %1$d параметров аккаунта</item>
+        <item quantity="other">Сохранено ещё %1$d параметра аккаунта</item>
+    </plurals>
+    <plurals name="setup_relay_role_entries">
+        <item quantity="one">%1$s (%2$d запись)</item>
+        <item quantity="few">%1$s (%2$d записи)</item>
+        <item quantity="many">%1$s (%2$d записей)</item>
+        <item quantity="other">%1$s (%2$d записи)</item>
     </plurals>
 </resources>
 

@@ -2281,7 +2281,7 @@
     <string name="setup_finding_publication_failed">Impossibile completare il salvataggio. Riprova per riprendere.</string>
     <string name="setup_finding_signer_unavailable">La tua app di firma non è disponibile. Riconnettila per continuare.</string>
     <string name="setup_finding_signer_rejected">La richiesta di firma è stata rifiutata. Puoi riprovare quando vuoi.</string>
-    <string name="setup_finding_record_changed">Il tuo elenco di relay è cambiato altrove. Controlla l’elenco aggiornato prima di continuare.</string>
+    <string name="setup_finding_record_changed">Questo elemento è cambiato su un altro dispositivo. Controlla la versione più recente prima di continuare.</string>
     <string name="setup_finding_interrupted">La configurazione è stata interrotta. Puoi riprendere il passaggio salvato.</string>
     <string name="setup_finding_too_many_relays">L’elenco contiene troppi relay.</string>
     <string name="setup_finding_multi_device_unsupported">Le conversazioni non si sincronizzano tra dispositivi.</string>
@@ -3132,6 +3132,14 @@
     <plurals name="trusted_people_count">
         <item quantity="one">%d persona</item>
         <item quantity="other">%d persone</item>
+    </plurals>
+    <plurals name="setup_preserved_extra_details">
+        <item quantity="one">%1$d altro dettaglio dell’account mantenuto</item>
+        <item quantity="other">%1$d altri dettagli dell’account mantenuti</item>
+    </plurals>
+    <plurals name="setup_relay_role_entries">
+        <item quantity="one">%1$s (%2$d voce)</item>
+        <item quantity="other">%1$s (%2$d voci)</item>
     </plurals>
 </resources>
 

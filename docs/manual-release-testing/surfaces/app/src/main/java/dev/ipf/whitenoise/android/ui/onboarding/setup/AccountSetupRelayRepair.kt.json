@@ -60,17 +60,17 @@
         ]
       },
       {
-        "surface": "SetupRelayRepairDetails",
+        "surface": "SetupRelayChange",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
-        "anchor": "fun SetupRelayRepairDetails(",
+        "anchor": "fun SetupRelayChange(",
         "test_ids": [
           "ONB-017"
         ]
       },
       {
-        "surface": "SetupRelayChange",
+        "surface": "groupedRoleLabel",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
-        "anchor": "fun SetupRelayChange(",
+        "anchor": "fun groupedRoleLabel(",
         "test_ids": [
           "ONB-017"
         ]
@@ -209,6 +209,22 @@
         "surface": "R.string.onboarding_details_expanded",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
         "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.plurals.setup_preserved_extra_details",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.plurals.setup_preserved_extra_details",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.plurals.setup_relay_role_entries",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.plurals.setup_relay_role_entries",
         "test_ids": [
           "ONB-017"
         ]

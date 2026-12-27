@@ -98,4 +98,5 @@
     <string name="relay_repair_failed_detail">Ни одно реле их не подтвердило. Проверьте соединение и приложение для подписи и повторите попытку.</string>
     <string name="relay_repair_unconfirmed_title">Не удалось подтвердить изменения</string>
     <string name="relay_repair_unconfirmed_detail">Опубликован как минимум один список, но ваши списки могут не совпадать с изменениями, которые вы подтвердили.</string>
+    <string name="relay_health_dismiss_named">Скрыть: %1$s</string>
 </resources>

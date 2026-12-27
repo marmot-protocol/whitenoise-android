@@ -2219,7 +2219,7 @@
     <string name="setup_finding_publication_failed">無法完成儲存。再試一次即可繼續。</string>
     <string name="setup_finding_signer_unavailable">你的簽署應用程式無法使用。請重新連線以繼續。</string>
     <string name="setup_finding_signer_rejected">簽章請求已遭拒絕。準備好後可以重試。</string>
-    <string name="setup_finding_record_changed">你的中繼站清單已在其他地方變更。請先檢視最新清單再繼續。</string>
+    <string name="setup_finding_record_changed">這項資料已在其他裝置上變更。請先檢視最新版本再繼續。</string>
     <string name="setup_finding_interrupted">設定已中斷。你可以繼續已儲存的步驟。</string>
     <string name="setup_finding_too_many_relays">清單中的中繼站過多。</string>
     <string name="setup_finding_multi_device_unsupported">對話不會在裝置之間同步。</string>
@@ -3058,6 +3058,12 @@
     <string name="profile_trusted_auto_download_unavailable">無法讀取受信任對象設定</string>
     <plurals name="trusted_people_count">
         <item quantity="other">%d 人</item>
+    </plurals>
+    <plurals name="setup_preserved_extra_details">
+        <item quantity="other">已保留其他 %1$d 項帳號詳細資訊</item>
+    </plurals>
+    <plurals name="setup_relay_role_entries">
+        <item quantity="other">%1$s（%2$d 筆項目）</item>
     </plurals>
 </resources>
 
