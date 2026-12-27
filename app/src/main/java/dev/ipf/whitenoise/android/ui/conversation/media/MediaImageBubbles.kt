@@ -798,9 +798,9 @@ internal fun rememberImageLoadState(
 
     val loadForReader = {
         promoteImageInteractiveMaterialization(loadTarget, admission.tracker, materializationIntent.readerRequested)
+        reloadEpochs.recordReaderTap(materializationIntent.readerRequested && !failed && !animationSource.lostAgain)
         if (failed || animationSource.lostAgain) reloadToken++
         failed = false
-        reloadEpochs.recordReaderTap()
         animationSource.requestFile(presentation)
         materializationIntent = materializationIntent.afterInteractiveRequest()
         availabilityProbe++

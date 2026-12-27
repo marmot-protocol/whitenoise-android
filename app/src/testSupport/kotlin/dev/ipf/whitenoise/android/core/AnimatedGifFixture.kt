@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.core
 
+private const val GIF_TRAILER: Byte = 0x3b
+
 /**
  * A looping two-frame GIF whose logical screen is [width] x [height], each frame a single pixel in one of
  * two palette colours, optionally carrying a private [comment] extension that sanitization must remove.
@@ -28,7 +30,7 @@ internal fun twoFrameGif(
             byteArrayOf(0x21, 0xfe.toByte(), text.size.toByte()) + text + byteArrayOf(0)
         } ?: ByteArray(0)
     return screen + palette + loop + commentBlock + gifFrame(colorIndex = 0) + gifFrame(colorIndex = 1) +
-        byteArrayOf(0x3b)
+        byteArrayOf(GIF_TRAILER)
 }
 
 /** One 1x1 frame with a 100 ms delay, encoded as LZW clear / [colorIndex] / end. */
