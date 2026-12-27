@@ -136,13 +136,6 @@ private val legacySpeakableNostrBech32 =
     )
 private const val LEGACY_MIN_BECH32_LENGTH = 40
 
-/** One rendered part of a plain text. [endsLine] when a newline follows it, which no part shows. */
-internal data class PlainTextLeaf(
-    val leafId: String,
-    val text: String,
-    val endsLine: Boolean = false,
-)
-
 /** Last-resort plain projection uses one stable visible leaf. */
 internal fun legacyTextToSpeakableProjection(text: String): SpeakableTextProjection {
     val leaf = PlainTextLeaf("plain", text)
@@ -155,11 +148,11 @@ internal fun plainLeavesToSpeakableProjection(leaves: Sequence<PlainTextLeaf>): 
     val source = MappedTextBuilder()
     var budget = MARKDOWN_SPEAKABLE_MAX_LENGTH
     leaves.takeWhile { budget > 0 }.forEach { leaf ->
-        val visible = markdownSafeDisplayText(leaf.text, budget)
+        val (visible, remaining) = leaf.visibleWithin(budget)
         collector.recordVisible(visible, leaf.leafId)
         source.append(MappedText.direct(visible, leaf.leafId))
         if (leaf.endsLine) source.appendSynthetic("\n")
-        budget -= visible.codePointCount(0, visible.length) + if (leaf.endsLine) 1 else 0
+        budget = remaining
     }
     source
         .build()

@@ -77,6 +77,15 @@ class TextReaderFirstLayoutCoverageTest {
         assertEquals(source, shownText())
     }
 
+    /** A Windows line end at the end of a slice shows no empty line of its own. */
+    @Test
+    fun aWindowsLineEndBetweenSlicesShowsNoEmptyText() {
+        open("x".repeat(4_096) + "\r\n" + "y".repeat(5_000))
+        val shown = composeRule.bodyTextNodes().map { it.shownText() }
+        assertTrue(shown.size > 1)
+        assertTrue(shown.none(String::isBlank))
+    }
+
     /** A file that already fits the first layout stays one unchanged text. */
     @Test
     fun shortFilesStayOneText() {

@@ -85,14 +85,18 @@ internal fun withWordsCutBySlices(
     return before + text + after to before.length
 }
 
-/** Where the slice from [start] ends. The rest of the text is taken whole once no more than one character is left. */
+/**
+ * Where the slice from [start] ends. The rest of the text is taken whole once no more than one character is left. A
+ * carriage return right at the limit joins the line that it and its newline end, or it would show as an empty line.
+ */
 private fun sliceEnd(
     text: String,
     start: Int,
 ): Int {
     val limit = start + SLICE_LENGTH
     if (limit >= text.lastIndex) return text.length
-    val end = (limit downTo start + 1).firstOrNull { text[it] == '\n' } ?: softBreak(text, start, limit)
+    val reach = if (text[limit] == '\r') limit + 1 else limit
+    val end = (reach downTo start + 1).firstOrNull { text[it] == '\n' } ?: softBreak(text, start, limit)
     return if (end >= text.lastIndex) text.length else end
 }
 

@@ -71,6 +71,17 @@ class ReaderTextSlicesTest {
         assertTrue(text.substring(slices.last().start).endsWith("\r\n"))
     }
 
+    /** A Windows line end anywhere around the slice limit is one line break, never a slice with only a return. */
+    @Test
+    fun aWindowsLineEndAtTheSliceLimitAddsNoEmptySlice() {
+        for (length in 4_094..4_097) {
+            val text = "x".repeat(length) + "\r\n" + "y".repeat(5_000)
+            val shown = readerTextSlices(text).map { text.substring(it.start, it.end) }.toList()
+            assertTrue("$length", shown.none(String::isBlank))
+            if (length <= 4_096) assertEquals(listOf("x".repeat(length) + "\r", "y".repeat(4_096)), shown.take(2))
+        }
+    }
+
     /** Selected fragments join into the source text, with a newline only where the source has one. */
     @Test
     fun selectedFragmentsJoinIntoTheSource() {
@@ -234,6 +245,18 @@ class ReaderTextSlicesTest {
         for (text in listOf("a".repeat(MARKDOWN_SPEAKABLE_MAX_LENGTH), "a".repeat(40_000), lines.repeat(10))) {
             val projection = plainLeavesToSpeakableProjection(readerTextLeaves(text))
             assertEquals(legacyTextToSpeakableProjection(text).text.length, projection.text.length)
+        }
+    }
+
+    /** Reading stops where the uncut text stops, also when that is a little early to keep a flag whole. */
+    @Test
+    fun nothingIsReadAfterAFlagThatDidNotFit() {
+        val tags = "gbeng\u007F".map { String(Character.toChars(0xE0000 + it.code)) }
+        val england = "\uD83C\uDFF4" + tags.joinToString("")
+        for (before in MARKDOWN_SPEAKABLE_MAX_LENGTH - 8..MARKDOWN_SPEAKABLE_MAX_LENGTH) {
+            val text = "a".repeat(before) + england + "b".repeat(8_192)
+            val projection = plainLeavesToSpeakableProjection(readerTextLeaves(text))
+            assertEquals("$before", legacyTextToSpeakableProjection(text).text, projection.text)
         }
     }
 
