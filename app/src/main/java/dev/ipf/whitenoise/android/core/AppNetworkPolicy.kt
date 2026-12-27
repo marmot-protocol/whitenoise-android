@@ -97,7 +97,7 @@ internal object AppNetworkPolicy {
 
     private val installedRoute = AtomicReference<AppNetworkRoute?>(null)
     private val testRouteOverride = AtomicReference<AppNetworkRoute?>(null)
-    private val preClientLoadLock = Any()
+    private val testRouteProvider = AtomicReference<(() -> AppNetworkRoute)?>(null)
 
     /** True after MDK reported [dev.ipf.marmotkit.NetworkPolicySaveFfi.SAVED_FOR_RESTART] in this process. */
     @Volatile
@@ -119,6 +119,7 @@ internal object AppNetworkPolicy {
     /** Returns the active [AppNetworkRoute] for this process, failing closed if the policy cannot be verified. */
     fun currentRoute(): AppNetworkRoute =
         testRouteOverride.get()
+            ?: testRouteProvider.get()?.invoke()
             ?: if (!runtimeBound) {
                 AppNetworkRoute.Direct
             } else {
@@ -145,36 +146,36 @@ internal object AppNetworkPolicy {
         testRouteOverride.set(route)
     }
 
-    /** Removes any active test route override. */
+    /** Sets a dynamic test route provider; pair with [clearRouteForTest] in tear-down. */
+    @VisibleForTesting
+    fun setRouteProviderForTest(provider: (() -> AppNetworkRoute)?) {
+        testRouteProvider.set(provider)
+    }
+
+    /** Removes any active test route override or provider. */
     @VisibleForTesting
     fun clearRouteForTest() {
         testRouteOverride.set(null)
+        testRouteProvider.set(null)
     }
 
-    /** Resolves the bound application context and storage root, failing closed if either is missing. */
-    private fun resolveBoundRoute(): AppNetworkRoute {
-        val context = appContext
-        val root = rootPath
-        return when {
-            context == null -> AppNetworkRoute.FailClosed("runtime_context_missing")
-            root == null -> AppNetworkRoute.FailClosed("runtime_root_missing")
-            else -> resolveRuntimeRoute(context, root)
-        }
-    }
+    /** Exercises bounded pre-client route loading against [MarmotClientRootGate] without JNI. */
+    @VisibleForTesting
+    fun loadPreClientRouteForTest(
+        readInstalled: () -> AppNetworkRoute? = { null },
+        loadSaved: () -> AppNetworkRoute? = { AppNetworkRoute.Direct },
+    ): AppNetworkRoute = loadPreClientRoute("", readInstalled, loadSaved)
 
-    /** Initializes native bindings and reads either the installed process route or the saved policy. */
+    /** Resolves the bound runtime route from installed or saved policy, failing closed if missing or unavailable. */
     @Suppress("TooGenericExceptionCaught")
-    private fun resolveRuntimeRoute(
-        context: Context,
-        root: String,
-    ): AppNetworkRoute {
+    private fun resolveBoundRoute(): AppNetworkRoute {
+        val context = appContext ?: return AppNetworkRoute.FailClosed("runtime_context_missing")
+        val root = rootPath ?: return AppNetworkRoute.FailClosed("runtime_root_missing")
         val initialized = runCatching { MarmotAndroid.initialize(context) }.isSuccess
         return if (!initialized) {
             AppNetworkRoute.FailClosed("native_init_failed")
         } else {
-            readInstalledRoute() ?: synchronized(preClientLoadLock) {
-                readInstalledRoute() ?: loadPreClientRoute(root)
-            }
+            readInstalledRoute() ?: loadPreClientRoute(root)
         }
     }
 
@@ -194,17 +195,31 @@ internal object AppNetworkPolicy {
                 AppNetworkRoute.FailClosed("installed_network_policy_invalid")
             }
 
-    /** Reads MDK's saved policy under [MarmotClientRootGate] before any client opens, failing closed on error. */
+    /** Reads MDK's saved policy under [MarmotClientRootGate] with a bounded wait, failing closed on error. */
     @Suppress("TooGenericExceptionCaught")
-    private fun loadPreClientRoute(root: String): AppNetworkRoute =
+    private fun loadPreClientRoute(
+        root: String,
+        readInstalled: () -> AppNetworkRoute? = ::readInstalledRoute,
+        loadSaved: () -> AppNetworkRoute? = { loadNetworkPolicy(root)?.toAppNetworkRoute() },
+    ): AppNetworkRoute =
         try {
-            MarmotClientRootGate.withBlockingLease {
-                readInstalledRoute() ?: loadNetworkPolicy(root)?.toAppNetworkRoute() ?: AppNetworkRoute.Direct
+            val timeoutMs = AppNetworkTransport.remainingLeaseTimeoutMillis(PRE_CLIENT_LEASE_TIMEOUT_MS)
+            if (timeoutMs <= 0L) {
+                readInstalled() ?: AppNetworkRoute.FailClosed("saved_network_policy_unavailable")
+            } else {
+                MarmotClientRootGate.withBlockingLease(
+                    timeoutMillis = timeoutMs,
+                    registerAbort = AppNetworkTransport.activeResolveAbortRegistrar(),
+                ) {
+                    readInstalled() ?: loadSaved() ?: AppNetworkRoute.Direct
+                } ?: readInstalled() ?: AppNetworkRoute.FailClosed("saved_network_policy_unavailable")
             }
         } catch (_: Throwable) {
             // A concurrent MarmotClient open may have claimed the root lease and installed the policy.
-            readInstalledRoute() ?: AppNetworkRoute.FailClosed("saved_network_policy_unavailable")
+            readInstalled() ?: AppNetworkRoute.FailClosed("saved_network_policy_unavailable")
         }
+
+    private const val PRE_CLIENT_LEASE_TIMEOUT_MS = 2_000L
 }
 
 /** Parses a strict ASCII numeric IPv4 or IPv6 literal into an [InetAddress] without invoking DNS. */

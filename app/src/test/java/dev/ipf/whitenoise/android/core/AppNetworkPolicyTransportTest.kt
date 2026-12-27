@@ -5,9 +5,13 @@ import dev.ipf.marmotkit.NetworkStatusFfi
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.state.KeyPackageDeletionResult
+import dev.ipf.whitenoise.android.state.RelayListEditPlan
 import dev.ipf.whitenoise.android.state.RelayResolveTimeCheckResult
 import dev.ipf.whitenoise.android.state.deleteKeyPackageThroughSafeSourceRelays
 import dev.ipf.whitenoise.android.state.relayUrlResolveTimeCheckResult
+import dev.ipf.whitenoise.android.state.requiredRelaysResolveTimeCheckResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.Dns
 import okhttp3.OkHttpClient
@@ -24,9 +28,13 @@ import java.io.DataInputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.ProxySelector
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.SocketAddress
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
@@ -223,10 +231,31 @@ class AppNetworkPolicyTransportTest {
         }
         assertEquals(0, calls.get())
 
-        AppNetworkPolicy.withRouteForTest(AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable")) {
+        AppNetworkPolicy.withRouteForTest(
+            AppNetworkRoute.FailClosed("authenticated_proxy_credentials_unavailable", allowsMdkRelayTraffic = true),
+        ) {
             assertEquals(
                 RelayResolveTimeCheckResult.Passed,
                 relayUrlResolveTimeCheckResult("wss://relay.example.com", countingResolver),
+            )
+        }
+        assertEquals(0, calls.get())
+
+        AppNetworkPolicy.withRouteForTest(
+            AppNetworkRoute.FailClosed("saved_network_policy_unavailable", allowsMdkRelayTraffic = false),
+        ) {
+            assertEquals(
+                RelayResolveTimeCheckResult.Unavailable,
+                relayUrlResolveTimeCheckResult("wss://relay.example.com", countingResolver),
+            )
+            val plan =
+                RelayListEditPlan(
+                    relays = listOf("wss://relay.example.com"),
+                    requiredRelays = listOf("wss://relay.example.com"),
+                )
+            assertEquals(
+                RelayResolveTimeCheckResult.Unavailable,
+                requiredRelaysResolveTimeCheckResult(plan, countingResolver),
             )
         }
         assertEquals(0, calls.get())
@@ -473,6 +502,117 @@ class AppNetworkPolicyTransportTest {
             assertTrue("Expected immediate OkHttp Tor DNS abort, took ${elapsedMs}ms", elapsedMs < 1_500)
         } finally {
             runCatching { server.close() }
+            executor.shutdownNow()
+        }
+    }
+
+    /** Verifies a cancelled or expired OkHttp call waiting on root lease fails closed before lease release. */
+    @Test
+    fun okHttpCallCancelWhileRootLeaseIsHeldReleasesThreadBeforeLeaseRelease() =
+        runBlocking {
+            val leaseHeld = CountDownLatch(1)
+            val releaseLease = CountDownLatch(1)
+            val leaseJob =
+                launch(Dispatchers.IO) {
+                    MarmotClientRootGate.withLease {
+                        leaseHeld.countDown()
+                        releaseLease.await(5, TimeUnit.SECONDS)
+                    }
+                }
+            val executor = Executors.newSingleThreadExecutor()
+            try {
+                assertTrue(leaseHeld.await(2, TimeUnit.SECONDS))
+                val enteredLookup = CountDownLatch(1)
+                AppNetworkPolicy.setRouteProviderForTest {
+                    enteredLookup.countDown()
+                    AppNetworkPolicy.loadPreClientRouteForTest()
+                }
+                val expired =
+                    AppNetworkTransport.withResolveContext(
+                        deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(60),
+                    ) {
+                        AppNetworkPolicy.loadPreClientRouteForTest()
+                    }
+                assertTrue("Expected FailClosed when lease budget expires", expired is AppNetworkRoute.FailClosed)
+
+                val client = OkHttpClient.Builder().applyAppNetworkPolicy().build()
+                val call = client.newCall(Request.Builder().url("https://relay.zapstore.dev/").build())
+                val resultFuture =
+                    executor.submit<Throwable?> { runCatching { call.execute().close() }.exceptionOrNull() }
+                assertTrue(enteredLookup.await(2, TimeUnit.SECONDS))
+                Thread.sleep(40)
+                val cancelStart = System.nanoTime()
+                call.cancel()
+                val error = resultFuture.get(2, TimeUnit.SECONDS)
+                val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - cancelStart)
+                assertTrue("Expected IOException when cancelled behind root lease, got $error", error is IOException)
+                assertTrue("Expected cancellation before root lease release, took ${elapsedMs}ms", elapsedMs < 1_000)
+            } finally {
+                AppNetworkPolicy.clearRouteForTest()
+                releaseLease.countDown()
+                leaseJob.join()
+                executor.shutdownNow()
+            }
+        }
+
+    /** Verifies Direct mode honors a configured system HTTP proxy while SOCKS5 mode ignores it. */
+    @Test
+    fun directModeHonorsSystemHttpProxyWhileSocks5ModeBypassesIt() {
+        val proxyServer = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 5_000 }
+        val requestLine = AtomicReference<String?>(null)
+        val executor = Executors.newSingleThreadExecutor()
+        val serverTask =
+            executor.submit {
+                proxyServer.accept().use { client ->
+                    client.soTimeout = 5_000
+                    val reader = client.getInputStream().bufferedReader(Charsets.US_ASCII)
+                    requestLine.set(reader.readLine())
+                    while (true) {
+                        val line = reader.readLine()
+                        if (line.isNullOrEmpty()) break
+                    }
+                    val body = "ok-via-system-proxy"
+                    val response =
+                        "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
+                    client.getOutputStream().write(response.toByteArray(Charsets.US_ASCII))
+                    client.getOutputStream().flush()
+                }
+            }
+        val systemProxy = Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", proxyServer.localPort))
+        val systemSelector =
+            object : ProxySelector() {
+                override fun select(uri: URI?): List<Proxy> = listOf(systemProxy)
+
+                override fun connectFailed(
+                    uri: URI?,
+                    sa: SocketAddress?,
+                    ioe: IOException?,
+                ) = Unit
+            }
+        try {
+            val client =
+                OkHttpClient
+                    .Builder()
+                    .applyAppNetworkPolicy(systemProxySelector = { systemSelector })
+                    .build()
+            AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Direct) {
+                client.newCall(Request.Builder().url("http://example.com/health").build()).execute().use { response ->
+                    assertEquals(200, response.code)
+                    assertEquals("ok-via-system-proxy", response.body.string())
+                }
+            }
+            serverTask.get(5, TimeUnit.SECONDS)
+            assertEquals("GET http://example.com/health HTTP/1.1", requestLine.get())
+
+            AppNetworkPolicy.withRouteForTest(AppNetworkRoute.Socks5("127.0.0.1", 9050, torEgress = true)) {
+                assertEquals(
+                    listOf(Proxy.NO_PROXY),
+                    AppNetworkProxySelector(systemProxySelector = { systemSelector })
+                        .select(URI("https://example.com/")),
+                )
+            }
+        } finally {
+            runCatching { proxyServer.close() }
             executor.shutdownNow()
         }
     }

@@ -2,18 +2,20 @@ package dev.ipf.whitenoise.android.core
 
 import okhttp3.Call
 import okhttp3.EventListener
+import okhttp3.HttpUrl
 import java.io.IOException
 import java.net.InetAddress
+import java.net.Proxy
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** Tracks active OkHttp calls so [Call.cancel] closes any in-flight Tor DNS socket immediately. */
+/** Tracks active OkHttp calls so [Call.cancel] aborts any in-flight policy lease wait or Tor DNS socket. */
 internal class OkHttpTorDnsCancelTracker : EventListener.Factory {
     private val activeCalls = ConcurrentHashMap<Call, ActiveCallDnsAbort>()
     private val threadCall = ThreadLocal<Call?>()
 
-    /** Holds a single-use socket abort callback for an in-flight call's DNS lookup. */
+    /** Holds a single-use abort callback for an in-flight call's proxy selection or DNS lookup. */
     private class ActiveCallDnsAbort {
         private val cancelled = AtomicBoolean(false)
         private val abortRef = AtomicReference<(() -> Unit)?>(null)
@@ -21,42 +23,51 @@ internal class OkHttpTorDnsCancelTracker : EventListener.Factory {
         /** Registers [abort] or invokes it immediately if the owning call was already cancelled. */
         fun register(abort: (() -> Unit)?) {
             abortRef.set(abort)
-            if (cancelled.get()) abort?.invoke()
+            if (cancelled.get() && abort != null) abortRef.getAndSet(null)?.invoke()
         }
 
-        /** Marks this call cancelled and runs any registered socket abort callback once. */
+        /** Marks this call cancelled and runs any registered abort callback once. */
         fun cancel() {
             cancelled.set(true)
             abortRef.getAndSet(null)?.invoke()
         }
     }
 
-    /** Associates [abort] with the OkHttp call currently performing DNS on this thread. */
+    /** Associates [abort] with the OkHttp call currently selecting a proxy or performing DNS on this thread. */
     fun registerForCurrentThread(abort: (() -> Unit)?) {
         threadCall.get()?.let { activeCalls[it]?.register(abort) }
     }
 
-    /** Creates an [EventListener] binding DNS lifecycle and cancellation events to this tracker. */
+    /** Creates an [EventListener] binding proxy-select, DNS, and cancellation events to this tracker. */
     override fun create(call: Call): EventListener =
         object : EventListener() {
+            /** Records [call] on the caller thread before OkHttp invokes [AppNetworkProxySelector.select]. */
+            override fun proxySelectStart(
+                call: Call,
+                url: HttpUrl,
+            ) = bindCall(call)
+
+            /** Clears thread binding after proxy selection completes for [call]. */
+            override fun proxySelectEnd(
+                call: Call,
+                url: HttpUrl,
+                proxies: List<Proxy>,
+            ) = unbindThread(call)
+
             /** Records [call] on the DNS thread before OkHttp invokes [AppProxyDns.lookup]. */
             override fun dnsStart(
                 call: Call,
                 domainName: String,
-            ) {
-                activeCalls[call] = ActiveCallDnsAbort()
-                threadCall.set(call)
-                if (call.isCanceled()) activeCalls[call]?.cancel()
-            }
+            ) = bindCall(call)
 
-            /** Clears DNS tracking when resolution completes for [call]. */
+            /** Clears thread binding when DNS resolution completes for [call]. */
             override fun dnsEnd(
                 call: Call,
                 domainName: String,
                 inetAddressList: List<InetAddress>,
-            ) = clearCall(call)
+            ) = unbindThread(call)
 
-            /** Aborts any active Tor DNS socket as soon as [call] is cancelled. */
+            /** Aborts any active lease wait or Tor DNS socket as soon as [call] is cancelled. */
             override fun canceled(call: Call) {
                 activeCalls[call]?.cancel()
             }
@@ -71,9 +82,21 @@ internal class OkHttpTorDnsCancelTracker : EventListener.Factory {
             ) = clearCall(call)
         }
 
+    /** Binds [call] to the current thread and triggers abort immediately if already cancelled. */
+    private fun bindCall(call: Call) {
+        val state = activeCalls.computeIfAbsent(call) { ActiveCallDnsAbort() }
+        threadCall.set(call)
+        if (call.isCanceled()) state.cancel()
+    }
+
+    /** Removes the thread-local reference without discarding call cancellation state. */
+    private fun unbindThread(call: Call) {
+        if (threadCall.get() === call) threadCall.remove()
+    }
+
     /** Removes thread-local and map references for [call]. */
     private fun clearCall(call: Call) {
-        if (threadCall.get() === call) threadCall.remove()
+        unbindThread(call)
         activeCalls.remove(call)
     }
 }

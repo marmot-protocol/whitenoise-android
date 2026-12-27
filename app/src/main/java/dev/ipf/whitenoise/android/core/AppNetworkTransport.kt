@@ -6,8 +6,11 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
 import java.net.Socket
+import java.net.SocketAddress
 import java.net.SocketTimeoutException
+import java.net.URI
 import java.net.URL
 import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
@@ -46,6 +49,18 @@ internal object AppNetworkTransport {
             if (previous == null) activeResolveContext.remove() else activeResolveContext.set(previous)
         }
     }
+
+    /** Returns the remaining pre-client lease budget under any active resolve context, capped at [maxMillis]. */
+    fun remainingLeaseTimeoutMillis(maxMillis: Long): Long {
+        val ctx = activeResolveContext.get() ?: return maxMillis
+        val remainingNanos = ctx.deadlineNanos - ctx.nanoTime()
+        if (remainingNanos <= 0L) return 0L
+        val remainingMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos - 1L) + 1L
+        return minOf(maxMillis, remainingMillis)
+    }
+
+    /** Returns the abort callback registrar from any active resolve context on this thread. */
+    fun activeResolveAbortRegistrar(): (((() -> Unit)?) -> Unit)? = activeResolveContext.get()?.registerAbort
 
     /** Resolves [host] under [AppNetworkPolicy.currentRoute], vetting every returned address against [HostSafety]. */
     fun resolveHost(
@@ -117,20 +132,57 @@ internal object AppNetworkTransport {
         return addresses
     }
 
-    /** Opens an [HttpsURLConnection] for an IP-pinned [url] using [AppNetworkPolicy.currentRoute]. */
-    fun openHttpsConnection(url: URL): HttpsURLConnection? {
-        val proxy =
-            when (val route = AppNetworkPolicy.currentRoute()) {
-                AppNetworkRoute.Direct -> Proxy.NO_PROXY
-                is AppNetworkRoute.Socks5 -> Proxy(Proxy.Type.SOCKS, route.toSocketAddress())
-                is AppNetworkRoute.FailClosed ->
-                    throw ProxyRouteBlockedException("HTTPS connection blocked by policy: ${route.reason}")
+    /** Opens an [HttpsURLConnection] for an IP-pinned [url], preserving system proxies in Direct mode. */
+    fun openHttpsConnection(url: URL): HttpsURLConnection? =
+        when (val route = AppNetworkPolicy.currentRoute()) {
+            AppNetworkRoute.Direct -> url.openConnection() as? HttpsURLConnection
+            is AppNetworkRoute.Socks5 ->
+                url.openConnection(Proxy(Proxy.Type.SOCKS, route.toSocketAddress())) as? HttpsURLConnection
+            is AppNetworkRoute.FailClosed ->
+                throw ProxyRouteBlockedException("HTTPS connection blocked by policy: ${route.reason}")
+        }
+}
+
+/** OkHttp [ProxySelector] preserving Android system proxies in Direct mode and forcing NO_PROXY otherwise. */
+internal class AppNetworkProxySelector(
+    private val registerAbort: (((() -> Unit)?) -> Unit)? = null,
+    private val systemProxySelector: () -> ProxySelector? = ProxySelector::getDefault,
+) : ProxySelector() {
+    /** Selects system proxies in Direct mode, or [Proxy.NO_PROXY] whenever a White Noise proxy policy applies. */
+    override fun select(uri: URI?): List<Proxy> {
+        val route =
+            if (registerAbort != null) {
+                val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(Socks5Client.DEFAULT_TIMEOUT_MS.toLong())
+                val deadline = System.nanoTime() + timeoutNanos
+                AppNetworkTransport.withResolveContext(deadline, System::nanoTime, registerAbort) {
+                    AppNetworkPolicy.currentRoute()
+                }
+            } else {
+                AppNetworkPolicy.currentRoute()
             }
-        return url.openConnection(proxy) as? HttpsURLConnection
+        return when (route) {
+            AppNetworkRoute.Direct ->
+                uri?.let { systemProxySelector()?.select(it) }?.takeIf { it.isNotEmpty() }
+                    ?: listOf(Proxy.NO_PROXY)
+            is AppNetworkRoute.Socks5,
+            is AppNetworkRoute.FailClosed,
+            -> listOf(Proxy.NO_PROXY)
+        }
+    }
+
+    /** Forwards proxy connection failures to the system selector only when running in Direct mode. */
+    override fun connectFailed(
+        uri: URI?,
+        sa: SocketAddress?,
+        ioe: IOException?,
+    ) {
+        if (AppNetworkPolicy.currentRoute() is AppNetworkRoute.Direct) {
+            systemProxySelector()?.connectFailed(uri, sa, ioe)
+        }
     }
 }
 
-/** OkHttp [Dns] adapter that enforces [AppNetworkPolicy] and [HostSafety] on every lookup. */
+/** OkHttp [Dns] adapter that enforces [AppNetworkPolicy] and preserves [localDns] in Direct mode. */
 internal class AppProxyDns(
     private val localDns: Dns = Dns.SYSTEM,
     private val registerAbort: (((() -> Unit)?) -> Unit)? = null,
@@ -139,9 +191,15 @@ internal class AppProxyDns(
     override fun lookup(hostname: String): List<InetAddress> =
         try {
             val runLookup = {
-                AppNetworkTransport
-                    .resolveHost(hostname) { host -> localDns.lookup(host).toTypedArray() }
-                    .toList()
+                when (AppNetworkPolicy.currentRoute()) {
+                    AppNetworkRoute.Direct -> localDns.lookup(hostname)
+                    is AppNetworkRoute.Socks5,
+                    is AppNetworkRoute.FailClosed,
+                    ->
+                        AppNetworkTransport
+                            .resolveHost(hostname) { host -> localDns.lookup(host).toTypedArray() }
+                            .toList()
+                }
             }
             if (registerAbort != null) {
                 val timeoutNanos = TimeUnit.MILLISECONDS.toNanos(Socks5Client.DEFAULT_TIMEOUT_MS.toLong())
@@ -224,10 +282,20 @@ internal fun ActiveConnectionCancellation.resolve(
         runCatching { lookup(host) }.getOrNull()
     }
 
-/** Applies MDK's installation-wide network policy and host-safe DNS vetting to an OkHttp builder. */
-internal fun OkHttpClient.Builder.applyAppNetworkPolicy(localDns: Dns = Dns.SYSTEM): OkHttpClient.Builder {
+/** Applies MDK's installation-wide network policy, optionally preserving system proxies in Direct mode. */
+internal fun OkHttpClient.Builder.applyAppNetworkPolicy(
+    localDns: Dns = Dns.SYSTEM,
+    allowSystemProxy: Boolean = true,
+    systemProxySelector: () -> ProxySelector? = ProxySelector::getDefault,
+): OkHttpClient.Builder {
     val tracker = OkHttpTorDnsCancelTracker()
-    return proxy(Proxy.NO_PROXY)
+    val configured =
+        if (allowSystemProxy) {
+            proxySelector(AppNetworkProxySelector(tracker::registerForCurrentThread, systemProxySelector))
+        } else {
+            proxy(Proxy.NO_PROXY)
+        }
+    return configured
         .eventListenerFactory(tracker)
         .dns(AppProxyDns(localDns, tracker::registerForCurrentThread))
         .socketFactory(AppProxySocketFactory())

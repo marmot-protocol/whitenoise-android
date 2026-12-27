@@ -100,6 +100,32 @@ internal fun NetworkProxyRestartCallout(
     }
 }
 
+/** Error banner shown when reading the saved network policy failed, with a Retry action. */
+@Composable
+internal fun NetworkProxyLoadErrorCallout(
+    errorRes: Int,
+    enabled: Boolean,
+    onRetry: () -> Unit,
+) {
+    WhiteNoiseCallout(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin)
+                .testTag("network_proxy.load_error"),
+        text = stringResource(errorRes),
+        isError = true,
+    ) {
+        WhiteNoiseOutlinedButton(
+            onClick = onRetry,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("network_proxy.load_retry"),
+        ) {
+            Text(stringResource(R.string.retry))
+        }
+    }
+}
+
 /** Radio selector choosing Direct, Tor (Orbot), or Custom SOCKS5 routing. */
 @Composable
 internal fun NetworkProxyModeGroup(

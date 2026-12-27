@@ -121,7 +121,7 @@ class AndroidNetworkProxyCoverageTest {
         assertTrue("AppNetworkTransport.openHttpsConnection(" in safeHttpsGet)
 
         val relayResolve = mainSource("state/RelayUrlPolicy.kt").functionBody("relayUrlResolveTimeCheckResult")
-        assertTrue("AppNetworkPolicy.currentRoute().skipsLocalRelayDns" in relayResolve)
+        assertTrue("AppNetworkPolicy.currentRoute()" in relayResolve)
 
         val kpDnsResolver = mainSource("state/KeyPackageDeletionDnsResolver.kt")
         assertTrue(

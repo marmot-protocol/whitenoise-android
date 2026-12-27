@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.NetworkCheckOutcomeFfi
 import dev.ipf.marmotkit.NetworkPolicyFfi
 import dev.ipf.marmotkit.NetworkPolicySaveFfi
+import dev.ipf.marmotkit.NetworkStatusFfi
 import dev.ipf.whitenoise.android.R
 import kotlinx.coroutines.CancellationException
 
@@ -31,19 +32,14 @@ internal class NetworkPolicyController(
     suspend fun load() {
         if (uiState.loading) return
         uiState = uiState.copy(loading = true, loadErrorRes = null)
+        var live: NetworkStatusFfi? = uiState.liveStatus
+        val orbotInstalled = readOrbotInstalledSafely(gateway, uiState.orbotInstalled)
         try {
-            val live = gateway.installedStatus()
+            live = gateway.installedStatus()
             val saved = gateway.loadSavedPolicy()
-            val orbotInstalled = gateway.isOrbotInstalled()
             val displayStatus = saved ?: live
             val option = displayStatus.toProxyOption()
-            val customEndpoint =
-                if (option == NetworkProxyOption.CustomSocks5 && !displayStatus?.proxyEndpoint.isNullOrBlank()) {
-                    displayStatus.proxyEndpoint.orEmpty()
-                } else {
-                    DEFAULT_CUSTOM_SOCKS5_ENDPOINT
-                }
-            initialCustomEndpoint = customEndpoint
+            initialCustomEndpoint = resolveInitialCustomEndpoint(option, displayStatus)
             uiState =
                 uiState.copy(
                     loaded = true,
@@ -61,11 +57,15 @@ internal class NetworkPolicyController(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (_: Throwable) {
+            val fallbackOption = live.toProxyOption()
+            initialCustomEndpoint = resolveInitialCustomEndpoint(fallbackOption, live)
             uiState =
-                uiState.copy(
-                    loaded = true,
-                    loading = false,
-                    loadErrorRes = R.string.network_proxy_load_error,
+                buildLoadFailureUiState(
+                    current = uiState,
+                    live = live,
+                    fallbackOption = fallbackOption,
+                    orbotInstalled = orbotInstalled,
+                    restartPending = gateway.isRestartPending(),
                 )
         }
     }
@@ -238,6 +238,7 @@ internal class NetworkPolicyController(
                 savedAuthenticated = saved.authenticated,
                 removeSavedCredentials = false,
                 restartRequired = needsRestart,
+                loadErrorRes = null,
                 saveErrorRes = null,
                 savedConfirmation = !needsRestart,
             )
@@ -260,3 +261,49 @@ internal class NetworkPolicyController(
         gateway.restartProcess()
     }
 }
+
+/** Preserves known live policy and Orbot availability when reading the saved policy fails. */
+private fun buildLoadFailureUiState(
+    current: NetworkProxyUiState,
+    live: NetworkStatusFfi?,
+    fallbackOption: NetworkProxyOption,
+    orbotInstalled: Boolean,
+    restartPending: Boolean,
+): NetworkProxyUiState =
+    current.copy(
+        loaded = true,
+        loading = false,
+        liveStatus = live,
+        selectedOption = fallbackOption,
+        customTorEgress = fallbackOption == NetworkProxyOption.CustomSocks5 && live?.torEgress == true,
+        savedAuthenticated = live?.authenticated == true,
+        removeSavedCredentials = false,
+        orbotInstalled = orbotInstalled,
+        restartRequired = restartPending,
+        loadErrorRes = R.string.network_proxy_load_error,
+    )
+
+/** Reads Orbot installation state without letting package-query failures abort policy loading. */
+@Suppress("TooGenericExceptionCaught")
+private suspend fun readOrbotInstalledSafely(
+    gateway: NetworkPolicyGateway,
+    fallback: Boolean,
+): Boolean =
+    try {
+        gateway.isOrbotInstalled()
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (_: Throwable) {
+        fallback
+    }
+
+/** Picks the endpoint seed for [option] from [status], falling back to the default custom endpoint. */
+private fun resolveInitialCustomEndpoint(
+    option: NetworkProxyOption,
+    status: NetworkStatusFfi?,
+): String =
+    if (option == NetworkProxyOption.CustomSocks5 && !status?.proxyEndpoint.isNullOrBlank()) {
+        status.proxyEndpoint.orEmpty()
+    } else {
+        DEFAULT_CUSTOM_SOCKS5_ENDPOINT
+    }

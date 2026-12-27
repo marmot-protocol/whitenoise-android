@@ -136,6 +136,7 @@ internal fun NetworkProxyScreenContent(
             networkProxyStatusItems(
                 state = state,
                 onRestart = { scope.launch { controller.restartApp() } },
+                onRetryLoad = { scope.launch { controller.load() } },
             )
             networkProxyOptionItems(
                 state = state,
@@ -219,6 +220,7 @@ private fun NetworkProxyScreenEffects(
 private fun LazyListScope.networkProxyStatusItems(
     state: NetworkProxyUiState,
     onRestart: () -> Unit,
+    onRetryLoad: () -> Unit,
 ) {
     if (state.restartRequired) {
         item(key = "network_proxy.restart") {
@@ -231,10 +233,10 @@ private fun LazyListScope.networkProxyStatusItems(
     }
     state.loadErrorRes?.let { errorRes ->
         item(key = "network_proxy.load_error") {
-            SettingsCallout(
-                text = stringResource(errorRes),
-                isError = true,
-                modifier = Modifier.testTag("network_proxy.load_error"),
+            NetworkProxyLoadErrorCallout(
+                errorRes = errorRes,
+                enabled = !state.busy,
+                onRetry = onRetryLoad,
             )
         }
     }

@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 internal val nostrMediaHttpClient: OkHttpClient by lazy {
     OkHttpClient
         .Builder()
-        .applyAppNetworkPolicy(PublicMediaDns())
+        .applyAppNetworkPolicy(PublicMediaDns(), allowSystemProxy = false)
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         // Media3 buffers the stream and cancels it with player lifecycle; idle reads remain bounded.

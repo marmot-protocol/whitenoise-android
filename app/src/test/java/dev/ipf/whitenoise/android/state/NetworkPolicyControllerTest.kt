@@ -460,6 +460,38 @@ class NetworkPolicyControllerTest {
             assertEquals(R.string.network_proxy_error_open_orbot, controller.uiState.saveErrorRes)
         }
 
+    /** Preserves live proxy status when saved-policy read fails so Direct can be saved and load can be retried. */
+    @Test fun savedPolicyReadFailurePreservesLivePolicyAllowsDirectSaveAndRetry() =
+        runBlocking {
+            val liveTor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)
+            val gateway =
+                FakeNetworkPolicyGateway(
+                    installed = liveTor,
+                    saved = liveTor,
+                    saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+                    orbotInstalled = true,
+                ).apply { failSavedRead = true }
+            val controller = NetworkPolicyController(gateway)
+
+            controller.load()
+            assertEquals(R.string.network_proxy_load_error, controller.uiState.loadErrorRes)
+            assertEquals(liveTor, controller.uiState.liveStatus)
+            assertEquals(NetworkProxyOption.TorOrbot, controller.uiState.selectedOption)
+            assertTrue(controller.uiState.orbotInstalled)
+
+            controller.selectOption(NetworkProxyOption.Direct)
+            assertTrue(controller.uiState.hasUnsavedChanges(DEFAULT_CUSTOM_SOCKS5_ENDPOINT, "", ""))
+            assertTrue(controller.save(DEFAULT_CUSTOM_SOCKS5_ENDPOINT, "", ""))
+            assertEquals(NetworkModeFfi.OFF, gateway.lastSavedPolicy?.mode)
+            assertNull(controller.uiState.loadErrorRes)
+            assertTrue(controller.uiState.restartRequired)
+
+            gateway.failSavedRead = false
+            controller.load()
+            assertNull(controller.uiState.loadErrorRes)
+            assertEquals(NetworkProxyOption.Direct, controller.uiState.selectedOption)
+        }
+
     private class StubRestartContext : android.content.ContextWrapper(null) {
         override fun getApplicationContext(): android.content.Context = this
 
@@ -480,6 +512,7 @@ class NetworkPolicyControllerTest {
         var restarted: Boolean = false
         var restartPending: Boolean = false
         var failReads: Boolean = false
+        var failSavedRead: Boolean = false
         var canLaunchOrbot: Boolean = true
         var beforeSave: (suspend () -> Unit)? = null
 
@@ -487,7 +520,10 @@ class NetworkPolicyControllerTest {
 
         override suspend fun installedStatus(): NetworkStatusFfi? = if (failReads) error("read failed") else installed
 
-        override suspend fun loadSavedPolicy(): NetworkStatusFfi? = if (failReads) error("read failed") else saved
+        override suspend fun loadSavedPolicy(): NetworkStatusFfi? {
+            if (failReads || failSavedRead) error("read failed")
+            return saved
+        }
 
         override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
             beforeSave?.invoke()

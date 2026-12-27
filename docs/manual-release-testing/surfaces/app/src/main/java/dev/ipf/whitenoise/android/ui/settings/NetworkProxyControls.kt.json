@@ -12,6 +12,14 @@
         ]
       },
       {
+        "surface": "NetworkProxyLoadErrorCallout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "fun NetworkProxyLoadErrorCallout(",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
         "surface": "NetworkProxyModeGroup",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
         "anchor": "fun NetworkProxyModeGroup(",
@@ -289,6 +297,14 @@
         "surface": "R.string.network_proxy_tor_dns_subtitle",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
         "anchor": "R.string.network_proxy_tor_dns_subtitle",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.retry",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/NetworkProxyControls.kt",
+        "anchor": "R.string.retry",
         "test_ids": [
           "SEC-031"
         ]

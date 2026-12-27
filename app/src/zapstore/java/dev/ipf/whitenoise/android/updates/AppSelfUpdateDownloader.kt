@@ -497,7 +497,7 @@ class AppSelfUpdateDownloader(
                 .followRedirects(false)
                 .followSslRedirects(false)
                 .addInterceptor(strictDownloadUrlInterceptor)
-                .applyAppNetworkPolicy(ssrfSafeDns)
+                .applyAppNetworkPolicy(ssrfSafeDns, allowSystemProxy = false)
                 .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .build()

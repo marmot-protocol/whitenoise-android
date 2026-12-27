@@ -193,7 +193,10 @@ class NetworkPolicyFfiIntegrationTest {
                 serveAuthenticatedSocks5(server, observedUser, observedPass, validConnectReached)
                 serveAuthenticatedSocks5(server, AtomicReference(), wrongObservedPass, wrongConnectReached)
             }
+        val off = NetworkPolicyFfi(NetworkModeFfi.OFF, "", "", "", false)
         try {
+            // Install OFF first so this isolated test never latches its loopback proxy into the shared test process.
+            setNetworkPolicy(rootDir.absolutePath, keychainService, off)
             val endpoint = "127.0.0.1:${server.localPort}"
             val validPolicy = NetworkPolicyFfi(NetworkModeFfi.REQUIRED, endpoint, "proxyuser", "proxypassword", false)
             checkNetworkPolicy(validPolicy)
@@ -209,7 +212,6 @@ class NetworkPolicyFfiIntegrationTest {
             val route = checkNotNull(loadNetworkPolicy(rootDir.absolutePath)).toAppNetworkRoute()
             assertTrue(route is AppNetworkRoute.FailClosed && route.allowsMdkRelayTraffic)
         } finally {
-            val off = NetworkPolicyFfi(NetworkModeFfi.OFF, "", "", "", false)
             runCatching { setNetworkPolicy(rootDir.absolutePath, keychainService, off) }
             runCatching { server.close() }
             executor.shutdownNow()
@@ -251,9 +253,10 @@ class NetworkPolicyFfiIntegrationTest {
                 output.flush()
             } else {
                 client.soTimeout = 2_000
-                // Wait for EOF; any byte sent after auth rejection means the client proceeded past failed auth.
-                val extra = runCatching { input.read() }.getOrElse { -1 }
+                // Require prompt EOF without swallowing timeout; any byte after rejection means CONNECT proceeded.
+                val extra = input.read()
                 if (extra != -1) connectReachedAfterAuth.set(true)
+                assertEquals(-1, extra)
             }
         }
     }

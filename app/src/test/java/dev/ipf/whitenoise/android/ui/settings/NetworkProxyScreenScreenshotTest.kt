@@ -642,17 +642,53 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("network_proxy.saved_confirmation").assertIsDisplayed()
     }
 
+    /** Verifies a saved-policy read failure with an active proxy shows Retry and still lets the user save Direct. */
+    @Test fun savedPolicyReadFailureWithLiveProxyAllowsSavingDirectAndRetry() {
+        val liveTor = NetworkStatusFfi(NetworkModeFfi.REQUIRED, ORBOT_DEFAULT_ENDPOINT, false, true)
+        val gateway =
+            StaticNetworkPolicyGateway(
+                installed = liveTor,
+                saved = liveTor,
+                orbotInstalled = true,
+                saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+            ).apply { failSavedRead = true }
+        val controller = NetworkPolicyController(gateway = gateway)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {}, handleSystemBack = true)
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.load_error").assertIsDisplayed()
+        composeRule.onNodeWithTag("network_proxy.load_retry").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Direct").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(NetworkModeFfi.OFF, gateway.lastSavedPolicy?.mode)
+        composeRule.onNodeWithTag("network_proxy.restart_callout").assertIsDisplayed()
+    }
+
     private class StaticNetworkPolicyGateway(
         private var installed: NetworkStatusFfi?,
         private var saved: NetworkStatusFfi?,
         private val orbotInstalled: Boolean,
         private val saveOutcome: NetworkPolicySaveFfi = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
     ) : NetworkPolicyGateway {
+        var failSavedRead: Boolean = false
+        var lastSavedPolicy: NetworkPolicyFfi? = null
+
         override suspend fun installedStatus(): NetworkStatusFfi? = installed
 
-        override suspend fun loadSavedPolicy(): NetworkStatusFfi? = saved
+        override suspend fun loadSavedPolicy(): NetworkStatusFfi? {
+            if (failSavedRead) error("saved policy unreadable")
+            return saved
+        }
 
         override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
+            lastSavedPolicy = policy
             val status =
                 if (policy.mode == NetworkModeFfi.OFF) {
                     NetworkStatusFfi(NetworkModeFfi.OFF, null, authenticated = false, torEgress = false)

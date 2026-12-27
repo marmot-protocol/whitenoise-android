@@ -59,7 +59,7 @@ internal fun NetworkProxyUiState.hasUnsavedChanges(
     val hasNewCredentials = username.isNotEmpty() || password.isNotEmpty()
     val removingCredentials = savedAuthenticated && removeSavedCredentials
     return when (selectedOption) {
-        NetworkProxyOption.Direct -> baseline.mode != NetworkModeFfi.OFF
+        NetworkProxyOption.Direct -> baseline.mode != NetworkModeFfi.OFF || loadErrorRes != null
         NetworkProxyOption.TorOrbot -> !isOrbotPresetStatus(baseline)
         NetworkProxyOption.CustomSocks5 ->
             hasCustomSocks5Changes(
