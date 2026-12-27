@@ -9,8 +9,11 @@ internal data class ProfileRefreshOwner(
     val epoch: Long,
 )
 
-/** The owner of a refresh requested now, or of one from the account-cache lifetime [epoch]. */
-internal fun AppProfilePresentations.profileRefreshOwner(epoch: Long = profileCacheLifetime.capture()) = ProfileRefreshOwner(activeAccountRef, epoch)
+/** The owner of a refresh requested now. */
+internal fun AppProfilePresentations.refreshOwner() = refreshOwner(profileCacheLifetime.capture())
+
+/** The owner of a refresh requested now for the account-cache lifetime [epoch]. */
+internal fun AppProfilePresentations.refreshOwner(epoch: Long) = ProfileRefreshOwner(activeAccountRef, epoch)
 
 /** Whether no other account became active and no account data was cleared since [owner] requested a refresh. */
 internal fun AppProfilePresentations.isCurrentRefresh(owner: ProfileRefreshOwner): Boolean =
