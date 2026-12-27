@@ -26,6 +26,36 @@ class LocalizationResourceTest {
         assertTrue("User-visible strings use login/logout terminology: $offendingKeys", offendingKeys.isEmpty())
     }
 
+    /** Guards Support and inbox guidance against retired receiving-relay phrasing in English and Italian. */
+    @Test
+    fun defaultAndItalianStringsAvoidRetiredReceivingRelayTerminology() {
+        val resDir =
+            listOf(File("src/main/res"), File("app/src/main/res"))
+                .first { it.exists() }
+        val retiredEnglish = Regex("\\breceiving relays?\\b", RegexOption.IGNORE_CASE)
+        val englishStrings = parseStringsResource(File(resDir, "values")).strings
+        val offendingEnglish = englishStrings.filterValues { retiredEnglish.containsMatchIn(it) }.keys
+        assertTrue(
+            "Default English strings use retired receiving-relay phrasing: $offendingEnglish",
+            offendingEnglish.isEmpty(),
+        )
+        val publishNewLabel = englishStrings.getValue("developer_publish_new")
+        assertTrue(
+            "no_key_packages_found_help must cite developer_publish_new ($publishNewLabel)",
+            englishStrings.getValue("no_key_packages_found_help").contains(publishNewLabel),
+        )
+        val retiredItalian = Regex("\\brelay di ricezione\\b", RegexOption.IGNORE_CASE)
+        val offendingItalian =
+            parseStringsResource(File(resDir, "values-it"))
+                .strings
+                .filterValues { retiredItalian.containsMatchIn(it) }
+                .keys
+        assertTrue(
+            "Italian strings use retired receiving-relay phrasing: $offendingItalian",
+            offendingItalian.isEmpty(),
+        )
+    }
+
     @Test
     fun localizedStringFilesHaveTheSameKeysAsDefaultEnglish() {
         val resDir =

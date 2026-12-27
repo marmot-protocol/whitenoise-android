@@ -89,7 +89,7 @@
     <string name="retry">Tekrar dene</string>
     <string name="creating_identity_title">Kimlik oluşturuluyor</string>
     <string name="sign_in">Giriş yap</string>
-    <string name="sign_in_secret_key_help">Bu cihazda mevcut bir kimliği kullanmak için Nostr gizli anahtarınızı girin.</string>
+    <string name="sign_in_secret_key_help">Bu cihazda mevcut bir kimliği kullanmak için Nostr özel anahtarınızı girin.</string>
     <string name="nostr_nsec">Özel anahtarınızı girin</string>
     <string name="back">Geri dön</string>
     <string name="open_settings">Ayarları aç</string>
@@ -776,7 +776,7 @@
     <string name="republish">Anahtar Paketlerini Yenile</string>
     <string name="published">Yayınlandı</string>
     <string name="no_key_packages_found">Anahtar paketi bulunamadı</string>
-    <string name="no_key_packages_found_help">Yerelde hiçbir şey önbelleğe alınmadı ve bu hesabın röle listesinden anahtar paketi olayı dönmedi. &quot;Yeni yayınla&quot;yı deneyin.</string>
+    <string name="no_key_packages_found_help">Yerelde hiçbir şey önbelleğe alınmadı ve bu hesabın röle listesinden anahtar paketi olayı dönmedi. &quot;Yeni anahtar paketini yayınla&quot; seçeneğini deneyin.</string>
     <string name="retained_key_packages_not_published_help">Saklanan yerel materyal otomatik yönetilir ve yayımlanmaz.</string>
     <string name="delete_key_package_question">Anahtar paketi silinsin mi?</string>
     <string name="delete_key_package_help">Bir silme olayı yayımlar ve yerel önbellekten temizler.</string>
@@ -1542,11 +1542,11 @@
     <string name="wipe_outcome_local_wipe_incomplete">Yerel veriler tamamen silinemedi</string>
     <string name="wipe_media_ownership_unknown">Bazı önbellek dosyalarının hangi profile ait olduğu bilinmiyor. Şifreli medya, küçük resimler veya geçici ses, video, belge, ek, yapıştırma ya da yükleme dosyaları bu cihazda duruyor.</string>
     <string name="wipe_media_cleanup_failed">Bazı yerel medya dosyaları silinemedi veya paylaşım izinleri kaldırılamadı.</string>
-    <string name="export_nsec">nsec dışa aktar</string>
-    <string name="share_secret_key">Gizli anahtarı paylaş</string>
+    <string name="export_nsec">Özel anahtarı dışa aktar</string>
+    <string name="share_secret_key">Özel anahtarı paylaş</string>
     <string name="signed_out">Oturum kapalı</string>
     <string name="toast_couldnt_sign_in_account">Hesaba giriş yapılamadı</string>
-    <string name="toast_couldnt_export_nsec">Gizli anahtar dışa aktarılamadı</string>
+    <string name="toast_couldnt_export_nsec">Özel anahtar dışa aktarılamadı</string>
     <string name="sign_out_and_wipe_confirm_instruction">Onaylamak için %1$s yazın.</string>
     <string name="sign_out_and_wipe_confirm_title">Bu hesap silinsin mi?</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Mesajlar ve grup şifreleme verileri.</string>
@@ -1727,7 +1727,7 @@
     <string name="amber_identity_already_added">Bu hesap White Noise uygulamasına zaten eklenmiş. Hesap değiştiriciden seçin.</string>
     <string name="toast_amber_sign_in_cancelled">İmzalayıcı uygulama girişi iptal edildi</string>
     <string name="onboarding_sign_up">Kayıt ol</string>
-    <string name="sign_in_error_public_key">Bu bir genel anahtar. Giriş yapmak için gizli anahtarınızı (nsec) girin.</string>
+    <string name="sign_in_error_public_key">Bu bir genel anahtar. Giriş yapmak için özel anahtarınızı (nsec) girin.</string>
     <string name="sign_in_error_setup_retry">Hesap kurulumu tamamlanmadı. Sürdürmek için yeniden Giriş yap\'a dokunun.</string>
     <string name="sign_in_error_setup_key_package_retry">Hesap kurulumu hâlâ tamamlanıyor. Bitirmek için yeniden Giriş yap\'a dokunun.</string>
     <string name="sign_in_error_setup_unexpected_state">Beklenmeyen hesap durumu, bu yüzden giriş durduruldu. Hiçbir şey değiştirilmedi.</string>
@@ -2396,8 +2396,8 @@
     <string name="support_contact_explainer">White Noise’u geliştiren ekibe soru sor, sorun bildir veya geri bildirim gönder.</string>
     <string name="support_relays_attention">Profil aktarıcıları dikkat gerektiriyor</string>
     <string name="support_open_relays">Röleleri aç</string>
-    <string name="support_relays_review">Bu profilin alıcı aktarıcı listesini inceleyin.</string>
-    <string name="support_receiving_relay_required">Önce bir alıcı röle ekleyip yayımlayın.</string>
+    <string name="support_relays_review">Bu profilin gelen kutusu röleleri listesini inceleyin.</string>
+    <string name="support_receiving_relay_required">Önce bir gelen kutusu rölesi ekleyip yayımlayın.</string>
     <string name="support_relays_loading">Bu profilin aktarıcı yapılandırması kontrol ediliyor…</string>
     <string name="support_relays_unavailable">Röleler denetlenemedi. Tekrar deneyin veya Ağ röleleri’ni açın.</string>
     <string name="app_self_update_remind_later">Güncellemeyi kapat</string>

@@ -91,7 +91,7 @@
     <string name="retry">Tentar novamente</string>
     <string name="creating_identity_title">Criando identidade</string>
     <string name="sign_in">Entrar</string>
-    <string name="sign_in_secret_key_help">Insira sua chave secreta Nostr para usar uma identidade existente neste dispositivo.</string>
+    <string name="sign_in_secret_key_help">Insira sua chave privada Nostr para usar uma identidade existente neste dispositivo.</string>
     <string name="nostr_nsec">Digite sua chave privada</string>
     <string name="back">Voltar</string>
     <string name="open_settings">Abrir configurações</string>
@@ -778,7 +778,7 @@
     <string name="republish">Atualizar Pacotes de Chaves</string>
     <string name="published">Publicado</string>
     <string name="no_key_packages_found">Nenhum pacote de chaves encontrado</string>
-    <string name="no_key_packages_found_help">Nada está em cache localmente e a lista de relays desta conta não retornou eventos de pacote de chaves. Tente &quot;Publicar novo&quot;.</string>
+    <string name="no_key_packages_found_help">Nada está em cache localmente e a lista de relays desta conta não retornou eventos de pacote de chaves. Tente &quot;Publicar novo pacote de chaves&quot;.</string>
     <string name="retained_key_packages_not_published_help">O material local retido é gerenciado automaticamente e não é publicado.</string>
     <string name="delete_key_package_question">Excluir pacote de chaves?</string>
     <string name="delete_key_package_help">Publica um evento de exclusão e o remove do cache local.</string>
@@ -1546,11 +1546,11 @@
     <string name="wipe_outcome_local_wipe_incomplete">Limpeza dos dados locais incompleta</string>
     <string name="wipe_media_ownership_unknown">Alguns arquivos em cache não estão associados a um perfil. Ainda há mídia criptografada, miniaturas ou arquivos temporários de voz, vídeo, documentos, anexos, conteúdo colado ou envios neste dispositivo.</string>
     <string name="wipe_media_cleanup_failed">Não foi possível remover alguns arquivos de mídia locais ou permissões de compartilhamento.</string>
-    <string name="export_nsec">Exportar nsec</string>
-    <string name="share_secret_key">Compartilhar chave secreta</string>
+    <string name="export_nsec">Exportar chave privada</string>
+    <string name="share_secret_key">Compartilhar chave privada</string>
     <string name="signed_out">Desconectado</string>
     <string name="toast_couldnt_sign_in_account">Não foi possível entrar na conta</string>
-    <string name="toast_couldnt_export_nsec">Não foi possível exportar a chave secreta</string>
+    <string name="toast_couldnt_export_nsec">Não foi possível exportar a chave privada</string>
     <string name="sign_out_and_wipe_confirm_instruction">Digite %1$s para confirmar.</string>
     <string name="sign_out_and_wipe_confirm_title">Apagar esta conta?</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">Mensagens e dados de criptografia de grupo.</string>
@@ -1732,7 +1732,7 @@
     <string name="amber_identity_already_added">Esta conta já foi adicionada ao White Noise. Selecione-a no seletor de contas.</string>
     <string name="toast_amber_sign_in_cancelled">Entrada com app de assinatura cancelada</string>
     <string name="onboarding_sign_up">Cadastrar</string>
-    <string name="sign_in_error_public_key">Essa é uma chave pública. Insira sua chave secreta (nsec) para entrar.</string>
+    <string name="sign_in_error_public_key">Essa é uma chave pública. Insira sua chave privada (nsec) para entrar.</string>
     <string name="sign_in_error_setup_retry">A configuração da conta não foi concluída. Toque em entrar novamente para retomá-la.</string>
     <string name="sign_in_error_setup_key_package_retry">A configuração da conta ainda está sendo concluída. Toque em entrar novamente para finalizá-la.</string>
     <string name="sign_in_error_setup_unexpected_state">Estado de conta inesperado, então a entrada foi interrompida. Nada foi alterado.</string>
@@ -2404,8 +2404,8 @@
     <string name="support_contact_explainer">Faça uma pergunta, relate um problema ou envie sugestões para quem desenvolve o White Noise.</string>
     <string name="support_relays_attention">Os relés do perfil precisam de atenção</string>
     <string name="support_open_relays">Abrir relés</string>
-    <string name="support_relays_review">Confira a lista de relés de recepção deste perfil.</string>
-    <string name="support_receiving_relay_required">Primeiro, adicione e publique um relay de recebimento.</string>
+    <string name="support_relays_review">Confira a lista de relays da caixa de entrada deste perfil.</string>
+    <string name="support_receiving_relay_required">Primeiro, adicione e publique um relay de entrada.</string>
     <string name="support_relays_loading">Verificando a configuração de relés deste perfil…</string>
     <string name="support_relays_unavailable">Não foi possível verificar os relays. Tente novamente ou abra Relays de rede.</string>
     <string name="app_self_update_remind_later">Dispensar atualização</string>

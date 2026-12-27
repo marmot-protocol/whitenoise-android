@@ -90,6 +90,27 @@ class UnlinkedAccountTest {
         compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).assertDoesNotExist()
     }
 
+    /** Two consecutive failed removals that never hide the host keep both Remove and Close available. */
+    @Test fun twoFailedRemovalsKeepRemoveAndCloseAvailable() {
+        var removals = 0
+        compose.setContent {
+            WhiteNoiseTheme {
+                UnlinkedAccountPromptGate("a", hidden = false) { removals++ }
+            }
+        }
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).performClick()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_PROMPT_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).performClick()
+        compose.runOnIdle { assertEquals(2, removals) }
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_PROMPT_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).performClick()
+        compose.onNodeWithTag(UNLINKED_ACCOUNT_PROMPT_TAG).assertDoesNotExist()
+    }
+
     /** Closing one account's prompt does not hide it after another account, linked or not, was in view. */
     @Test fun aClosedPromptReturnsAfterAnotherAccountWasInView() {
         var inView by mutableStateOf<String?>("a")

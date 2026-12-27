@@ -89,15 +89,16 @@ internal fun UnlinkedAccountPrompt(
 ) {
     WhiteNoiseAlertDialog(
         onDismissRequest = {},
-        closeKey = onClose != null,
         properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
         modifier = Modifier.testTag(UNLINKED_ACCOUNT_PROMPT_TAG),
         title = { Text(stringResource(R.string.device_unlinked_title)) },
         text = { Text(stringResource(R.string.unlinked_account_remove_detail)) },
         confirmButton = {
             // Removing the account deletes its local data, so the confirm takes the error colour.
+            // Host visibility (wipeInProgress) owns hiding the prompt when removal starts so a
+            // retry failure before recomposition never leaves the dialog closed without actions.
             TextButton(
-                onClick = { closeNow(onRemove) },
+                onClick = onRemove,
                 enabled = acceptsInput,
                 modifier = Modifier.testTag(UNLINKED_ACCOUNT_REMOVE_TAG),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
