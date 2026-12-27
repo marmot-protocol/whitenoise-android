@@ -182,7 +182,7 @@ class NotificationAvatarLockCoverageTest {
             assertTrue("passes it into the loader", "allowRemoteFetch = mayRequest" in loader)
         }
         val screen = mainSource("ui/common/GroupAvatar.kt").functionBody("rememberEncryptedGroupAvatar")
-        assertTrue("screen and card share the final gate", listOf(screen, encrypted).all { "downloadGroupPicture(" in it })
+        assertTrue("shared download gate", listOf(screen, encrypted).all { "downloadGroupPicture(" in it })
         val transfer = mainSource("state/GroupPictureDownload.kt").substringAfter("marmotTransfer {", "")
         val recheck = transfer.indexOf("if (mayStart())")
         assertTrue(
