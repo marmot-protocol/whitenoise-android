@@ -94,6 +94,25 @@ class ChatUpgradeResourceCacheTest {
             assertEquals(1, provider.uses)
         }
 
+    /** Accounts that share a chat keep their own targets, also when one changes after both were read. */
+    @Test
+    fun oneAccountsChangeLeavesTheOthersTarget() {
+        newProcess()
+        val resources = ChatUpgradeResources(context)
+        val other = ChatUpgradeResources(context)
+        resources.begin("acct-a", "aa", "bb") { true }
+        resources.begin("acct-b", "aa", "cc") { true }
+        assertEquals("bb", other.entries("acct-a")["aa"])
+        assertEquals("cc", other.entries("acct-b")["aa"])
+
+        resources.begin("acct-a", "aa", "dd") { true }
+
+        listOf(resources, other, afterRestart()).forEach {
+            assertEquals("dd", it.entries("acct-a")["aa"])
+            assertEquals("cc", it.entries("acct-b")["aa"])
+        }
+    }
+
     /** Plain sign-out keeps the inventory for signing back in, in memory and on disk alike. */
     @Test
     fun plainSignOutKeepsTheInventory() =
