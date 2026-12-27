@@ -84,7 +84,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
@@ -109,6 +108,7 @@ import java.security.MessageDigest
 import java.util.concurrent.Executor
 
 private val context get() = ApplicationProvider.getApplicationContext<Application>()
+private val accountsRoot get() = attachmentHandoffAccountsRoot(context)
 private const val ACCOUNT = "alice"
 private const val LEASE = "0123456789abcdef0123456789abcdef"
 private const val PDF = "application/pdf"
@@ -150,7 +150,6 @@ private const val CLEANUP_TIMEOUT_MILLIS = 10_000L
 class OwnAttachmentSelfShareCoverageTest {
     private val fileAuthority get() = "${context.packageName}.fileprovider"
     private val sharedDir get() = File(context.cacheDir, MediaCacheDirs.SHARED).apply { mkdirs() }
-    private lateinit var accountsRoot: File
     private lateinit var privateRoot: File
     private lateinit var files: PrivateShareFiles
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -167,7 +166,7 @@ class OwnAttachmentSelfShareCoverageTest {
         AttachmentHandoffRegistry.shared.clearForTesting()
         AttachmentHandoffProvider.registryOverride = AttachmentHandoffRegistry.shared
         AttachmentHandoffProvider.allowedRootOverride = null
-        accountsRoot = attachmentHandoffAccountsRoot(context).apply { mkdirs() }
+        accountsRoot.mkdirs()
         shadowOf(android.webkit.MimeTypeMap.getSingleton()).run {
             addExtensionMimeTypeMapping("pdf", PDF)
             addExtensionMimeTypeMapping("png", "image/png")
@@ -425,15 +424,6 @@ class OwnAttachmentSelfShareCoverageTest {
             val state = appState()
             val hash = MediaDownloadIntegrationFixture.reference(0).ciphertextSha256
             val handoff = messageHandoff(state.attachmentHandoffs, hash)
-            val expired =
-                RetentionSweepGroupOutcomeFfi(
-                    groupIdHex = "ab".repeat(16),
-                    status = RetentionSweepStatusFfi.PRUNED,
-                    prunedMessages = 1uL,
-                    secretsDeleted = 0uL,
-                    mediaCiphertextSha256 = listOf(hash),
-                    failureKind = null,
-                )
             assertAccepted(viewerShares(copy), "report.pdf")
 
             // Cleanup needs this lock before it can remove a shared copy.
@@ -441,7 +431,7 @@ class OwnAttachmentSelfShareCoverageTest {
                 sharedPlaintextMutex.withLock {
                     val running =
                         launch(start = CoroutineStart.UNDISPATCHED) {
-                            state.applyRetentionSweepOutcomes(ACCOUNT, listOf(expired), handledGroupIdHex = null)
+                            state.applyRetentionSweepOutcomes(ACCOUNT, listOf(expiredIn("ab", hash)), null)
                         }
                     assertTrue("cleanup has not run yet", document.isFile)
                     assertRejected(copy)
@@ -457,6 +447,28 @@ class OwnAttachmentSelfShareCoverageTest {
             assertAccepted(viewerShares(handOff().uri), "report.pdf")
         }
 
+    /** A chat whose cleanup fails keeps no other chat's expired attachment shareable, and the failure is reported. */
+    @Test
+    fun expiredMessageIsRejectedWhenAnotherChatsCleanupFails() =
+        runBlocking<Unit> {
+            val state = appState()
+            val (firstHash, secondHash) = "a1".repeat(32) to "b2".repeat(32)
+            val first = messageHandoff(state.attachmentHandoffs, firstHash)
+            val second = messageHandoff(state.attachmentHandoffs, secondHash, messageIdHex = "ef".repeat(32))
+            assertAccepted(viewerShares(second), "report.pdf")
+            val index = context.getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
+            index.edit().putStringSet(SHARED_MEDIA_MESSAGE_INDEX, setOf("unreadable")).commit()
+            try {
+                val expired = listOf(expiredIn("ab", firstHash), expiredIn("cd", secondHash))
+                val failure = runCatching { state.applyRetentionSweepOutcomes(ACCOUNT, expired, null) }
+                assertTrue("the failure is reported", failure.exceptionOrNull() is IOException)
+                assertRejected(first)
+                assertRejected(second)
+            } finally {
+                index.edit().remove(SHARED_MEDIA_MESSAGE_INDEX).commit()
+            }
+        }
+
     /** When the index of handed-out copies cannot be read, no copy comes back, and the handoff still ends. */
     @Test
     fun deletedMessageStaysRejectedWhenItsCleanupFails() =
@@ -465,6 +477,7 @@ class OwnAttachmentSelfShareCoverageTest {
             val copy = openedElsewhere(document)
             val state = appState()
             val handoff = messageHandoff(state.attachmentHandoffs)
+            val other = messageHandoff(state.attachmentHandoffs, messageIdHex = "ef".repeat(32))
             val conversation = ConversationActionFixtures.controller(state)
             val index = context.getSharedPreferences(WIPE_PREFERENCES, Context.MODE_PRIVATE)
             index.edit().putStringSet(SHARED_MEDIA_MESSAGE_INDEX, setOf("unreadable")).commit()
@@ -481,6 +494,7 @@ class OwnAttachmentSelfShareCoverageTest {
                 assertTrue("cleanup could not remove the copy", document.isFile)
                 assertRejected(copy)
                 assertRejected(handoff)
+                assertAccepted(viewerShares(other), "report.pdf")
                 assertFalse("the playback copy is gone", played.exists())
                 assertFalse("the original that only the playback copy named is gone", original.exists())
 
@@ -499,7 +513,7 @@ class OwnAttachmentSelfShareCoverageTest {
             val release = CompletableDeferred<Unit>()
             val releasing = CompletableDeferred<Unit>()
             val state =
-                appState {
+                appState(Dispatchers.Unconfined) {
                     releasing.complete(Unit)
                     release.await()
                 }
@@ -513,9 +527,8 @@ class OwnAttachmentSelfShareCoverageTest {
                 assertAccepted(viewerShares(other), "Lease 2026.pdf")
 
                 val openedAgain = messageHandoff(state.attachmentHandoffs)
+                // Runs the late sweep that follows the release to its end, because nothing here switches threads.
                 release.complete(Unit)
-                coordinatorScope.coroutineContext.job.children
-                    .forEach { it.join() }
                 assertRejected(deleted)
                 assertAccepted(viewerShares(openedAgain), "report.pdf")
             } finally {
@@ -762,48 +775,27 @@ class OwnAttachmentSelfShareCoverageTest {
             assertImported(imported, "Ada.vcf", mime = VCARD_ALIAS)
         }
 
-    /** App state without a runtime, whose handoffs serve [writeHandoffFile] and end with [release]. */
-    private fun appState(release: suspend () -> Unit = {}): WhiteNoiseAppState =
+    /** App state without a runtime, whose handoffs serve [writeHandoffFile] and end with [release] on [dispatcher]. */
+    private fun appState(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        release: suspend () -> Unit = {},
+    ): WhiteNoiseAppState =
         ConversationActionFixtures
             .appState(ConversationActionFixtures.native { name, _ -> error(name) })
-            .apply { installAttachmentHandoffsForTesting(handoffCoordinator(release)) }
+            .apply { installAttachmentHandoffsForTesting(handoffCoordinator(dispatcher, release)) }
 
-    private fun handoffCoordinator(release: suspend () -> Unit = {}) =
-        AttachmentHandoffCoordinator(
-            authority = attachmentHandoffAuthority(context),
-            gateway = SingleHandoffGateway(writeHandoffFile(), release),
-            revokeGrant = {},
-            allowedRoot = { accountsRoot },
-            newControl = { InertControl },
-            coordinatorScope = coordinatorScope,
-        )
-
-    /** Registers one confined MDK handoff the way the coordinator does for a confirmed attachment. */
-    private fun handOff(): RegisteredAttachmentHandoff {
-        val file = writeHandoffFile()
-        return AttachmentHandoffRegistry.shared.register(
-            HandoffRegistrationRequest(
-                authority = attachmentHandoffAuthority(context),
-                leaseId = LEASE,
-                accountRef = ACCOUNT,
-                file = file,
-                displayName = "report.pdf",
-                verifiedMime = PDF,
-                declaredMediaType = PDF,
-                byteCount = file.length(),
-                verification = PDF_VERIFICATION,
-                allowedRoot = accountsRoot,
-            ),
-        )
-    }
-
-    /** Writes the attachment body where MDK puts a handoff. */
-    private fun writeHandoffFile(): File =
-        File(accountsRoot, "acct1/handoff/$LEASE/report.pdf").apply {
-            parentFile!!.mkdirs()
-            delete()
-            writeBytes(PAYLOAD)
-        }
+    private fun handoffCoordinator(
+        dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        release: suspend () -> Unit = {},
+    ) = AttachmentHandoffCoordinator(
+        authority = attachmentHandoffAuthority(context),
+        gateway = SingleHandoffGateway(writeHandoffFile(), release),
+        revokeGrant = {},
+        allowedRoot = { accountsRoot },
+        newControl = { InertControl },
+        ioDispatcher = dispatcher,
+        coordinatorScope = CoroutineScope(coordinatorScope.coroutineContext + dispatcher),
+    )
 
     /** Fails unless [uri] is refused before anything is staged. */
     private suspend fun assertRejected(uri: Uri) {
@@ -850,46 +842,73 @@ class OwnAttachmentSelfShareCoverageTest {
         ioDispatcher = ioDispatcher,
         trustedSource = { afterAdmission(trustedSelfShareSource(context, it)) },
     )
+}
 
-    /** Hands out one PDF body, as MDK does for a confirmed attachment. */
-    private class SingleHandoffGateway(
-        private val body: File,
-        private val release: suspend () -> Unit,
-    ) : AttachmentHandoffGateway {
-        override suspend fun openMessageHandoff(
-            accountRef: String,
-            groupIdHex: String,
-            target: AttachmentLocalTargetFfi,
-            control: HandoffTransferControl,
-        ): AttachmentHandoffFfi =
-            AttachmentHandoffFfi(
-                lease = LEASE,
-                path = body.absolutePath,
-                byteCount = body.length().toULong(),
-                mediaType = PDF,
-                fileName = PDF_VERIFICATION.fileName,
-                verification = PDF_VERIFICATION,
-            )
+/** Registers one confined MDK handoff the way the coordinator does for a confirmed attachment. */
+private fun handOff(): RegisteredAttachmentHandoff {
+    val file = writeHandoffFile()
+    return AttachmentHandoffRegistry.shared.register(
+        HandoffRegistrationRequest(
+            authority = attachmentHandoffAuthority(context),
+            leaseId = LEASE,
+            accountRef = ACCOUNT,
+            file = file,
+            displayName = "report.pdf",
+            verifiedMime = PDF,
+            declaredMediaType = PDF,
+            byteCount = file.length(),
+            verification = PDF_VERIFICATION,
+            allowedRoot = accountsRoot,
+        ),
+    )
+}
 
-        override suspend fun openDraftHandoff(
-            accountRef: String,
-            revision: MessageDraftRevisionFfi,
-            attachmentId: String,
-            control: HandoffTransferControl,
-        ): AttachmentHandoffFfi? = null
-
-        override suspend fun releaseHandoff(lease: String) = release()
+/** Writes the attachment body where MDK puts a handoff. */
+private fun writeHandoffFile(): File =
+    File(accountsRoot, "acct1/handoff/$LEASE/report.pdf").apply {
+        parentFile!!.mkdirs()
+        delete()
+        writeBytes(PAYLOAD)
     }
 
-    private object InertControl : HandoffTransferControl {
-        override fun cancel() = Unit
+/** Hands out one PDF body, as MDK does for a confirmed attachment. */
+private class SingleHandoffGateway(
+    private val body: File,
+    private val release: suspend () -> Unit,
+) : AttachmentHandoffGateway {
+    override suspend fun openMessageHandoff(
+        accountRef: String,
+        groupIdHex: String,
+        target: AttachmentLocalTargetFfi,
+        control: HandoffTransferControl,
+    ): AttachmentHandoffFfi =
+        AttachmentHandoffFfi(
+            lease = LEASE,
+            path = body.absolutePath,
+            byteCount = body.length().toULong(),
+            mediaType = PDF,
+            fileName = PDF_VERIFICATION.fileName,
+            verification = PDF_VERIFICATION,
+        )
 
-        override fun isCancelled(): Boolean = false
+    override suspend fun openDraftHandoff(
+        accountRef: String,
+        revision: MessageDraftRevisionFfi,
+        attachmentId: String,
+        control: HandoffTransferControl,
+    ): AttachmentHandoffFfi? = null
 
-        override fun processedBytes(): ULong = 0uL
+    override suspend fun releaseHandoff(lease: String) = release()
+}
 
-        override fun close() = Unit
-    }
+private object InertControl : HandoffTransferControl {
+    override fun cancel() = Unit
+
+    override fun isCancelled(): Boolean = false
+
+    override fun processedBytes(): ULong = 0uL
+
+    override fun close() = Unit
 }
 
 /** The same path as [file], which the file system refuses to delete. */
@@ -921,6 +940,19 @@ private fun messageRemoved(messageIdHex: String): MarmotEventFfi =
         ),
     )
 
+/** What MDK reports for the chat [groupByte] after one message with the attachment [ciphertextSha256] expired. */
+private fun expiredIn(
+    groupByte: String,
+    ciphertextSha256: String,
+) = RetentionSweepGroupOutcomeFfi(
+    groupIdHex = groupByte.repeat(16),
+    status = RetentionSweepStatusFfi.PRUNED,
+    prunedMessages = 1uL,
+    secretsDeleted = 0uL,
+    mediaCiphertextSha256 = listOf(ciphertextSha256),
+    failureKind = null,
+)
+
 /** Runs the main looper until every deleted message is cleaned up. */
 private suspend fun awaitCleanup() =
     withTimeout(CLEANUP_TIMEOUT_MILLIS) {
@@ -930,17 +962,18 @@ private suspend fun awaitCleanup() =
         }
     }
 
-/** The link a viewer gets when it opens the attachment of [MESSAGE] through [coordinator]. */
+/** The link a viewer gets when it opens the attachment of [messageIdHex] through [coordinator]. */
 private suspend fun messageHandoff(
     coordinator: AttachmentHandoffCoordinator,
     ciphertextSha256: String? = null,
+    messageIdHex: String = MESSAGE,
 ): Uri {
     val handoff =
         coordinator.acquireMessageHandoff(
             MessageHandoffRequest(
                 accountRef = ACCOUNT,
                 groupIdHex = "ab".repeat(16),
-                target = NativeAttachmentTarget(MESSAGE, MESSAGE, 0),
+                target = NativeAttachmentTarget(messageIdHex, messageIdHex, 0),
                 ciphertextSha256 = ciphertextSha256,
                 messageFenceGeneration = AttachmentCachePublication.captureMessageFence(),
             ),

@@ -109,6 +109,7 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
                 }
             }
         try {
+            var firstFailure: Throwable? = null
             withShareBacksRefused {
                 for (outcome in groups) {
                     if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
@@ -120,14 +121,18 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
                             "retention sweep ${outcome.status} group=$group$kind"
                         }
                     }
-                    if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
-                        handledOutcome = outcome
-                        onHandledMediaEviction?.invoke(outcome)
-                    } else {
-                        evictExpiredRetentionMedia(accountRef, outcome)
-                    }
+                    // MDK reports a prune once, so a group whose cleanup fails must not keep the others from theirs.
+                    runCatchingCancellable {
+                        if (outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
+                            handledOutcome = outcome
+                            onHandledMediaEviction?.invoke(outcome)
+                        } else {
+                            evictExpiredRetentionMedia(accountRef, outcome)
+                        }
+                    }.onFailure { failure -> firstFailure = firstFailure ?: failure }
                 }
             }
+            firstFailure?.let { throw it }
         } finally {
             withContext(NonCancellable) {
                 pendingNotifications.forEach { removePrunedNotificationContent(it) }
