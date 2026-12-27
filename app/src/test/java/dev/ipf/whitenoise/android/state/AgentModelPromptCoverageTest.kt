@@ -390,6 +390,61 @@ class AgentModelPromptCoverageTest {
         assertTrue("Dismiss is counted as an answer", "progress.dismissModelChange(selected)" in notice)
     }
 
+    /**
+     * Blank-caption targeted attachments and follow-up multi-file chunks keep agent addressing, while current-session
+     * settings stay editable on joined and ended sessions with rights enforced and own actions still gated.
+     */
+    @Test
+    fun followUpAttachmentChunksKeepAgentAddressingAndJoinedSessionSettingsStayEditable() {
+        val targetSend = appModuleSource("$MAIN/state/AgentMessageTargetSend.kt")
+        val captionSend = targetSend.functionBody("sendAgentAddressedCaption")
+        assertTrue("attachment captions allow blank targeted sends", "allowBlank = true" in captionSend)
+
+        val launch = appModuleSource("$MAIN/ui/conversation/AttachmentCollectionLaunch.kt")
+        val start = launch.functionBody("startCollectionSend")
+        val plan = launch.functionBody("planCollectionOperation")
+        assertTrue("collection send resolves follow-up agent mentions", "resolveFollowUpAgentMentions(" in start)
+        assertTrue("planned operation records follow-up agent mentions", "followUpAgentMentions" in plan)
+
+        val restore = appModuleSource("$MAIN/ui/conversation/AttachmentCollectionRestore.kt")
+        val seed = restore.functionBody("seedPreparedChunk")
+        assertTrue("follow-up chunks carry operation.followUpCaption", "operation.followUpCaption" in seed)
+
+        val overview = appModuleSource("$MAIN/ui/conversation/agent/AgentOverview.kt")
+        val overviewSection = overview.functionBody("AgentOverviewSection")
+        assertTrue(
+            "overview settings use actions rather than sessionActions",
+            "AgentSettingsGroup(body.settings, rights, viewer, actions)" in overviewSection,
+        )
+        assertTrue(
+            "overview own actions stay gated on sessionActions",
+            "canRunOwnActions = rights.allowsPrompt(viewer) && sessionActions.canSend" in overviewSection,
+        )
+
+        val sessionContent = appModuleSource("$MAIN/ui/conversation/agent/AgentSessionContent.kt")
+        val controls = sessionContent.functionBody("AgentSessionControls")
+        assertTrue(
+            "activity session controls allow settings without sessionCanSend",
+            "val allowed = actions.enabled && rights.allowsChange(setting, viewer)" in controls,
+        )
+        assertTrue(
+            "activity session own actions stay gated on sessionCanSend",
+            "val canRunOwnActions = canPrompt && sessionCanSend" in controls,
+        )
+
+        val selectorModel = appModuleSource("$MAIN/ui/conversation/agent/AgentSelectorModel.kt")
+        val selectorSettings = selectorModel.functionBody("agentSelectorSettings")
+        assertFalse("selector settings do not require sessionCanSend", "sessionCanSend" in selectorSettings)
+        assertTrue("selector settings enforce rights", "allowsChange(setting, viewerPubkeyHex)" in selectorSettings)
+
+        val requests = appModuleSource("$MAIN/state/ConversationControllerAgentRequests.kt")
+        val currentSessionCheck = requests.functionBody("isCurrentAgentSession")
+        assertTrue(
+            "native session check accepts Set on current session",
+            "request is AgentRequest.Set" in currentSessionCheck,
+        )
+    }
+
     /** The `val` parameters of the class whose declaration starts with [header], in order. */
     private fun String.constructorFields(header: String): List<String> =
         Regex("""^\s+val (\w+):""", RegexOption.MULTILINE)

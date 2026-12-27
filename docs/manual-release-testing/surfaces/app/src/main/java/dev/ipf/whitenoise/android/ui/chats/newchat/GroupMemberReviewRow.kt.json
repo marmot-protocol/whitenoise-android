@@ -54,6 +54,15 @@
           "GRP-030",
           "GRP-034"
         ]
+      },
+      {
+        "surface": "GroupReviewPersonAvatar",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/GroupMemberReviewRow.kt",
+        "anchor": "fun GroupReviewPersonAvatar(",
+        "test_ids": [
+          "GRP-034",
+          "PRO-022"
+        ]
       }
     ],
     "source_coverage": [

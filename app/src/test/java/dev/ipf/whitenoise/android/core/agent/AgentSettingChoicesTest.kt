@@ -94,6 +94,85 @@ class AgentSettingChoicesTest {
         assertEquals(listOf("model", "effort", "mode"), settings.map { it.id })
     }
 
+    /** Published option_labels are sanitized, bounded to known options/value, and fall back to wire values. */
+    @Test
+    fun optionLabelsParseSanitizeAndFallbackToWireValue() {
+        val answers =
+            setting("answers")
+                .put("label", "Answers in this group")
+                .put("value", "mentions")
+                .put("options", JSONArray(listOf("mentions", "every_message", "default")))
+                .put(
+                    "option_labels",
+                    JSONObject()
+                        .put("mentions", "Only when\nmentioned\u202E")
+                        .put("every_message", "Every message")
+                        .put("default", "   ")
+                        .put("unused_token", "Should be ignored"),
+                )
+        val activity =
+            setting("activity")
+                .put("label", "Activity sent")
+                .put("value", "limited")
+                .put("options", JSONArray(listOf("full", "limited")))
+                .put(
+                    "option_labels",
+                    JSONObject()
+                        .put("full", 42)
+                        .put("limited", "Status only"),
+                )
+        val malformed =
+            setting("mode")
+                .put("label", "Mode")
+                .put("value", "plan")
+                .put("options", JSONArray(listOf("default", "plan")))
+                .put("option_labels", JSONArray(listOf("not-an-object")))
+
+        val parsed = read("codex", answers, activity, malformed).associateBy { it.id }
+
+        val parsedAnswers = parsed.getValue("answers")
+        assertEquals(
+            mapOf("mentions" to "Only when mentioned", "every_message" to "Every message"),
+            parsedAnswers.optionLabels,
+        )
+        assertEquals("Only when mentioned", parsedAnswers.displayValue)
+        assertEquals("Every message", parsedAnswers.displayOption("every_message"))
+        assertEquals("default", parsedAnswers.displayOption("default"))
+        assertEquals("Answers in this group · Every message", parsedAnswers.requestSummary("every_message"))
+
+        val parsedActivity = parsed.getValue("activity")
+        assertEquals(mapOf("limited" to "Status only"), parsedActivity.optionLabels)
+        assertEquals("Status only", parsedActivity.displayValue)
+        assertEquals("full", parsedActivity.displayOption("full"))
+
+        val parsedMode = parsed.getValue("mode")
+        assertTrue(parsedMode.optionLabels.isEmpty())
+        assertEquals("plan", parsedMode.displayValue)
+    }
+
+    /** Distinct wire tokens differing only by trailing whitespace keep exact wire values and matching option_labels. */
+    @Test
+    fun wireOptionsPreserveTrailingWhitespaceForDistinctValuesAndLabels() {
+        val folder =
+            setting("cwd")
+                .put("label", "Folder")
+                .put("value", "/tmp/a ")
+                .put("options", JSONArray(listOf("/tmp/a", "/tmp/a ")))
+                .put(
+                    "option_labels",
+                    JSONObject()
+                        .put("/tmp/a", "Main folder")
+                        .put("/tmp/a ", "Draft folder"),
+                )
+        val parsed = read("codex", folder).single()
+        assertEquals(listOf("/tmp/a", "/tmp/a "), parsed.options)
+        assertEquals("/tmp/a ", parsed.value)
+        assertEquals(mapOf("/tmp/a" to "Main folder", "/tmp/a " to "Draft folder"), parsed.optionLabels)
+        assertEquals("Draft folder", parsed.displayValue)
+        assertEquals("Main folder", parsed.displayOption("/tmp/a"))
+        assertEquals("Folder · Draft folder", parsed.requestSummary("/tmp/a "))
+    }
+
     private fun setting(id: String) = JSONObject().put("id", id).put("label", id)
 
     private fun read(

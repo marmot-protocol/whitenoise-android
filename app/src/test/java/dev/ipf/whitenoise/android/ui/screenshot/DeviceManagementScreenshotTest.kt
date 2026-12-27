@@ -18,13 +18,15 @@ import dev.ipf.whitenoise.android.state.SignInListState
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_DETAIL_REMOVE_TAG
 import dev.ipf.whitenoise.android.ui.devices.DEVICE_DETAIL_RENAME_TAG
 import dev.ipf.whitenoise.android.ui.devices.FIXTURE_LINKED_AT
-import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_REPAIR_TAG
+import dev.ipf.whitenoise.android.ui.devices.LINKED_DEVICES_STALLED_TAG
 import dev.ipf.whitenoise.android.ui.devices.LinkedDeviceDetailContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesContent
 import dev.ipf.whitenoise.android.ui.devices.LinkedDevicesHealth
 import dev.ipf.whitenoise.android.ui.devices.PendingDeviceRemovalDialog
 import dev.ipf.whitenoise.android.ui.devices.RejectSignInDialog
 import dev.ipf.whitenoise.android.ui.devices.RepairDeviceLinkDialog
+import dev.ipf.whitenoise.android.ui.devices.SignInReviewActions
+import dev.ipf.whitenoise.android.ui.devices.SignInReviewPage
 import dev.ipf.whitenoise.android.ui.devices.SignInReviewState
 import dev.ipf.whitenoise.android.ui.devices.fixtureDevice
 import dev.ipf.whitenoise.android.ui.devices.fixtureRoster
@@ -88,17 +90,35 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_expired_attempt_light.png")
     }
 
-    /** The roster with a security warning, a stalled device, an overdue refresh, chat counts and sign-ins. */
+    /** The roster with all top alert strips, chat counts and sign-ins status in light theme. */
     @Test
-    @Config(qualifiers = "en-rUS-w360dp-h2600dp-mdpi")
+    @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
     fun rosterWithEverythingLight() {
-        show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything()) }
+        show(dark = false) {
+            LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = everything(), onOpenSignInReview = {})
+        }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_light.png")
+    }
+
+    /** The roster with all top alert strips, chat counts and sign-ins status on pure-black AMOLED. */
+    @Test
+    @Config(qualifiers = "en-rUS-w360dp-h1600dp-mdpi")
+    fun rosterWithEverythingAmoled() {
+        show(dark = true, amoled = true) {
+            LinkedDevicesContent(
+                fixtureRosterState(),
+                onBack = {},
+                health = everything(),
+                onShowChatSyncInfo = {},
+                onOpenSignInReview = {},
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_health_amoled.png")
     }
 
     /** The two questions, a sign-in the user called theirs, and one settled on another device. */
     @Test
-    @Config(qualifiers = "en-rUS-w360dp-h2200dp-mdpi")
+    @Config(qualifiers = "en-rUS-w360dp-h1400dp-mdpi")
     fun signInRowsDark() {
         show(dark = true, amoled = true) { SignInRows() }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_rows_dark.png")
@@ -106,7 +126,7 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
 
     /** The questions and their answers stay readable right to left at double font scale. */
     @Test
-    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h4200dp-mdpi")
+    @Config(qualifiers = "ar-rEG-ldrtl-w360dp-h2600dp-mdpi")
     fun signInRowsRtlLargeFont() {
         show(dark = true, amoled = true, rtl = true) { SignInRows() }
         composeRule.onRoot().captureRoboImage("src/test/snapshots/sign_in_rows_rtl_large.png")
@@ -118,11 +138,11 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         composeRule.onNode(isDialog()).captureRoboImage("src/test/snapshots/sign_in_reject_light.png")
     }
 
-    /** An uncertain discard keeps the repair explanation and its action together on an otherwise healthy roster. */
+    /** An uncertain discard keeps the repair explanation and its action together in the top alert strip. */
     @Test fun repairNeedsConfirmation() {
         val health = LinkedDevicesHealth(repairNeedsConfirmation = true)
         show(dark = false) { LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health) }
-        composeRule.onNodeWithTag(LINKED_DEVICES_REPAIR_TAG).performScrollTo()
+        composeRule.onNodeWithTag(LINKED_DEVICES_STALLED_TAG).performScrollTo()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/linked_devices_repair_needs_confirmation.png")
     }
 
@@ -165,15 +185,15 @@ class DeviceManagementScreenshotTest : ShotsComposeTest() {
         )
     }
 
-    /** The roster with one sign-in in each state a row can show. */
+    /** The focused Sign-ins review sub-page with one sign-in in each state a row can show. */
     @Composable
     private fun SignInRows() {
         val mine = signIn("c").copy(state = UnrecognizedSignInStateFfi.NOT_NOW, otherPqKey = true)
         val settled = signIn("d").copy(state = UnrecognizedSignInStateFfi.REJECTED_ELSEWHERE)
         val before = signIn("b", beforeThisDevice = true).copy(previouslyLinkedHere = true)
         val list = SignInListState(listOf(signIn("a"), before, mine, settled), loaded = true)
-        val health = LinkedDevicesHealth(review = SignInReviewState(list = list, mine = setOf("c")))
-        LinkedDevicesContent(fixtureRosterState(), onBack = {}, health = health)
+        val state = SignInReviewState(list = list, mine = setOf("c"))
+        SignInReviewPage(state = state, actions = SignInReviewActions(), onBack = {})
     }
 
     /** Renders [content] in the light, dark or AMOLED theme, right to left at double font scale when [rtl]. */

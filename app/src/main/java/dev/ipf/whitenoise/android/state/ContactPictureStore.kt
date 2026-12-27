@@ -196,6 +196,48 @@ internal class ContactPictureStore(
 
     fun removeAccountBytes(account: String) = bytes.removeOwner(File(root, owner(account)))
 
+    /**
+     * Removes the nickname, notes and picture records, then the picture directories, of every account [match]
+     * accepts, while [isCurrent] holds; it is asked again before the records commit and before each directory goes,
+     * because a newer account list can arrive during the I/O. Directories go even when their records are already gone.
+     * Throws if records or directories could not be removed. [allowUnreadableDetails] lets pre-import cleanup
+     * continue when only the optional encrypted details cannot be read.
+     */
+    fun removeAccounts(
+        match: AccountResidueMatch,
+        allowUnreadableDetails: Boolean = false,
+        isCurrent: () -> Boolean = { true },
+    ) {
+        synchronized(lock) {
+            if (!isCurrent()) return
+            records.loadLocked()
+            // Loading can migrate and take a while, so finish it before the last check ahead of the commit.
+            detailsStore.readAllOrNullLocked()
+            if (isCurrent()) {
+                val (_, committed) =
+                    detailsStore.removeMatchingDurablyLocked(allowUnreadable = allowUnreadableDetails) {
+                        isContactRecordOf(it, match)
+                    }
+                check(committed) { "contact details cleanup not saved" }
+                records.publishLocked()
+                val directories = root.listFiles()
+                check(directories != null || !root.exists()) { "contact picture directories unreadable" }
+                val departing = directories.orEmpty().filter { it.isDirectory && match.trimmedLabelToken(it.name) }
+                var superseded = false
+                for (directory in departing) {
+                    if (!isCurrent()) {
+                        superseded = true
+                        break
+                    }
+                    bytes.removeOwner(directory)
+                }
+                if (!superseded) {
+                    check(departing.none(File::exists)) { "contact picture files not removed" }
+                }
+            }
+        }
+    }
+
     fun cleanOrphans() {
         val snapshot =
             synchronized(lock) {
@@ -311,13 +353,27 @@ internal class ContactPictureStore(
             return MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
         }
 
+        /** Logs when private picture records could not be removed during teardown. */
         internal fun logSurvivingRecords() {
-            Log.w(LOG_TAG, "private picture records survived teardown; orphan maintenance retries")
+            Log.w(LOG_TAG, "private picture records survived teardown; account-list cleanup retries")
         }
     }
 }
 
 internal const val CONTACT_PICTURE_PREFIX = "contact_picture:"
+
+/** Whether [match] accepts the account that owns this nickname, notes or picture record key. */
+private fun isContactRecordOf(
+    key: String,
+    match: AccountResidueMatch,
+): Boolean =
+    if (key.startsWith(CONTACT_PICTURE_PREFIX)) {
+        match.trimmedLabelToken(key.removePrefix(CONTACT_PICTURE_PREFIX).substringBefore(':'))
+    } else {
+        listOf(ContactNicknamePreferences.KeyPrefix, ContactNotesPreferences.KeyPrefix).any { prefix ->
+            lengthPrefixedAccount(key, prefix)?.let(match::trimmedLabel) == true
+        }
+    }
 
 private class ContactPictureBytes(
     private val detailsStore: ContactDetailsSecureStore,

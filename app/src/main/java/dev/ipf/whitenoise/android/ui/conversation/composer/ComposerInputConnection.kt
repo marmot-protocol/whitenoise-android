@@ -3,11 +3,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import android.os.Build
+import android.os.Bundle
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputContentInfo
 import android.view.inputmethod.SurroundingText
 import androidx.annotation.RequiresApi
 import androidx.compose.ui.platform.PlatformTextInputMethodRequest
@@ -17,14 +19,21 @@ import androidx.compose.ui.text.input.getSelectedText
 import androidx.compose.ui.text.input.getTextAfterSelection
 import androidx.compose.ui.text.input.getTextBeforeSelection
 
-/** Wraps the existing Compose session with access to accepted text and command origin. */
+/**
+ * Wraps the existing Compose session with access to accepted text and command origin, and tells the keyboard that the
+ * editor takes images. Compose's `TextFieldValue` field declares none, so keyboards refused every GIF and sticker.
+ */
 internal fun composerInputMethodRequest(
     request: PlatformTextInputMethodRequest,
     selection: ComposerImeSelection,
+    imageReceiver: ComposerImageReceiver,
 ): PlatformTextInputMethodRequest =
     object : PlatformTextInputMethodRequest {
-        override fun createInputConnection(outAttributes: EditorInfo): InputConnection =
-            ComposerInputConnection(request.createInputConnection(outAttributes), selection)
+        override fun createInputConnection(outAttributes: EditorInfo): InputConnection {
+            val connection = request.createInputConnection(outAttributes)
+            outAttributes.contentMimeTypes = ComposerImageReceiver.KEYBOARD_MIME_TYPES
+            return ComposerInputConnection(connection, selection, imageReceiver)
+        }
     }
 
 /**
@@ -35,6 +44,7 @@ internal fun composerInputMethodRequest(
 internal class ComposerInputConnection(
     target: InputConnection,
     private val imeSelection: ComposerImeSelection,
+    private val imageReceiver: ComposerImageReceiver,
 ) : InputConnectionWrapper(target, false) {
     private var active = true
     private var batchDepth = 0
@@ -125,6 +135,13 @@ internal class ComposerInputConnection(
             this.flags = if ('\n' in value.text) 0 else ExtractedText.FLAG_SINGLE_LINE
         }
     }
+
+    /** Hands a GIF, sticker or image chosen on the keyboard to the composer, as a paste does. */
+    override fun commitContent(
+        inputContentInfo: InputContentInfo,
+        flags: Int,
+        opts: Bundle?,
+    ): Boolean = active && imageReceiver.onKeyboardContent(inputContentInfo, flags)
 
     override fun closeConnection() {
         active = false

@@ -1040,7 +1040,7 @@ class ConversationController(
             group = group,
             otherMemberAccount = identity.otherMemberAccount,
             memberCount = identity.memberCount,
-            memberTitle = if (includePrivateNicknames) appState::chatMemberTitle else appState::chatMemberTitleCached,
+            memberTitle = if (includePrivateNicknames) ::conversationMemberTitle else appState::chatMemberTitleCached,
             copy = copy,
             conversationKind = latestConversationKind,
             soleSelfMember = GroupProjector.isSelfSoleMember(members, conversationAccountIdHex),
@@ -2638,9 +2638,9 @@ class ConversationController(
                 previousFrame = previousFrame,
                 nextFrame = installed?.frame,
             )
-        val prepared = preparation.value
         if (!timelineWindowGeneration.isCurrent(preparationGeneration)) return
         assertMainThread { "applyTimelinePage commit" }
+        val prepared = excludeConfirmedMissingRows(preparation.value, preparationGeneration)
         val commitStartedAt = windowApplyNanoTime()
         recordInboundVisibleAttemptIfNeeded(inboundVisibilityReceipts, prepared)
         val fastExtend = canUseFastExtendCommit(snapshot, prepared)

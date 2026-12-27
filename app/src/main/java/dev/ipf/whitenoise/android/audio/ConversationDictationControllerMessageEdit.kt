@@ -89,7 +89,6 @@ internal fun ConversationDictationController.endMessageEditDictation(
     }
 
     discardFollowUps("edit_ended") { it.target.ended() }
-    val key = ConversationDictationKey.from(accountRef, groupIdHex)
-    if (parkedRecoveries[key]?.failure?.target?.ended() == true) parkedRecoveries.remove(key)?.audio?.discard()
+    discardParkedRecordings { it.failure.target.ended() }
     if (state.target?.ended() == true) cancelSession()
 }

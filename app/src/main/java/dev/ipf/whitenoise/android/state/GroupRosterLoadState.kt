@@ -129,13 +129,7 @@ internal fun resolveAuthoritativeGroupRoster(
 ): GroupRosterResolution {
     val applied = applyAuthoritativeGroupDetails(details)
     val uniqueMemberCount = GroupProjector.uniqueMemberCount(applied.members)
-    val containsLocalMember =
-        details.members.any { member ->
-            member.isSelf ||
-                activeAccountIdHex?.let { accountId ->
-                    member.memberIdHex.equals(accountId, ignoreCase = true)
-                } == true
-        }
+    val containsLocalMember = details.holdsAccount(activeAccountIdHex)
     val activeJoinedGroup =
         details.group.selfMembership == SelfMembershipFfi.MEMBER &&
             !details.group.pendingConfirmation
@@ -156,6 +150,36 @@ internal fun resolveAuthoritativeGroupRoster(
         containsLocalMember = containsLocalMember,
     )
 }
+
+/** Whether the user, whose account is [accountIdHex], is one of the members these details list. */
+private fun GroupDetailsFfi.holdsAccount(accountIdHex: String?): Boolean =
+    members.any { member ->
+        member.isSelf || (accountIdHex != null && member.memberIdHex.equals(accountIdHex, ignoreCase = true))
+    }
+
+/**
+ * These details with the leave request that [known], the group as MDK last reported it, has. MDK answers a read of the
+ * details without the request, so they only say that the user left or is a member. A last admin whose leave is held
+ * back still gets the chat's pictures, and a leave that waits for the relays still withholds them (#6279). The page
+ * keeps the request until a report of the group, or a member list without the user, ends it. Details that call the
+ * user a member again after a leave was held back say that it was taken back, so they are left as they are.
+ */
+internal fun GroupDetailsFfi.keepingLeaveOf(
+    known: AppGroupRecordFfi,
+    accountIdHex: String?,
+): GroupDetailsFfi {
+    val sameLeave =
+        when (group.selfMembership) {
+            SelfMembershipFfi.LEFT -> known.leaveBlocked
+            SelfMembershipFfi.MEMBER -> known.leaveRequestPending && !known.leaveBlocked && !known.hasLeft
+            else -> false
+        }
+    val missing = known.leaveRequestPending && !group.leaveRequestPending
+    return if (sameLeave && missing && holdsAccount(accountIdHex)) copy(group = group.withLeaveOf(known)) else this
+}
+
+/** Whether MDK has recorded that the user left this group. */
+private val AppGroupRecordFfi.hasLeft: Boolean get() = selfMembership == SelfMembershipFfi.LEFT
 
 /** Convert the lightweight MDK roster projection without a second details read. */
 internal fun applyAuthoritativeGroupRoster(

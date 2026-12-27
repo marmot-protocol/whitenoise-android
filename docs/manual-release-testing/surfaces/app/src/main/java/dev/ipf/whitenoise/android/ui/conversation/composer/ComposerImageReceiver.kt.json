@@ -1,0 +1,17 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerImageReceiver.kt",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Composer image drop import stays off the main thread",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ComposerImageReceiver.kt",
+        "anchor": "override fun onReceive(transferableContent: TransferableContent)",
+        "test_ids": [
+          "CON-046"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": [],
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8"
+}

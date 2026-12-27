@@ -1,27 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">Geräte</string>
     <string name="settings_search_alias_linked_devices">verknüpfte Geräte|Gerät verknüpfen</string>
     <string name="group_account_devices_title">Verknüpfte Geräte</string>
-    <string name="linked_devices_detail">Nachrichten, die du von einem verknüpften Gerät sendest, erscheinen auf allen deinen verknüpften Geräten als deine Nachrichten.</string>
     <string name="linked_devices_this_device">Dieses Gerät</string>
-    <string name="linked_devices_other_devices">Andere Geräte</string>
-    <string name="linked_devices_removing">Wird entfernt</string>
     <string name="linked_devices_unnamed">Unbenanntes Gerät</string>
     <string name="linked_devices_linked_on">Verknüpft am %1$s</string>
-    <string name="linked_devices_last_active">Zuletzt aktiv: %1$s</string>
-    <string name="linked_devices_no_activity_seen">Noch keine Aktivität gesehen</string>
-    <string name="linked_devices_status_inactive">Als inaktiv markiert</string>
+    <string name="linked_devices_status_inactive">Inaktiv</string>
     <string name="linked_devices_status_leaving">Wird abgemeldet</string>
     <string name="linked_devices_status_moved">Zu einer anderen Gerätegruppe gewechselt</string>
     <string name="linked_devices_judged_inactive">Seit 30 Tagen keine Aktivität</string>
     <string name="linked_devices_removal_pending">Entfernung läuft</string>
     <string name="linked_devices_empty">Mit diesem Konto sind noch keine Geräte verknüpft.</string>
-    <string name="linked_devices_no_others">Es sind keine anderen Geräte verknüpft.</string>
     <string name="linked_devices_load_failed">Verknüpfte Geräte konnten nicht geladen werden. Angezeigte Einträge sind möglicherweise veraltet.</string>
     <string name="linked_devices_loading">Verknüpfte Geräte werden geladen…</string>
     <string name="explanation_linked_devices_hub">Zeigt die mit diesem Konto verknüpften Geräte.</string>
-    <string name="explanation_linked_device_row">„Zuletzt aktiv“ zeigt, wann ein anderes deiner Geräte dieses Gerät zuletzt in Betrieb gesehen hat. Es kann inzwischen offline sein.</string>
+    <string name="explanation_linked_device_row">„Aktiv“ zeigt, wann ein anderes deiner Geräte dieses Gerät zuletzt in Betrieb gesehen hat. Es kann inzwischen offline sein.</string>
     <string name="group_account_devices_enable">Verknüpfte Geräte zulassen</string>
     <string name="group_account_devices_enable_detail">Erlaubt den verknüpften Geräten jedes Mitglieds, diesem Chat ohne Admin beizutreten. Das lässt sich nicht wieder ausschalten.</string>
     <string name="group_account_devices_confirm_title">Verknüpfte Geräte in diesem Chat zulassen?</string>
@@ -33,7 +27,7 @@
     <string name="group_account_devices_need_replacement">Ein Gerät in diesem Chat muss zuerst erneut beitreten.</string>
     <string name="group_account_devices_limit">Jemand hat zu viele Geräte in diesem Chat.</string>
     <string name="toast_couldnt_enable_account_devices">Verknüpfte Geräte konnten nicht zugelassen werden</string>
-    <string name="device_unlinked_title">Dieses Gerät wurde getrennt</string>
+    <string name="device_unlinked_title">Gerät getrennt</string>
     <string name="device_unlinked_detail">Ein anderes deiner Geräte hat die Verknüpfung dieses Geräts mit %1$s aufgehoben. Um das Konto hier wieder zu nutzen, entferne es von diesem Gerät, melde dich dann an und verknüpfe das Gerät.</string>
     <string name="device_unlinked_wiped_detail">Ein anderes deiner Geräte hat die Verknüpfung dieses Geräts mit %1$s aufgehoben. Daher wurden die Unterhaltungen und Daten des Kontos von diesem Gerät gelöscht.</string>
     <string name="device_unlinked_wiped_partial_detail">Ein anderes deiner Geräte hat die Verknüpfung dieses Geräts mit %1$s aufgehoben. Daher wurden die Unterhaltungen des Kontos von diesem Gerät gelöscht, aber ein Teil der Bereinigung wurde nicht abgeschlossen.</string>
@@ -112,9 +106,10 @@
     <string name="device_detail_rename">Umbenennen</string>
     <string name="device_detail_rename_detail">Der Name, der für dieses Gerät auf all deinen Geräten angezeigt wird.</string>
     <string name="device_detail_keep">Bei Inaktivität behalten</string>
-    <string name="device_detail_keep_detail">Deine Geräte entfernen dieses Gerät nicht automatisch wegen Inaktivität. Du kannst es weiterhin selbst entfernen, und es kann sich weiterhin abmelden.</string>
-    <string name="device_detail_add_to_chats_detail">Deine Geräte dürfen dieses Gerät den Chats dieses Kontos hinzufügen. Wenn du dies ausschaltest, bleibt es in Chats, denen es bereits beigetreten ist.</string>
-    <string name="device_detail_bring_history_detail">Gilt für Chats, denen dieses Gerät ab jetzt hinzugefügt wird. Für bereits beigetretene Chats wird kein Verlauf gesendet.</string>
+    <string name="device_detail_keep_detail">Dieses Gerät bei Inaktivität nicht automatisch entfernen.</string>
+    <string name="device_detail_keep_explanation">Deine Geräte entfernen dieses Gerät nicht automatisch wegen Inaktivität. Du kannst es weiterhin selbst entfernen, und es kann sich weiterhin abmelden.</string>
+    <string name="device_detail_add_to_chats_detail">Das Ausschalten entfernt es nicht aus bereits beigetretenen Chats.</string>
+    <string name="device_detail_bring_history_detail">Teilt frühere Nachrichten mit diesem Gerät für Chats, denen es später beitritt.</string>
     <string name="device_detail_remove">Gerät entfernen</string>
     <string name="device_detail_remove_detail">Entfernt dieses Gerät aus deinen verknüpften Geräten und aus allen Chats. Das Konto wird dort abgemeldet.</string>
     <string name="device_detail_remove_confirm">%1$s entfernen? Die Verknüpfung wird aufgehoben und das Gerät abgemeldet. Deine anderen Geräte entfernen es nach Möglichkeit aus den Chats.</string>
@@ -128,16 +123,16 @@
     <string name="device_repair_busy">Deine Geräte wenden noch eine frühere Änderung an. Versuche es später erneut.</string>
     <string name="device_action_failed">Dieses Gerät konnte nicht geändert werden</string>
     <string name="devices_closed_chats">Chats, die nicht mit verknüpften Geräten geteilt werden: %1$d</string>
-    <string name="devices_closed_chats_detail">Jemand in diesen Chats muss White Noise möglicherweise noch aktualisieren.</string>
     <string name="devices_leftover_chats">Chats, die noch ein entferntes Gerät enthalten: %1$d</string>
     <string name="devices_leftover_chats_detail">Ein Chat-Admin muss es dort entfernen.</string>
     <string name="devices_key_refresh_overdue">Lass White Noise geöffnet und online, damit andere dieses Gerät weiterhin zu neuen Chats hinzufügen können.</string>
-    <string name="devices_stalled">Dieses Gerät synchronisiert nicht mehr mit deinen anderen Geräten. Verknüpfe es erneut, um das zu beheben.</string>
+    <string name="devices_key_refresh_notice_title">White Noise geöffnet und online lassen</string>
     <string name="device_repair_confirm_again">Öffne in den Einstellungen „Geräte“ und tippe auf „Dieses Gerät erneut verknüpfen“.</string>
     <string name="device_repair_try_link_again">Verknüpfung zurückgesetzt. Verknüpfe das Gerät erneut, um die Reparatur abzuschließen.</string>
     <string name="devices_repair">Dieses Gerät erneut verknüpfen</string>
     <string name="devices_repair_confirm">Deine Chats und Nachrichten bleiben hier. Die aktuelle Verknüpfung wird endgültig entfernt. Schließe danach die erneute Verknüpfung ab.</string>
     <string name="sign_ins_section">Zu prüfende Anmeldungen</string>
+    <string name="sign_ins_status_checking">Wird geprüft…</string>
     <string name="sign_ins_check">Nach Anmeldungen suchen</string>
     <string name="sign_ins_check_detail">Sucht jetzt nach weiteren Anmeldungen bei diesem Konto.</string>
     <string name="sign_ins_check_failed">Anmeldungen konnten nicht geprüft werden. Die Liste unten ist möglicherweise veraltet.</string>
@@ -149,7 +144,7 @@
     <string name="sign_in_question_before">Ist das dein Gerät?</string>
     <string name="sign_in_reject_title">Hat sich jemand anderes angemeldet?</string>
     <string name="sign_in_link_there">Um es zu verknüpfen, starte nur auf jenem Gerät. Öffne unter Android Einstellungen → Profil → Geräte und tippe auf „Dieses Gerät verknüpfen“. Öffne auf einem iPhone Einstellungen → Geräte und tippe auf „Mit anderem Gerät verknüpfen“. Öffne auf einem Computer Konto &amp; Geräte → Verknüpfte Geräte → Mit einem anderen Gerät verknüpfen → Verknüpfung starten. Lass hier „Unterhaltungen“ geöffnet und vergleiche dann hier die Emojis, um die Anfrage zu bestätigen.</string>
-    <string name="sign_in_link_here">Um es zu verknüpfen, tippe oben auf „Dieses Gerät verknüpfen“.</string>
+    <string name="sign_in_link_here">Öffne zum Verknüpfen „Verknüpfte Geräte“ und tippe auf „Dieses Gerät verknüpfen“.</string>
     <string name="sign_in_previously_linked">Es war hier schon einmal verknüpft.</string>
     <string name="sign_in_reject">Das war ich nicht</string>
     <string name="sign_in_linked_elsewhere">Auf einem anderen Gerät verknüpft</string>
@@ -162,27 +157,26 @@
     <string name="compromise_warning_rejected">Ein Gerät, das du nicht erkennst, hat sich mit deinem geheimen Schlüssel angemeldet.</string>
     <string name="compromise_warning_foreign_key">Jemand nutzt möglicherweise deinen geheimen Schlüssel, um Chat-Einladungen zu empfangen, die für dieses Gerät bestimmt sind.</string>
     <string name="compromise_warning_dismiss">Ausblenden</string>
-    <string name="compromise_warning_dismiss_detail">Blendet diese Warnung auf diesem Gerät aus. Dein Schlüssel wird dadurch nicht geschützt.</string>
     <string name="device_move_section">Dieses Gerät wird verschoben</string>
     <string name="device_move_waiting">Warten, bis die anderen Geräte es hinzufügen</string>
     <string name="device_move_joining">Tritt den anderen Geräten bei</string>
     <string name="device_move_made">Dieses Gerät wurde zu den anderen Geräten verschoben</string>
     <string name="device_move_failed">Das Verschieben wurde nicht abgeschlossen. Dieses Gerät vertraut weiterhin seinen bisherigen Geräten.</string>
     <string name="device_move_title">Dieses Gerät verschieben</string>
-    <string name="device_move_detail">Wechsle mit diesem Gerät zu einer anderen Gruppe verknüpfter Geräte desselben Kontos. Seine Chats bleiben erhalten.</string>
+    <string name="device_move_detail">Zu einer anderen Gerätegruppe wechseln. Chats bleiben hier.</string>
     <string name="device_move_old_sibling">%1$s ist noch in deiner bisherigen Gruppe. Um es mitzunehmen, verknüpfe es von diesem Gerät aus.</string>
     <string name="device_move_old_sibling_unnamed">Ein Gerät ist noch in deiner bisherigen Gruppe. Um es mitzunehmen, verknüpfe es von diesem Gerät aus.</string>
     <string name="device_move_dismiss">Erinnerung ausblenden</string>
     <string name="device_move_dismiss_detail">Blendet diese Erinnerung aus. Das Gerät wird dadurch weder verknüpft noch entfernt.</string>
     <string name="device_move_overridden">Einige Geräte, die du abgelehnt hattest, waren dort bereits verknüpft und bleiben es.</string>
     <string name="link_offer_title">Dieses Gerät verknüpfen?</string>
-    <string name="link_offer_detail">Wenn du dieses Konto auf einem anderen Gerät nutzt, verknüpfe dieses Gerät, um deine Chats hier zu sehen. Du vergleichst dazu die Emojis auf beiden Geräten.</string>
+    <string name="link_offer_detail">Wenn du dieses Konto auf einem anderen Gerät nutzt, verknüpfe dieses Gerät jetzt, um deine Chats auf beiden zu nutzen.</string>
     <string name="link_offer_reminder">Verknüpfe dieses Gerät, um die Chats deiner anderen Geräte zu sehen.</string>
     <string name="link_request_default_label">Neues Gerät</string>
     <string name="device_move_advanced">Erweitert</string>
     <string name="setup_device_link_next">Nach der Anmeldung kannst du dieses Gerät verknüpfen, um Chats von deinen anderen Geräten zu erhalten.</string>
     <string name="unlinked_account_remove_for">%1$s von diesem Gerät entfernen</string>
-    <string name="unlinked_account_remove_detail">Die Verknüpfung dieses Geräts wurde aufgehoben. Wenn du das Konto entfernst, werden seine Chats und Daten nur auf diesem Gerät gelöscht. Auf deinen anderen Geräten bleiben die Daten erhalten. Melde dich erneut an, um dieses Gerät zu verknüpfen.</string>
+    <string name="unlinked_account_remove_detail">Entferne dieses Konto und melde dich erneut an, um es zu verknüpfen. Lokale Chats werden hier gelöscht; deine anderen Geräte bleiben geschützt.</string>
     <string name="unlinked_account_remove_confirm">Von diesem Gerät entfernen</string>
     <string name="unlinked_account_remove_failed">Das Konto konnte nicht von diesem Gerät entfernt werden. Versuche es erneut.</string>
     <string name="unlinked_account_removed">Konto von diesem Gerät entfernt</string>
@@ -219,12 +213,11 @@
     </plurals>
     <string name="link_request_expired_attempt">Ein Gerät hat um %1$s versucht, sich zu verknüpfen.</string>
     <string name="link_consent_requested_at">Angefragt um %1$s</string>
-    <string name="link_consent_access">Das neue Gerät kann auch ältere Nachrichten lesen und in deinem Namen schreiben.</string>
-    <string name="link_consent_scam">White Noise wird dich nie kontaktieren und dich bitten, ein Gerät zu verknüpfen oder Emojis zu prüfen. Wenn dich jemand darum gebeten hat, ist es ein Betrugsversuch.</string>
+    <string name="link_consent_access">Das neue Gerät kann deine Chats lesen und Nachrichten in deinem Namen senden.</string>
+    <string name="link_consent_scam">Hat dich jemand darum gebeten? Lehne ab. Es ist ein Betrug. Verknüpfe nur ein Gerät, das du in der Hand hältst.</string>
     <string name="link_consent_on_call">Du telefonierst gerade. Betrüger leiten Menschen oft am Telefon durch die Geräteverknüpfung.</string>
-    <string name="link_consent_with_me">Ich habe das neue Gerät vor mir</string>
-    <string name="link_consent_did_not_start">Ich habe das nicht gestartet</string>
-    <string name="link_consent_someone_asked">Jemand hat mich darum gebeten</string>
+    <string name="link_consent_with_me">Neues Gerät ist bei mir</string>
+    <string name="link_consent_wait_seconds">%1$d s warten…</string>
     <string name="link_consent_unlock">Entsperre dieses Telefon, um Emojis zu vergleichen</string>
     <string name="link_consent_relocked">Wieder gesperrt, weil White Noise den Bildschirm verlassen hat. Entsperre, um Emojis zu vergleichen.</string>
     <string name="link_device_auth_title">Bestätige deine Identität, um dieses Gerät zu verknüpfen</string>
@@ -253,4 +246,39 @@
     <string name="link_request_blocked_if_yours">Wenn das dein Gerät ist, entferne dort dieses Profil und seine Chats aus White Noise. Abmelden allein reicht nicht. Melde dich danach erneut an, um es zu verknüpfen.</string>
     <string name="link_request_blocked_if_not">Wenn es nicht deins ist, hat möglicherweise jemand deinen geheimen Schlüssel.</string>
     <string name="link_activity_ended_link_failed">Verknüpfung nicht abgeschlossen</string>
+    <string name="linked_devices_title">Verknüpfte Geräte</string>
+    <string name="linked_devices_your_devices">Deine Geräte</string>
+    <string name="linked_devices_active_on">Aktiv %1$s</string>
+    <string name="devices_key_refresh_notice_detail">Sonst erreichen neue Chats dieses Gerät möglicherweise nicht mehr.</string>
+    <string name="devices_stalled_strip">Dieses Gerät synchronisiert nicht mehr</string>
+    <string name="devices_stalled_action">Erneut verknüpfen</string>
+    <string name="device_repair_confirm_in_screen">Tippe auf „Erneut verknüpfen“, um die Reparatur abzuschließen.</string>
+    <string name="devices_repair_detail">Setzt die Verknüpfung dieses Geräts zurück. Chats bleiben hier.</string>
+    <string name="compromise_strip_title">Dein geheimer Schlüssel ist möglicherweise kompromittiert</string>
+    <string name="compromise_strip_action">Schritte ansehen</string>
+    <string name="compromise_dialog_title">Konto schützen</string>
+    <string name="compromise_dialog_hide_disclaimer">Das Ausblenden schützt deinen Schlüssel nicht.</string>
+    <string name="compromise_dialog_keep">Warnung behalten</string>
+    <string name="compromise_dialog_hide">Warnung ausblenden</string>
+    <string name="devices_chats_not_on_linked">Chats nicht auf verknüpften Geräten</string>
+    <string name="sign_ins_status_none">Keine gefunden</string>
+    <string name="sign_ins_status_check_failed">Prüfung fehlgeschlagen · Erneut versuchen</string>
+    <string name="link_consent_title">Geräteverknüpfung genehmigen?</string>
+    <string name="link_consent_decline">Ablehnen</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="one">%1$d zu prüfen</item>
+        <item quantity="other">%1$d zu prüfen</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="one">Entferntes Gerät noch in %1$d Chat</item>
+        <item quantity="other">Entferntes Gerät noch in %1$d Chats</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="one">%1$d zu prüfen</item>
+        <item quantity="other">%1$d zu prüfen</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="one">%1$d zu prüfen · Aktualisierung fehlgeschlagen</item>
+        <item quantity="other">%1$d zu prüfen · Aktualisierung fehlgeschlagen</item>
+    </plurals>
 </resources>

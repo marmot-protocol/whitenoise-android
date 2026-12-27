@@ -1,8 +1,8 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_chat_sync_title">Pourquoi toutes les discussions ne sont-elles pas là ?</string>
     <string name="linked_chat_sync_title_not_syncing">Discussions non synchronisées</string>
-    <string name="linked_chat_sync_how">Fonctionnement des discussions sur plusieurs appareils</string>
+    <string name="linked_chat_sync_how">Comment les appareils associés reçoivent vos discussions</string>
     <string name="linked_chat_sync_update_title">Tout le monde doit faire la mise à jour</string>
     <string name="linked_chat_sync_update_detail">Les anciennes discussions peuvent inclure les appareils associés une fois que tous leurs membres ont mis à jour White Noise.</string>
     <string name="linked_chat_sync_admin_title">Ensuite, l’activation est automatique</string>
@@ -11,9 +11,9 @@
     <string name="linked_chat_sync_new_title">Les nouvelles discussions autorisent les appareils associés</string>
     <string name="linked_chat_sync_new_detail">Les nouvelles discussions avec des contacts à jour incluent vos appareils associés lorsque « Ajouter à toutes mes discussions » est activé.</string>
     <string name="linked_chats_adding_keep_open">Gardez White Noise ouvert pendant la synchronisation de vos discussions.</string>
-    <string name="linked_chats_missing_title">Il manque d’anciennes discussions ?</string>
-    <string name="linked_chats_missing_detail">Dans vos anciennes discussions, quelqu’un doit peut-être encore mettre à jour White Noise. Un administrateur peut aussi autoriser les appareils associés.</string>
-    <string name="linked_chats_why">Pourquoi ?</string>
+    <string name="linked_chats_missing_title">Certaines anciennes discussions ne sont peut-être pas ici</string>
+    <string name="linked_chats_missing_detail">Quelqu’un dans ces discussions doit peut-être d’abord mettre à jour White Noise.</string>
+    <string name="linked_chats_why">En savoir plus</string>
     <plurals name="linked_chat_sync_closed_count">
         <item quantity="one">%1$d discussion sur cet appareil ne peut pas encore ajouter d’appareils associés.</item>
         <item quantity="other">%1$d discussions sur cet appareil ne peuvent pas encore ajouter d’appareils associés.</item>

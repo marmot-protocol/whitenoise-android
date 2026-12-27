@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_crop_area">Zuschneidebereich</string>
+    <string name="identity_crop_move_left">Bild nach links verschieben</string>
+    <string name="identity_crop_move_right">Bild nach rechts verschieben</string>
+    <string name="identity_crop_move_up">Bild nach oben verschieben</string>
+    <string name="identity_crop_move_down">Bild nach unten verschieben</string>
+    <string name="identity_crop_moved_left">Nach links verschoben</string>
+    <string name="identity_crop_moved_right">Nach rechts verschoben</string>
+    <string name="identity_crop_moved_up">Nach oben verschoben</string>
+    <string name="identity_crop_moved_down">Nach unten verschoben</string>
+</resources>

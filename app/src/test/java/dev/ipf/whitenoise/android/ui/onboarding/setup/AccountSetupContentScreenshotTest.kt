@@ -292,14 +292,15 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
             disconnected = disconnected,
         )
 
-    /** Expanded device diagnostics after a check that found no keys elsewhere state that once, with no explanation. */
+    /** Expanded device diagnostics after an incomplete check that found no keys elsewhere state that once. */
     @Test fun deviceDiscoveryDetails() =
         capture(
             "device_discovery_details",
             AccountSetupState(
                 snapshot =
                     setupSnapshot(OnboardingStepFfi.SINGLE_DEVICE, listOf(OnboardingActionFfi.CONTINUE_ANYWAY)).also {
-                        it.singleDeviceNotice = setupDeviceNotice(OnboardingDeviceDiscoveryFfi.NONE_FOUND)
+                        it.singleDeviceNotice =
+                            setupDeviceNotice(OnboardingDeviceDiscoveryFfi.NONE_FOUND, discoveryComplete = false)
                     },
                 detailsExpanded = true,
             ),
@@ -329,7 +330,10 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
                 snapshot =
                     deviceSnapshot().also { snapshot ->
                         snapshot.singleDeviceNotice =
-                            setupDeviceNotice(OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE)
+                            setupDeviceNotice(
+                                OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
+                                discoveryComplete = false,
+                            )
                         snapshot.step(OnboardingStepFfi.SINGLE_DEVICE).findings =
                             listOf(setupFinding(OnboardingIssueFfi.OTHER_INSTALLATION_POSSIBLE, null))
                     },
@@ -347,6 +351,7 @@ class AccountSetupContentScreenshotTest : ShotsComposeV2Test() {
                             setupDeviceNotice(
                                 OnboardingDeviceDiscoveryFfi.OTHER_INSTALLATION_POSSIBLE,
                                 publishedAt = listOf(1_773_576_000uL),
+                                discoveryComplete = false,
                             )
                     },
             ),

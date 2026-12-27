@@ -1,9 +1,13 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import dev.ipf.marmotkit.OnboardingActionFfi
+import dev.ipf.marmotkit.OnboardingDeviceDiscoveryFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
+import dev.ipf.marmotkit.OnboardingStepStateFfi
+import dev.ipf.whitenoise.android.core.linkedDevicesAvailable
 
 /** Pure projection of the current native grant, including the focused exact Remove choice. */
 internal data class AccountSetupActionPlan(
@@ -11,6 +15,29 @@ internal data class AccountSetupActionPlan(
     val secondary: OnboardingActionFfi?,
     val directRemove: Boolean,
 )
+
+internal data class StageProgressSummary(
+    val total: Int,
+    val completed: Int,
+    val currentIndex: Int,
+    val current: OnboardingStepStateFfi?,
+)
+
+internal fun resolveStageProgress(state: AccountSetupState): StageProgressSummary {
+    val allSteps = state.snapshot?.steps.orEmpty()
+    val rawCurrent = state.currentStep
+    val hideAutoSingleDevice =
+        linkedDevicesAvailable() &&
+            !state.singleDeviceManualOnReadyOrCompleted &&
+            (rawCurrent?.step != OnboardingStepFfi.SINGLE_DEVICE || state.autoSingleDeviceHiddenInProgress)
+    val steps =
+        if (hideAutoSingleDevice) allSteps.filterNot { it.step == OnboardingStepFfi.SINGLE_DEVICE } else allSteps
+    val current = rawCurrent?.takeUnless { hideAutoSingleDevice && it.step == OnboardingStepFfi.SINGLE_DEVICE }
+    val completed =
+        steps.count { it.status == OnboardingStatusFfi.PASSED || it.status == OnboardingStatusFfi.SKIPPED }
+    val currentIndex = current?.let { selected -> steps.indexOfFirst { it.step == selected.step } + 1 } ?: 0
+    return StageProgressSummary(steps.size, completed, currentIndex, current)
+}
 
 /**
  * Orders the actions offered by the current native decision, including the exact relay removal path. Only actions that
@@ -80,20 +107,41 @@ private fun duplicates(
 private fun AccountSetupState.directRemoveAvailable(offered: List<OnboardingActionFfi>): Boolean =
     OnboardingActionFfi.EDIT_RELAYS in offered && directRemovalEndpoint() != null
 
-/** Navigates once after native setup finishes; durable progress remains in MDK. */
+/** Navigates once after native setup finishes and auto-acknowledges completed routine single-device checks. */
 internal class AccountSetupAutomation {
     private var opened = false
+    private var acknowledgedDecision: Pair<ULong, String?>? = null
 
-    /** Failed activation retains a manual retry, while routine completion needs no extra tap. */
+    /** Clears any latched auto-ack decision so a retry or reconnect at the same revision can run again. */
+    fun clearAcknowledged(decisionKey: Pair<ULong, String?>? = null) {
+        if (decisionKey == null || acknowledgedDecision == decisionKey) {
+            acknowledgedDecision = null
+        }
+    }
+
+    /**
+     * Failed activation retains a manual retry, while routine completion needs no extra tap. A routine, completed
+     * single-device check is acknowledged once per revision/epoch without blocking onboarding.
+     */
     fun advance(
         state: AccountSetupState,
+        acknowledgeSingleDevice: (OnboardingSnapshotFfi) -> Unit = {},
         openChats: () -> Unit,
     ) {
-        val ready = state.snapshot?.let { it.ready && !it.cancellationPending } == true
+        val snapshot = state.snapshot ?: return
+        val ready = snapshot.ready && !snapshot.cancellationPending
         val interrupted = state.busy || state.error || state.staleDecision
         if (ready && !interrupted && !opened) {
             opened = true
             openChats()
+            return
+        }
+        if (state.autoAcknowledgeSingleDevice) {
+            val decisionKey = snapshot.revision to snapshot.recoveryEpoch
+            if (acknowledgedDecision != decisionKey) {
+                acknowledgedDecision = decisionKey
+                acknowledgeSingleDevice(snapshot)
+            }
         }
     }
 }
@@ -104,6 +152,55 @@ internal val AccountSetupState.optionalMetadataPending: Boolean
         val optional = currentStep?.step == OnboardingStepFfi.FOLLOWS
         val interrupted = snapshot?.cancellationPending == true
         return optional && !interrupted && snapshot?.proposal == null
+    }
+
+/**
+ * Routine completed single-device checks (with known discovery outcome) can be acknowledged automatically when
+ * linked devices are enabled; builds without linked devices, unknown/incomplete discovery, check failures, and
+ * pending cancellations retain explicit controls.
+ */
+internal val AccountSetupState.autoAcknowledgeSingleDevice: Boolean
+    get() = !busy && autoAckEligibleIgnoringBusy
+
+/** Whether Stage 5 was manually confirmed (unknown/incomplete discovery or non-routine finding) and stays counted. */
+private val AccountSetupState.singleDeviceManualOnReadyOrCompleted: Boolean
+    get() {
+        val snapshot = snapshot ?: return false
+        val step = snapshot.steps.firstOrNull { it.step == OnboardingStepFfi.SINGLE_DEVICE } ?: return false
+        if (step.status != OnboardingStatusFfi.PASSED && step.status != OnboardingStatusFfi.SKIPPED) return false
+        val notice = snapshot.singleDeviceNotice
+        val manualNotice =
+            notice != null && (!notice.discoveryComplete || notice.discovery == OnboardingDeviceDiscoveryFfi.UNKNOWN)
+        return manualNotice || step.findings.any { it.issue !in routineDeviceFindings }
+    }
+
+/** Whether Stage 5 is still checking discovery or qualifies for silent auto-ack, keeping 5-stage progress steady. */
+private val AccountSetupState.autoSingleDeviceHiddenInProgress: Boolean
+    get() {
+        val step = currentStep ?: return false
+        if (!linkedDevicesAvailable() || step.step != OnboardingStepFfi.SINGLE_DEVICE) return false
+        if (step.status == OnboardingStatusFfi.CHECKING) return true
+        return autoAckEligibleIgnoringBusy
+    }
+
+/**
+ * Whether Stage 5 qualifies for silent auto-acknowledgement independent of [AccountSetupState.busy], so stage progress
+ * stays consistent while an auto-ack is in flight without collapsing a manual Stage 5 confirmation from 6 to 5.
+ */
+private val AccountSetupState.autoAckEligibleIgnoringBusy: Boolean
+    get() {
+        val notice = snapshot?.singleDeviceNotice ?: return false
+        val step = currentStep ?: return false
+        val interrupted = error || disconnected || staleDecision || snapshot.cancellationPending
+        return linkedDevicesAvailable() &&
+            !interrupted &&
+            snapshot.proposal == null &&
+            step.step == OnboardingStepFfi.SINGLE_DEVICE &&
+            step.status == OnboardingStatusFfi.NEEDS_INPUT &&
+            OnboardingActionFfi.CONTINUE_ANYWAY in step.actions &&
+            step.findings.all { it.issue in routineDeviceFindings } &&
+            notice.discoveryComplete &&
+            notice.discovery != OnboardingDeviceDiscoveryFfi.UNKNOWN
     }
 
 /** Routine device consent needs one action; interrupted discovery and native recovery retain their controls. */

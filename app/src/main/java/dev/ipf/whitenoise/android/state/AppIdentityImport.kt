@@ -26,6 +26,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /** Callbacks [AppIdentityImport] needs from the process-wide app state; every read is live at call time. */
+@Suppress("TooManyFunctions") // Process-wide state bridge for identity import, recovery, and wipe gating.
 internal interface AppIdentityImportHost {
     val runtimeGeneration: Int
 
@@ -46,6 +47,9 @@ internal interface AppIdentityImportHost {
     suspend fun <T> marmotIo(block: suspend MarmotInterface.() -> T): T
 
     suspend fun <T> withAccountLifetime(block: suspend () -> T): T
+
+    /** Finishes or blocks interrupted wipes before a sign-in can restore a wiped account's label. */
+    suspend fun settleInterruptedWipes()
 
     suspend fun refreshAccounts()
 
@@ -109,6 +113,7 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
+            host.settleInterruptedWipes()
             val setup = beginIdentitySetup(trimmed, originRuntime, originEpoch, ownsOrigin, selectedRelaysOnly)
             if (setup != null) {
                 recordEnteredKey(setup.accountIdHex)
@@ -153,6 +158,7 @@ internal class AppIdentityImport(
                     host.marmotOrNull() === originRuntime &&
                     host.accountSession.handoff.isCurrent(originSelection)
             }
+            host.settleInterruptedWipes()
             val summary = engineRecoveringLogin(trimmed, selectedRelaysOnly, ownsOrigin)
             recordEnteredKey(summary.accountIdHex)
             activateImportedIdentity(summary, originRuntime, originEpoch, originSelection)
@@ -328,21 +334,23 @@ internal class AppIdentityImport(
             val runtime = host.marmot()
             val epoch = host.runtimeGeneration
             val selection = host.accountSession.handoff.capture()
-            amberSignInStage = 1
-            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
 
-            // Normalize npub/hex to the canonical hex the account is keyed by, so
-            // the login-time signer and the startup re-registration signer share
-            // the same current_user.
             fun requireRuntime() {
                 if (
                     host.runtimeGeneration != epoch ||
-                    host.marmot() !== runtime ||
+                    host.marmotOrNull() !== runtime ||
                     !host.accountSession.handoff.isCurrent(selection)
                 ) {
                     throw CancellationException("Amber owner was replaced")
                 }
             }
+            host.settleInterruptedWipes()
+            requireRuntime()
+            amberSignInStage = 1
+            val reported = withContext(Dispatchers.IO) { host.amberPublicKeyRequest() }
+
+            // Normalize npub/hex to the account's canonical hex so login and signer re-registration
+            // share the same current_user.
             val pubkeyHex =
                 host.withAccountLifetime {
                     requireRuntime()
@@ -359,9 +367,10 @@ internal class AppIdentityImport(
                 selectedRelaysOnly,
                 ::requireRuntime,
             )
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (error: Throwable) {
-            rethrowIfCancellation(error)
-            host.presentAmberSignInFailure(error)
+            if (error !is AccountWipeCleanupPending) host.presentAmberSignInFailure(error)
         } finally {
             amberSignInStage = null
         }

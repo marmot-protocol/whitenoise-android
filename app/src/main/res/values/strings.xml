@@ -231,8 +231,8 @@
     <string name="leave_and_delete_message">Leave this group and delete its history from this device?</string>
     <string name="toast_left_chat_delete_failed">Left group. Local deletion failed.</string>
     <string name="group_reset_action">Reset and wait for a new invite</string>
-    <string name="group_reset_dialog_title">Reset this group?</string>
-    <string name="group_reset_dialog_message">Clears this group’s history and encryption state on this device. Nothing is sent. To rejoin, you’ll need a new invite created by an admin after the reset.</string>
+    <string name="group_reset_dialog_title">Reset group</string>
+    <string name="group_reset_dialog_message">Clears this group’s messages on this device. Nothing is sent. To rejoin, you’ll need a new invite that an admin creates after the reset.</string>
     <string name="group_reset_confirm">Reset</string>
     <string name="toast_group_reset_done">Group reset. It will reappear when a new invite arrives.</string>
     <string name="toast_group_reset_already_waiting">This group is already waiting for a new invite.</string>
@@ -448,6 +448,8 @@
     <string name="mention_picker_member">Mention %1$s</string>
     <string name="mentioned_you">You were mentioned</string>
     <string name="invite_pending">Invite pending: %1$s</string>
+    <string name="invite_pending_plain">Invite pending</string>
+    <string name="group_management_pending_invitations">Pending invitations</string>
     <string name="member_removal_pending">Removal pending: %1$s</string>
     <string name="latest_group_error">Latest group error: %1$s</string>
     <string name="actions">Actions</string>
@@ -902,9 +904,9 @@
     <string name="keep_connected">Keep connected</string>
     <string name="native_push">Push notifications</string>
     <string name="native_push_subtitle">Uses Google servers (Firebase Cloud Messaging) to wake the app when the relay has new events.</string>
-    <string name="native_push_missing_server_subtitle">Unavailable: this build has no push server configured.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Requires compatible Google Play services.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Unavailable: Firebase isn’t configured or failed to start.</string>
+    <string name="native_push_missing_server_subtitle">Push notifications aren’t available in this build.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Push notifications require compatible Google Play services.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Push notifications aren’t available because Firebase isn’t configured or failed to start.</string>
     <string name="notification_categories">Notification categories</string>
     <string name="notification_scope_default_all_chats">Use global default</string>
     <string name="notification_scope_custom_chat">Custom for this chat</string>
@@ -940,7 +942,7 @@
     <string name="preview">Preview</string>
     <string name="no_active_account_period">No active account.</string>
     <string name="about">About</string>
-    <string name="nip_05">NIP-05 address</string>
+    <string name="nip_05">Nostr address</string>
     <string name="profile_picture_hint">Public HTTPS image URL</string>
     <string name="profile_picture_invalid">Only public HTTPS image URLs are allowed.</string>
     <string name="profile_picture_edit">Edit profile picture</string>
@@ -1307,6 +1309,8 @@
     <string name="toast_group_roster_changed">Group membership changed. Review the group and try again.</string>
     <string name="toast_group_member_changes_busy">Wait for a member change to finish.</string>
     <string name="toast_group_member_change_unconfirmed">Change unconfirmed. Refresh Members before trying again.</string>
+    <!-- %1$s is the title of one or more groups; %2$s is the name of the account they belong to. -->
+    <string name="toast_member_change_check_group">Check %1$s in the %2$s account before you try again.</string>
     <string name="toast_keep_one_admin">Keep one admin</string>
     <string name="toast_promote_before_removing_admin">Promote another member before removing this admin.</string>
     <string name="toast_admin_added">Admin added</string>
@@ -1357,7 +1361,7 @@
     <string name="onboarding_recover_setup_title">Can’t open this profile</string>
     <string name="onboarding_recover_setup_for">Reset setup for %1$s</string>
     <string name="onboarding_recover_setup_confirm">Reset setup</string>
-    <string name="onboarding_recover_setup_explanation">White Noise can’t finish this profile’s saved sign-in setup. Resetting clears that setup and signs this profile out on this device. What’s already on relays stays there, and the reset sends nothing new.\n\nBefore you reset, make sure you still have this profile’s private key or access to its signer app. You’ll need it to sign in again.</string>
+    <string name="onboarding_recover_setup_explanation">Saved sign-in setup couldn’t finish. Resetting clears this unfinished setup and signs this profile out on this device. Relay data stays untouched and nothing new is published.\n\nBefore resetting, make sure you have access to this profile’s private key or signer app to sign in again.</string>
     <string name="onboarding_recover_setup_success">Setup cleared. Sign in again to set up this profile.</string>
     <string name="onboarding_recover_setup_failed">Couldn’t reset setup. Try again.</string>
     <string name="group_recovery_title">Group recovery</string>
@@ -1428,7 +1432,7 @@
     <string name="private_key">Private key</string>
     <string name="profile_public_key_help">Share this so people can find and connect with you.</string>
     <string name="profile_private_key_help">Keep it private. Anyone with it controls your profile, and it can’t be recovered.</string>
-    <string name="profile_private_key_use_help">Use it to sign in to other Nostr apps as the same identity, with the same public key. Give it only to apps you trust to hold it, or keep it in a signer app like Amber, which signs for other apps without handing them the key.</string>
+    <string name="profile_private_key_use_help">Use it to sign in to other Nostr apps as the same identity. Give it only to apps you trust to hold it, or keep it in a signer app so it signs without giving apps the key.</string>
     <string name="public_key_copied">Public key copied</string>
     <string name="private_key_revealed">Private key revealed. Use Copy to retrieve it.</string>
     <string name="private_key_hidden">Private key hidden</string>
@@ -1449,8 +1453,8 @@
     <string name="choose_another_location_and_try_again">Choose another location and try again.</string>
     <string name="key_export_expired_title">Export expired</string>
     <string name="key_export_expired_body">Start the export again from Profile keys. No key data was written.</string>
-    <string name="access_amber_signed_in">Signed in with Amber</string>
-    <string name="access_amber_owns_key">Amber holds this private key. Manage backups in Amber.</string>
+    <string name="access_amber_signed_in">Signed in with a signer app</string>
+    <string name="access_amber_owns_key">Your signer app holds this private key. Manage backups there.</string>
     <string name="allow_notifications">Allow notifications</string>
     <string name="allow_notifications_detail">Get notified about new messages and use these options.</string>
     <string name="notifications_are_off">Notifications are off</string>
@@ -1790,6 +1794,7 @@
     <string name="audio_transcription_working">Transcribing the recording on this device…</string>
     <!-- Small label above a voice message transcript generated on this device. -->
     <string name="audio_transcription_generated">Generated transcript · not the sender’s text</string>
+    <string name="audio_transcription_translated">Translated transcript · not the sender’s text</string>
     <string name="audio_transcription_android_version">Transcribing recordings requires Android 13 or later.</string>
     <string name="audio_transcription_provider_missing">Install Offline Speech to Text and set up a speech model to transcribe recordings on this device.</string>
     <string name="audio_transcription_provider_outdated">Update Offline Speech to Text to version 0.21.0 or later. Earlier builds have not been qualified for recording-only transcription.</string>
@@ -1837,7 +1842,7 @@
     <string name="dictation_continue">Continue</string>
     <string name="dictation_settings_title">Dictation</string>
     <string name="dictation_pause_other_audio_title">Pause other audio</string>
-    <string name="dictation_pause_other_audio_subtitle">Pauses music and podcasts while you dictate, resuming after. White Noise speech and voice messages always pause.</string>
+    <string name="dictation_pause_other_audio_subtitle">Applies when you dictate inside White Noise. Pauses music and podcasts, then resumes them. Notifications usually stay silent, and on some phones calls do too. When off, only White Noise speech and voice messages pause.</string>
     <string name="dictation_transcribe_voice_messages_title">Transcribe voice messages automatically</string>
     <string name="dictation_transcribe_voice_messages_subtitle">Shows transcripts for downloaded voice messages as you view the conversation. Needs Offline Speech to Text.</string>
     <string name="dictation_settings_explainer">Your device’s speech service processes audio and may send it to its provider. Recovered text stays in the draft.</string>
@@ -2026,12 +2031,14 @@
     <string name="recent_chats">Recent chats</string>
     <string name="onboarding_login">Sign in</string>
     <string name="onboarding_sign_up">Sign up</string>
-    <string name="onboarding_login_with_amber">Sign in with Amber</string>
+    <string name="onboarding_login_with_amber">Sign in with signer app</string>
     <string name="onboarding_continue_as">Continue as %1$s</string>
+    <string name="onboarding_saved_profile_continue">Continue</string>
+    <string name="onboarding_saved_profile_remove">Remove profile</string>
     <string name="onboarding_offline_setup_message">No internet connection. Connect with Wi-Fi, mobile data, or another network, then retry.</string>
-    <string name="toast_couldnt_login_amber">Couldn\'t sign in with Amber</string>
+    <string name="toast_couldnt_login_amber">Couldn’t sign in with signer app</string>
     <string name="amber_identity_already_added">This account is already added to White Noise. Select it in the account switcher.</string>
-    <string name="toast_amber_sign_in_cancelled">Amber sign-in cancelled</string>
+    <string name="toast_amber_sign_in_cancelled">Signer app sign-in cancelled</string>
     <string name="sign_in_error_public_key">That\'s a public key. Enter your secret key (nsec) to sign in.</string>
     <string name="sign_in_error_setup_retry">Account setup didn\'t finish. Tap sign in again to resume it.</string>
     <string name="sign_in_error_setup_key_package_retry">Account setup is still finishing. Tap sign in again to complete it.</string>
@@ -2179,7 +2186,7 @@
     <string name="more_options">More options</string>
 
     <string name="tts_warning_title">External text-to-speech engine</string>
-    <string name="tts_warning_message">The selected text-to-speech engine is a separate app that may send decrypted message text to its developer\'s servers. For on-device speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
+    <string name="tts_warning_message">This text-to-speech engine is a separate app that may send decrypted message text to its developer’s servers. For offline speech, install RHVoice or eSpeak NG from F-Droid or Zapstore and choose it in Settings.</string>
     <string name="tts_warning_proceed">Speak anyway</string>
     <string name="tts_settings_engine_title">Engine</string>
     <string name="tts_settings_rate_title">Speech rate</string>
@@ -2791,8 +2798,8 @@
     <string name="photo_editor_original_edited">Edited photos use High quality. The original image is kept for further editing.</string>
     <string name="audit_upload_title">Share group diagnostic logs</string>
     <string name="audit_upload_subtitle">Shares group diagnostic logs for all profiles here.</string>
-    <string name="audit_upload_confirm_title">Share group diagnostic logs with White Noise?</string>
-    <string name="audit_upload_disclosure">Group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation. Logs already stored may upload too. They can include group and message IDs, relay addresses, timestamps, pseudonymous account references, an installation ID, device model and app version, never message contents or private keys. They’re sensitive, used to investigate reliability, and separate from usage sharing. Turning off stops new recording and uploads; one in progress may finish. Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
+    <string name="audit_upload_confirm_title">Share diagnostic logs</string>
+    <string name="audit_upload_disclosure">• What is shared: sensitive group diagnostic logs from all profiles here upload to the White Noise audit collector, run by the Internet Privacy Foundation, to investigate reliability (eligible stored logs may also upload). They include group and message IDs, relay addresses, timestamps, pseudonymous account references, installation ID, device model and app version.\n\n• Never shared: message contents or private keys. Separate from usage sharing.\n\n• Turning it off: stops new recording and uploads (one in progress may finish). Existing logs, here or uploaded, stay. Cancel keeps sharing off.</string>
     <string name="audit_upload_confirm">Enable automatic sharing</string>
     <string name="audit_upload_renew">Sharing details changed. Review them before turning logs back on.</string>
     <string name="diagnostics_group_disclosure">We use these to trace failed sends, missing messages and sync problems. People appear only as hashed references. Logs do carry technical IDs and timestamped membership changes. They never include message contents, profile or group names, or private keys.</string>
@@ -2975,6 +2982,7 @@
     </plurals>
     <string name="group_change_invite_anyway">Invite anyway</string>
     <string name="group_action_acting_account">Acting account</string>
+    <string name="group_action_account_role">Account</string>
     <string name="group_action_local_nickname">Local nickname: %1$s</string>
     <plurals name="group_action_groups_count">
         <item quantity="one">%1$d group</item>
@@ -3267,7 +3275,7 @@
     <string name="group_policy_admin_only_hint">Only admins can change group policy.</string>
     <!-- Summary on Group management hub row for an admin when disappearing messages is active; %1$s is the timer duration. -->
     <!-- Summary on Group management hub row for a member when disappearing messages is active; %1$s is the timer duration. -->
-    <string name="group_reset_device_only_subtitle">Clears history and encryption state on this device only</string>
+    <string name="group_reset_device_only_subtitle">Clears this group’s messages on this device only</string>
     <string name="chat_abandon_device_only_subtitle">Removes this chat on this device only; nothing is sent</string>
     <string name="profile_mute_in_group_subtitle">Hide notifications from them in this group</string>
     <string name="profile_muted_in_group_subtitle">Notifications from them are hidden in this group</string>

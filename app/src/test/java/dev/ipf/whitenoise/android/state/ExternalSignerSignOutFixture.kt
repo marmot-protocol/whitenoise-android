@@ -236,13 +236,15 @@ internal abstract class ExternalSignerSignOutFixture {
         assertTrue(checkNotNull(recreated.read(retained)).isNotEmpty())
     }
 
-    /** Recreate the store to prove plain sign-out kept both accounts' pictures for signing back in (#6382). */
+    /** Reads storage past the shared snapshot to prove plain sign-out kept both accounts' pictures (#6382). */
     protected fun assertContactPicturesKept(state: WhiteNoiseAppState) {
         val root = context.noBackupFilesDir.resolve("contact-pictures")
-        val recreated = ContactPictureStore(state.contactPictureStore.detailsStore, root)
+        val stored = StoredContactRecords(context)
         listOf(accountRef, otherAccountRef).forEach { account ->
-            val kept = checkNotNull(recreated.reference(account, "private-contact")) { "$account lost its picture" }
-            assertTrue(checkNotNull(recreated.read(kept)).isNotEmpty())
+            val kept = state.contactPictureStore.reference(account, "private-contact")
+            checkNotNull(kept) { "$account lost its picture" }
+            assertTrue("$account's picture must stay in storage", stored.keepsPicture(kept, root))
+            assertTrue(checkNotNull(state.contactPictureStore.read(kept)).isNotEmpty())
         }
     }
 

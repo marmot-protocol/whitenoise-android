@@ -8,7 +8,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** Runs per-account voice, share, editor and scoped-settings wipe cleanup under the journal lock. */
+/** Runs per-account voice, share, editor, contact and scoped-settings wipe cleanup under the journal lock. */
 @Suppress("CyclomaticComplexMethod", "LongParameterList")
 internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
     cleanup: AccountWipeCleanup,
@@ -27,6 +27,15 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
             } ?: true
     val needsEditor = !voiceOnlyAttempt && pending.editorPending
     val editor = !needsEditor || purgeWipedAccountEditorState(cleanup.account).complete
+    // Records and picture files both have to go; a same-label sign-in waits on this.
+    val contacts =
+        voiceOnlyAttempt ||
+            !pending.contactPending ||
+            !(cleanup.removed || pending.removed) ||
+            runCatching {
+                val departing = AccountResidueMatch.departing(cleanup.account, cleanup.shareAccount)
+                contactPictureStore.removeAccounts(departing)
+            }.isSuccess
     val scopedSettingsCleared =
         voiceOnlyAttempt ||
             !(cleanup.removed || pending.removed) ||
@@ -36,7 +45,7 @@ internal suspend fun WhiteNoiseAppState.runAccountPrivateCleanupSteps(
     return if (settlePendingVoiceOnly) {
         voice
     } else {
-        voice && shares && editor && scopedSettingsCleared
+        voice && shares && editor && contacts && scopedSettingsCleared
     }
 }
 
@@ -120,6 +129,7 @@ internal fun AccountWipeCleanup.isOnlyDeviceResidue(): Boolean =
     deviceResidueOnly &&
         !editorPending &&
         !voicePending &&
+        !contactPending &&
         !fcmTokenDelete &&
         shareAccount.isNullOrBlank()
 
@@ -261,7 +271,10 @@ internal fun isRetryEligible(
         else -> cleanup.voicePending && cleanup.account !in signedIn
     }
 
-/** Builds the durable pre-removal wipe-journal record, preserving owed cleanup and setting `deviceResiduePending`. */
+/**
+ * Builds the durable pre-removal wipe-journal record, preserving owed cleanup and setting `deviceResiduePending` and
+ * `contactPending`.
+ */
 internal fun buildPreparedAccountWipeCleanup(
     existing: AccountWipeCleanup?,
     accountRef: String,
@@ -280,5 +293,6 @@ internal fun buildPreparedAccountWipeCleanup(
         editorPending = editorPending,
         voicePending = voicePending,
         deviceResiduePending = true,
+        contactPending = true,
     )
 }

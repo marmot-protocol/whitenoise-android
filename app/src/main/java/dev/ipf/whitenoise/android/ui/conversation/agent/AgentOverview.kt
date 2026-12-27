@@ -31,7 +31,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseOutlinedButton
@@ -111,7 +111,7 @@ internal fun AgentOverviews(
     AgentOverviewLayout(onOpenActivity) {
         val nameOf: (String) -> String = { appState.displayNameForAccount(account, it) }
         val pictureOf: (String) -> String? = { conversationSenderAvatarUrl(it, controller, appState) }
-        val allowFetchOf: (String) -> Boolean = { !controller.automaticMediaBlockedFor(it) }
+        val allowFetchOf: (String) -> Boolean = { !controller.remotePictureBlockedFor(it) }
         val storedPictures =
             rememberAgentAvatarPictures(overviews, unavailableHex, controller, appState, AgentOverviewAvatarSize)
         if (overviews.size > 1 || (unavailableHex != null && overviews.isNotEmpty())) {
@@ -231,8 +231,9 @@ internal const val AGENT_OVERVIEW_RETRY_TAG = "agent.overview.retry"
 
 /**
  * One agent: who it is, what it runs, what it is doing and who may act; then its settings, its actions and its
- * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs, and
- * all but New session when the session cannot take requests.
+ * commands. Each setting and action is read-only when the agent does not list the viewer for the right it needs; own
+ * actions also need an open named session, while settings and New session act on the current session item whatever its
+ * state (D-175, D-190).
  */
 @Composable
 internal fun AgentOverviewSection(
@@ -254,7 +255,7 @@ internal fun AgentOverviewSection(
             overview.refusal?.let { AgentActivityLine(it) }
         }
         val sessionActions = actions.copy(enabled = actions.enabled && overview.sessionCanSend)
-        AgentSettingsGroup(body.settings, rights, viewer, sessionActions)
+        AgentSettingsGroup(body.settings, rights, viewer, actions)
         AgentActionsGroup(
             ownActions = body.actions,
             canStartSession = rights.allowsPrompt(viewer) && actions.canSend,

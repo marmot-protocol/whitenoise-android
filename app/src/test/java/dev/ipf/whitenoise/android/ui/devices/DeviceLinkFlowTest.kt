@@ -437,6 +437,7 @@ class DeviceLinkFlowTest {
         val before = signIn("earlier", beforeThisDevice = true)
         val state = mutableStateOf(fixtureRosterState())
         val link = mutableStateOf<NewDeviceLinkStateFfi?>(null)
+        val showSignIns = mutableStateOf(false)
         compose.setUiOtherContent {
             val linkHere = state.value.showsLinkThisDevice(link.value)
             val review =
@@ -445,23 +446,28 @@ class DeviceLinkFlowTest {
                     mine = setOf("earlier"),
                     linkHere = linkHere,
                 )
-            LinkedDevicesContent(
-                state = state.value,
-                onBack = {},
-                linking = LinkedDevicesLinking(newDevice = link.value),
-                health = LinkedDevicesHealth(review = review),
-            )
+            if (showSignIns.value) {
+                SignInReviewPage(review, SignInReviewActions()) { showSignIns.value = false }
+            } else {
+                LinkedDevicesContent(
+                    state.value,
+                    onBack = {},
+                    linking = LinkedDevicesLinking(newDevice = link.value),
+                    health = LinkedDevicesHealth(review = review),
+                    onOpenSignInReview = { showSignIns.value = true },
+                )
+            }
         }
+        val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
+        linkRow.assertDoesNotExist()
+        compose.onNodeWithTag(SIGN_INS_REVIEW_ROW_TAG).performClick()
         val here = compose.onNodeWithText(context.getString(R.string.sign_in_link_here), substring = true)
         val elsewhere = compose.onNodeWithText(context.getString(R.string.sign_in_link_there), substring = true)
-        val linkRow = compose.onNodeWithText(context.getString(R.string.link_device_this_title))
         here.assertDoesNotExist()
         elsewhere.assertExists()
-        linkRow.assertDoesNotExist()
         compose.runOnIdle { link.value = NewDeviceLinkStateFfi.WaitingForAnswer }
         here.assertExists()
         elsewhere.assertDoesNotExist()
-        linkRow.assertExists()
         compose.runOnIdle {
             link.value = null
             state.value = LinkedDeviceRosterState()
@@ -472,7 +478,6 @@ class DeviceLinkFlowTest {
             state.value = LinkedDeviceRosterState(roster = LinkedDeviceRoster(self, emptyList(), emptyList()))
         }
         here.assertExists()
-        linkRow.assertExists()
     }
 
     /** Before an answer arrives there is no code to compare yet. */
@@ -545,11 +550,16 @@ class DeviceLinkFlowTest {
     @Test fun aRequestOnAnotherProfileIsAnnouncedNotAnswered() {
         var reviews = 0
         var hides = 0
+        val open = mutableStateOf(true)
         compose.setContent {
-            WhiteNoiseTheme { DeviceLinkOtherProfileDialog("Work", onReview = { reviews++ }, onNotNow = { hides++ }) }
+            WhiteNoiseTheme {
+                if (open.value) DeviceLinkOtherProfileDialog("Work", onReview = { reviews++ }, onNotNow = { hides++ })
+            }
         }
         compose.onNodeWithText(context.getString(R.string.link_request_other_profile, "Work")).assertIsDisplayed()
         compose.onNodeWithTag(DEVICE_LINK_REVIEW_TAG).performClick()
+        compose.runOnIdle { open.value = false }
+        compose.runOnIdle { open.value = true }
         compose.onNodeWithText(context.getString(R.string.link_request_not_now)).performClick()
         compose.runOnIdle { assertEquals(1 to 1, reviews to hides) }
     }

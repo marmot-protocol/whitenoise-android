@@ -441,6 +441,7 @@ internal fun ConversationController.applyGroupState(incoming: AppGroupRecordFfi)
     val update = if (description == named.description) named else named.copy(description = description)
     val previousGroup = group
     blockedLeave = blockedLeave.reportedBy(update)
+    selfMembership.stays = blockedLeave != BlockedLeave.NONE && update.isJoinedAfterLeave()
     groupRecovery.advanceLifetime()
     val previousRetention = group.disappearingMessageSecs
     mutationPresentation.authoritativeGroupApplied()

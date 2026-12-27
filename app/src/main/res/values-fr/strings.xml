@@ -175,8 +175,8 @@
     <string name="leave_and_delete_message">Quitter ce groupe et supprimer son historique de cet appareil ?</string>
     <string name="toast_left_chat_delete_failed">Groupe quitté. Suppression locale impossible.</string>
     <string name="group_reset_action">Réinitialiser et attendre une nouvelle invitation</string>
-    <string name="group_reset_dialog_title">Réinitialiser ce groupe ?</string>
-    <string name="group_reset_dialog_message">Efface l’historique et l’état de chiffrement de ce groupe sur cet appareil. Rien n’est envoyé. Pour rejoindre le groupe, il faut une nouvelle invitation créée par un admin après la réinitialisation.</string>
+    <string name="group_reset_dialog_title">Réinitialiser le groupe</string>
+    <string name="group_reset_dialog_message">Efface les messages de ce groupe sur cet appareil. Rien n’est envoyé. Pour rejoindre à nouveau le groupe, vous aurez besoin d’une nouvelle invitation créée par un administrateur après la réinitialisation.</string>
     <string name="group_reset_confirm">Réinitialiser</string>
     <string name="toast_group_reset_done">Groupe réinitialisé. Il réapparaîtra à l’arrivée d’une nouvelle invitation.</string>
     <string name="toast_group_reset_already_waiting">Ce groupe attend déjà une nouvelle invitation.</string>
@@ -368,6 +368,8 @@
     <string name="large_group_invite_warning_message">Dans les groupes de 1000 membres ou plus, les invitations supplémentaires risquent de ne pas être distribuées de manière fiable.</string>
     <string name="large_group_invite_confirm_message">Dans les groupes de 1000 membres ou plus, les invitations supplémentaires risquent de ne pas être distribuées de manière fiable. Vous pouvez tout de même continuer.</string>
     <string name="invite_pending">Invitation en attente : %1$s</string>
+    <string name="invite_pending_plain">Invitation en attente</string>
+    <string name="group_management_pending_invitations">Invitations en attente</string>
     <string name="member_removal_pending">Retrait en attente : %1$s</string>
     <string name="latest_group_error">Dernière erreur du groupe : %1$s</string>
     <string name="actions">Actions</string>
@@ -660,9 +662,9 @@
     <string name="keep_connected">Rester connecté</string>
     <string name="native_push">Notifications push</string>
     <string name="native_push_subtitle">Utilise les serveurs de Google (Firebase Cloud Messaging) pour réveiller l’app quand le relais a de nouveaux événements.</string>
-    <string name="native_push_missing_server_subtitle">Indisponible : cette version n’a pas de serveur push configuré.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Nécessite des services Google Play compatibles.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Indisponible : Firebase n’est pas configuré ou n’a pas pu démarrer.</string>
+    <string name="native_push_missing_server_subtitle">Les notifications push ne sont pas disponibles dans cette version.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Les notifications push nécessitent des services Google Play compatibles.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Les notifications push ne sont pas disponibles car Firebase n’est pas configuré ou n’a pas pu démarrer.</string>
     <string name="notification_categories">Catégories de notifications</string>
     <string name="notification_scope_default_all_chats">Utiliser le réglage global</string>
     <string name="notification_scope_custom_chat">Personnalisé pour cette discussion</string>
@@ -698,7 +700,7 @@
     <string name="preview">Aperçu</string>
     <string name="no_active_account_period">Aucun compte actif.</string>
     <string name="about">À propos</string>
-    <string name="nip_05">Adresse NIP-05</string>
+    <string name="nip_05">Adresse Nostr</string>
     <string name="nsec_or_npub">Entrez votre clé privée</string>
     <string name="white_noise_logo">Logo White Noise</string>
     <string name="identity_entry_error_invalid_key">Cela ne ressemble pas à une clé nsec ou npub valide.</string>
@@ -973,6 +975,7 @@
     <string name="toast_group_roster_changed">Les membres du groupe ont changé. Vérifiez le groupe et réessayez.</string>
     <string name="toast_group_member_changes_busy">Attendez la fin d’une modification des membres.</string>
     <string name="toast_group_member_change_unconfirmed">Modification non confirmée. Actualisez la liste des membres avant de réessayer.</string>
+    <string name="toast_member_change_check_group">Vérifiez %1$s dans le compte %2$s avant de réessayer.</string>
     <string name="toast_keep_one_admin">Gardez un administrateur</string>
     <string name="toast_promote_before_removing_admin">Promouvez un autre membre avant de supprimer cet administrateur.</string>
     <string name="toast_admin_added">Administrateur ajouté</string>
@@ -1040,7 +1043,7 @@
     <string name="private_key">Clé privée</string>
     <string name="profile_public_key_help">Partagez-la pour que les autres vous trouvent et se connectent à vous.</string>
     <string name="profile_private_key_help">Gardez-la secrète. Qui la détient contrôle votre profil, et elle est irrécupérable.</string>
-    <string name="profile_private_key_use_help">Utilisez-la pour vous connecter à d’autres applications Nostr avec la même identité et la même clé publique. Confiez-la uniquement à des applications fiables, ou conservez-la dans une application de signature comme Amber, qui signe pour les autres applications sans leur transmettre la clé.</string>
+    <string name="profile_private_key_use_help">Utilisez-la pour vous connecter à d’autres applications Nostr avec la même identité. Confiez-la uniquement aux applications auxquelles vous faites confiance pour la garder, ou conservez-la dans une application de signature qui signe sans leur donner la clé.</string>
     <string name="public_key_copied">Clé publique copiée</string>
     <string name="private_key_revealed">Clé privée affichée. Utilisez Copier pour la récupérer.</string>
     <string name="private_key_hidden">Clé privée masquée</string>
@@ -1062,8 +1065,8 @@
     <string name="choose_another_location_and_try_again">Choisissez un autre emplacement et réessayez.</string>
     <string name="key_export_expired_title">Export expiré</string>
     <string name="key_export_expired_body">Revenez aux Clés du profil et relancez l’export. Aucune donnée de clé n’a été écrite.</string>
-    <string name="access_amber_signed_in">Connecté avec Amber</string>
-    <string name="access_amber_owns_key">Amber détient cette clé privée. Gérez les sauvegardes dans Amber.</string>
+    <string name="access_amber_signed_in">Connecté avec une application de signature</string>
+    <string name="access_amber_owns_key">Votre application de signature détient cette clé privée. Gérez les sauvegardes dans celle-ci.</string>
     <string name="allow_notifications">Autoriser les notifications</string>
     <string name="allow_notifications_detail">Soyez alerté des nouveaux messages et utilisez ces options.</string>
     <string name="notifications_are_off">Les notifications sont désactivées</string>
@@ -1406,6 +1409,7 @@
     <string name="transcribe_audio">Transcrire</string>
     <string name="audio_transcription_working">Transcription de l’enregistrement sur cet appareil…</string>
     <string name="audio_transcription_generated">Transcription générée · ce n’est pas le texte de l’expéditeur</string>
+    <string name="audio_transcription_translated">Transcription traduite · ce n’est pas le texte de l’expéditeur</string>
     <string name="audio_transcription_android_version">La transcription d’enregistrements nécessite Android 13 ou une version ultérieure.</string>
     <string name="audio_transcription_provider_missing">Installez Offline Speech to Text et configurez un modèle de reconnaissance vocale pour transcrire des enregistrements sur cet appareil.</string>
     <string name="audio_transcription_provider_outdated">Mettez à jour Offline Speech to Text vers la version 0.21.0 ou une version ultérieure. Les versions antérieures n’ont pas été validées pour la transcription limitée aux enregistrements existants.</string>
@@ -1731,12 +1735,14 @@
     <string name="member_list_role_members">Membres standard</string>
     <string name="recent_chats">Discussions récentes</string>
     <string name="onboarding_login">Connexion</string>
-    <string name="onboarding_login_with_amber">Se connecter avec Amber</string>
+    <string name="onboarding_login_with_amber">Se connecter avec une app de signature</string>
     <string name="onboarding_continue_as">Continuer en tant que %1$s</string>
+    <string name="onboarding_saved_profile_continue">Continuer</string>
+    <string name="onboarding_saved_profile_remove">Retirer le profil</string>
     <string name="onboarding_offline_setup_message">Pas de connexion Internet. Connectez-vous au Wi-Fi, activez les données mobiles ou utilisez un autre réseau, puis réessayez.</string>
-    <string name="toast_couldnt_login_amber">Impossible de se connecter avec Amber</string>
+    <string name="toast_couldnt_login_amber">Impossible de se connecter avec l’application de signature</string>
     <string name="amber_identity_already_added">Ce compte est déjà ajouté à White Noise. Sélectionnez-le dans le sélecteur de comptes.</string>
-    <string name="toast_amber_sign_in_cancelled">Connexion avec Amber annulée</string>
+    <string name="toast_amber_sign_in_cancelled">Connexion avec l’application de signature annulée</string>
     <string name="onboarding_sign_up">S\'inscrire</string>
     <string name="sign_in_error_public_key">Ceci est une clé publique. Saisissez votre clé secrète (nsec) pour vous connecter.</string>
     <string name="sign_in_error_setup_retry">La configuration du compte n’est pas allée au bout. Touchez à nouveau Se connecter pour la reprendre.</string>
@@ -1874,7 +1880,7 @@
     <string name="more_options">Plus d’options</string>
 
     <string name="tts_warning_title">Moteur de synthèse vocale externe</string>
-    <string name="tts_warning_message">Le moteur de synthèse vocale sélectionné est une application distincte qui peut envoyer le texte déchiffré du message aux serveurs de son développeur. Pour une voix sur l\'appareil, installez RHVoice ou eSpeak NG depuis F-Droid ou Zapstore et choisissez-le dans les réglages.</string>
+    <string name="tts_warning_message">Ce moteur de synthèse vocale est une application distincte qui peut envoyer le texte déchiffré des messages aux serveurs de son développeur. Pour une synthèse hors ligne, installez RHVoice ou eSpeak NG depuis F-Droid ou Zapstore et choisissez-le dans les réglages.</string>
     <string name="tts_warning_proceed">Lire quand même</string>
     <string name="tts_settings_engine_title">Moteur</string>
     <string name="tts_settings_rate_title">Débit de parole</string>
@@ -2244,7 +2250,7 @@
     <string name="setup_status_passed">Prêt</string>
     <string name="setup_status_needs_input">Action requise</string>
     <string name="setup_status_retryable_failure">Réessayer</string>
-    <string name="setup_status_waiting_for_signer">En attente d’Amber</string>
+    <string name="setup_status_waiting_for_signer">En attente de l’application de signature</string>
     <string name="setup_status_skipped">Ignoré</string>
     <string name="setup_action_retry">Réessayer</string>
     <string name="setup_action_continue_without">Pas maintenant</string>
@@ -2255,7 +2261,7 @@
     <string name="setup_action_edit_follows">Modifier les abonnements</string>
     <string name="setup_action_approve_repair">Enregistrer les modifications</string>
     <string name="setup_action_cancel_repair">Abandonner la proposition</string>
-    <string name="setup_action_reconnect_signer">Reconnecter Amber</string>
+    <string name="setup_action_reconnect_signer">Reconnecter l’application de signature</string>
     <string name="setup_action_edit_discovery_relays">Essayer un autre relais de découverte</string>
     <string name="setup_action_continue_anyway">Utiliser cet appareil</string>
     <string name="setup_action_cancel_onboarding">Annuler la configuration</string>
@@ -2273,7 +2279,7 @@
     <string name="setup_finding_access_restricted">L’accès à ce relais est restreint.</string>
     <string name="setup_finding_no_usable_route">Aucune connexion utilisable via les relais n’a été trouvée.</string>
     <string name="setup_finding_publication_failed">La publication n’est pas terminée. Réessayer reprendra l’opération enregistrée.</string>
-    <string name="setup_finding_signer_unavailable">Amber est indisponible. Reconnectez Amber pour continuer.</string>
+    <string name="setup_finding_signer_unavailable">Votre application de signature est indisponible. Reconnectez-la pour continuer.</string>
     <string name="setup_finding_signer_rejected">La demande de signature a été refusée. Vous pourrez réessayer lorsque vous serez prêt.</string>
     <string name="setup_finding_record_changed">Les données publiées ont changé. Vérifiez le dernier résultat avant de continuer.</string>
     <string name="setup_finding_interrupted">La configuration a été interrompue. Vous pouvez reprendre l’étape enregistrée.</string>
@@ -2310,7 +2316,7 @@
     <string name="onboarding_recover_setup_title">Impossible d’ouvrir ce profil</string>
     <string name="onboarding_recover_setup_for">Réinitialiser la configuration de %1$s</string>
     <string name="onboarding_recover_setup_confirm">Réinitialiser la configuration</string>
-    <string name="onboarding_recover_setup_explanation">White Noise ne peut pas terminer la configuration de connexion enregistrée pour ce profil. La réinitialisation efface cette configuration et déconnecte le profil sur cet appareil. Ce qui a déjà été publié sur les relais y reste. La réinitialisation n’envoie rien de nouveau.\n\nAvant de réinitialiser la configuration, assurez-vous d’avoir la clé privée de ce profil ou d’avoir accès à son application de signature. Vous en aurez besoin pour vous reconnecter.</string>
+    <string name="onboarding_recover_setup_explanation">La configuration de connexion enregistrée n’a pas pu se terminer. La réinitialisation efface cette configuration inachevée et déconnecte ce profil sur cet appareil. Les données sur les relais restent intactes et rien de nouveau n’est publié.\n\nAvant de réinitialiser, assurez-vous d’avoir accès à la clé privée ou à l’application de signature de ce profil pour vous reconnecter.</string>
     <string name="onboarding_recover_setup_success">Configuration effacée. Reconnectez-vous pour configurer ce profil.</string>
     <string name="onboarding_recover_setup_failed">Impossible de réinitialiser la configuration. Réessayez.</string>
     <string name="group_recovery_automatic_failed">Échec de la récupération automatique.</string>
@@ -2550,8 +2556,8 @@
     <string name="video_unmute">Réactiver le son</string>
     <string name="audit_upload_title">Partager les journaux de diagnostic des groupes</string>
     <string name="audit_upload_subtitle">Partage les journaux de diagnostic de groupe de tous les profils ici.</string>
-    <string name="audit_upload_confirm_title">Partager les journaux de diagnostic des groupes avec White Noise ?</string>
-    <string name="audit_upload_disclosure">Les journaux de diagnostic de groupe de tous les profils ici sont envoyés au service d’audit White Noise de l’Internet Privacy Foundation. Les journaux déjà stockés peuvent aussi être envoyés. Ils peuvent inclure des ID de groupe et de message, adresses de relais, horodatages, références de compte pseudonymes, un ID d’installation, le modèle d’appareil et la version de l’app, jamais le contenu des messages ni les clés privées. Ils sont sensibles, servent à enquêter sur la fiabilité et sont distincts du partage d’usage. Désactiver arrête les nouveaux enregistrements et envois ; un envoi en cours peut se terminer. Les journaux existants, ici ou envoyés, restent. Annuler laisse le partage désactivé.</string>
+    <string name="audit_upload_confirm_title">Partager les journaux de diagnostic</string>
+    <string name="audit_upload_disclosure">• Ce qui est partagé : les journaux de diagnostic de groupe sensibles de tous les profils ici sont envoyés au service d’audit White Noise, géré par l’Internet Privacy Foundation, pour enquêter sur la fiabilité (les journaux déjà stockés éligibles peuvent aussi être envoyés). Ils incluent les ID de groupe et de message, adresses de relais, horodatages, références de compte pseudonymes, ID d’installation, modèle d’appareil et version de l’app.\n\n• Jamais partagé : contenu des messages ou clés privées. Distinct du partage d’usage.\n\n• Désactivation : arrête les nouveaux enregistrements et envois (un envoi en cours peut se terminer). Les journaux existants, ici ou envoyés, restent. Annuler laisse le partage désactivé.</string>
     <string name="audit_upload_confirm">Activer le partage automatique</string>
     <string name="audit_upload_renew">Les détails du partage ont changé. Relisez-les avant de réactiver les journaux.</string>
     <string name="diagnostics_group_disclosure">Nous les utilisons pour suivre les envois échoués, les messages manquants et les problèmes de synchronisation. Les personnes n’apparaissent que sous forme de références hachées. Les journaux contiennent des identifiants techniques et des changements de membres horodatés. Jamais le contenu des messages, les noms de profil ou de groupe, ni les clés privées.</string>
@@ -2585,7 +2591,7 @@
     <string name="toast_couldnt_export_audit_logs">Impossible de préparer les journaux de diagnostic pour l’exportation</string>
     <string name="toast_no_audit_logs_to_export">Aucun journal de diagnostic à exporter</string>
     <string name="dictation_pause_other_audio_title">Mettre les autres contenus audio en pause</string>
-    <string name="dictation_pause_other_audio_subtitle">Met en pause musique et podcasts pendant la dictée, puis les reprend. La voix et les notes vocales de White Noise sont toujours mises en pause.</string>
+    <string name="dictation_pause_other_audio_subtitle">S\'applique à la dictée dans White Noise. Met en pause musique et podcasts, puis les reprend. Les notifications restent généralement silencieuses et, sur certains téléphones, les appels aussi. Si désactivé, seules la voix et les notes vocales de White Noise se mettent en pause.</string>
     <string name="dictation_audio_focus_unavailable">Impossible de mettre les autres contenus audio en pause. Réessayez ou désactivez cette option dans les paramètres de dictée.</string>
     <string name="checking_invitation">Vérification de l’invitation…</string>
     <string name="couldnt_check_invitation">Impossible de vérifier l’invitation</string>
@@ -2759,6 +2765,7 @@
     <string name="starting_as">Démarrer en tant que</string>
     <string name="starting_as_account">Démarrer en tant que %1$s</string>
     <string name="group_action_acting_account">Compte utilisé</string>
+    <string name="group_action_account_role">Compte</string>
     <string name="group_action_local_nickname">Surnom local : %1$s</string>
     <string name="group_action_public_key_hex">Clé publique (hexadécimal)</string>
     <string name="group_action_account_label">Libellé local du compte : %1$s</string>
@@ -3052,7 +3059,7 @@
     <string name="group_management_title">Gestion du groupe</string>
     <string name="group_policy_section">Politique du groupe</string>
     <string name="group_policy_admin_only_hint">Seuls les administrateurs peuvent modifier la politique du groupe.</string>
-    <string name="group_reset_device_only_subtitle">Efface l’historique et l’état de chiffrement sur cet appareil uniquement</string>
+    <string name="group_reset_device_only_subtitle">Efface les messages de ce groupe sur cet appareil uniquement</string>
     <string name="chat_abandon_device_only_subtitle">Supprime cette discussion sur cet appareil uniquement ; rien n’est envoyé</string>
     <string name="profile_mute_in_group_subtitle">Masquer les notifications de cette personne dans ce groupe</string>
     <string name="profile_muted_in_group_subtitle">Les notifications de cette personne sont masquées dans ce groupe</string>

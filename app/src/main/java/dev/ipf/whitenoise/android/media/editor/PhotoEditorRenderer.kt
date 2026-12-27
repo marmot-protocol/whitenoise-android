@@ -523,11 +523,24 @@ internal class PhotoEditorRenderer(
     }
 }
 
+/** The shortest crop side the renderer publishes, in oriented pixels, on a small picture. */
+private const val MIN_CROP_PX = 32f
+
+/** The share of the shorter edge a crop must keep on a large picture. */
+private const val MIN_CROP_SHARE = 0.01f
+
+/** The shortest side, in oriented pixels, a crop of a source of [orientedSize] may have and still render. */
+internal fun minimumCropPixels(orientedSize: EditorPixelSize): Float {
+    val shortEdgePx = min(orientedSize.width, orientedSize.height)
+    return max(MIN_CROP_PX, shortEdgePx * MIN_CROP_SHARE)
+}
+
+/** Whether [recipe]'s crop keeps at least [minimumCropPixels] on each side of a source of [orientedSize]. */
 private fun recipeMeetsMinimumCrop(
     orientedSize: EditorPixelSize,
     recipe: PhotoEditRecipe,
 ): Boolean {
-    val minimumPixels = max(32f, min(orientedSize.width, orientedSize.height) * 0.01f)
+    val minimumPixels = minimumCropPixels(orientedSize)
     return recipe.crop.width * orientedSize.width >= minimumPixels &&
         recipe.crop.height * orientedSize.height >= minimumPixels
 }

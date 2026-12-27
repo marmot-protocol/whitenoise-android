@@ -49,12 +49,14 @@ class PlainSignOutKeepsAccountDataTest {
 
             assertEquals(SignOutCompletion.Complete, state.signOutActiveAccount())
 
-            // Fresh stores read what reached storage, not what the signed-out state still caches.
-            val pictures = ContactPictureStore(state.contactPictureStore.detailsStore, contactPictureRoot())
-            assertEquals("Nick", pictures.records.nickname(ACCOUNT_REF, CONTACT))
-            assertEquals("Met at the meetup", pictures.records.notes(ACCOUNT_REF, CONTACT))
-            val picture = checkNotNull(pictures.reference(ACCOUNT_REF, CONTACT)) { "the contact picture must stay" }
-            assertTrue(checkNotNull(pictures.read(picture)).isNotEmpty())
+            // Storage decrypted again, past the shared snapshot and read cache, so a skipped republish still fails.
+            val stored = StoredContactRecords(context)
+            assertEquals("Nick", stored.nickname(ACCOUNT_REF, CONTACT))
+            assertEquals("Met at the meetup", stored.notes(ACCOUNT_REF, CONTACT))
+            val picture =
+                checkNotNull(state.contactPictureStore.reference(ACCOUNT_REF, CONTACT)) { "the picture must stay" }
+            assertTrue("the picture record and file must stay", stored.keepsPicture(picture, contactPictureRoot()))
+            assertTrue(checkNotNull(state.contactPictureStore.read(picture)).isNotEmpty())
             assertTrue(
                 "the account's custom folder must stay",
                 ChatFolderPreferences(context).foldersFor(ACCOUNT_REF).any { it.id == folder.id },
@@ -66,7 +68,7 @@ class PlainSignOutKeepsAccountDataTest {
             )
         }
 
-    /** Where the app keeps contact pictures, read again by a fresh store. */
+    /** Where the app keeps contact picture files. */
     private fun contactPictureRoot() = context.noBackupFilesDir.resolve("contact-pictures")
 
     private companion object {

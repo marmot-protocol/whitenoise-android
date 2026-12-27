@@ -173,8 +173,8 @@
     <string name="leave_and_delete_message">Bu gruptan ayrılıp geçmişini bu cihazdan silmek istiyor musunuz?</string>
     <string name="toast_left_chat_delete_failed">Gruptan ayrıldınız. Yerel silme başarısız.</string>
     <string name="group_reset_action">Sıfırla ve yeni davet bekle</string>
-    <string name="group_reset_dialog_title">Bu grup sıfırlansın mı?</string>
-    <string name="group_reset_dialog_message">Grubun geçmişi ve şifreleme durumu bu cihazda silinir. Hiçbir şey gönderilmez. Yeniden katılmak için bir yöneticinin sıfırlamadan sonra oluşturduğu yeni bir davet gerekir.</string>
+    <string name="group_reset_dialog_title">Grubu sıfırla</string>
+    <string name="group_reset_dialog_message">Bu grubun mesajlarını bu cihazda siler. Hiçbir şey gönderilmez. Yeniden katılmak için bir yöneticinin sıfırlamadan sonra oluşturduğu yeni bir davete ihtiyacınız olacak.</string>
     <string name="group_reset_confirm">Sıfırla</string>
     <string name="toast_group_reset_done">Grup sıfırlandı. Yeni bir davet geldiğinde yeniden görünecek.</string>
     <string name="toast_group_reset_already_waiting">Bu grup zaten yeni bir davet bekliyor.</string>
@@ -366,6 +366,8 @@
     <string name="large_group_invite_warning_message">1000 veya daha fazla üyeli gruplarda ek davetler güvenilir şekilde teslim edilmeyebilir.</string>
     <string name="large_group_invite_confirm_message">1000 veya daha fazla üyeli gruplarda ek davetler güvenilir şekilde teslim edilmeyebilir. Yine de devam edebilirsiniz.</string>
     <string name="invite_pending">Davet bekliyor: %1$s</string>
+    <string name="invite_pending_plain">Davet bekliyor</string>
+    <string name="group_management_pending_invitations">Bekleyen davetler</string>
     <string name="member_removal_pending">Üyenin kaldırılması bekleniyor: %1$s</string>
     <string name="latest_group_error">Son grup hatası: %1$s</string>
     <string name="actions">Eylemler</string>
@@ -658,9 +660,9 @@
     <string name="keep_connected">Bağlı kal</string>
     <string name="native_push">Anlık bildirimler</string>
     <string name="native_push_subtitle">Röle yeni olaylar aldığında uygulamayı uyandırmak için Google sunucularını (Firebase Cloud Messaging) kullanır.</string>
-    <string name="native_push_missing_server_subtitle">Kullanılamıyor: bu derlemede push sunucusu yapılandırılmamış.</string>
-    <string name="native_push_google_play_unavailable_subtitle">Uyumlu Google Play hizmetleri gerekir.</string>
-    <string name="native_push_firebase_unavailable_subtitle">Kullanılamıyor: Firebase yapılandırılmamış veya başlatılamadı.</string>
+    <string name="native_push_missing_server_subtitle">Anlık bildirimler bu derlemede kullanılamıyor.</string>
+    <string name="native_push_google_play_unavailable_subtitle">Anlık bildirimler için uyumlu Google Play hizmetleri gerekir.</string>
+    <string name="native_push_firebase_unavailable_subtitle">Firebase yapılandırılmadığı veya başlatılamadığı için anlık bildirimler kullanılamıyor.</string>
     <string name="notification_categories">Bildirim kategorileri</string>
     <string name="notification_scope_default_all_chats">Genel varsayılanı kullan</string>
     <string name="notification_scope_custom_chat">Bu sohbet için özel</string>
@@ -696,7 +698,7 @@
     <string name="preview">Önizleme</string>
     <string name="no_active_account_period">Etkin hesap yok.</string>
     <string name="about">Hakkında</string>
-    <string name="nip_05">NIP-05 adresi</string>
+    <string name="nip_05">Nostr adresi</string>
     <string name="nsec_or_npub">Özel anahtarınızı girin</string>
     <string name="white_noise_logo">White Noise logosu</string>
     <string name="identity_entry_error_invalid_key">Bu geçerli bir nsec veya npub anahtarına benzemiyor.</string>
@@ -971,6 +973,7 @@
     <string name="toast_group_roster_changed">Grup üyeliği değişti. Grubu gözden geçirip tekrar deneyin.</string>
     <string name="toast_group_member_changes_busy">Bir üye değişikliğinin tamamlanmasını bekleyin.</string>
     <string name="toast_group_member_change_unconfirmed">Değişiklik doğrulanmadı. Yeniden denemeden önce üye listesini yenileyin.</string>
+    <string name="toast_member_change_check_group">Yeniden denemeden önce kontrol edin: %1$s (hesap: %2$s).</string>
     <string name="toast_keep_one_admin">Bir yöneticiyi tut</string>
     <string name="toast_promote_before_removing_admin">Bu yöneticiyi kaldırmadan önce başka bir üyenin tanıtımını yapın.</string>
     <string name="toast_admin_added">Yönetici eklendi</string>
@@ -1038,7 +1041,7 @@
     <string name="private_key">Özel anahtar</string>
     <string name="profile_public_key_help">İnsanların sizi bulup bağlantı kurabilmesi için bunu paylaşın.</string>
     <string name="profile_private_key_help">Gizli tutun. Ona sahip olan profilinizi yönetir ve geri alınamaz.</string>
-    <string name="profile_private_key_use_help">Diğer Nostr uygulamalarında aynı kimlik ve açık anahtarla oturum açmak için kullanın. Yalnızca saklaması için güvendiğiniz uygulamalara verin veya Amber gibi, anahtarı paylaşmadan diğer uygulamalar için imza atan bir imzalayıcı uygulamada tutun.</string>
+    <string name="profile_private_key_use_help">Diğer Nostr uygulamalarında aynı kimlikle oturum açmak için kullanın. Yalnızca saklamasına güvendiğiniz uygulamalara verin veya anahtarı uygulamalara vermeden imzalayan bir imzalayıcı uygulamada tutun.</string>
     <string name="public_key_copied">Ortak anahtar kopyalandı</string>
     <string name="private_key_revealed">Özel anahtar gösterildi. Almak için Kopyala’yı kullanın.</string>
     <string name="private_key_hidden">Özel anahtar gizlendi</string>
@@ -1060,8 +1063,8 @@
     <string name="choose_another_location_and_try_again">Başka bir konum seçip tekrar deneyin.</string>
     <string name="key_export_expired_title">Dışa aktarmanın süresi doldu</string>
     <string name="key_export_expired_body">Dışa aktarmayı Profil Anahtarları’ndan yeniden başlatın. Anahtar verisi yazılmadı.</string>
-    <string name="access_amber_signed_in">Amber ile giriş yapıldı</string>
-    <string name="access_amber_owns_key">Amber bu Özel Anahtarı tutar. Yedekleri Amber’da yönetin.</string>
+    <string name="access_amber_signed_in">İmzalayıcı uygulamayla giriş yapıldı</string>
+    <string name="access_amber_owns_key">Bu özel anahtarı imzalayıcı uygulamanız tutar. Yedekleri oradan yönetin.</string>
     <string name="allow_notifications">Bildirimlere izin ver</string>
     <string name="allow_notifications_detail">Yeni mesajlardan haberdar olun ve bu seçenekleri kullanın.</string>
     <string name="notifications_are_off">Bildirimler kapalı</string>
@@ -1715,12 +1718,14 @@
     <string name="member_list_role_members">Normal üyeler</string>
     <string name="recent_chats">Son sohbetler</string>
     <string name="onboarding_login">Giriş yap</string>
-    <string name="onboarding_login_with_amber">Amber ile giriş yap</string>
+    <string name="onboarding_login_with_amber">İmzalayıcı uygulamayla giriş yap</string>
     <string name="onboarding_continue_as">%1$s olarak devam et</string>
+    <string name="onboarding_saved_profile_continue">Devam et</string>
+    <string name="onboarding_saved_profile_remove">Profili kaldır</string>
     <string name="onboarding_offline_setup_message">İnternet bağlantısı yok. Wi-Fi, mobil veri veya başka bir ağ üzerinden bağlanıp tekrar deneyin.</string>
-    <string name="toast_couldnt_login_amber">Amber ile giriş yapılamadı</string>
+    <string name="toast_couldnt_login_amber">İmzalayıcı uygulamayla giriş yapılamadı</string>
     <string name="amber_identity_already_added">Bu hesap White Noise uygulamasına zaten eklenmiş. Hesap değiştiriciden seçin.</string>
-    <string name="toast_amber_sign_in_cancelled">Amber girişi iptal edildi</string>
+    <string name="toast_amber_sign_in_cancelled">İmzalayıcı uygulama girişi iptal edildi</string>
     <string name="onboarding_sign_up">Kayıt ol</string>
     <string name="sign_in_error_public_key">Bu bir genel anahtar. Giriş yapmak için gizli anahtarınızı (nsec) girin.</string>
     <string name="sign_in_error_setup_retry">Hesap kurulumu tamamlanmadı. Sürdürmek için yeniden Giriş yap\'a dokunun.</string>
@@ -1858,7 +1863,7 @@
     <string name="more_options">Daha fazla seçenek</string>
 
     <string name="tts_warning_title">Harici metin okuma motoru</string>
-    <string name="tts_warning_message">Seçilen metin okuma motoru, şifresi çözülmüş mesaj metnini geliştiricisinin sunucularına gönderebilen ayrı bir uygulamadır. Cihaz üzerinde konuşma için F-Droid veya Zapstore\'dan RHVoice veya eSpeak NG yükleyin ve Ayarlar\'dan seçin.</string>
+    <string name="tts_warning_message">Bu metin okuma motoru, şifresi çözülmüş mesaj metnini geliştiricisinin sunucularına gönderebilen ayrı bir uygulamadır. Çevrimdışı konuşma için F-Droid veya Zapstore’dan RHVoice veya eSpeak NG yükleyin ve Ayarlar’dan seçin.</string>
     <string name="tts_warning_proceed">Yine de oku</string>
     <string name="tts_settings_engine_title">Motor</string>
     <string name="tts_settings_rate_title">Konuşma hızı</string>
@@ -2104,6 +2109,7 @@
     <string name="transcribe_audio">Metne dönüştür</string>
     <string name="audio_transcription_working">Kayıt bu cihazda metne dönüştürülüyor…</string>
     <string name="audio_transcription_generated">Oluşturulan döküm · gönderenin yazdığı metin değildir</string>
+    <string name="audio_transcription_translated">Çevrilmiş döküm · gönderenin yazdığı metin değildir</string>
     <string name="audio_transcription_android_version">Kayıtları metne dönüştürmek için Android 13 veya üzeri gerekir.</string>
     <string name="audio_transcription_provider_missing">Bu cihazda kayıtları metne dönüştürmek için Offline Speech to Text uygulamasını yükleyin ve bir konuşma modeli kurun.</string>
     <string name="audio_transcription_provider_outdated">Offline Speech to Text uygulamasını 0.21.0 veya daha yeni bir sürüme güncelleyin. Önceki sürümlerin yalnızca kayıtları metne dönüştürmek için uygunluğu doğrulanmamıştır.</string>
@@ -2236,7 +2242,7 @@
     <string name="setup_status_passed">Hazır</string>
     <string name="setup_status_needs_input">İlgilenmeniz gerekiyor</string>
     <string name="setup_status_retryable_failure">Tekrar dene</string>
-    <string name="setup_status_waiting_for_signer">Amber bekleniyor</string>
+    <string name="setup_status_waiting_for_signer">İmzalayıcı bekleniyor</string>
     <string name="setup_status_skipped">Atlandı</string>
     <string name="setup_action_retry">Yeniden dene</string>
     <string name="setup_action_continue_without">Şimdi değil</string>
@@ -2247,7 +2253,7 @@
     <string name="setup_action_edit_follows">Takipleri düzenle</string>
     <string name="setup_action_approve_repair">Değişiklikleri kaydet</string>
     <string name="setup_action_cancel_repair">Öneriyi kaldır</string>
-    <string name="setup_action_reconnect_signer">Amber’a yeniden bağlan</string>
+    <string name="setup_action_reconnect_signer">İmzalayıcıya yeniden bağlan</string>
     <string name="setup_action_edit_discovery_relays">Başka bir keşif rölesi dene</string>
     <string name="setup_action_continue_anyway">Bu cihazı kullan</string>
     <string name="setup_action_cancel_onboarding">Kurulumu iptal et</string>
@@ -2265,7 +2271,7 @@
     <string name="setup_finding_access_restricted">Bu röleye erişim kısıtlı.</string>
     <string name="setup_finding_no_usable_route">Kullanılabilir bir röle yolu bulunamadı.</string>
     <string name="setup_finding_publication_failed">Yayınlama tamamlanmadı. Yeniden denemek kaydedilen işlemi sürdürür.</string>
-    <string name="setup_finding_signer_unavailable">Amber kullanılamıyor. Devam etmek için yeniden bağlanın.</string>
+    <string name="setup_finding_signer_unavailable">İmzalayıcınız kullanılamıyor. Devam etmek için yeniden bağlanın.</string>
     <string name="setup_finding_signer_rejected">İmzalama isteği reddedildi. Hazır olduğunuzda yeniden deneyebilirsiniz.</string>
     <string name="setup_finding_record_changed">Yayınlanan kayıt değişti. Devam etmeden önce en son sonucu inceleyin.</string>
     <string name="setup_finding_interrupted">Kurulum kesintiye uğradı. Kaydedilen adımdan devam edebilirsiniz.</string>
@@ -2302,7 +2308,7 @@
     <string name="onboarding_recover_setup_title">Bu profil açılamıyor</string>
     <string name="onboarding_recover_setup_for">%1$s için kurulumu sıfırla</string>
     <string name="onboarding_recover_setup_confirm">Kurulumu sıfırla</string>
-    <string name="onboarding_recover_setup_explanation">White Noise bu profilin kayıtlı oturum açma kurulumunu tamamlayamıyor. Sıfırlama bu kurulumu siler ve bu cihazda profilin oturumunu kapatır. Rölelerde daha önce yayımlananlar orada kalır. Sıfırlama yeni veri göndermez.\n\nSıfırlamadan önce profilin özel anahtarının sizde olduğundan veya imzalayıcı uygulamasına erişebildiğinizden emin olun. Tekrar oturum açmak için anahtara ya da uygulamaya ihtiyacınız olacak.</string>
+    <string name="onboarding_recover_setup_explanation">Kayıtlı oturum açma kurulumu tamamlanamadı. Sıfırlama bu yarım kalan kurulumu temizler ve bu cihazda profilin oturumunu kapatır. Rölelerdeki veriler değişmez ve yeni bir şey yayımlanmaz.\n\nSıfırlamadan önce tekrar oturum açmak için bu profilin özel anahtarına veya imzalayıcı uygulamasına erişebildiğinizden emin olun.</string>
     <string name="onboarding_recover_setup_success">Kurulum temizlendi. Bu profili kurmak için tekrar oturum açın.</string>
     <string name="onboarding_recover_setup_failed">Kurulum sıfırlanamadı. Tekrar deneyin.</string>
     <string name="group_recovery_automatic_failed">Otomatik kurtarma başarısız oldu.</string>
@@ -2542,8 +2548,8 @@
     <string name="video_unmute">Sesi aç</string>
     <string name="audit_upload_title">Grup tanılama günlüklerini paylaş</string>
     <string name="audit_upload_subtitle">Buradaki tüm profillerin grup tanılama günlüklerini paylaşır.</string>
-    <string name="audit_upload_confirm_title">Grup tanılama günlükleri White Noise ile paylaşılsın mı?</string>
-    <string name="audit_upload_disclosure">Buradaki tüm profillerin grup tanılama günlükleri, Internet Privacy Foundation tarafından işletilen White Noise denetim toplayıcısına yüklenir. Zaten saklanan günlükler de yüklenebilir. Günlükler grup ve mesaj kimliklerini, röle adreslerini, zaman damgalarını, takma adlı hesap referanslarını, kurulum kimliğini, cihaz modelini ve uygulama sürümünü içerebilir; mesaj içeriğini veya özel anahtarları asla içermez. Hassastırlar, güvenilirlik araştırmaları için kullanılır ve kullanım paylaşımından ayrıdır. Kapatmak yeni kaydı ve yüklemeleri durdurur; süren bir yükleme tamamlanabilir. Mevcut günlükler, burada veya yüklenmiş, kalır. İptal, paylaşımı kapalı tutar.</string>
+    <string name="audit_upload_confirm_title">Tanılama günlüklerini paylaş</string>
+    <string name="audit_upload_disclosure">• Paylaşılanlar: buradaki tüm profillerin hassas grup tanılama günlükleri, güvenilirliği araştırmak üzere Internet Privacy Foundation tarafından işletilen White Noise denetim toplayıcısına yüklenir (uygun saklanan günlükler de yüklenebilir). Grup ve mesaj kimliklerini, röle adreslerini, zaman damgalarını, takma adlı hesap referanslarını, kurulum kimliğini, cihaz modelini ve uygulama sürümünü içerir.\n\n• Asla paylaşılmayanlar: mesaj içerikleri veya özel anahtarlar. Kullanım paylaşımından ayrıdır.\n\n• Kapatıldığında: yeni kayıt ve yüklemeler durur (süren bir yükleme tamamlanabilir). Mevcut günlükler, burada veya yüklenmiş, kalır. İptal, paylaşımı kapalı tutar.</string>
     <string name="audit_upload_confirm">Otomatik paylaşımı etkinleştir</string>
     <string name="audit_upload_renew">Paylaşım ayrıntıları değişti. Günlükleri yeniden açmadan önce inceleyin.</string>
     <string name="diagnostics_group_disclosure">Başarısız gönderimleri, kayıp mesajları ve eşitleme sorunlarını izlemek için kullanırız. Kişiler yalnızca karma referanslar olarak görünür. Günlükler teknik kimlikler ve zaman damgalı üyelik değişiklikleri içerir. Mesaj içeriği, profil veya grup adları ya da özel anahtarlar asla yer almaz.</string>
@@ -2577,7 +2583,7 @@
     <string name="toast_couldnt_export_audit_logs">Tanılama günlükleri dışa aktarmaya hazırlanamadı</string>
     <string name="toast_no_audit_logs_to_export">Dışa aktarılacak tanılama günlüğü yok</string>
     <string name="dictation_pause_other_audio_title">Diğer sesleri duraklat</string>
-    <string name="dictation_pause_other_audio_subtitle">Dikte ederken müzik ve podcast’leri duraklatır, sonra devam ettirir. White Noise sesli okuması ve sesli mesajlar her zaman duraklar.</string>
+    <string name="dictation_pause_other_audio_subtitle">White Noise içinde dikte ederken geçerlidir. Müzik ve podcast’leri duraklatır, sonra devam ettirir. Bildirimler genellikle sessiz kalır, bazı telefonlarda aramalar da. Kapalıyken yalnızca White Noise sesli okuması ve sesli mesajlar duraklar.</string>
     <string name="dictation_audio_focus_unavailable">Diğer sesler duraklatılamadı. Tekrar deneyin veya Dikte ayarlarında bu seçeneği kapatın.</string>
     <string name="checking_invitation">Davet kontrol ediliyor…</string>
     <string name="couldnt_check_invitation">Davet kontrol edilemedi</string>
@@ -2751,6 +2757,7 @@
     <string name="starting_as">Şu hesapla başlat</string>
     <string name="starting_as_account">Şu hesapla başlat: %1$s</string>
     <string name="group_action_acting_account">İşlemi yapan hesap</string>
+    <string name="group_action_account_role">Hesap</string>
     <string name="group_action_local_nickname">Yerel takma ad: %1$s</string>
     <string name="group_action_public_key_hex">Açık anahtar (onaltılık)</string>
     <string name="group_action_account_label">Yerel hesap etiketi: %1$s</string>
@@ -3044,7 +3051,7 @@
     <string name="group_management_title">Grup yönetimi</string>
     <string name="group_policy_section">Grup politikası</string>
     <string name="group_policy_admin_only_hint">Grup politikasını yalnızca yöneticiler değiştirebilir.</string>
-    <string name="group_reset_device_only_subtitle">Yalnızca bu cihazdaki geçmişi ve şifreleme durumunu temizler</string>
+    <string name="group_reset_device_only_subtitle">Bu grubun mesajlarını yalnızca bu cihazda siler</string>
     <string name="chat_abandon_device_only_subtitle">Bu sohbeti yalnızca bu cihazdan kaldırır; hiçbir şey gönderilmez</string>
     <string name="profile_mute_in_group_subtitle">Bu grupta bu kişiden gelen bildirimleri gizle</string>
     <string name="profile_muted_in_group_subtitle">Bu grupta bu kişiden gelen bildirimler gizlendi</string>

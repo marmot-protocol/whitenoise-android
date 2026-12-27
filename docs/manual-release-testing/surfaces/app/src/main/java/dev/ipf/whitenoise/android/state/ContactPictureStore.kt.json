@@ -10,6 +10,14 @@
         "test_ids": [
           "SEC-017"
         ]
+      },
+      {
+        "surface": "Account-list residue reconciliation retries removal of departed accounts' contact nicknames, notes, and picture files",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ContactPictureStore.kt",
+        "anchor": "fun removeAccounts(",
+        "test_ids": [
+          "ACC-015"
+        ]
       }
     ]
   },

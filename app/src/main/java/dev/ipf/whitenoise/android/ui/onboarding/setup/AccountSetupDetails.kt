@@ -34,6 +34,7 @@ import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRepairProposalFfi
+import dev.ipf.marmotkit.OnboardingStatusFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.marmotkit.OnboardingStepStateFfi
 import dev.ipf.whitenoise.android.R
@@ -67,7 +68,7 @@ private fun setupPendingHeadingTitle(
         proposal != null &&
             proposal.relayRepair?.mode != OnboardingRelayRepairModeFfi.MANUAL_REVIEW &&
             OnboardingActionFfi.APPROVE_REPAIR !in step.actions -> R.string.setup_approved_pending_title
-        step.status == dev.ipf.marmotkit.OnboardingStatusFfi.WAITING_FOR_SIGNER -> R.string.setup_signer_title
+        step.status == OnboardingStatusFfi.WAITING_FOR_SIGNER -> R.string.setup_signer_title
         proposal?.profile != null && OnboardingActionFfi.APPROVE_REPAIR in step.actions ->
             R.string.setup_profile_review_title
         proposal?.relayRepair != null && OnboardingActionFfi.APPROVE_REPAIR in step.actions ->
@@ -92,39 +93,38 @@ private fun setupDefaultHeadingTitle(
 /** A snapshot-only stage count with TalkBack language in stages rather than percentages. */
 @Composable
 internal fun SetupStageProgress(state: AccountSetupState) {
-    val steps = state.snapshot?.steps.orEmpty()
-    val total = steps.size
-    val current = state.currentStep
-    val completed = state.completedSteps
-    val currentIndex = current?.let { selected -> steps.indexOfFirst { it.step == selected.step } + 1 } ?: 0
+    val summary = resolveStageProgress(state)
     val completedLabel =
-        if (total > 0) pluralStringResource(R.plurals.setup_stage_completed, total, completed, total) else null
-    val stageLabel =
-        if (currentIndex > 0 && current != null) {
-            stringResource(
-                R.string.setup_stage_label,
-                currentIndex,
-                total,
-                stringResource(setupStepTitle(current.step)),
-            )
+        if (summary.total > 0) {
+            pluralStringResource(R.plurals.setup_stage_completed, summary.total, summary.completed, summary.total)
         } else {
             null
         }
-    val statusLabel = current?.let { stringResource(setupStatusTitle(it.status)) }
+    val stageLabel =
+        summary.current?.takeIf { summary.currentIndex > 0 }?.let {
+            stringResource(
+                R.string.setup_stage_label,
+                summary.currentIndex,
+                summary.total,
+                stringResource(setupStepTitle(it.step)),
+            )
+        }
+    val statusLabel = summary.current?.let { stringResource(setupStatusTitle(it.status)) }
     val stopped = state.error || state.disconnected || state.staleDecision
     val description =
-        if (total > 0) {
+        if (summary.total > 0) {
             listOfNotNull(completedLabel, stageLabel, statusLabel).joinToString(". ")
         } else {
             stringResource(if (stopped) R.string.setup_stage_unavailable else R.string.setup_working)
         }
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
-        SetupStageProgressBar(total, completed, stopped, description)
+        SetupStageProgressBar(summary.total, summary.completed, stopped, description)
         stageLabel?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, modifier = Modifier.clearAndSetSemantics {})
         }
         // A review can revisit a passed stage, so the count can differ from the stage position.
-        completedLabel?.takeUnless { currentIndex == completed + 1 || state.focusesRelayTimeout() }?.let {
+        val showCompleted = summary.currentIndex != summary.completed + 1 && !state.focusesRelayTimeout()
+        completedLabel?.takeIf { showCompleted }?.let {
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,

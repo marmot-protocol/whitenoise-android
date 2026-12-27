@@ -9,6 +9,7 @@
     <string name="explanation_account_keys_reveal">Näyttää tai piilottaa yksityisen avaimesi tässä näkymässä. Se ei kopioi eikä jaa avainta.</string>
     <string name="explanation_account_keys_sign_out">Kirjaa sinut ulos tästä profiilista tällä laitteella. Ryhmät, historia ja luonnokset säilyvät, ja voit kirjautua takaisin tilinvalitsimesta.</string>
     <string name="explanation_account_keys_wipe">Poistaa tämän tilin pysyvästi tältä laitteelta, mukaan lukien viestit, ryhmien salaustiedot ja tallennetun avaimen. Uudelleen kirjautuminen vaatii avaimesta tallennetun kopion, ja aiemmat ryhmät ovat poissa.</string>
+    <string name="explanation_account_keys_wipe_signer">Poistaa tämän tilin pysyvästi tältä laitteelta, mukaan lukien viestit ja ryhmien salaustiedot. Allekirjoittajasi säilyttää avaintasi, joten voit kirjautua sen kautta uudelleen, mutta aiemmat ryhmät ovat poissa.</string>
     <string name="explanation_account_keys_signout_invitation_keys">Kun asetus on päällä, julkaistut kutsuavaimesi poistetaan releistä uloskirjautumisen yhteydessä, joten kukaan ei voi kutsua sinua uusiin ryhmiin, kun olet kirjautunut ulos.</string>
     <string name="explanation_settings_profile_row">Avaa tämän profiilin Jaa ja yhdistä -näkymän. Napauta lyhyttä avainta, jos haluat sen sijaan kopioida koko julkisen avaimen.</string>
     <string name="explanation_settings_profile_picture">Avaa tämän profiilikuvan vaihtoehdot.</string>
@@ -19,7 +20,7 @@
     <string name="explanation_developer_key_packages">Näyttää tälle tilille julkaistut avainpaketit, joiden avulla muut voivat kutsua sinut ryhmiin, ja antaa sinun hallita niitä.</string>
     <string name="explanation_developer_quarantined_groups">Luettelee ryhmät, joita ei voitu ladata turvallisesti, ja antaa sinun yrittää palautusta uudelleen. Mitään ei poisteta.</string>
     <string name="explanation_quarantine_refresh">Lataa karanteenissa olevien ryhmien luettelon uudelleen. Se ei yritä palautusta uudelleen.</string>
-    <string name="explanation_quarantine_retry">Yrittää uudelleen tämän ryhmän jaettua moottoritarkistusta. Se ei poista historiaa, ohita tarkistuksia eikä liity ryhmään uudelleen.</string>
+    <string name="explanation_quarantine_retry">Tarkistaa tämän ryhmän uudelleen. Se ei poista viestejä, ohita turvatarkistuksia tai liity ryhmään uudelleen.</string>
     <string name="explanation_notifications_push">Käyttää Google Firebase Cloud Messagingia herättämään White Noisen hetkeksi, minkä jälkeen se tarkistaa viestit turvallisesti. Paikalliset ilmoitukset pitävät sen sijaan yhteyden auki.</string>
     <string name="explanation_notifications_local">Pitää yhteyden jatkuvasti auki, kun ilmoitukset ovat päällä, ja luo ilmoitukset tällä laitteella push-ilmoitusten sijaan.</string>
     <string name="explanation_diagnostics_usage">Jakaa ominaisuuksien käytön ja sovelluksen suorituskyvyn tiedot kaikista tämän laitteen profiileista väliaikaisen istuntotunnuksen ja nollattavan asennustunnuksen kanssa. Tiedot eivät koskaan sisällä tilien tai ryhmien tunnuksia.</string>

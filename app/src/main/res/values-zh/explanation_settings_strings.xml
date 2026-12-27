@@ -8,6 +8,7 @@
     <string name="explanation_account_keys_reveal">在此屏幕上显示或隐藏您的私钥，不会复制或分享。</string>
     <string name="explanation_account_keys_sign_out">在此设备上退出该个人资料。群组、历史记录和草稿会保留，您可以从账户选择器重新登录。</string>
     <string name="explanation_account_keys_wipe">从此设备永久移除该账户，包括消息、群组加密数据和已存储的密钥。重新登录需要已保存的密钥副本，之前的群组将丢失。</string>
+    <string name="explanation_account_keys_wipe_signer">从此设备永久移除该账户，包括消息和群组加密数据。签名器保管你的密钥，你可以通过它重新登录，但之前的群组将丢失。</string>
     <string name="explanation_account_keys_signout_invitation_keys">开启后，退出登录时会从中继移除您已发布的邀请密钥，因此在您退出登录期间，没有人能邀请您加入新群组。</string>
     <string name="explanation_settings_profile_row">打开此个人资料的“分享与连接”。点按简短密钥可复制完整公钥。</string>
     <string name="explanation_settings_profile_picture">打开此头像的选项。</string>
@@ -18,7 +19,7 @@
     <string name="explanation_developer_key_packages">显示为此账户发布的密钥包（他人可借此邀请您加入群组），并可对其进行管理。</string>
     <string name="explanation_developer_quarantined_groups">列出无法安全加载的群组，并可重试恢复。不会删除任何内容。</string>
     <string name="explanation_quarantine_refresh">重新加载被隔离的群组列表，不会重试恢复。</string>
-    <string name="explanation_quarantine_retry">让共享引擎重新验证此群组。不会删除历史记录、绕过检查或重新加入群组。</string>
+    <string name="explanation_quarantine_retry">重新检查此群组。不会删除消息、跳过安全检查或重新加入群组。</string>
     <string name="explanation_notifications_push">使用 Google Firebase Cloud Messaging 短暂唤醒 White Noise，应用随后会安全地检查消息。本地通知则改为保持连接。</string>
     <string name="explanation_notifications_local">开启通知期间保持持久连接，并在此设备上生成通知，而不使用推送。</string>
     <string name="explanation_diagnostics_usage">分享此设备上所有个人资料的功能使用情况和应用性能，附带临时会话 ID 和可重置的安装 ID，绝不包含账户或群组 ID。</string>

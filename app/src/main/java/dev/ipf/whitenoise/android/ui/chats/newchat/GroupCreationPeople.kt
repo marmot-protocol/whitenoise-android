@@ -84,13 +84,15 @@ internal fun rememberNewMessagePeople(
             if (identifierQuery && resolutionHex != null) {
                 resolvedHex
                     ?.let {
-                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), appState.npubForDisplay(it)))
+                        val npub = appState.npubForDisplay(it)
+                        listOf(RecipientSearch.Candidate(it, appState.displayName(it), npub, isLookedUp = true))
                     }.orEmpty()
             } else {
                 matches
             }
         displayed.map { person ->
-            NewMessagePerson(
+            listedPerson(
+                appState,
                 candidate = person.copy(npub = appState.npubForDisplay(person.accountIdHex).ifBlank(person::npub)),
                 subtitle =
                     if (addressFallback) {
@@ -98,10 +100,20 @@ internal fun rememberNewMessagePeople(
                     } else {
                         appState.shortNpub(person.accountIdHex).takeIf { it.isNotBlank() }
                     },
-                avatarUrl =
-                    appState.contactAvatarSource(person.accountIdHex)
-                        ?: ProfileSanitizer.protocolImageUrl(person.searchProfile?.picture),
             )
         }
     }
 }
+
+/** One listed person with the user's own photo of them, or the picture of their profile or search result. */
+internal fun listedPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    subtitle: String?,
+): NewMessagePerson =
+    NewMessagePerson(
+        candidate,
+        subtitle,
+        appState.contactAvatarSource(candidate.accountIdHex)
+            ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+    )

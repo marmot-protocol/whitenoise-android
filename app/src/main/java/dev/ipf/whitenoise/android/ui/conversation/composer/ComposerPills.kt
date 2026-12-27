@@ -2,7 +2,6 @@
 
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
-import android.net.Uri
 import android.os.Build
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -15,14 +14,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.content.MediaType
-import androidx.compose.foundation.content.ReceiveContentListener
-import androidx.compose.foundation.content.TransferableContent
-import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
-import androidx.compose.foundation.content.hasMediaType
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.ScrollableDefaults
 import androidx.compose.foundation.layout.Box
@@ -220,7 +213,7 @@ internal fun ComposerPill(
     actionColors: AccountActionColors,
     enterKeyBehavior: EnterKeyBehavior = EnterKeyBehavior.SendMessage,
     onImeSend: () -> Unit = {},
-    onPasteImageUris: ((List<Uri>) -> Unit)? = null,
+    onPasteImages: ((ComposerImageOffer) -> Unit)? = null,
     canReceiveContent: () -> Boolean = { true },
     // #589: report the BasicTextField's focus edge up so the conversation
     // screen can record whether the keyboard was up when the app was paused.
@@ -300,7 +293,6 @@ internal fun ComposerPill(
     var editorBounds by remember { mutableStateOf(Rect.Zero) }
     DisposableEffect(textToolbar) { onDispose { textToolbar.hide() } }
     val resizeComposerDescription = stringResource(R.string.composer_resize)
-    val latestOnPasteImageUris by rememberUpdatedState(onPasteImageUris)
     val latestCanReceiveContent by rememberUpdatedState(canReceiveContent)
     val latestOnValueChange by rememberUpdatedState(onValueChange)
     val latestOnPreImeBack by rememberUpdatedState(onPreImeBack)
@@ -336,28 +328,7 @@ internal fun ComposerPill(
     } else {
         BackHandler(enabled = preImeBackEnabled && composerFocused) { latestOnPreImeBack() }
     }
-    val pasteImageReceiver =
-        remember(context) {
-            object : ReceiveContentListener {
-                /** Claims the URIs of an image clip as attachments and returns everything else to the text field. */
-                override fun onReceive(transferableContent: TransferableContent): TransferableContent? {
-                    if (!latestCanReceiveContent()) return transferableContent
-                    val onPaste = latestOnPasteImageUris ?: return transferableContent
-                    if (!transferableContent.hasMediaType(MediaType.Image)) return transferableContent
-
-                    // #3715: this runs on the main thread and must answer now, so it claims every URI of an
-                    // image-declaring clip without asking the provider anything. The conversation then resolves
-                    // each type and copies the bytes off the main thread, skipping a URI that is not an image.
-                    val imageUris = mutableListOf<Uri>()
-                    val remaining =
-                        transferableContent.consume { item ->
-                            item.uri?.also { imageUris += it } != null
-                        }
-                    if (imageUris.isNotEmpty()) onPaste(imageUris.distinct())
-                    return remaining
-                }
-            }
-        }
+    val imageReceiver = rememberComposerImageReceiver(canReceiveContent, onPasteImages)
     val pillText =
         rememberComposerPillText(
             textFieldValue,
@@ -1285,7 +1256,7 @@ internal fun ComposerPill(
                             val empty = textFieldValue.text.isEmpty()
                             val departing = empty && sendMotion?.flight != null
                             val cursorColor = if (departing) Color.Transparent else MaterialTheme.colorScheme.primary
-                            ComposerEditorInputHost(allowKeyboardInput, imeSelection) {
+                            ComposerEditorInputHost(allowKeyboardInput, imeSelection, imageReceiver) {
                                 BasicTextField(
                                     value = textFieldValue,
                                     onValueChange = editTextChange(imeSelection, highlightMentionChips, onValueChange),
@@ -1430,7 +1401,7 @@ internal fun ComposerPill(
                                                 textFieldValue.text.isNotEmpty() ||
                                                     component.key !== TextContextMenuKeys.AutofillKey
                                             }.focusProperties { canFocus = inputFocusEnabled }
-                                            .contentReceiver(pasteImageReceiver)
+                                            .contentReceiver(imageReceiver)
                                             .onPreInterceptKeyBeforeSoftKeyboard { event ->
                                                 when (
                                                     composerPreImeBackAction(

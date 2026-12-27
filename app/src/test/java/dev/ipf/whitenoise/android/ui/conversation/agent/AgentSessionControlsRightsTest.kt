@@ -129,18 +129,29 @@ class AgentSessionControlsRightsTest {
         assertParityWithSelector(rights = rights, viewer = VIEWER, readOnly = true)
     }
 
-    /** A session that ended, or that never started, still offers New session, and nothing else. */
+    /** A joined or ended current session allows authorized settings and New session, while own actions stay gated. */
     @Test
-    fun closedSessionOffersOnlyNewSession() {
-        val rights = AgentSessionRights(AgentRightHolders.Everyone, AgentRightHolders.Everyone)
-        val closed = sessionItem(rights).copy(state = AgentItemState.Done, session = null)
-        val sent = renderAndExpandControls(closed, viewer = VIEWER, enabled = true)
+    fun closedSessionAllowsAuthorizedSettingsAndNewSessionButNotOwnActions() {
+        val rights =
+            AgentSessionRights(
+                prompt = AgentRightHolders.Members(listOf(VIEWER)),
+                approve = AgentRightHolders.Members(listOf(OTHER)),
+            )
+        val joined = sessionItem(rights).copy(state = AgentItemState.Done, session = null)
+        val sent = renderAndExpandControls(joined, viewer = VIEWER, enabled = true)
 
-        composeRule.onNodeWithText("Model").assertIsNotEnabled().performClick()
+        composeRule.onNodeWithText("Model").assertIsEnabled().performClick()
+        composeRule.onNodeWithText("gpt-fast").performClick()
         composeRule.onNodeWithText("Sandbox").assertIsNotEnabled().performClick()
         composeRule.onNodeWithText("Compact").assertIsNotEnabled().performClick()
         composeRule.onNodeWithText(newSessionLabel()).assertIsEnabled().performClick()
-        assertEquals(listOf(AgentRequest.NewSession(newSessionLabel())), sent)
+        assertEquals(
+            listOf(
+                AgentRequest.Set("model", "gpt-fast", "Model · gpt-fast"),
+                AgentRequest.NewSession(newSessionLabel()),
+            ),
+            sent,
+        )
     }
 
     /** Revoking rights while a setting disclosure is already open immediately disables its choices. */

@@ -95,17 +95,11 @@ internal sealed interface LinkedDeviceActionFailure {
     ) : LinkedDeviceActionFailure
 }
 
-private const val DEVICE_GROUP_REFUSED_PREFIX = "device group refused: "
-
 /**
- * MDK's reason for refusing a device-group change, or null when [error] is some other failure. MDK reports the
- * refusal as its runtime error with details `device group refused: <reason>`; this is the one place that reads it.
+ * MDK's reason for refusing a device-group change, or null when [error] is some other failure. This is the one
+ * place that reads it.
  */
-internal fun deviceGroupRefusal(error: Throwable): String? =
-    (error as? MarmotKitException.Runtime)
-        ?.details
-        ?.takeIf { it.startsWith(DEVICE_GROUP_REFUSED_PREFIX) }
-        ?.removePrefix(DEVICE_GROUP_REFUSED_PREFIX)
+internal fun deviceGroupRefusal(error: Throwable): String? = (error as? MarmotKitException.Refused)?.code
 
 /** Sorts a failed [action] into the advice the screen gives for it. */
 internal fun linkedDeviceActionFailure(

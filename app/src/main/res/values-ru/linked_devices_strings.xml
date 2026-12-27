@@ -1,27 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <resources>
     <string name="linked_devices">Устройства</string>
     <string name="settings_search_alias_linked_devices">связанные устройства|привязанные устройства|привязать устройство|связать устройство</string>
     <string name="group_account_devices_title">Связанные устройства</string>
-    <string name="linked_devices_detail">Сообщения, отправленные с привязанного устройства, отображаются как ваши на всех ваших привязанных устройствах.</string>
     <string name="linked_devices_this_device">Это устройство</string>
-    <string name="linked_devices_other_devices">Другие устройства</string>
-    <string name="linked_devices_removing">Удаляются</string>
     <string name="linked_devices_unnamed">Устройство без названия</string>
     <string name="linked_devices_linked_on">Связано %1$s</string>
-    <string name="linked_devices_last_active">Последняя активность: %1$s</string>
-    <string name="linked_devices_no_activity_seen">Активность пока не замечена</string>
-    <string name="linked_devices_status_inactive">Отмечено как неактивное</string>
+    <string name="linked_devices_status_inactive">Неактивно</string>
     <string name="linked_devices_status_leaving">Выполняется выход</string>
     <string name="linked_devices_status_moved">Перемещено в другой набор устройств</string>
     <string name="linked_devices_judged_inactive">Нет активности 30 дней</string>
     <string name="linked_devices_removal_pending">Удаление выполняется</string>
     <string name="linked_devices_empty">С этой учётной записью пока не связано ни одного устройства.</string>
-    <string name="linked_devices_no_others">Других связанных устройств нет.</string>
     <string name="linked_devices_load_failed">Не удалось загрузить связанные устройства. Показанные данные могут быть устаревшими.</string>
     <string name="linked_devices_loading">Загрузка связанных устройств…</string>
     <string name="explanation_linked_devices_hub">Показывает устройства, связанные с этой учётной записью.</string>
-    <string name="explanation_linked_device_row">Время последней активности показывает, когда другое ваше устройство в последний раз видело это устройство работающим. Сейчас оно может быть не в сети.</string>
+    <string name="explanation_linked_device_row">«Активно» показывает, когда другое ваше устройство в последний раз видело это устройство работающим. Сейчас оно может быть не в сети.</string>
     <string name="group_account_devices_enable">Разрешить связанные устройства</string>
     <string name="group_account_devices_enable_detail">Позволяет связанным устройствам каждого участника вступать в этот чат без администратора. Отключить это нельзя.</string>
     <string name="group_account_devices_confirm_title">Разрешить связанные устройства в этом чате?</string>
@@ -33,7 +27,7 @@
     <string name="group_account_devices_need_replacement">Сначала одному из устройств в этом чате нужно вступить заново.</string>
     <string name="group_account_devices_limit">У кого-то в этом чате слишком много устройств.</string>
     <string name="toast_couldnt_enable_account_devices">Не удалось разрешить связанные устройства</string>
-    <string name="device_unlinked_title">Это устройство отвязано</string>
+    <string name="device_unlinked_title">Устройство отвязано</string>
     <string name="device_unlinked_detail">Другое ваше устройство отвязало это устройство от %1$s. Чтобы снова пользоваться учётной записью здесь, удалите её с этого устройства, затем войдите и свяжите его.</string>
     <string name="device_unlinked_wiped_detail">Другое ваше устройство отвязало это устройство от %1$s, поэтому чаты и данные аккаунта удалены с этого устройства.</string>
     <string name="device_unlinked_wiped_partial_detail">Другое ваше устройство отвязало это устройство от %1$s, поэтому чаты аккаунта удалены с этого устройства, но часть очистки не завершилась.</string>
@@ -112,9 +106,10 @@
     <string name="device_detail_rename">Переименовать</string>
     <string name="device_detail_rename_detail">Название этого устройства, которое видно на всех ваших устройствах.</string>
     <string name="device_detail_keep">Сохранять при неактивности</string>
-    <string name="device_detail_keep_detail">Ваши устройства не будут автоматически удалять это устройство за неактивность. Вы по-прежнему можете удалить его сами, и оно может выйти из учётной записи.</string>
-    <string name="device_detail_add_to_chats_detail">Ваши устройства могут добавлять это устройство в чаты учётной записи. Отключение не удаляет его из чатов, в которые оно уже вступило.</string>
-    <string name="device_detail_bring_history_detail">Действует для чатов, в которые это устройство будет добавлено с этого момента. История чатов, в которые оно уже вступило, не отправляется.</string>
+    <string name="device_detail_keep_detail">Не удалять это устройство автоматически при неактивности.</string>
+    <string name="device_detail_keep_explanation">Ваши устройства не будут автоматически удалять это устройство за неактивность. Вы по-прежнему можете удалить его сами, и оно может выйти из учётной записи.</string>
+    <string name="device_detail_add_to_chats_detail">Отключение этой настройки не удалит устройство из уже добавленных чатов.</string>
+    <string name="device_detail_bring_history_detail">Отправляет прошлые сообщения на это устройство для чатов, к которым оно присоединится позже.</string>
     <string name="device_detail_remove">Удалить устройство</string>
     <string name="device_detail_remove_detail">Удаляет это устройство из связанных устройств и из всех чатов. Учётная запись выйдет на нём.</string>
     <string name="device_detail_remove_confirm">Удалить %1$s? Устройство будет отвязано и выйдет из аккаунта. Другие ваши устройства по возможности удалят его из чатов.</string>
@@ -128,16 +123,16 @@
     <string name="device_repair_busy">Ваши устройства ещё применяют предыдущее изменение. Попробуйте позже.</string>
     <string name="device_action_failed">Не удалось изменить это устройство</string>
     <string name="devices_closed_chats">Чатов, недоступных связанным устройствам: %1$d</string>
-    <string name="devices_closed_chats_detail">Возможно, кому-то в этих чатах ещё нужно обновить White Noise.</string>
     <string name="devices_leftover_chats">Чатов, где ещё остаётся удалённое устройство: %1$d</string>
     <string name="devices_leftover_chats_detail">Администратору чата нужно удалить его там.</string>
     <string name="devices_key_refresh_overdue">Держите White Noise открытым и не отключайтесь от сети, чтобы это устройство можно было и дальше добавлять в новые чаты.</string>
-    <string name="devices_stalled">Это устройство перестало синхронизироваться с другими вашими устройствами. Чтобы исправить это, свяжите его снова.</string>
+    <string name="devices_key_refresh_notice_title">Держите White Noise открытым и в сети</string>
     <string name="device_repair_confirm_again">Откройте «Устройства» в разделе «Настройки» и нажмите «Связать это устройство снова».</string>
     <string name="device_repair_try_link_again">Связь сброшена. Попробуйте привязать устройство ещё раз, чтобы завершить восстановление.</string>
     <string name="devices_repair">Связать это устройство снова</string>
     <string name="devices_repair_confirm">Ваши чаты и сообщения останутся здесь. Текущая связь удаляется навсегда, поэтому после этого завершите связывание заново.</string>
     <string name="sign_ins_section">Входы для проверки</string>
+    <string name="sign_ins_status_checking">Проверка…</string>
     <string name="sign_ins_check">Проверить входы</string>
     <string name="sign_ins_check_detail">Ищет другие входы в эту учётную запись прямо сейчас.</string>
     <string name="sign_ins_check_failed">Не удалось проверить входы. Список ниже может быть устаревшим.</string>
@@ -149,7 +144,7 @@
     <string name="sign_in_question_before">Это ваше устройство?</string>
     <string name="sign_in_reject_title">Вошёл кто-то другой?</string>
     <string name="sign_in_link_there">Чтобы связать его, начните только на том устройстве. На Android откройте «Настройки → Профиль → Устройства» и нажмите «Связать это устройство». На iPhone откройте «Настройки → Устройства» и нажмите «Привязать к другому устройству». На компьютере откройте «Account &amp; devices → Linked devices → Link to another device → Start linking». Держите здесь открытым экран «Чаты», а затем сравните здесь эмодзи, чтобы подтвердить связывание.</string>
-    <string name="sign_in_link_here">Чтобы связать его, нажмите «Связать это устройство» выше.</string>
+    <string name="sign_in_link_here">Чтобы связать его, откройте «Связанные устройства» и нажмите «Связать это устройство».</string>
     <string name="sign_in_previously_linked">Раньше оно было связано здесь.</string>
     <string name="sign_in_reject">Это не я</string>
     <string name="sign_in_linked_elsewhere">Связано на другом устройстве</string>
@@ -162,27 +157,26 @@
     <string name="compromise_warning_rejected">Устройство, которое вы не узнаёте, вошло с вашим секретным ключом.</string>
     <string name="compromise_warning_foreign_key">Возможно, кто-то использует ваш секретный ключ, чтобы получать предназначенные для этого устройства приглашения в чаты.</string>
     <string name="compromise_warning_dismiss">Скрыть</string>
-    <string name="compromise_warning_dismiss_detail">Скрывает это предупреждение на этом устройстве. Ваш ключ это не защищает.</string>
     <string name="device_move_section">Перемещение этого устройства</string>
     <string name="device_move_waiting">Ожидание добавления другими устройствами</string>
     <string name="device_move_joining">Присоединение к другим устройствам</string>
     <string name="device_move_made">Это устройство перемещено к другим устройствам</string>
     <string name="device_move_failed">Перемещение не завершилось. Это устройство по-прежнему доверяет прежним устройствам.</string>
     <string name="device_move_title">Переместить это устройство</string>
-    <string name="device_move_detail">Переключите это устройство на другую группу привязанных устройств этого аккаунта. Его чаты сохранятся.</string>
+    <string name="device_move_detail">Перейти в другую группу устройств. Чаты останутся здесь.</string>
     <string name="device_move_old_sibling">%1$s всё ещё в прежнем наборе. Чтобы перенести его, свяжите его с того устройства.</string>
     <string name="device_move_old_sibling_unnamed">Одно устройство всё ещё в прежнем наборе. Чтобы перенести его, свяжите его с того устройства.</string>
     <string name="device_move_dismiss">Скрыть напоминание</string>
     <string name="device_move_dismiss_detail">Скрывает это напоминание. Устройство при этом не связывается и не удаляется.</string>
     <string name="device_move_overridden">Некоторые отклонённые вами устройства уже были связаны там, поэтому остаются связанными.</string>
     <string name="link_offer_title">Связать это устройство?</string>
-    <string name="link_offer_detail">Если вы пользуетесь этим аккаунтом на другом устройстве, привяжите это устройство, чтобы получить свои чаты. Вам нужно будет сравнить эмодзи на обоих устройствах.</string>
+    <string name="link_offer_detail">Если вы используете этот аккаунт на другом устройстве, свяжите их сейчас, чтобы пользоваться чатами на обоих.</string>
     <string name="link_offer_reminder">Свяжите это устройство, чтобы видеть чаты с других ваших устройств.</string>
     <string name="link_request_default_label">Новое устройство</string>
     <string name="device_move_advanced">Дополнительно</string>
     <string name="setup_device_link_next">После входа вы сможете привязать это устройство, чтобы получить чаты с других устройств.</string>
     <string name="unlinked_account_remove_for">Удалить %1$s с этого устройства</string>
-    <string name="unlinked_account_remove_detail">Это устройство было отвязано. При удалении аккаунта его чаты и данные будут удалены только с этого устройства. На остальных устройствах данные сохранятся. Войдите снова, чтобы привязать это устройство.</string>
+    <string name="unlinked_account_remove_detail">Удалите этот аккаунт, затем войдите снова, чтобы связать устройство. Локальные чаты здесь удалятся; ваши другие устройства в безопасности.</string>
     <string name="unlinked_account_remove_confirm">Удалить с этого устройства</string>
     <string name="unlinked_account_remove_failed">Не удалось удалить учётную запись с этого устройства. Повторите попытку.</string>
     <string name="unlinked_account_removed">Учётная запись удалена с этого устройства</string>
@@ -221,12 +215,11 @@
     </plurals>
     <string name="link_request_expired_attempt">Устройство пыталось привязаться: %1$s.</string>
     <string name="link_consent_requested_at">Запрос в %1$s</string>
-    <string name="link_consent_access">Новое устройство сможет читать ваши сообщения, включая старые, и писать от вашего имени.</string>
-    <string name="link_consent_scam">White Noise никогда не свяжется с вами с просьбой связать устройство или проверить эмодзи. Если кто-то попросил об этом, это мошенничество.</string>
+    <string name="link_consent_access">Новое устройство сможет читать ваши чаты и отправлять сообщения от вашего имени.</string>
+    <string name="link_consent_scam">Кто-то попросил вас сделать это? Отклоните. Это мошенничество. Связывайте только устройство у вас в руках.</string>
     <string name="link_consent_on_call">Вы разговариваете по телефону. Мошенники часто подсказывают жертвам по телефону, как связать устройство.</string>
     <string name="link_consent_with_me">Новое устройство у меня</string>
-    <string name="link_consent_did_not_start">Я не отправлял этот запрос</string>
-    <string name="link_consent_someone_asked">Меня попросили это сделать</string>
+    <string name="link_consent_wait_seconds">Подождите %1$d с…</string>
     <string name="link_consent_unlock">Разблокируйте этот телефон, чтобы сравнить эмодзи</string>
     <string name="link_consent_relocked">Снова заблокировано, потому что White Noise ушёл с экрана. Разблокируйте, чтобы сравнить эмодзи.</string>
     <string name="link_device_auth_title">Подтвердите личность, чтобы связать это устройство</string>
@@ -255,4 +248,47 @@
     <string name="link_request_blocked_if_yours">Если это ваше устройство, удалите на нём этот профиль и его чаты из White Noise. Просто выйти недостаточно. Затем войдите снова, чтобы привязать его.</string>
     <string name="link_request_blocked_if_not">Если оно не ваше, возможно, ваш секретный ключ есть у кого-то ещё.</string>
     <string name="link_activity_ended_link_failed">Привязка не завершена</string>
+    <string name="linked_devices_title">Связанные устройства</string>
+    <string name="linked_devices_your_devices">Ваши устройства</string>
+    <string name="linked_devices_active_on">Активно %1$s</string>
+    <string name="devices_key_refresh_notice_detail">Иначе новые чаты могут перестать доходить до этого устройства.</string>
+    <string name="devices_stalled_strip">Это устройство перестало синхронизироваться</string>
+    <string name="devices_stalled_action">Связать снова</string>
+    <string name="device_repair_confirm_in_screen">Нажмите «Связать снова», чтобы завершить восстановление.</string>
+    <string name="devices_repair_detail">Сбрасывает связь этого устройства. Чаты останутся здесь.</string>
+    <string name="compromise_strip_title">Ваш секретный ключ может быть скомпрометирован</string>
+    <string name="compromise_strip_action">Что делать</string>
+    <string name="compromise_dialog_title">Защитите аккаунт</string>
+    <string name="compromise_dialog_hide_disclaimer">Скрытие этого предупреждения не защитит ваш ключ.</string>
+    <string name="compromise_dialog_keep">Оставить предупреждение</string>
+    <string name="compromise_dialog_hide">Скрыть предупреждение</string>
+    <string name="devices_chats_not_on_linked">Чаты не на связанных устройствах</string>
+    <string name="sign_ins_status_none">Не найдено</string>
+    <string name="sign_ins_status_check_failed">Не удалось проверить · Повторить</string>
+    <string name="link_consent_title">Подтвердить связывание устройства?</string>
+    <string name="link_consent_decline">Отклонить</string>
+    <plurals name="devices_count_to_check">
+        <item quantity="one">%1$d для проверки</item>
+        <item quantity="few">%1$d для проверки</item>
+        <item quantity="many">%1$d для проверки</item>
+        <item quantity="other">%1$d для проверки</item>
+    </plurals>
+    <plurals name="devices_leftover_chats_strip">
+        <item quantity="one">Удалённое устройство ещё в %1$d чате</item>
+        <item quantity="few">Удалённое устройство ещё в %1$d чатах</item>
+        <item quantity="many">Удалённое устройство ещё в %1$d чатах</item>
+        <item quantity="other">Удалённое устройство ещё в %1$d чатах</item>
+    </plurals>
+    <plurals name="sign_ins_status_count">
+        <item quantity="one">%1$d на проверку</item>
+        <item quantity="few">%1$d на проверку</item>
+        <item quantity="many">%1$d на проверку</item>
+        <item quantity="other">%1$d на проверку</item>
+    </plurals>
+    <plurals name="sign_ins_status_count_refresh_failed">
+        <item quantity="one">%1$d на проверку · Не удалось обновить</item>
+        <item quantity="few">%1$d на проверку · Не удалось обновить</item>
+        <item quantity="many">%1$d на проверку · Не удалось обновить</item>
+        <item quantity="other">%1$d на проверку · Не удалось обновить</item>
+    </plurals>
 </resources>

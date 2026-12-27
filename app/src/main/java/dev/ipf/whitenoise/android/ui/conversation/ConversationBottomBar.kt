@@ -1,6 +1,5 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
-import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -43,6 +42,7 @@ import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSen
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerAttachmentSheetState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerBar
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerGate
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerImageOffer
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerSecretWarningHost
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.FrozenGroupComposerNotice
@@ -127,7 +127,7 @@ internal fun ConversationBottomBar(
     onSearchGifs: (() -> Unit)? = null,
     onBrowseEmojiSets: (() -> Unit)? = null,
     onOpenEmojiSettings: (() -> Unit)? = null,
-    onPasteImageUris: (List<Uri>) -> Unit,
+    onPasteImages: (ComposerImageOffer) -> Unit,
     voiceRecordingController: VoiceRecordingController,
     voiceReview: VoiceRecordingReview? = null,
     mentionCandidates: List<MentionComposer.Candidate>,
@@ -305,7 +305,7 @@ internal fun ConversationBottomBar(
                                         onSearchGifs = onSearchGifs,
                                         onBrowseEmojiSets = onBrowseEmojiSets,
                                         onOpenEmojiSettings = onOpenEmojiSettings,
-                                        onPasteImageUris = onPasteImageUris,
+                                        onPasteImages = onPasteImages,
                                         voiceRecordingController = voiceRecordingController,
                                         voiceReview = voiceReview,
                                         dictationController = appState.conversationDictation,

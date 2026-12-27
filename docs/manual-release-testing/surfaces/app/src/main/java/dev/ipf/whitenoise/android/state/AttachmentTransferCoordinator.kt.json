@@ -10,6 +10,15 @@
         "test_ids": [
           "MED-030"
         ]
+      },
+      {
+        "surface": "Cancelling a transfer releases its active slot immediately so retries and taps bypass unwinding transfers",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AttachmentTransferCoordinator.kt",
+        "anchor": "fun cancel(",
+        "test_ids": [
+          "MED-025",
+          "MED-036"
+        ]
       }
     ]
   },
