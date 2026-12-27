@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Tu lista de bandeja de entrada tiene más relés de los necesarios. Unos pocos fiables gastan menos batería, y quien te invite puede saltarse algunos de una lista larga.</string>
     <string name="relay_health_many_title">Muchos relés</string>
     <string name="relay_health_many_detail">Tus listas de relés incluyen más relés de los necesarios. Menos relés se conectan antes y gastan menos batería.</string>
-    <string name="relay_health_offline_title">Algunos relés de bandeja de entrada están desconectados</string>
+    <string name="relay_health_offline_title">No se pudo contactar con algunos relés de bandeja de entrada</string>
     <string name="relay_health_offline_detail">%1$s no responde desde hace más de 12 horas; las invitaciones enviadas allí pueden no llegar.</string>
     <string name="relay_health_all_offline_detail">Ninguno de tus relés de bandeja de entrada funciona. %1$s no responde desde hace más de 12 horas.</string>
     <string name="relay_health_posting_offline_title">Algunos relés de perfil están sin conexión</string>

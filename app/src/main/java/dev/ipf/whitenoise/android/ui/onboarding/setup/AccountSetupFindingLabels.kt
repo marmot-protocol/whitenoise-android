@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingFindingContextFfi
 import dev.ipf.marmotkit.OnboardingFindingFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
+import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.R
 
 /** Concise plain-English description of what native setup check ran, without raw state-machine triples. */
@@ -13,10 +14,16 @@ import dev.ipf.whitenoise.android.R
 internal fun setupFindingCheckLabel(
     context: OnboardingFindingContextFfi,
     purpose: OnboardingCheckPurposeFfi,
-): Int =
-    when (context to purpose) {
-        OnboardingFindingContextFfi.RECORD_DISCOVERY to OnboardingCheckPurposeFfi.RECORD_LOOKUP ->
+    step: OnboardingStepFfi? = null,
+): Int {
+    val discoveryLabel =
+        if (step == null || step in relaySetupSteps) {
             R.string.setup_check_relay_lookup
+        } else {
+            R.string.setup_check_account_lookup
+        }
+    return when (context to purpose) {
+        OnboardingFindingContextFfi.RECORD_DISCOVERY to OnboardingCheckPurposeFfi.RECORD_LOOKUP -> discoveryLabel
         OnboardingFindingContextFfi.PUBLISHED_DECLARATION to OnboardingCheckPurposeFfi.DECLARATION_VALIDATION ->
             R.string.setup_check_published_list
         OnboardingFindingContextFfi.DECLARED_ROUTE to OnboardingCheckPurposeFfi.DIRECTORY_QUERY ->
@@ -27,14 +34,16 @@ internal fun setupFindingCheckLabel(
             R.string.setup_check_validate_changes
         OnboardingFindingContextFfi.REPAIR_PUBLICATION to OnboardingCheckPurposeFfi.EVENT_PUBLICATION ->
             R.string.setup_check_publish_changes
-        else -> setupFindingFallbackCheckLabel(context, purpose)
+        else -> setupFindingFallbackCheckLabel(context, purpose, discoveryLabel)
     }
+}
 
 /** Plain-English fallback when a native finding pairs a less common context and purpose. */
 @StringRes
 private fun setupFindingFallbackCheckLabel(
     context: OnboardingFindingContextFfi,
     purpose: OnboardingCheckPurposeFfi,
+    @StringRes discoveryLabel: Int,
 ): Int =
     when (purpose) {
         OnboardingCheckPurposeFfi.RECORD_LOOKUP -> R.string.setup_check_account_lookup
@@ -44,7 +53,7 @@ private fun setupFindingFallbackCheckLabel(
         OnboardingCheckPurposeFfi.EVENT_PUBLICATION -> R.string.setup_check_publish_changes
         OnboardingCheckPurposeFfi.UNKNOWN ->
             when (context) {
-                OnboardingFindingContextFfi.RECORD_DISCOVERY -> R.string.setup_check_relay_lookup
+                OnboardingFindingContextFfi.RECORD_DISCOVERY -> discoveryLabel
                 OnboardingFindingContextFfi.PUBLISHED_DECLARATION -> R.string.setup_check_published_list
                 OnboardingFindingContextFfi.DECLARED_ROUTE -> R.string.setup_check_relay
                 OnboardingFindingContextFfi.REPAIR_APPROVAL -> R.string.setup_check_save_changes
@@ -69,5 +78,38 @@ internal val OnboardingFindingFfi.isRepairDeclarationRefusal: Boolean
             purpose == OnboardingCheckPurposeFfi.DECLARATION_VALIDATION &&
             issue == OnboardingIssueFfi.RECORD_CHANGED
 
-/** Strips only the default `wss://` scheme so `ws://` and trailing-slash variants stay distinct in setup. */
-internal fun setupRelayDisplayName(endpoint: String): String = endpoint.removePrefix("wss://")
+/** Names the native observation's source for expanded Technical details without inferring current relay health. */
+@StringRes
+internal fun setupFindingContextTitle(value: OnboardingFindingContextFfi): Int =
+    when (value) {
+        OnboardingFindingContextFfi.UNKNOWN -> R.string.setup_finding_context_unknown
+        OnboardingFindingContextFfi.RECORD_DISCOVERY -> R.string.setup_finding_context_discovery
+        OnboardingFindingContextFfi.PUBLISHED_DECLARATION -> R.string.setup_finding_context_declaration
+        OnboardingFindingContextFfi.DECLARED_ROUTE -> R.string.setup_finding_context_route
+        OnboardingFindingContextFfi.REPAIR_APPROVAL -> R.string.setup_finding_context_approval
+        OnboardingFindingContextFfi.REPAIR_PUBLICATION -> R.string.setup_finding_context_publication
+    }
+
+/** Names the native check purpose for expanded Technical details. */
+@StringRes
+internal fun setupFindingPurposeTitle(value: OnboardingCheckPurposeFfi): Int =
+    when (value) {
+        OnboardingCheckPurposeFfi.UNKNOWN -> R.string.setup_finding_purpose_unknown
+        OnboardingCheckPurposeFfi.RECORD_LOOKUP -> R.string.setup_finding_purpose_lookup
+        OnboardingCheckPurposeFfi.DECLARATION_VALIDATION -> R.string.setup_finding_purpose_validation
+        OnboardingCheckPurposeFfi.DIRECTORY_QUERY -> R.string.setup_finding_purpose_directory
+        OnboardingCheckPurposeFfi.SOURCE_FRESHNESS -> R.string.setup_finding_purpose_freshness
+        OnboardingCheckPurposeFfi.EVENT_PUBLICATION -> R.string.setup_finding_purpose_publication
+    }
+
+/** Names the native check outcome for expanded Technical details. */
+@StringRes
+internal fun setupFindingOutcomeTitle(value: OnboardingCheckOutcomeFfi): Int =
+    when (value) {
+        OnboardingCheckOutcomeFfi.UNKNOWN -> R.string.setup_finding_outcome_unknown
+        OnboardingCheckOutcomeFfi.SUCCESS -> R.string.setup_finding_outcome_success
+        OnboardingCheckOutcomeFfi.FAILURE -> R.string.setup_finding_outcome_failure
+    }
+
+/** Strips only the default `wss://` scheme so `ws://`, trailing slashes, and bare `wss://` stay distinct. */
+internal fun setupRelayDisplayName(endpoint: String): String = endpoint.removePrefix("wss://").ifEmpty { endpoint }

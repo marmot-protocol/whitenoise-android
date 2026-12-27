@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">你的收件箱列表中的中继器超出所需。少量可靠的中继器更省电，而邀请你的人可能会跳过长列表中的部分中继器。</string>
     <string name="relay_health_many_title">中继器过多</string>
     <string name="relay_health_many_detail">你的中继器列表包含的中继器超出所需。中继器越少，连接越快，也越省电。</string>
-    <string name="relay_health_offline_title">部分收件箱中继器离线</string>
+    <string name="relay_health_offline_title">无法连接到部分收件箱中继器</string>
     <string name="relay_health_offline_detail">%1$s 已超过 12 小时未响应，发往那里的邀请可能无法送达。</string>
     <string name="relay_health_all_offline_detail">你的收件箱中继器均不可用。%1$s 已超过 12 小时未响应。</string>
     <string name="relay_health_posting_offline_title">部分个人资料中继器离线</string>

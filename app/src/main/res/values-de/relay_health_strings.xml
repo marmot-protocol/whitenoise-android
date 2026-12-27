@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Deine Posteingangsliste enthält mehr Relays als nötig. Wenige zuverlässige verbrauchen weniger Akku, und wer dich einlädt, überspringt bei einer langen Liste vielleicht einige.</string>
     <string name="relay_health_many_title">Viele Relays</string>
     <string name="relay_health_many_detail">Deine Relay-Listen enthalten mehr Relays als nötig. Weniger Relays verbinden schneller und verbrauchen weniger Akku.</string>
-    <string name="relay_health_offline_title">Einige Posteingangs-Relays sind offline</string>
+    <string name="relay_health_offline_title">Einige Posteingangs-Relays konnten nicht erreicht werden</string>
     <string name="relay_health_offline_detail">%1$s hat seit über 12 Stunden nicht geantwortet; Einladungen dorthin kommen möglicherweise nicht an.</string>
     <string name="relay_health_all_offline_detail">Keines deiner Posteingangs-Relays funktioniert. %1$s hat seit über 12 Stunden nicht geantwortet.</string>
     <string name="relay_health_posting_offline_title">Einige Profil-Relays sind offline</string>

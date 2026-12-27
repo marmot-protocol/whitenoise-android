@@ -3,8 +3,6 @@ name: presentation-setup-relays-edit-empty
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Account setup
-- tapOn:
-    id: setup-step-RELAYS
 - assertVisible: Profile relays
 - tapOn:
     id: setup-action-EDIT_RELAYS
@@ -59,8 +57,6 @@ name: presentation-setup-relays-edit-empty
 - assertVisible: Change a relay before reviewing a replacement.*
 - tapOn: Cancel
 - assertVisible: Profile relays
-- back
-- assertVisible: Account setup
 - back
 - assertVisible:
     id: presentation.complete

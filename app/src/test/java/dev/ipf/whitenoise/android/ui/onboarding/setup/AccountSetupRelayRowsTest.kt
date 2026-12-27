@@ -165,9 +165,16 @@ class AccountSetupRelayRowsTest {
         }
     }
 
-    /** Colliding draft labels fall back to raw endpoints in both rows and Remove labels. */
+    /** Colliding draft labels, including bare wss:// and 3-way chains, stay unique and target exact lines. */
     @Test fun collidingDraftRelayLabelsFallBackToRawEndpoints() {
-        val raw = "relay.example\nwss://relay.example\nwss://unique.example"
+        val raw =
+            listOf(
+                "wss://",
+                "relay.example",
+                "wss://relay.example",
+                "wss://wss://relay.example",
+                "wss://unique.example",
+            ).joinToString("\n")
         val editor =
             editor().copy(
                 reads = raw,
@@ -177,9 +184,25 @@ class AccountSetupRelayRowsTest {
             )
         val fields = SetupEditorFields(editor)
         rule.setContent { WhiteNoiseTheme { Column { SetupRelayEditorRows(editor, fields, false) } } }
-        listOf("relay.example", "wss://relay.example", "unique.example").forEach { label ->
+        val expected =
+            listOf("wss://", "relay.example", "wss://relay.example", "wss://wss://relay.example", "unique.example")
+        expected.forEach { label ->
             rule.onNodeWithText(label).assertExists()
             rule.onNodeWithContentDescription("Remove $label").assertExists()
+        }
+        rule.onNodeWithContentDescription("Remove wss://wss://relay.example").performClick()
+        rule.runOnIdle {
+            assertEquals(
+                listOf("wss://", "relay.example", "wss://relay.example", "wss://unique.example"),
+                fields.reads.text.lines(),
+            )
+        }
+        rule.onNodeWithContentDescription("Remove wss://").performClick()
+        rule.runOnIdle {
+            assertEquals(
+                listOf("relay.example", "wss://relay.example", "wss://unique.example"),
+                fields.reads.text.lines(),
+            )
         }
     }
 }

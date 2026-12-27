@@ -42,6 +42,25 @@
           "SET-127",
           "SET-138"
         ]
+      },
+      {
+        "surface": "RelayWarningsExpandToggle",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun RelayWarningsExpandToggle(",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "RelayWarningCalloutsContent",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "fun RelayWarningCalloutsContent(",
+        "test_ids": [
+          "SET-093",
+          "SET-127",
+          "SET-138"
+        ]
       }
     ],
     "settings_controls": [
@@ -83,6 +102,42 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
         "anchor": "R.string.explanation_relays_health_show_dismissed",
         "test_ids": [
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.plurals.relay_health_more_warnings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.plurals.relay_health_more_warnings",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.relay_health_fewer_warnings",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.relay_health_fewer_warnings",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_expanded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.onboarding_details_expanded",
+        "test_ids": [
+          "SET-093",
+          "SET-127"
+        ]
+      },
+      {
+        "surface": "R.string.onboarding_details_collapsed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/RelayWarningCallouts.kt",
+        "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "SET-093",
           "SET-127"
         ]
       }

@@ -3105,6 +3105,21 @@
         <item quantity="other">%d kişi</item>
     </plurals>
     <string name="setup_relay_other_entry">Ek liste meta verileri</string>
+    <string name="setup_finding_context_unknown">Kaynak belirtilmemiş</string>
+    <string name="setup_finding_context_discovery">Kayıt keşfi</string>
+    <string name="setup_finding_context_declaration">Yayımlanan bildirim</string>
+    <string name="setup_finding_context_route">Bildirilen röle</string>
+    <string name="setup_finding_context_approval">Onarım onayı</string>
+    <string name="setup_finding_context_publication">Onarımın yayımlanması</string>
+    <string name="setup_finding_purpose_unknown">Kontrol belirtilmemiş</string>
+    <string name="setup_finding_purpose_lookup">Kayıt arama</string>
+    <string name="setup_finding_purpose_validation">Bildirim doğrulama</string>
+    <string name="setup_finding_purpose_directory">Dizin sorgusu</string>
+    <string name="setup_finding_purpose_freshness">Kaynağın güncelliği</string>
+    <string name="setup_finding_purpose_publication">Olay yayımlama</string>
+    <string name="setup_finding_outcome_unknown">Sonuç bilinmiyor</string>
+    <string name="setup_finding_outcome_success">Kontrol başarılı</string>
+    <string name="setup_finding_outcome_failure">Kontrol başarısız</string>
     <string name="setup_finding_summary_succeeded">%1$s: başarılı</string>
     <string name="setup_finding_summary_failed">%1$s: başarısız</string>
     <string name="setup_finding_summary_incomplete">%1$s: sonuç doğrulanmadı</string>

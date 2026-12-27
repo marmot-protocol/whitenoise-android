@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Your inbox list has more relays than needed. A few reliable ones use less battery, and people inviting you may skip some of a long list.</string>
     <string name="relay_health_many_title">Many relays</string>
     <string name="relay_health_many_detail">Your relay lists name more relays than needed. Fewer relays connect faster and use less battery.</string>
-    <string name="relay_health_offline_title">Some inbox relays are offline</string>
+    <string name="relay_health_offline_title">Some inbox relays couldn’t be reached</string>
     <string name="relay_health_offline_detail">%1$s hasn’t answered for 12+ hours; invitations sent there may not arrive.</string>
     <string name="relay_health_all_offline_detail">None of your inbox relays works. %1$s hasn’t answered for 12+ hours.</string>
     <string name="relay_health_posting_offline_title">Some profile relays are offline</string>

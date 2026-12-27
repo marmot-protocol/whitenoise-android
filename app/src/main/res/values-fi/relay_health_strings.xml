@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Saapuvien viestien luettelossasi on enemmän releitä kuin tarvitaan. Muutama luotettava kuluttaa vähemmän akkua, ja kutsujat voivat ohittaa osan pitkästä luettelosta.</string>
     <string name="relay_health_many_title">Paljon releitä</string>
     <string name="relay_health_many_detail">Releluetteloissasi on enemmän releitä kuin tarvitaan. Harvempi rele yhdistää nopeammin ja kuluttaa vähemmän akkua.</string>
-    <string name="relay_health_offline_title">Osa saapuvien viestien releistä on poissa linjoilta</string>
+    <string name="relay_health_offline_title">Osaan saapuvien viestien releistä ei saatu yhteyttä</string>
     <string name="relay_health_offline_detail">%1$s ei ole vastannut yli 12 tuntiin; sinne lähetetyt kutsut eivät ehkä saavu.</string>
     <string name="relay_health_all_offline_detail">Mikään saapuvien viestien releistäsi ei toimi. %1$s ei ole vastannut yli 12 tuntiin.</string>
     <string name="relay_health_posting_offline_title">Osa profiilireleistä on offline-tilassa</string>

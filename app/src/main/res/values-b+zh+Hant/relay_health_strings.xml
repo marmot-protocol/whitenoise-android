@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">你的收件匣列表中的中繼站超出所需。少量可靠的中繼站更省電，而邀請你的人可能會略過長列表中的部分中繼站。</string>
     <string name="relay_health_many_title">中繼站過多</string>
     <string name="relay_health_many_detail">你的中繼站列表包含的中繼站超出所需。中繼站越少，連線越快，也越省電。</string>
-    <string name="relay_health_offline_title">部分收件匣中繼站離線</string>
+    <string name="relay_health_offline_title">無法連線到部分收件匣中繼站</string>
     <string name="relay_health_offline_detail">%1$s 已超過 12 小時未回應，寄往那裡的邀請可能無法送達。</string>
     <string name="relay_health_all_offline_detail">你的收件匣中繼站皆無法運作。%1$s 已超過 12 小時未回應。</string>
     <string name="relay_health_posting_offline_title">部分個人檔案中繼站已離線</string>

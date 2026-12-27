@@ -22,6 +22,11 @@
         <item quantity="one">Näytä %1$d piilotettu varoitus</item>
         <item quantity="other">Näytä %1$d piilotettua varoitusta</item>
     </plurals>
+    <string name="relay_health_fewer_warnings">Näytä vähemmän varoituksia</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">Näytä %1$d lisävaroitus</item>
+        <item quantity="other">Näytä %1$d lisävaroitusta</item>
+    </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d epäonnistunut tarkistus %2$s alkaen</item>
         <item quantity="other">%1$d epäonnistunutta tarkistusta peräkkäin %2$s alkaen</item>

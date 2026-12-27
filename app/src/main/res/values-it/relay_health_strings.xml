@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">La tua lista della posta in arrivo ha più relay del necessario. Pochi relay affidabili consumano meno batteria, e chi ti invita potrebbe saltarne alcuni di una lista lunga.</string>
     <string name="relay_health_many_title">Molti relay</string>
     <string name="relay_health_many_detail">Le tue liste di relay ne contengono più del necessario. Meno relay si connettono più in fretta e consumano meno batteria.</string>
-    <string name="relay_health_offline_title">Alcuni relay della posta in arrivo sono offline</string>
+    <string name="relay_health_offline_title">Impossibile raggiungere alcuni relay della posta in arrivo</string>
     <string name="relay_health_offline_detail">%1$s non risponde da oltre 12 ore; gli inviti inviati lì potrebbero non arrivare.</string>
     <string name="relay_health_all_offline_detail">Nessuno dei tuoi relay della posta in arrivo funziona. %1$s non risponde da oltre 12 ore.</string>
     <string name="relay_health_posting_offline_title">Alcuni relay del profilo sono offline</string>

@@ -22,6 +22,11 @@
         <item quantity="one">Mostra %1$d avviso nascosto</item>
         <item quantity="other">Mostra %1$d avvisi nascosti</item>
     </plurals>
+    <string name="relay_health_fewer_warnings">Mostra meno avvisi</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">Mostra %1$d altro avviso</item>
+        <item quantity="other">Mostra %1$d altri avvisi</item>
+    </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d verifica fallita dal %2$s</item>
         <item quantity="other">%1$d verifiche fallite di fila dal %2$s</item>

@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Votre liste de réception contient plus de relais que nécessaire. Quelques relais fiables consomment moins de batterie, et les personnes qui vous invitent peuvent en ignorer certains d’une longue liste.</string>
     <string name="relay_health_many_title">Nombreux relais</string>
     <string name="relay_health_many_detail">Vos listes de relais en contiennent plus que nécessaire. Moins de relais se connectent plus vite et consomment moins de batterie.</string>
-    <string name="relay_health_offline_title">Certains relais de réception sont hors ligne</string>
+    <string name="relay_health_offline_title">Certains relais de réception n’ont pas pu être joints</string>
     <string name="relay_health_offline_detail">%1$s ne répond plus depuis plus de 12 heures ; les invitations envoyées là-bas peuvent ne pas arriver.</string>
     <string name="relay_health_all_offline_detail">Aucun de vos relais de réception ne fonctionne. %1$s ne répond plus depuis plus de 12 heures.</string>
     <string name="relay_health_posting_offline_title">Certains relais de profil sont hors ligne</string>

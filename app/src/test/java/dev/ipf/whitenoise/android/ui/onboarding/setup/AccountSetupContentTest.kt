@@ -566,7 +566,6 @@ class AccountSetupContentTest {
      */
     @Test fun focusedRelayTimeoutShowsHostAndKeepsFullEndpointInDetails() {
         val endpoint = "wss://relay_edge.example:7443/inbox"
-        val stripped = "relay_edge.example:7443/inbox"
         val snapshot = focusedRelayTimeoutSnapshot(endpoint)
         show(AccountSetupState(snapshot))
         val retry = composeRule.onNodeWithTag("setup-action-RETRY")
@@ -579,10 +578,10 @@ class AccountSetupContentTest {
                 "2 of 5 stages complete. Stage 3 of 5 · Profile relays. Try again",
             ),
         )
-        composeRule.onNodeWithText(stripped).assertDoesNotExist()
+        composeRule.onNodeWithText(endpoint).assertDoesNotExist()
         composeRule.onNodeWithTag("setup-action-EDIT_RELAYS").assertIsDisplayed()
         composeRule.onNodeWithTag("setup-details").performClick()
-        composeRule.onNodeWithText(stripped).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(endpoint).performScrollTo().assertIsDisplayed()
         retry.scrollToIfScrollable().performClick()
         assertEquals(listOf(OnboardingActionFfi.RETRY), actions.map { it.action })
     }

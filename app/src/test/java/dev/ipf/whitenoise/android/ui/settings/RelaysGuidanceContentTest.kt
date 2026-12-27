@@ -1,17 +1,26 @@
 package dev.ipf.whitenoise.android.ui.settings
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayWarningFfi
+import dev.ipf.marmotkit.RelayHealthFaultFfi
 import dev.ipf.marmotkit.RelayHealthStateFfi
+import dev.ipf.marmotkit.RelayRepairActionFfi
+import dev.ipf.marmotkit.RelayRepairModeFfi
 import dev.ipf.marmotkit.RelayRoleFfi
 import dev.ipf.marmotkit.RelayWarningKindFfi
 import dev.ipf.marmotkit.RelayWarningSeverityFfi
@@ -24,6 +33,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Relays with MDK's guidance: the count warning under Account relays rather than invitation delivery, Dismiss and
@@ -61,7 +71,8 @@ class RelaysGuidanceContentTest {
     }
 
     /**
-     * Consecutive size-limit warning and notice tiers render distinct titles and independent inline dismiss buttons.
+     * Consecutive size-limit warning and notice tiers render distinct titles and independent inline dismiss buttons
+     * once the collapsed secondary warning is expanded.
      */
     @Test fun tieredSizeLimitWarningsRenderDistinctTitlesAndInlineDismiss() {
         val severe =
@@ -70,9 +81,120 @@ class RelaysGuidanceContentTest {
             warning(RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL, RelayWarningSeverityFfi.NOTICE, listOf(POSTING))
         render(warnings = listOf(severe, mild))
         composeRule.onNodeWithText(app.getString(R.string.relay_health_size_limit_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(mild.tag).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warnings.toggle.${severe.tag}").performClick()
         composeRule.onNodeWithText(app.getString(R.string.relay_health_size_limit_notice_title)).assertIsDisplayed()
         composeRule.onNodeWithTag("${mild.tag}.dismiss").performClick()
         composeRule.runOnIdle { assertEquals(listOf(mild), dismissed) }
+    }
+
+    /**
+     * In a 360x780dp phone viewport with all five mixed warnings active, the first relay row remains above the fold
+     * on initial open while secondary warnings expand and dismiss inline on tap.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun fiveMixedWarningsKeepFirstRelayRowAbovePhoneFoldAndExpandRemaining() {
+        val working = "wss://relay.example.com"
+        val failing = "wss://paid.example.com"
+        val (view, inboxNotice, tooMany) = mixedFiveWarningsView(working, failing)
+        val state = RelaysUiState(lists = relayLists(nip65 = listOf(working), inbox = listOf(working, failing)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            Box(Modifier.size(360.dp, 780.dp)) {
+                RelaysContent(
+                    state = state,
+                    onBack = {},
+                    onOpenRelay = {},
+                    onAdd = {},
+                    onRefresh = {},
+                    onRestore = {},
+                    health = view,
+                )
+            }
+        }
+        val listBounds = composeRule.onNodeWithTag("settings.list").getBoundsInRoot()
+        val relayBounds =
+            composeRule
+                .onNodeWithTag("relays.row.$working")
+                .assertIsDisplayed()
+                .getBoundsInRoot()
+        assertTrue(
+            "Expected first relay row above 780dp fold: relay=$relayBounds list=$listBounds",
+            relayBounds.top < listBounds.bottom && relayBounds.top < 780.dp,
+        )
+        composeRule.onNodeWithTag(inboxNotice.tag).assertDoesNotExist()
+        composeRule.onNodeWithTag("relay-warnings.toggle.relay-warning.INBOX_RELAY_UNREACHABLE").performClick()
+        composeRule.onNodeWithTag(inboxNotice.tag).assertIsDisplayed()
+        composeRule.onNodeWithTag("${inboxNotice.tag}.dismiss").performClick()
+        val accountToggle = "relay-warnings.toggle.relay-warning.NIP65_RELAYS_NOT_ALLOWED"
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag(accountToggle))
+        composeRule.onNodeWithTag(accountToggle).performClick()
+        composeRule.onNodeWithTag("settings.list").performScrollToNode(hasTestTag("${tooMany.tag}.dismiss"))
+        composeRule.onNodeWithTag("${tooMany.tag}.dismiss").performClick()
+        composeRule.runOnIdle { assertEquals(listOf(inboxNotice, tooMany), dismissed) }
+    }
+
+    /** Builds the five-warning mixed health fixture with inbox and account-wide warnings. */
+    private fun mixedFiveWarningsView(
+        working: String,
+        failing: String,
+    ): Triple<RelayHealthView, AccountRelayWarningFfi, AccountRelayWarningFfi> {
+        val inboxNotice =
+            warning(
+                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                relays = listOf(failing),
+                actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+            )
+        val tooMany =
+            warning(
+                kind = RelayWarningKindFfi.TOO_MANY_RELAYS,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                actions = listOf(RelayRepairActionFfi.TRIM_RELAYS),
+            )
+        val warnings =
+            listOf(
+                warning(
+                    kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE,
+                    relays = listOf(failing),
+                    actions = listOf(RelayRepairActionFfi.REMOVE_INBOX_RELAY),
+                ),
+                warning(
+                    kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                    relays = listOf(working, POSTING),
+                    actions =
+                        listOf(
+                            RelayRepairActionFfi.REMOVE_INBOX_RELAY,
+                            RelayRepairActionFfi.REMOVE_NIP65_RELAY,
+                        ),
+                ),
+                warning(
+                    kind = RelayWarningKindFfi.NIP65_RELAYS_NOT_ALLOWED,
+                    relays = listOf(POSTING),
+                    actions = listOf(RelayRepairActionFfi.REMOVE_NIP65_RELAY),
+                ),
+                inboxNotice,
+                tooMany,
+            )
+        val checkedAt = 1_764_500_000uL
+        val rows =
+            listOf(
+                healthRow(
+                    url = failing,
+                    state = RelayHealthStateFfi.FAILING,
+                    fault = RelayHealthFaultFfi.PAYMENT_REQUIRED,
+                    checkedAtUnix = checkedAt,
+                ),
+                healthRow(url = working, state = RelayHealthStateFfi.HEALTHY, checkedAtUnix = checkedAt),
+                healthRow(url = POSTING, state = RelayHealthStateFfi.HEALTHY, roles = listOf(RelayRoleFfi.WRITE)),
+            )
+        val view =
+            RelayHealthView(
+                health(rows = rows, warnings = warnings),
+                repair = RelayRepairModeFfi.APPLICABLE,
+                onDismissWarning = { dismissed += it },
+            )
+        return Triple(view, inboxNotice, tooMany)
     }
 
     /** A dismissed warning is not shown, and Show dismissed warnings counts it and asks MDK to bring it back. */

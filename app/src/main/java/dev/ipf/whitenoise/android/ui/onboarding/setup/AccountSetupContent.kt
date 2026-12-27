@@ -342,6 +342,7 @@ private fun SetupDecisionContent(state: AccountSetupState) {
                     SetupFindingContent(
                         finding,
                         showTitle = !summarized && !snapshot.deviceNoticeCovers(step.step, finding),
+                        step = step.step,
                     )
                 }
             }
@@ -378,6 +379,7 @@ private fun SetupStepFindings(
             SetupFindingContent(
                 finding,
                 showTitle = !repeatedRetiredTitle && !snapshot.deviceNoticeCovers(step.step, finding),
+                step = step.step,
             )
         }
 }

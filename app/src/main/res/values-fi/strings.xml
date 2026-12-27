@@ -3197,6 +3197,21 @@
         <item quantity="other">%d henkilöä</item>
     </plurals>
     <string name="setup_relay_other_entry">Listan lisämetatiedot</string>
+    <string name="setup_finding_context_unknown">Määrittämätön lähde</string>
+    <string name="setup_finding_context_discovery">Tietueiden etsintä</string>
+    <string name="setup_finding_context_declaration">Julkaistu ilmoitus</string>
+    <string name="setup_finding_context_route">Ilmoitettu rele</string>
+    <string name="setup_finding_context_approval">Korjauksen hyväksyntä</string>
+    <string name="setup_finding_context_publication">Korjauksen julkaisu</string>
+    <string name="setup_finding_purpose_unknown">Määrittämätön tarkistus</string>
+    <string name="setup_finding_purpose_lookup">Tietueen haku</string>
+    <string name="setup_finding_purpose_validation">Ilmoituksen vahvistus</string>
+    <string name="setup_finding_purpose_directory">Hakemistokysely</string>
+    <string name="setup_finding_purpose_freshness">Lähteen ajantasaisuus</string>
+    <string name="setup_finding_purpose_publication">Tapahtuman julkaisu</string>
+    <string name="setup_finding_outcome_unknown">Tulos tuntematon</string>
+    <string name="setup_finding_outcome_success">Tarkistus onnistui</string>
+    <string name="setup_finding_outcome_failure">Tarkistus epäonnistui</string>
     <string name="setup_finding_summary_succeeded">%1$s: onnistui</string>
     <string name="setup_finding_summary_failed">%1$s: epäonnistui</string>
     <string name="setup_finding_summary_incomplete">%1$s: tulos vahvistamaton</string>

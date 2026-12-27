@@ -22,6 +22,11 @@
         <item quantity="one">%1$d ausgeblendete Warnung anzeigen</item>
         <item quantity="other">%1$d ausgeblendete Warnungen anzeigen</item>
     </plurals>
+    <string name="relay_health_fewer_warnings">Weniger Warnungen anzeigen</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">%1$d weitere Warnung anzeigen</item>
+        <item quantity="other">%1$d weitere Warnungen anzeigen</item>
+    </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d fehlgeschlagene Prüfung seit %2$s</item>
         <item quantity="other">%1$d fehlgeschlagene Prüfungen nacheinander seit %2$s</item>

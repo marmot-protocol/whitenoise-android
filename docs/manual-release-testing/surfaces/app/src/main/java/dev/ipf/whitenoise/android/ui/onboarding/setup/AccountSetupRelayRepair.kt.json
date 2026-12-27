@@ -82,6 +82,22 @@
         "test_ids": [
           "ONB-017"
         ]
+      },
+      {
+        "surface": "SetupTechnicalDetailsSection",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "fun SetupTechnicalDetailsSection(",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "SetupTechnicalFindingStates",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "fun SetupTechnicalFindingStates(",
+        "test_ids": [
+          "ONB-017"
+        ]
       }
     ],
     "settings_controls": [
@@ -201,6 +217,14 @@
         "surface": "R.string.onboarding_details_collapsed",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
         "anchor": "R.string.onboarding_details_collapsed",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.string.setup_finding_check",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.string.setup_finding_check",
         "test_ids": [
           "ONB-017"
         ]

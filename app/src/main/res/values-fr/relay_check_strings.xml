@@ -22,6 +22,11 @@
         <item quantity="one">Afficher %1$d avertissement masqué</item>
         <item quantity="other">Afficher %1$d avertissements masqués</item>
     </plurals>
+    <string name="relay_health_fewer_warnings">Afficher moins d’avertissements</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">Afficher %1$d autre avertissement</item>
+        <item quantity="other">Afficher %1$d autres avertissements</item>
+    </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d vérification échouée depuis %2$s</item>
         <item quantity="other">%1$d vérifications échouées d’affilée depuis %2$s</item>

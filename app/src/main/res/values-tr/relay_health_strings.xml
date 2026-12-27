@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Gelen kutusu listende gerekenden fazla röle var. Birkaç güvenilir röle daha az pil harcar ve seni davet edenler uzun bir listenin bazılarını atlayabilir.</string>
     <string name="relay_health_many_title">Çok sayıda röle</string>
     <string name="relay_health_many_detail">Röle listelerinde gerekenden fazla röle var. Daha az röle daha hızlı bağlanır ve daha az pil harcar.</string>
-    <string name="relay_health_offline_title">Bazı gelen kutusu röleleri çevrimdışı</string>
+    <string name="relay_health_offline_title">Bazı gelen kutusu rölelerine ulaşılamadı</string>
     <string name="relay_health_offline_detail">%1$s 12 saatten uzun süredir yanıt vermiyor; oraya gönderilen davetler ulaşmayabilir.</string>
     <string name="relay_health_all_offline_detail">Gelen kutusu rölelerinden hiçbiri çalışmıyor. %1$s 12 saatten uzun süredir yanıt vermiyor.</string>
     <string name="relay_health_posting_offline_title">Bazı profil röleleri çevrimdışı</string>

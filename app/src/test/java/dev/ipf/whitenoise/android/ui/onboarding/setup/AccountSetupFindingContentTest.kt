@@ -1,8 +1,13 @@
 package dev.ipf.whitenoise.android.ui.onboarding.setup
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import dev.ipf.marmotkit.OnboardingActionFfi
 import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingFindingContextFfi
@@ -146,11 +151,53 @@ class AccountSetupFindingContentTest {
         composeRule.onNodeWithText("relay.example/path/").assertExists()
     }
 
+    /** Device-discovery record lookups describe an account lookup rather than claiming a relay-list lookup. */
+    @Test fun deviceDiscoveryLookupUsesAccountLabelInsteadOfRelayListLabel() {
+        val snapshot = passedWithWarningsSnapshot()
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("Looking up your account: failed").assertExists()
+        composeRule.onNodeWithText("Looking up your relay list: failed").assertDoesNotExist()
+    }
+
+    /** Retry-first timeout keeps default plain English, shows full URL in Details, and raw state in Technical. */
+    @Test fun retryTimeoutDetailsShowFullEndpointAndTechnicalCheckState() {
+        val endpoint = "wss://relay_edge.example:7443/inbox"
+        val snapshot =
+            setupSnapshot(OnboardingStepFfi.RELAYS, listOf(OnboardingActionFfi.RETRY, OnboardingActionFfi.EDIT_RELAYS))
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.apply {
+            status = dev.ipf.marmotkit.OnboardingStatusFfi.RETRYABLE_FAILURE
+            findings =
+                listOf(
+                    setupFinding(
+                        OnboardingIssueFfi.TIMED_OUT,
+                        endpoint,
+                        context = OnboardingFindingContextFfi.RECORD_DISCOVERY,
+                        purpose = OnboardingCheckPurposeFfi.RECORD_LOOKUP,
+                    ),
+                )
+        }
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText(endpoint).assertDoesNotExist()
+        composeRule.onNodeWithText("Record discovery · Record lookup · Result unknown").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").performClick()
+        composeRule.onNodeWithText(endpoint).performScrollTo().assertExists()
+        composeRule.onNodeWithText("Record discovery · Record lookup · Result unknown").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule
+            .onNodeWithText("Record discovery · Record lookup · Result unknown")
+            .performScrollTo()
+            .assertExists()
+        composeRule.onAllNodesWithText(endpoint).fetchSemanticsNodes().let { nodes ->
+            org.junit.Assert.assertTrue(nodes.size >= 2)
+        }
+    }
+
     /** Mounts the production screen without expanding details or submitting any native action. */
     private fun show(state: AccountSetupState) {
         composeRule.setUiOtherContent {
+            val viewState = remember { mutableStateOf(state) }
             AccountSetupContent(
-                state = state,
+                state = viewState.value,
                 onAction = {},
                 onEdit = { _, _, _ -> },
                 onEditorChange = {},
@@ -160,6 +207,9 @@ class AccountSetupFindingContentTest {
                 onOpenChats = {},
                 onLater = {},
                 randomName = { "Quiet Otter" },
+                onToggleDetails = {
+                    viewState.value = viewState.value.copy(detailsExpanded = !viewState.value.detailsExpanded)
+                },
             )
         }
     }

@@ -3,16 +3,12 @@ name: presentation-setup-relays-edit-failure
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Account setup
-- tapOn:
-    id: setup-step-RELAYS
 - assertVisible: Profile relays
 - tapOn:
     id: setup-action-EDIT_RELAYS
 - assertVisible: The connection or operation stopped. Your saved progress is safe.
 - assertNotVisible:
     id: setup-editor-save
-- back
-- assertVisible: Account setup
 - back
 - assertVisible:
     id: presentation.complete

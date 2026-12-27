@@ -130,12 +130,14 @@ internal fun SetupEditor.withoutRelayEndpoint(endpoint: String): SetupEditor =
         writes = writes.lines().filterNot { it.trim() == endpoint }.joinToString("\n"),
     )
 
-/** Maps each draft endpoint to its short display label, falling back to the raw address when labels collide. */
+/** Maps each draft endpoint to a unique label, falling back to raw addresses until no two rows collide. */
 internal fun setupRelayDisplayLabels(endpoints: List<String>): Map<String, String> {
-    val counts = endpoints.groupingBy(::setupRelayDisplayName).eachCount()
-    return endpoints.associateWith { endpoint ->
-        val label = setupRelayDisplayName(endpoint)
-        if (counts.getValue(label) > 1) endpoint else label
+    val labels = endpoints.associateWith(::setupRelayDisplayName).toMutableMap()
+    while (true) {
+        val counts = labels.values.groupingBy { it }.eachCount()
+        val colliding = labels.filter { (endpoint, label) -> counts.getValue(label) > 1 && label != endpoint }
+        if (colliding.isEmpty()) return labels
+        colliding.keys.forEach { endpoint -> labels[endpoint] = endpoint }
     }
 }
 

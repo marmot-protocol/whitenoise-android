@@ -3113,6 +3113,21 @@
         <item quantity="other">%d persone</item>
     </plurals>
     <string name="setup_relay_other_entry">Metadati aggiuntivi dell’elenco</string>
+    <string name="setup_finding_context_unknown">Origine non specificata</string>
+    <string name="setup_finding_context_discovery">Individuazione dei record</string>
+    <string name="setup_finding_context_declaration">Dichiarazione pubblicata</string>
+    <string name="setup_finding_context_route">Relay dichiarato</string>
+    <string name="setup_finding_context_approval">Approvazione della riparazione</string>
+    <string name="setup_finding_context_publication">Pubblicazione della riparazione</string>
+    <string name="setup_finding_purpose_unknown">Verifica non specificata</string>
+    <string name="setup_finding_purpose_lookup">Ricerca dei record</string>
+    <string name="setup_finding_purpose_validation">Convalida della dichiarazione</string>
+    <string name="setup_finding_purpose_directory">Interrogazione della directory</string>
+    <string name="setup_finding_purpose_freshness">Aggiornamento dell’origine</string>
+    <string name="setup_finding_purpose_publication">Pubblicazione dell’evento</string>
+    <string name="setup_finding_outcome_unknown">Risultato sconosciuto</string>
+    <string name="setup_finding_outcome_success">Verifica riuscita</string>
+    <string name="setup_finding_outcome_failure">Verifica non riuscita</string>
     <string name="setup_finding_summary_succeeded">%1$s: riuscito</string>
     <string name="setup_finding_summary_failed">%1$s: non riuscito</string>
     <string name="setup_finding_summary_incomplete">%1$s: risultato non confermato</string>

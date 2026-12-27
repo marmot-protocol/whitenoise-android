@@ -211,13 +211,23 @@ internal fun SetupDetails(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
         state.snapshot?.let { snapshot ->
-            snapshot.proposal?.takeIf { it.step == state.currentStep?.step }?.relayRepair?.let { repair ->
-                SetupRelayRepairDetails(repair, state.currentStep?.findings.orEmpty())
+            val repair = snapshot.proposal?.takeIf { it.step == state.currentStep?.step }?.relayRepair
+            val stepFindings = state.currentStep?.findings.orEmpty()
+            val allFindings = snapshot.steps.flatMap { it.findings }.distinct()
+            if (repair != null) {
+                SetupRelayRepairDetails(repair, allFindings)
+            } else {
+                SetupTechnicalDetailsSection(null, allFindings)
             }
             Text(stringResource(R.string.setup_checks), style = MaterialTheme.typography.titleMedium)
             EmojiLabel(state.accountLabel, style = MaterialTheme.typography.labelMedium)
-            state.currentStep?.findings?.forEach { finding ->
-                SetupFindingContent(finding, showTitle = !snapshot.deviceNoticeCovers(state.currentStep?.step, finding))
+            stepFindings.forEach { finding ->
+                SetupFindingContent(
+                    finding,
+                    showTitle = !snapshot.deviceNoticeCovers(state.currentStep?.step, finding),
+                    step = state.currentStep?.step,
+                    showFullEndpoint = true,
+                )
             }
             SetupChecklist(state, onAction, onEdit)
         }
@@ -232,6 +242,8 @@ internal fun SetupDetails(
 internal fun SetupFindingContent(
     finding: OnboardingFindingFfi,
     showTitle: Boolean = true,
+    step: OnboardingStepFfi? = null,
+    showFullEndpoint: Boolean = false,
 ) {
     if (!showTitle && finding.endpoint.isNullOrBlank() && !finding.hasDiagnosticEvidence()) return
     Row(
@@ -242,14 +254,14 @@ internal fun SetupFindingContent(
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
             finding.endpoint?.takeIf { it.isNotBlank() }?.let {
                 Text(
-                    setupRelayDisplayName(it),
+                    if (showFullEndpoint) it else setupRelayDisplayName(it),
                     style =
                         MaterialTheme.typography.bodyMedium.copy(
                             textDirection = TextDirection.Ltr,
                         ),
                 )
             }
-            SetupFindingEvidence(finding)
+            SetupFindingEvidence(finding, step)
             if (showTitle && !finding.isRepairDeclarationRefusal) {
                 Text(
                     stringResource(setupFindingTitle(finding.issue)),
@@ -263,12 +275,15 @@ internal fun SetupFindingContent(
 
 /** Preserves each native check's provenance in plain English; legacy unknown records stay quiet. */
 @Composable
-internal fun SetupFindingEvidence(finding: OnboardingFindingFfi) {
+internal fun SetupFindingEvidence(
+    finding: OnboardingFindingFfi,
+    step: OnboardingStepFfi? = null,
+) {
     if (!finding.hasDiagnosticEvidence()) return
     Text(
         stringResource(
             setupFindingSummaryFormat(finding.outcome),
-            stringResource(setupFindingCheckLabel(finding.context, finding.purpose)),
+            stringResource(setupFindingCheckLabel(finding.context, finding.purpose, step)),
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">В вашем списке входящих больше реле, чем нужно. Несколько надёжных расходуют меньше заряда, а приглашающие могут пропустить часть длинного списка.</string>
     <string name="relay_health_many_title">Много реле</string>
     <string name="relay_health_many_detail">В ваших списках реле больше, чем нужно. Меньшее число реле подключается быстрее и расходует меньше заряда.</string>
-    <string name="relay_health_offline_title">Некоторые реле входящих сообщений недоступны</string>
+    <string name="relay_health_offline_title">Не удалось связаться с некоторыми реле входящих сообщений</string>
     <string name="relay_health_offline_detail">%1$s не отвечает более 12 часов; отправленные туда приглашения могут не дойти.</string>
     <string name="relay_health_all_offline_detail">Ни одно из ваших реле входящих сообщений не работает. %1$s не отвечает более 12 часов.</string>
     <string name="relay_health_posting_offline_title">Некоторые реле профиля не в сети</string>

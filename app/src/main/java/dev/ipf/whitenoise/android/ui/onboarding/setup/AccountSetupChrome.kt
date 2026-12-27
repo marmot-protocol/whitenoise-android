@@ -71,7 +71,7 @@ internal fun SetupChecklist(
             val cleanup = OnboardingActionFfi.REMOVE_UNUSABLE_RELAYS
             val canRemove =
                 offerCleanup && step.status == OnboardingStatusFfi.PASSED && cleanup in step.actions
-            SetupPassedWarnings(step.passedWarnings(), canRemove) {
+            SetupPassedWarnings(step.passedWarnings(), canRemove, step.step) {
                 SetupOfferedAction(state, cleanup, false, onAction, onEdit, step = step.step)
             }
         }

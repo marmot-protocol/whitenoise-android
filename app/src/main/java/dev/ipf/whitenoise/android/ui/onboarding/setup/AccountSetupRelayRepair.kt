@@ -56,10 +56,7 @@ internal fun SetupRelayRepairContent(
         .forEach { SetupRelayChange(it, findings) }
 }
 
-/**
- * The shared Details region holds unchanged entries and keeps raw ordered native tag data behind an explicitly
- * collapsed Technical details toggle.
- */
+/** The shared Details region holds unchanged relay entries and the collapsed Technical details section. */
 @Composable
 internal fun SetupRelayRepairDetails(
     repair: OnboardingRelayRepairFfi,
@@ -70,6 +67,20 @@ internal fun SetupRelayRepairDetails(
         Text(stringResource(R.string.setup_unchanged_relays), style = MaterialTheme.typography.titleMedium)
         retained.forEach { SetupRelayChange(it, findings) }
     }
+    SetupTechnicalDetailsSection(repair, findings)
+}
+
+/**
+ * Collapsed Technical details toggle inside expanded Details, revealing raw native check states
+ * (`context · purpose · outcome`) and any ordered repair declaration records on demand.
+ */
+@Composable
+internal fun SetupTechnicalDetailsSection(
+    repair: OnboardingRelayRepairFfi?,
+    findings: List<OnboardingFindingFfi>,
+) {
+    val technicalFindings = findings.filter { it.hasDiagnosticEvidence() }.distinct()
+    if (repair == null && technicalFindings.isEmpty()) return
     var technicalExpanded by rememberSaveable { mutableStateOf(false) }
     val toggleState =
         stringResource(
@@ -91,7 +102,37 @@ internal fun SetupRelayRepairDetails(
         )
     }
     if (technicalExpanded) {
-        SetupRelayRepairTechnicalData(repair)
+        SetupTechnicalFindingStates(technicalFindings)
+        repair?.let { SetupRelayRepairTechnicalData(it) }
+    }
+}
+
+/** Raw native check provenance lines (`context · purpose · outcome`) shown under expanded Technical details. */
+@Composable
+private fun SetupTechnicalFindingStates(findings: List<OnboardingFindingFfi>) {
+    if (findings.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
+        findings.forEach { finding ->
+            val stateLine =
+                stringResource(
+                    R.string.setup_finding_check,
+                    stringResource(setupFindingContextTitle(finding.context)),
+                    stringResource(setupFindingPurposeTitle(finding.purpose)),
+                    stringResource(setupFindingOutcomeTitle(finding.outcome)),
+                )
+            val endpoint = finding.endpoint?.takeIf { it.isNotBlank() }
+            if (endpoint != null) {
+                Text(
+                    endpoint,
+                    style = MaterialTheme.typography.labelMedium.copy(textDirection = TextDirection.Ltr),
+                )
+            }
+            Text(
+                stateLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

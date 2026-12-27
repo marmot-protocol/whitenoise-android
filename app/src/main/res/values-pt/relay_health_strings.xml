@@ -60,7 +60,7 @@
     <string name="relay_health_many_inbox_detail">Sua lista da caixa de entrada tem mais relays do que o necessário. Poucos relays confiáveis gastam menos bateria, e quem convida você pode pular alguns de uma lista longa.</string>
     <string name="relay_health_many_title">Muitos relays</string>
     <string name="relay_health_many_detail">Suas listas de relays têm mais relays do que o necessário. Menos relays conectam mais rápido e gastam menos bateria.</string>
-    <string name="relay_health_offline_title">Alguns relays da caixa de entrada estão offline</string>
+    <string name="relay_health_offline_title">Não foi possível alcançar alguns relays da caixa de entrada</string>
     <string name="relay_health_offline_detail">%1$s não responde há mais de 12 horas; convites enviados para lá podem não chegar.</string>
     <string name="relay_health_all_offline_detail">Nenhum dos seus relays da caixa de entrada está funcionando. %1$s não responde há mais de 12 horas.</string>
     <string name="relay_health_posting_offline_title">Alguns relays de perfil estão offline</string>

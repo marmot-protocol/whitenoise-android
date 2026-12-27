@@ -380,7 +380,7 @@ internal fun RelaysContent(
                     )
                 }
             }
-            accountRelaysFooter()
+            accountRelaysFooter(health, busy)
             if (review == null) {
                 relayRestoreSection(lists != null && !busy, defaultsInUse, onRestore)
             }

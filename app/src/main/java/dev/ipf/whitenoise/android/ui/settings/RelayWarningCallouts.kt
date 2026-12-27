@@ -2,9 +2,13 @@
 
 package dev.ipf.whitenoise.android.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,12 +19,20 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.AccountRelayHealthFfi
 import dev.ipf.marmotkit.AccountRelayWarningFfi
@@ -37,6 +49,8 @@ import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 private val WarningIconSize = 20.dp
 private val DismissIconSize = 20.dp
+private val WarningToggleMinHeight = Dimens.spaceXxl + Dimens.spaceMd
+private const val EXPANDED_ICON_ROTATION = 180f
 
 /** The warnings MDK still raises and the person has not dismissed, most severe first as MDK orders them. */
 internal val AccountRelayHealthFfi.activeWarnings: List<AccountRelayWarningFfi>
@@ -79,7 +93,35 @@ internal fun LazyListScope.relayWarningCallouts(
     }
     if (nonCritical.isNotEmpty()) {
         val groupKey = "relay-warnings-group.${nonCritical.first().tag}"
-        item(key = groupKey) { GroupedRelayWarningsCard(nonCritical, view, busy) }
+        item(key = groupKey) {
+            GroupedRelayWarningsCard(
+                warnings = nonCritical,
+                view = view,
+                busy = busy,
+                collapseAll = critical.isNotEmpty(),
+            )
+        }
+    }
+}
+
+/** Composable equivalent of [relayWarningCallouts] for compact vertical grouping inside a single list section. */
+@Composable
+internal fun RelayWarningCalloutsContent(
+    warnings: List<AccountRelayWarningFfi>,
+    view: RelayHealthView,
+    busy: Boolean,
+    inlineRepair: (@Composable () -> Unit)? = null,
+) {
+    val (critical, nonCritical) = warnings.partition { it.severity == RelayWarningSeverityFfi.CRITICAL }
+    critical.forEach { warning -> CriticalRelayWarningCallout(warning, view) }
+    if (nonCritical.isNotEmpty()) {
+        GroupedRelayWarningsCard(
+            warnings = nonCritical,
+            view = view,
+            busy = busy,
+            collapseAll = critical.isNotEmpty(),
+            inlineRepair = inlineRepair.takeIf { critical.isEmpty() && nonCritical.size > 1 },
+        )
     }
 }
 
@@ -123,15 +165,22 @@ private fun CriticalRelayWarningCallout(
 }
 
 /**
- * One compact card holding all non-critical warnings in a section, separated by hairlines, using a filled container
- * in light/dark and a pure-black outlined surface on AMOLED.
+ * One compact card holding non-critical warnings in a section. Shows at most one primary warning by default and
+ * tucks additional warnings behind an inline disclosure row so the relay list stays visible above the fold.
  */
 @Composable
 private fun GroupedRelayWarningsCard(
     warnings: List<AccountRelayWarningFfi>,
     view: RelayHealthView,
     busy: Boolean,
+    collapseAll: Boolean = false,
+    inlineRepair: (@Composable () -> Unit)? = null,
 ) {
+    val firstTag = warnings.first().tag
+    var expanded by rememberSaveable(firstTag, collapseAll) { mutableStateOf(false) }
+    val collapsedVisible = if (collapseAll) 0 else 1
+    val visibleCount = if (expanded) warnings.size else minOf(warnings.size, collapsedVisible)
+    val hiddenCount = (warnings.size - visibleCount).coerceAtLeast(0)
     val containerColor =
         if (isAmoledSurfaceTheme()) {
             MaterialTheme.colorScheme.surface
@@ -149,7 +198,7 @@ private fun GroupedRelayWarningsCard(
         shape = MaterialTheme.shapes.large,
     ) {
         Column(Modifier.fillMaxWidth()) {
-            warnings.forEachIndexed { index, warning ->
+            warnings.take(visibleCount).forEachIndexed { index, warning ->
                 if (index > 0) {
                     AppDivider(
                         modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
@@ -157,7 +206,72 @@ private fun GroupedRelayWarningsCard(
                 }
                 CompactRelayWarningRow(warning, view, busy)
             }
+            if (warnings.size > collapsedVisible) {
+                if (visibleCount > 0) {
+                    AppDivider(
+                        modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
+                    )
+                }
+                RelayWarningsExpandToggle(
+                    firstTag = firstTag,
+                    expanded = expanded,
+                    hiddenCount = hiddenCount,
+                    onToggle = { expanded = !expanded },
+                    trailingAction = inlineRepair,
+                )
+            }
         }
+    }
+}
+
+/** Compact inline toggle revealing or hiding secondary relay warnings, with an optional inline repair button. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RelayWarningsExpandToggle(
+    firstTag: String,
+    expanded: Boolean,
+    hiddenCount: Int,
+    onToggle: () -> Unit,
+    trailingAction: (@Composable () -> Unit)? = null,
+) {
+    val label =
+        if (expanded) {
+            stringResource(R.string.relay_health_fewer_warnings)
+        } else {
+            pluralStringResource(R.plurals.relay_health_more_warnings, hiddenCount, hiddenCount)
+        }
+    val stateLabel =
+        stringResource(
+            if (expanded) R.string.onboarding_details_expanded else R.string.onboarding_details_collapsed,
+        )
+    FlowRow(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin, vertical = Dimens.spaceXs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .defaultMinSize(minHeight = WarningToggleMinHeight)
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .testTag("relay-warnings.toggle.$firstTag")
+                    .semantics { stateDescription = stateLabel },
+            horizontalArrangement = Arrangement.spacedBy(Dimens.spaceXs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+            Icon(
+                painterResource(R.drawable.ic_expand_more),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.rotate(if (expanded) EXPANDED_ICON_ROTATION else 0f),
+            )
+        }
+        trailingAction?.invoke()
     }
 }
 
@@ -176,11 +290,11 @@ private fun CompactRelayWarningRow(
                 .fillMaxWidth()
                 .padding(
                     start = WhiteNoiseSpacing.CompactScreenMargin,
-                    top = Dimens.spaceMd,
+                    top = Dimens.spaceSm,
                     end = Dimens.spaceXs,
-                    bottom = Dimens.spaceMd,
+                    bottom = Dimens.spaceSm,
                 ).testTag(warning.tag),
-        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceMd),
+        horizontalArrangement = Arrangement.spacedBy(Dimens.spaceSm),
         verticalAlignment = Alignment.Top,
     ) {
         Icon(

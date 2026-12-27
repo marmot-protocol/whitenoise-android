@@ -20,6 +20,10 @@
     <plurals name="relay_health_show_dismissed">
         <item quantity="other">显示 %1$d 条已隐藏的警告</item>
     </plurals>
+    <string name="relay_health_fewer_warnings">显示更少警告</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="other">显示另外 %1$d 条警告</item>
+    </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="other">自 %2$s 起连续 %1$d 次检查失败</item>
     </plurals>
