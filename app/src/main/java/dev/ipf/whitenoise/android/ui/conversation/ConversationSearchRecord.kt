@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
+import dev.ipf.whitenoise.android.core.LoadedBodySearch
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
 import dev.ipf.whitenoise.android.core.discoverableWebLinks
@@ -15,6 +16,7 @@ internal fun conversationSearchRecord(
     controller: ConversationController,
     item: TimelineMessage,
     nowMillis: Long,
+    loadedBodies: LoadedBodySearch,
 ): ChatListMessageSearch.SearchableRecord {
     val record = item.record
     val timestamp = item.projected?.timelineAt ?: record.recordedAt
@@ -47,5 +49,11 @@ internal fun conversationSearchRecord(
                     .takeIf { plaintext == record.plaintext && it.blocks.isNotEmpty() }
                     ?.let(::discoverableWebLinks)
         override val inThread = item.projected?.thread != null
+
+        /** Loaded rows always search across collapsed whitespace, so [normalizeWhitespace] changes nothing here. */
+        override fun bodyContains(
+            ciNeedle: String,
+            normalizeWhitespace: Boolean,
+        ) = loadedBodies.matches(messageIdHex, plaintext, ciNeedle)
     }
 }

@@ -114,8 +114,10 @@ class PersistentTimelineListTest {
         }
     }
 
+    /** New rows each time, so no comparison can stop at the same instance. */
     private fun rows(size: Int): List<CountingRow> = List(size) { CountingRow(it) }
 
+    /** Compares two lists and returns how many rows that compared. */
     private fun comparisons(
         expected: Boolean,
         left: List<CountingRow>,

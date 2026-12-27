@@ -83,6 +83,7 @@ class ConversationWindowFrameRecompositionTest {
         fixture.close()
     }
 
+    /** A read mark or draft installs a new frame whose header and pictures are the same. */
     @Test
     fun aNewRevisionAndDraftRecomposeNoReader() {
         resetRuns()
@@ -91,6 +92,7 @@ class ConversationWindowFrameRecompositionTest {
         assertEquals("sender, header and composer runs", Triple(0, 0, 0), runs())
     }
 
+    /** A picture that arrives late redraws the sender, not the header or the composer. */
     @Test
     fun aLateAvatarOrTitleRecomposesOnlyItsReader() {
         resetRuns()
@@ -163,6 +165,7 @@ class ConversationWindowFrameRecompositionTest {
         SideEffect { composerRuns += 1 }
     }
 
+    /** How often each reader ran since the last reset. */
     private fun runs() = Triple(senderRuns, headerRuns, composerRuns)
 
     private fun resetRuns() {

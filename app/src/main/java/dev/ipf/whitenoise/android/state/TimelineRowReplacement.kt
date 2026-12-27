@@ -36,7 +36,10 @@ internal fun ConversationController.tryPublishWindowRowReplacements(
             cleanPublication &&
                 appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
         } ?: return false
-    if (updatedRowIds.isEmpty()) return publicationIsCurrent()
+    if (updatedRowIds.isEmpty()) {
+        // A pending forward checks its off-window sources again after any window, so a skipped one still counts.
+        return publicationIsCurrent().also { skipped -> if (skipped) timelineVersioned.noteUnchangedWrite() }
+    }
     val next = replaceWindowRows(current, updatedRowIds) ?: return false
 
     publishTimelineSnapshot(

@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
 import dev.ipf.whitenoise.android.core.ConversationSearchMatch
+import dev.ipf.whitenoise.android.core.LoadedBodySearch
 import dev.ipf.whitenoise.android.core.MessageSearch
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -80,6 +81,7 @@ internal fun rememberConversationSearchMatches(
     // edges/size) so a kind-1009 edit — which changes the body returned by
     // `controller.displayedText(...)` without altering the rendered timeline's
     // first/last id or size — re-runs the derivation and keeps matches fresh.
+    val loadedBodies = remember(controller) { LoadedBodySearch() }
     val searchWindowMatches =
         remember(
             navigationState.searchQuery,
@@ -92,7 +94,13 @@ internal fun rememberConversationSearchMatches(
             if (!hasSearchRequest || !searchControls.includesConversation) {
                 emptyList()
             } else {
-                loadedWindowSearchMatches(controller, renderedTimeline, navigationState.searchQuery, searchConstraints)
+                loadedWindowSearchMatches(
+                    controller = controller,
+                    renderedTimeline = renderedTimeline,
+                    query = navigationState.searchQuery,
+                    searchConstraints = searchConstraints,
+                    loadedBodies = loadedBodies,
+                )
             }
         }
     return rememberEffectiveSearchMatches(
@@ -164,11 +172,13 @@ private fun loadedWindowSearchMatches(
     renderedTimeline: List<TimelineMessage>,
     query: String,
     searchConstraints: MessageSearchConstraints?,
+    loadedBodies: LoadedBodySearch,
 ): List<ConversationSearchMatch> {
     val ciNeedle = MessageSearch.normalize(query)
     val nowMillis = System.currentTimeMillis()
+    loadedBodies.retain(renderedTimeline.mapTo(HashSet(renderedTimeline.size)) { it.record.messageIdHex })
     return renderedTimeline.mapNotNull { item ->
-        val record = conversationSearchRecord(controller, item, nowMillis)
+        val record = conversationSearchRecord(controller, item, nowMillis, loadedBodies)
         if (ChatListMessageSearch.isEligibleMatch(
                 record,
                 ciNeedle,

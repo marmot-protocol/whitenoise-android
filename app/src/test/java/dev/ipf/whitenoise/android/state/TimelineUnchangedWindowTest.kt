@@ -9,6 +9,7 @@ import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +26,19 @@ class TimelineUnchangedWindowTest {
     private val first = hydratedRecord(hexId(1), 10uL, "first")
     private val second = hydratedRecord(hexId(2), 20uL, "second")
     private val rows = listOf(first, second)
+
+    /** Forwarding checks its off-window sources again after any window, so one that publishes nothing still counts. */
+    @Test
+    fun aSkippedWindowStillReachesThePendingForwardCheck() =
+        runBlocking {
+            withSeededController(rows) { controller ->
+                val version = controller.timelineVersioned.version
+
+                assertFalse(controller.publishesFor(rows))
+
+                assertTrue(controller.timelineVersioned.version > version)
+            }
+        }
 
     /** "Delete for me" publishes at once, and the unchanged window behind it keeps the row out. */
     @Test
