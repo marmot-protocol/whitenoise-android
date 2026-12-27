@@ -89,13 +89,18 @@ private fun ConversationController.ownsManagementRead(
         appState.runtimeGeneration == runtimeGeneration &&
         matchesConversation(account, groupId)
 
-/** Chat Info can take the read token, but its ordinary refresh cannot settle a lost cancellation reply. */
+/**
+ * Retry only superseded membership reads, never the cancellation. Chat Info can take the token without
+ * proving membership even after MDK accepts the cancellation. Stop once another read settles the leave
+ * or the roster read limit is reached, so repeated interruptions return control to the user.
+ */
 internal suspend fun ConversationController.readAfterCancellation(
     account: String,
     groupId: String,
 ) {
-    while (readManagementSnapshot(MemberRead.AFTER_CANCEL) == ManagementSnapshotRead.SUPERSEDED) {
-        kotlinx.coroutines.yield()
-        if (!ownsBlockedLeaveAction(account, groupId) || !blockedLeave.isOutstanding) return
+    repeat(MAX_ROSTER_AUTHORITY_READS) { attempt ->
+        if (attempt > 0) kotlinx.coroutines.yield()
+        if (!ownsBlockedLeaveAction(account, groupId) || blockedLeave == BlockedLeave.NONE) return
+        if (readManagementSnapshot(MemberRead.AFTER_CANCEL) != ManagementSnapshotRead.SUPERSEDED) return
     }
 }

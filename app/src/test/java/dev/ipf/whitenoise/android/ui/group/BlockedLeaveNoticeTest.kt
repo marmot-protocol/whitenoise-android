@@ -70,6 +70,8 @@ class BlockedLeaveNoticeTest {
         composeRule.runOnIdle { showsChatInfo = true }
         settle { controller.managementState != null }
         assertTrue("Chat Info must have read the details", controller.managementState != null)
+        assertTrue("Chat Info must keep the resumed leave pending", controller.group.leaveRequestPending)
+        assertTrue("The leave must stay unblocked", !controller.group.leaveBlocked)
         assertNoLeaveNotice()
         assertEquals(0, engine.cancellations.size)
     }

@@ -147,6 +147,53 @@ class BlockedLeaveCancellationCoverageTest {
         assertEquals(1, engine.cancellations.size)
     }
 
+    /** A failed Chat Info read takes the token without verifying membership after a successful cancel. */
+    @Test
+    fun acceptedCancellationSurvivesFailedChatInfoRead() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        val reading = CompletableDeferred<Unit>()
+        val resume = CompletableDeferred<Unit>()
+        engine.beforeDetails = {
+            engine.beforeDetails = {}
+            reading.complete(Unit)
+            resume.await()
+        }
+        val cancellation = main.async { controller.cancelBlockedLeave() }
+        try {
+            awaitConversationCondition { reading.isCompleted }
+            assertEquals(BlockedLeave.CANCELLED, controller.blockedLeave)
+            engine.detailsFailure = IllegalStateException("Chat Info unavailable")
+            assertFalse(onMain { controller.refreshManagementState() })
+        } finally {
+            engine.detailsFailure = null
+            resume.complete(Unit)
+        }
+        assertTrue(onMain { cancellation.await() })
+        assertTrue(controller.canSendMessages)
+        assertFalse(controller.showsBlockedLeave)
+        assertEquals(1, engine.cancellations.size)
+    }
+
+    /** Continuous token replacement must leave a manual refresh available without repeating the cancel. */
+    @Test
+    fun repeatedSupersessionStopsAtTheReadLimit() {
+        val engine = BlockedLeaveEngine(blocked = true).apply { announcesCancellation = false }
+        val controller = openChat(engine)
+        assertOffersCancelLeave(controller)
+        var reads = 0
+        engine.beforeDetails = {
+            reads += 1
+            if (reads <= MAX_ROSTER_AUTHORITY_READS) controller.managementStateLifetime.advance()
+        }
+        assertFalse(onMain { controller.cancelBlockedLeave() })
+        assertEquals(MAX_ROSTER_AUTHORITY_READS, reads)
+        assertTrue(controller.blockedLeaveNeedsReadback)
+        assertTrue(onMain { controller.cancelBlockedLeave() })
+        assertEquals(1, engine.cancellations.size)
+    }
+
     /** A pre-cancel window may reach Compose after membership has already been restored. */
     @Test
     fun queuedLeavingFrameCannotUndoRestoration() {
@@ -201,7 +248,7 @@ class BlockedLeaveCancellationCoverageTest {
             assertFalse(controller.canSendMessages)
         }
         engine.reopenAccount()
-        settles { controller.canSendMessages && !controller.showsBlockedLeave }
+        assertTrue(settles { controller.canSendMessages && !controller.showsBlockedLeave })
         assertTrue(controller.isSelfMember)
     }
 
@@ -216,10 +263,10 @@ class BlockedLeaveCancellationCoverageTest {
             engine.beforeDetails = {}
             controller.applyGroupStateForTest(engine.group())
         }
-        assertFalse("the group update overtook the read", onMain { controller.cancelBlockedLeave() })
-        assertEquals(BlockedLeave.OVER, controller.blockedLeave)
+        assertTrue("read membership again after the group update", onMain { controller.cancelBlockedLeave() })
+        assertEquals(BlockedLeave.NONE, controller.blockedLeave)
         assertNull("nothing failed", controller.lastMutationError)
-        assertTrue(onMain { controller.refreshManagementState() })
+        assertEquals(1, engine.cancellations.size)
         assertTrue(controller.canSendMessages)
     }
 
@@ -236,7 +283,7 @@ class BlockedLeaveCancellationCoverageTest {
         assertOffersCancelLeave(controller)
         assertFalse(controller.canSendMessages)
         engine.goLive()
-        settles { controller.canSendMessages && !controller.showsBlockedLeave }
+        assertTrue(settles { controller.canSendMessages && !controller.showsBlockedLeave })
         assertEquals(emptyList<Pair<String, String>>(), engine.cancellations)
     }
 
@@ -381,6 +428,8 @@ class BlockedLeaveCancellationCoverageTest {
             "goes on, then a details read" to { controller, engine ->
                 controller.applyGroupStateForTest(engine.group().copy(leaveBlocked = false))
                 assertTrue(controller.refreshManagementState())
+                assertTrue(controller.group.leaveRequestPending)
+                assertFalse(controller.group.leaveBlocked)
             },
             "over, members unread" to { controller, engine ->
                 engine.detailsFailure = IllegalStateException("details unavailable")
