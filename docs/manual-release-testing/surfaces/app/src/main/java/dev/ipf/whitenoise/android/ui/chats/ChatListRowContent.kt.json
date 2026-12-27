@@ -4,6 +4,19 @@
   "categories": {
     "composable_surfaces": [
       {
+        "surface": "LazyItemScope.ChatListPlacedRow",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowContent.kt",
+        "anchor": "fun LazyItemScope.ChatListPlacedRow(",
+        "test_ids": [
+          "CHL-002",
+          "CHL-006",
+          "CHL-011",
+          "CHL-026",
+          "CHL-035",
+          "CHL-036"
+        ]
+      },
+      {
         "surface": "LazyItemScope.ChatListRowContent",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/ChatListRowContent.kt",
         "anchor": "fun LazyItemScope.ChatListRowContent(",

@@ -13,9 +13,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ internal fun ChatRowAvatar(
     profileTapEnabled: Boolean,
     interactionsEnabled: Boolean,
     pinned: Boolean,
+    acceptsInput: () -> Boolean = { true },
     onOpenProfile: (String) -> Unit,
 ) {
     // Follows belong to the active account; a row listed for another account (the forward picker) gets no badge.
@@ -59,7 +62,9 @@ internal fun ChatRowAvatar(
                         .clip(CircleShape)
                         .clearAndSetSemantics {}
                         .clickable(enabled = interactionsEnabled, role = Role.Button) {
-                            appState.openChatRowProfile(item, accountRef, openableDmAvatarAccount, onOpenProfile)
+                            if (acceptsInput()) {
+                                appState.openChatRowProfile(item, accountRef, openableDmAvatarAccount, onOpenProfile)
+                            }
                         }
                 } else {
                     Modifier
@@ -103,6 +108,24 @@ internal fun ChatRowAvatarMarkers(
         }
     }
 }
+
+/** Offers [open] to the screen reader as the row's Open profile action while [acceptsInput] holds. */
+internal fun Modifier.chatRowProfileAction(
+    label: String,
+    acceptsInput: () -> Boolean,
+    open: () -> Unit,
+): Modifier =
+    semantics {
+        if (acceptsInput()) {
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(label) {
+                        open()
+                        true
+                    },
+                )
+        }
+    }
 
 internal val CHAT_ROW_AVATAR_SIZE = 52.dp
 

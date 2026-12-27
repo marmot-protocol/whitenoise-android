@@ -7,13 +7,16 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.composableRuns
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -23,7 +26,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Typing in global search composes the field and the results, not the app frame or unchanged rows (#5951). */
+/**
+ * Typing in global search composes the field and the results, not the app frame or unchanged rows (#5951). A changed
+ * chat composes its own row, not the others.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
 class MainShellSearchTypingTest {
@@ -90,6 +96,56 @@ class MainShellSearchTypingTest {
         }
     }
 
+    /** A new message in one chat runs that chat's row and no other. */
+    @Test
+    fun aChangedPreviewRunsOnlyItsOwnRow() {
+        shell.withMountedShell(mutableStateOf(360.dp)) { fixture, _ ->
+            val runs =
+                replaceRows(fixture) { rows ->
+                    rows.map { row -> if (row == rows[2]) row.withNewMessage(row.activitySortAt) else row }
+                }
+            assertTrue("The chat screen presents the changed list", SCREEN in runs)
+            assertEquals("Rows placed", CHANGED_ROW_RUNS, runs.count { it == PLACED_ROW })
+            assertEquals("Rows of the list", CHANGED_ROW_RUNS, runs.count { it == ROW })
+        }
+    }
+
+    /** A chat that moves to the top places every row once more and runs no other row's content. */
+    @Test
+    fun aChatMovingToTheTopRunsNoUnchangedRowContent() {
+        shell.withMountedShell(mutableStateOf(360.dp)) { fixture, _ ->
+            val runs =
+                replaceRows(fixture) { rows ->
+                    listOf(rows[3].withNewMessage(rows.first().activitySortAt + 1uL)) + (rows - rows[3])
+                }
+            assertTrue("The chat screen presents the changed list", SCREEN in runs)
+            assertEquals("Rows placed", fixture.rows.size - 1 + CHANGED_ROW_RUNS, runs.count { it == PLACED_ROW })
+            assertEquals("Rows of the list", CHANGED_ROW_RUNS, runs.count { it == ROW })
+        }
+    }
+
+    /** Publishes [change] of the fixture's rows and returns every composable that ran for it. */
+    private fun replaceRows(
+        fixture: ReturnFixture,
+        change: (List<ChatListRowFfi>) -> List<ChatListRowFfi>,
+    ): List<String> =
+        composableRuns {
+            composeRule.runOnIdle { fixture.activeWindow.replaceRows(change(fixture.rows)) }
+            shell.awaitCondition {
+                composeRule.onAllNodesWithText(CHANGED_TITLE, substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            shell.settle()
+        }
+
+    private fun ChatListRowFfi.withNewMessage(sortAt: ULong) =
+        copy(
+            // The fixture's window presents no preview text, so the title shows that the change arrived.
+            title = CHANGED_TITLE,
+            groupName = CHANGED_TITLE,
+            lastMessage = StateRecords.chatListPreview(messageIdHex = "ab".repeat(32), plaintext = "A new message"),
+            activitySortAt = sortAt,
+        )
+
     /** Opens global search and enters [query], leaving its results settled. */
     private fun openSearch(query: String) {
         composeRule
@@ -112,6 +168,11 @@ class MainShellSearchTypingTest {
         const val FRAME = "MainShell"
         const val SCREEN = "ChatsScreen"
         const val ROW = "ChatListRowContent"
+        const val PLACED_ROW = "ChatListPlacedRow"
+
+        /** The changed chat's item is published twice, so its own row runs twice. */
+        const val CHANGED_ROW_RUNS = 2
+        const val CHANGED_TITLE = "Changed chat"
         const val CONVERSATION = "ConversationScreen"
         const val SELECT_ACTION = "chat.action.Select"
         const val SELECTION_BAR = "chats.selectionControls"

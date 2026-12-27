@@ -10,10 +10,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -47,6 +52,7 @@ class ChatRowPortGestureTest {
     private val selecting = mutableStateOf(false)
     private val rangeActive = mutableStateOf(false)
     private val visible = mutableStateOf(true)
+    private val acceptsInput = mutableStateOf(true)
     private val swipeSettings = mutableStateOf(SwipePreferenceState())
     private val swipes = mutableListOf<SwipeAction>()
     private var listScope = AtomicBoolean(true)
@@ -181,6 +187,80 @@ class ChatRowPortGestureTest {
         assertEquals(0, events.opens)
         assertEquals(0, events.actions)
         assertEquals(0, events.starts)
+    }
+
+    /** While the list refuses input, a tap, a hold and a swipe do nothing, and the row acts again once it accepts. */
+    @Test fun aRefusingListBlocksEveryGestureUntilItAccepts() {
+        swipeSettings.value = SwipePreferenceState(chatRight = SwipeAction.PinUnpin)
+        acceptsInput.value = false
+        render()
+        row().performTouchInput { click(center) }
+        row().performTouchInput { longClick(center) }
+        row().performTouchInput { swipeAcross() }
+        row().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        assertEquals(0, events.opens)
+        assertEquals(0, events.actions)
+        assertTrue(swipes.isEmpty())
+
+        composeRule.runOnIdle { acceptsInput.value = true }
+        row().assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+        row().performTouchInput { swipeAcross() }
+        row().performTouchInput { longClick(center) }
+        assertEquals(1, events.actions)
+        assertEquals(listOf(SwipeAction.PinUnpin), swipes)
+    }
+
+    /** A press that lives through a list motion opens nothing, although the list accepts input again by then. */
+    @Test fun aPressDoesNotOutliveAListMotion() {
+        swipeSettings.value = SwipePreferenceState(chatRight = SwipeAction.PinUnpin)
+        render()
+        row().performTouchInput { down(center) }
+        moveListOnce()
+        row().performTouchInput {
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset.Zero)
+        }
+        composeRule.waitForIdle()
+        row().performTouchInput { cancel() }
+        assertEquals(0, events.actions)
+
+        row().performTouchInput {
+            down(center)
+            moveBy(Offset(110f, 0f))
+        }
+        moveListOnce()
+        row().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertTrue(swipes.isEmpty())
+    }
+
+    /** A list motion ends a running range selection once. */
+    @Test fun aListMotionCancelsARunningRangeOnce() {
+        render()
+        row().performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset.Zero)
+        }
+        composeRule.waitForIdle()
+        row().performTouchInput { moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f)) }
+        moveListOnce()
+        assertEquals(1, events.starts)
+        assertEquals(1, events.cancels)
+        assertEquals(0, events.ends)
+    }
+
+    private fun moveListOnce() {
+        composeRule.runOnIdle { acceptsInput.value = false }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { acceptsInput.value = true }
+        composeRule.waitForIdle()
+    }
+
+    private fun TouchInjectionScope.swipeAcross() {
+        down(center)
+        moveBy(Offset(110f, 0f))
+        up()
     }
 
     /** Disposal during a live range must retire screen-owned selection rather than orphaning its pointer. */
@@ -404,9 +484,8 @@ class ChatRowPortGestureTest {
     ) {
         val state = ChatRowPortFixtures.state(context)
         composeRule.setContent {
-            CompositionLocalProvider(
-                LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr,
-            ) {
+            val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+            CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
                         if (visible.value) {
@@ -414,6 +493,7 @@ class ChatRowPortGestureTest {
                                 owner = state,
                                 settings = swipeSettings.value,
                                 enabled = enabled && !selecting.value && !rangeActive.value && !heldMenu.value,
+                                acceptsInput = acceptsInput::value,
                                 leftAllowed = chatSwipeAllowed(swipeSettings.value.chatLeft, item, null),
                                 rightAllowed = chatSwipeAllowed(swipeSettings.value.chatRight, item, null),
                                 hasUnread = item.effectiveHasUnread(null),
@@ -427,6 +507,7 @@ class ChatRowPortGestureTest {
                                     appState = state,
                                     isMuted = item.engineMuted(),
                                     interactionsEnabled = enabled,
+                                    acceptsInput = acceptsInput::value,
                                     selectionMode = selecting.value,
                                     selected = selecting.value,
                                     onOpen = { events.opens++ },

@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.chats
 import dev.ipf.whitenoise.android.appModuleSource
 import dev.ipf.whitenoise.android.functionBody
 import dev.ipf.whitenoise.android.kotlinBlockFrom
-import dev.ipf.whitenoise.android.propertyInitializerCall
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,9 +22,12 @@ class ChatListFolderSwitchRowMotionCoverageTest {
             "The same list branch must own the draw layers and their transition state",
             editorReturnAt in 1 until stateAt,
         )
-        val rowInputs = screen.propertyInitializerCall("rowInputs")
-        assertTrue("chat rows must snap during a folder slide", "rowPlacementDurationMillis = $snapped" in rowInputs)
-        assertTrue("rows must read the state after it syncs", screen.indexOf("val rowInputs =") > stateAt)
+        val motionAt = screen.indexOf("val rowMotionMillis = $snapped")
+        assertTrue("rows must read the state after it syncs", motionAt > stateAt)
+        assertTrue(
+            "chat rows must snap during a folder slide",
+            "ChatListPlacedRow(item, targetIndex, rowMotionMillis, " in screen,
+        )
         val boundaryStart = screen.indexOf("chatListRowsWithPinnedBoundary(")
         assertTrue("missing chatListRowsWithPinnedBoundary call", boundaryStart >= 0)
         val boundary =
@@ -37,7 +39,7 @@ class ChatListFolderSwitchRowMotionCoverageTest {
             )
         assertTrue(
             "the pinned boundary must snap during a folder slide",
-            "rowInputs.rowPlacementDurationMillis" in boundary,
+            "rowMotionMillis" in boundary,
         )
         assertTrue(
             "the slide must draw from the same state",

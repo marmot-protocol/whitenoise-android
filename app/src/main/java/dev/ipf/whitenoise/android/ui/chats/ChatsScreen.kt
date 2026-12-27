@@ -848,18 +848,15 @@ internal fun ChatsScreen(
     )
     GlobalSearchGridResetEffect(searchViewport, chatListDatasetKey, browsingAttachments)
     var headScrollCorrectionInProgress by remember(chatListDatasetKey) { mutableStateOf(false) }
+    val chatDragInputs = ChatListDragSelection.Inputs(chatListState, visibleChatIds, orderedVisibleChatIds)
     val chatDragSelection =
         rememberChatListDragSelection(
             accountRef = appState.activeAccountRef,
             runtimeGeneration = appState.runtimeGeneration,
             selectedChatIds = selectedChatIds,
             completeSelection = completeSelectionState,
+            inputs = chatDragInputs,
         )
-    // Row drag callbacks and drag effects keep their composition's values; remembered so unchanged ones keep identity.
-    val chatDragInputs =
-        remember(chatListState, visibleChatIds, orderedVisibleChatIds) {
-            ChatListDragSelection.Inputs(chatListState, visibleChatIds, orderedVisibleChatIds)
-        }
 
     LaunchedEffect(appState.activeAccountRef, appState.runtimeGeneration) {
         chatDragSelection.finishChatDrag(clearSelection = true)
@@ -1006,6 +1003,8 @@ internal fun ChatsScreen(
         onConsumed = pinFollow::consume,
     )
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
+    val latestInteractionsEnabled = rememberUpdatedState(chatListInteractionsEnabled)
+    val acceptsRowInput = remember { { latestInteractionsEnabled.value } }
     val archivedUnreadCount =
         remember(controller.archivedItems) {
             controller.archivedItems.count { it.hasUnread }
@@ -1122,7 +1121,6 @@ internal fun ChatsScreen(
             routeOwner = presentedSearchOwner,
         )
     val sourceChats by rememberUpdatedState(if (browsingAttachments) libraryChats else messageResultChats)
-    val currentChatNavigation by rememberUpdatedState(chatNavigation)
     val sourceSelection by rememberUpdatedState(searchViewport?.selection)
     val hasCurrentSource by rememberUpdatedState<(GlobalSearchSelectedResult) -> Boolean> { source ->
         when {
@@ -1142,7 +1140,7 @@ internal fun ChatsScreen(
             cachedChat = { id -> sourceChats.firstOrNull { canonicalChatListGroupId(it.group.groupIdHex) == id } },
             onOpen = { item ->
                 sourceSelection?.selected = source
-                currentChatNavigation.openGroupFromVisibleList(item, source.messageId, false)
+                chatNavigation.openGroupFromVisibleList(item, source.messageId, false)
             },
         )
     }
@@ -1209,17 +1207,16 @@ internal fun ChatsScreen(
             screen = screenInputs,
             selection = selectionInputs,
             searchActive = searchActive,
-            rowPlacementDurationMillis = rowPlacementDurationMillis.takeUnless { folderTransition.switching } ?: 0,
-            chatListInteractionsEnabled = chatListInteractionsEnabled,
+            acceptsInput = acceptsRowInput,
             actionMenuOwner = actionMenuOwner,
             actionSheetChatId = actionSheetChatIdState,
             chatDragSelection = chatDragSelection,
-            chatDragInputs = chatDragInputs,
             chatNavigation = chatNavigation,
             searchViewport = searchViewport,
         )
+    val rowMotionMillis = rowPlacementDurationMillis.takeUnless { folderTransition.switching } ?: 0
     val chatRowContent: @Composable LazyItemScope.(ChatListItem, Int) -> Unit =
-        { item, targetIndex -> ChatListRowContent(item, targetIndex, rowInputs, actions) }
+        { item, targetIndex -> ChatListPlacedRow(item, targetIndex, rowMotionMillis, rowInputs, actions) }
 
     Scaffold(
         topNoticeSlot = false,
@@ -1500,7 +1497,7 @@ internal fun ChatsScreen(
                                         chatListRowsWithPinnedBoundary(
                                             visibleItems,
                                             pinnedBoundary,
-                                            rowInputs.rowPlacementDurationMillis,
+                                            rowMotionMillis,
                                             avatarVisibleKeys,
                                             chatRowContent,
                                         )

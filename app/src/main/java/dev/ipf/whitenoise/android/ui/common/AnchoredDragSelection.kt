@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
 import kotlin.math.abs
@@ -107,6 +106,9 @@ internal fun dragSelectionAutoScrollDelta(
  *
  * [enabled] gates new holds only. The pointer node itself is always installed so a
  * selection-driven recomposition cannot detach it, and with it cancel, an active hold.
+ *
+ * [acceptsInput], when given, is watched without a recomposition. While it is false no hold starts, and turning
+ * false cancels a running one.
  */
 
 @Composable
@@ -117,6 +119,7 @@ internal fun dragSelectionAutoScrollDelta(
 ) // Keeping the pointer lifecycle in one state machine makes terminal delivery auditable.
 internal fun Modifier.longPressOrVerticalDrag(
     enabled: Boolean = true,
+    acceptsInput: (() -> Boolean)? = null,
     onLongPressStart: (Offset) -> Unit = {},
     onLongPressRelease: (Offset) -> Unit,
     onDragStart: (Offset) -> Unit,
@@ -132,7 +135,7 @@ internal fun Modifier.longPressOrVerticalDrag(
     val currentDragEnd by rememberUpdatedState(onDragEnd)
     val currentGestureCancel by rememberUpdatedState(onGestureCancel)
     val pinnableContainer = LocalPinnableContainer.current
-    return pointerInput(pinnableContainer) {
+    return pointerInputWhile(acceptsInput, pinnableContainer) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             if (!currentEnabled) return@awaitEachGesture
