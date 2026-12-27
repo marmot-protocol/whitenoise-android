@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,6 +119,14 @@ internal fun Modifier.composerFabContent(): Modifier {
                 }
             }
         }
+}
+
+/** Whether the content of the composer is drawn in full: not fading in, and not on a page that is on its way out. */
+@Composable
+internal fun composerFabContentShown(): State<Boolean> {
+    val state = LocalComposerFabHandoff.current
+    val current = LocalControlHandoffEndpointCurrent.current
+    return remember(state, current) { derivedStateOf { current && (state?.renderedContentAlpha ?: 1f) >= 1f } }
 }
 
 /**

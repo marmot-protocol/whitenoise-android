@@ -109,6 +109,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             return stream
         }
 
+        /** What the coordinator decides about [stream] while the microphone is still open. */
         fun resolve(
             stream: ConversationDictationCallerAudioStream,
             empty: Boolean,
@@ -116,6 +117,7 @@ class ConversationDictationCallerAudioPipeFailureTest {
             ConversationDictationRecognitionCoordinator.FailureInput(
                 session = session(stream),
                 empty = empty,
+                recordingOpen = true,
                 callerAudioPending = true,
                 countInputRetry = true,
                 capacityFailure = false,

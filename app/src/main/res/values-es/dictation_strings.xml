@@ -23,6 +23,7 @@
     <string name="dictation_result_send_description">Envía solo si el chat y el borrador no han cambiado</string>
     <string name="dictation_send_safety_note">Si se bloquea el envío, el texto reconocido vuelve al borrador. Revísalo antes de enviar de nuevo.</string>
     <string name="dictation_send_blocked">No enviado</string>
+    <string name="dictation_not_sent_text">Tu dictado está en el chat donde lo hiciste. Abre White Noise para revisarlo y enviarlo.</string>
     <string name="dictation_retry_send">Reintentar envío</string>
     <string name="dictation_recovery_title">El dictado necesita atención</string>
     <string name="dictation_recovery_text">Abre White Noise para recuperar el dictado. El audio conservado es temporal y puede perderse si Android detiene la app.</string>
@@ -33,6 +34,9 @@
     <string name="dictation_finishing_microphone">Cerrando el micrófono…</string>
     <string name="dictation_audio_state_unavailable">No se pudo comprobar el audio conservado. Consérvalo e inténtalo de nuevo.</string>
     <string name="dictation_original_conversation">Termina el dictado en la conversación original.</string>
+    <string name="dictation_unsaved_title">Dictado no guardado</string>
+    <string name="dictation_unsaved_text">Ya no puedes escribir en ese chat. Copia el texto si aún lo necesitas.</string>
+    <string name="dictation_unsaved_show">Mostrar texto</string>
     <string name="dictation_provider_missing">Instala Offline Speech to Text para dictar en este dispositivo.</string>
     <string name="dictation_provider_setup_needed">Abre Offline Speech to Text una vez para terminar la configuración y vuelve a intentarlo.</string>
     <string name="speech_model_needed">Configura un modelo de voz en Offline Speech to Text y vuelve a intentarlo.</string>

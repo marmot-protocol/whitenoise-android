@@ -20,6 +20,14 @@
           "SYS-004",
           "PRO-008"
         ]
+      },
+      {
+        "surface": "R.string.forward_failed_expired",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/ForwardSubmitCoordinator.kt",
+        "anchor": "R.string.forward_failed_expired",
+        "test_ids": [
+          "MSG-058"
+        ]
       }
     ]
   },

@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.diagnostics.PerformanceResult
 import dev.ipf.whitenoise.android.diagnostics.PerformanceTrigger
 import dev.ipf.whitenoise.android.notifications.NotificationCatchUpWindow
 import dev.ipf.whitenoise.android.notifications.PUSH_WAKE_MAX_ATTEMPTS
+import dev.ipf.whitenoise.android.notifications.PUSH_WAKE_MAX_HANDOFFS
 import dev.ipf.whitenoise.android.notifications.PushTokenStore
 import dev.ipf.whitenoise.android.notifications.PushWakeAdmission
 import dev.ipf.whitenoise.android.notifications.PushWakeAttemptBudget
@@ -16,6 +17,8 @@ import dev.ipf.whitenoise.android.notifications.PushWakeAttemptClaim
 import dev.ipf.whitenoise.android.notifications.PushWakeDiagnostics
 import dev.ipf.whitenoise.android.notifications.PushWakeEvent
 import dev.ipf.whitenoise.android.notifications.hasExplicitPushRegistrationObligation
+import dev.ipf.whitenoise.android.notifications.pushWakeHandOffs
+import dev.ipf.whitenoise.android.notifications.pushWakeRecoveryOwed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -329,15 +332,27 @@ internal class PushWakeRecoveryController(
     /** Fences teardown while preserving existing screen-lock notification redaction. */
     internal fun pushWakeRecoveryAllowed(): Boolean = !host.networkNotificationRecoverySuppressed
 
-    /** Keeps storage failure in recovery bookkeeping from interrupting unlock or connectivity handling. */
+    /**
+     * Keeps storage failure in recovery bookkeeping from interrupting unlock or connectivity handling. When the edge
+     * makes a spent episode owe recovery again, or finds that workers spent their hand-offs on a pending one, durable
+     * scheduling is confirmed here, whatever owner the caller finds next: a background transfer may have read the
+     * store before this admission committed (#6391).
+     */
     private suspend fun admitPushWakeEpisodeFromLifecycle() {
-        val admitted =
+        val admission =
             withContext(pushWakeStorageDispatcher) {
-                observePushState { pushTokenStore.admitPushWakeEpisode(pushWakeNowMs()) }
+                observePushState {
+                    val stalled =
+                        pushTokenStore.pushWakeAttempts() >= PUSH_WAKE_MAX_ATTEMPTS ||
+                            pushTokenStore.pushWakeHandOffs() >= PUSH_WAKE_MAX_HANDOFFS
+                    val admitted = pushTokenStore.admitPushWakeEpisode(pushWakeNowMs())
+                    admitted to (admitted && stalled && pushTokenStore.pushWakeRecoveryOwed())
+                }
             }
-        if (admitted != true) {
+        if (admission?.first != true) {
             PushWakeDiagnostics.event(PushWakeEvent.PersistenceFailed)
         }
+        if (admission?.second == true) withContext(pushWakeStorageDispatcher) { schedulePushWakeRecovery() }
     }
 
     /** Acknowledges the concrete foreground-service instance that currently owns background runtime. */
@@ -560,7 +575,7 @@ internal class PushWakeRecoveryController(
         }
     }
 
-    /** Reopens an exhausted episode off-main before evaluating process and durable owners. */
+    /** Reopens a spent episode, or records the reopen its cooldown owes, off-main before evaluating owners. */
     internal fun resumePushWakeEpisodeFromLifecycle() {
         if (host.networkNotificationRecoverySuppressed) return
         val ownerIsCurrent = captureLifecycleOwner()

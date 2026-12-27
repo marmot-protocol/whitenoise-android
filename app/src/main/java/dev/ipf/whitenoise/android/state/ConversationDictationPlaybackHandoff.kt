@@ -29,16 +29,23 @@ internal fun createConversationDictationMediaHandoff(
     externalFocus = ConversationDictationAudioFocusLease.android(context, endCapture),
 )
 
-/** Ends external focus at physical capture close, before transcript validation or delivery. */
+/**
+ * Ends external focus at physical capture close, before transcript validation or delivery.
+ *
+ * Only a dictation that records inside White Noise gets here. A provider that records on its own screen pauses nothing
+ * through White Noise, whatever Pause other audio says.
+ */
 internal class ConversationDictationMediaHandoff(
     private val playback: ConversationDictationPlaybackHandoff,
     private val externalFocus: ConversationDictationAudioFocusLease,
 ) {
+    /** Pauses White Noise speech and voice messages always, and other audio only with Pause other audio on. */
     fun beforeRecognition(target: ConversationDictationTarget) {
         playback.pauseActivePlayback()
         if (target.pauseOtherAudio && !externalFocus.acquire()) throw ConversationDictationAudioFocusDenied()
     }
 
+    /** Gives the focus back and resumes what was paused here. */
     fun afterAudioCapture() {
         try {
             externalFocus.release()

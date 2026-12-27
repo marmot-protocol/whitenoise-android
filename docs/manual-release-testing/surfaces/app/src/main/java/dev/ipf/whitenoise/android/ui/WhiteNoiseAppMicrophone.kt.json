@@ -10,6 +10,14 @@
         "test_ids": [
           "DIC-015"
         ]
+      },
+      {
+        "surface": "The lock screen hands a dictation to its App Lock rule",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/WhiteNoiseAppMicrophone.kt",
+        "anchor": "dictation.onAppLocked()",
+        "test_ids": [
+          "DIC-033"
+        ]
       }
     ],
     "composable_surfaces": [

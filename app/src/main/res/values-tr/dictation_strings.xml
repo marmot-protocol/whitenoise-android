@@ -23,6 +23,7 @@
     <string name="dictation_result_send_description">Yalnızca sohbet ve taslak değişmemişse gönderir</string>
     <string name="dictation_send_safety_note">Gönderim engellenirse tanınan metin taslağa döner. Yeniden göndermeden önce inceleyin.</string>
     <string name="dictation_send_blocked">Gönderilmedi</string>
+    <string name="dictation_not_sent_text">Dikteniz, yaptığınız sohbette duruyor. Kontrol edip göndermek için White Noise uygulamasını açın.</string>
     <string name="dictation_retry_send">Yeniden gönder</string>
     <string name="dictation_recovery_title">Dikte için işlem gerekiyor</string>
     <string name="dictation_recovery_text">Dikteyi kurtarmak için White Noise uygulamasını açın. Saklanan ses geçicidir ve Android uygulamayı durdurursa kaybolabilir.</string>
@@ -33,6 +34,9 @@
     <string name="dictation_finishing_microphone">Mikrofon kapatılıyor…</string>
     <string name="dictation_audio_state_unavailable">Saklanan ses kontrol edilemedi. Saklayıp yeniden deneyin.</string>
     <string name="dictation_original_conversation">Dikteyi ilk konuşmada tamamlayın.</string>
+    <string name="dictation_unsaved_title">Dikte kaydedilmedi</string>
+    <string name="dictation_unsaved_text">Bu sohbete artık yazamazsınız. Hâlâ gerekiyorsa metni kopyalayın.</string>
+    <string name="dictation_unsaved_show">Metni göster</string>
     <string name="dictation_provider_missing">Bu cihazda dikte etmek için Offline Speech to Text’i yükleyin.</string>
     <string name="dictation_provider_setup_needed">Kurulumu tamamlamak için Offline Speech to Text’i bir kez açın, sonra tekrar deneyin.</string>
     <string name="speech_model_needed">Offline Speech to Text uygulamasında bir konuşma modeli kurun, ardından tekrar deneyin.</string>

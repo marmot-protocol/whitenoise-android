@@ -52,7 +52,6 @@ internal fun ConversationDictationController.canQueueDictation(
         !recoveryHandedToComposer &&
         retainedAudioFailure == null &&
         state.target?.mode == ConversationDictationMode.InApp &&
-        !hasParkedComposerAudio(accountRef, groupIdHex) &&
         supportsFollowUpCapture &&
         runCatching { targetAvailable(accountRef, groupIdHex) }.getOrDefault(false)
 

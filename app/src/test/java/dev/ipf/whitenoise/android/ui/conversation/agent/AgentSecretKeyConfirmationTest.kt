@@ -77,6 +77,16 @@ class AgentSecretKeyConfirmationTest {
         sendButton().assertIsNotEnabled()
     }
 
+    /** An encrypted key in a secret answer shows the answer-specific encrypted-key title rather than message copy. */
+    @Test
+    fun encryptedKeyAnswerShowsAnswerSpecificTitle() {
+        showCard()
+        typeAndSend(SAMPLE_NCRYPTSEC)
+        assertAsking(titleRes = R.string.agent_secret_send_title_ncryptsec)
+        composeRule.onNodeWithTag(COMPOSER_SECRET_DIALOG_CANCEL_TAG).performClick()
+        assertNotAsking()
+    }
+
     /** Cancel sends nothing and keeps the answer, so the next Send asks again. */
     @Test
     fun cancelSendsNothingAndKeepsTheAnswer() {
@@ -218,9 +228,12 @@ class AgentSecretKeyConfirmationTest {
     /** The button that sends the answer. */
     private fun sendButton() = composeRule.onNodeWithText(composeRule.activity.getString(R.string.agent_question_send))
 
-    /** The confirmation is shown, and no more than [alreadySent] answers have left. */
-    private fun assertAsking(alreadySent: Int = 0) {
-        val title = composeRule.activity.getString(R.string.composer_secret_send_title_nsec)
+    /** The confirmation is shown with [titleRes], and no more than [alreadySent] answers have left. */
+    private fun assertAsking(
+        alreadySent: Int = 0,
+        titleRes: Int = R.string.agent_secret_send_title_nsec,
+    ) {
+        val title = composeRule.activity.getString(titleRes)
         composeRule.onNodeWithText(title).assertIsDisplayed()
         composeRule.runOnIdle { assertEquals("nothing leaves before the answer", alreadySent, sent.size) }
     }
@@ -244,6 +257,7 @@ class AgentSecretKeyConfirmationTest {
 
     private companion object {
         val SAMPLE_NSEC = "nsec1" + "q".repeat(58)
+        val SAMPLE_NCRYPTSEC = "ncryptsec1" + "q".repeat(152)
 
         /** A secret question that takes typed text, and [options] if there are any. */
         fun asked(

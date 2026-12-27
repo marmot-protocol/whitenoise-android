@@ -2,7 +2,6 @@ package dev.ipf.whitenoise.android.audio
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
@@ -13,11 +12,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
-import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.notifications.NotificationStreamForegroundService
 import dev.ipf.whitenoise.android.notifications.isNotificationDeviceLocked
-import dev.ipf.whitenoise.android.notifications.renameChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -107,10 +104,10 @@ internal class ConversationDictationForegroundService(
             if (isStaleCompletionCommand(intent, controller)) return Service.START_NOT_STICKY
             if (isDictationCommandBlockedByDeviceLock(this, intent)) return Service.START_NOT_STICKY
             when (intent.action) {
-                ACTION_CANCEL, ACTION_DISCARD_RECOVERY -> controller.cancel()
+                ACTION_CANCEL -> controller.cancel()
+                ACTION_DISCARD_RECOVERY -> controller.discardOfferedRecording()
                 ACTION_PASTE -> controller.paste()
-                // Past the App Lock boundary the transcript stays in the draft instead of being sent.
-                ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else controller.paste()
+                ACTION_SEND -> if (host?.notificationSendAllowed == true) controller.send() else pasteUnsent(controller)
                 ACTION_RETRY_AUDIO -> controller.retryRetainedAudioIfAvailable()
             }
             // A completion received before the queued start must not promote stale controls
@@ -173,6 +170,7 @@ internal class ConversationDictationForegroundService(
                 controller.foregroundServiceType,
             )
             foregroundPromoted = true
+            cancelDictationNotSent(this)
             val callbackSession = sessionToken.substringAfterLast(':').toLongOrNull() ?: 0L
             conversationDictationDiagnostic("event=foreground_service_promoted callback_session=$callbackSession")
             true
@@ -294,7 +292,7 @@ internal class ConversationDictationForegroundService(
     }
 
     companion object {
-        internal const val CHANNEL_ID = "composer_dictation"
+        internal const val CHANNEL_ID = "composer_dictation_card"
 
         @Volatile
         private var activeService: ConversationDictationForegroundService? = null
@@ -337,8 +335,7 @@ internal class ConversationDictationForegroundService(
         /** A foreground service can run even when Android hides all of its drawer actions. */
         internal fun notificationControlsAvailable(context: Context): Boolean {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-            return manager.areNotificationsEnabled() &&
-                manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
+            return manager.areNotificationsEnabled() && conversationDictationChannelEnabled(manager)
         }
 
         /** Test seam for resolving the process-owned controller. */
@@ -406,23 +403,12 @@ internal class ConversationDictationForegroundService(
                 ) ||
                 intent?.hasExtra(EXTRA_SESSION_TOKEN) == true
 
-        /** Creates the low-importance, badge-free channel once, then only keeps its name in the app's language. */
-        internal fun ensureChannel(context: Context) {
-            val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            val name = context.getString(R.string.notification_channel_dictation)
-            val description = context.getString(R.string.notification_channel_dictation_description)
-            if (manager.renameChannel(CHANNEL_ID, name, description)) return
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, name, NotificationManager.IMPORTANCE_LOW).apply {
-                    this.description = description
-                    setShowBadge(false)
-                },
-            )
-        }
+        /** Every notification about dictation shares this channel, whichever comes first. */
+        internal fun ensureChannel(context: Context) = ensureConversationDictationChannel(context)
     }
 }
 
-/** Rejects transcript-mutating dictation commands while the device keyguard is locked. */
+/** Rejects commands that change the transcript or destroy a kept recording while the device keyguard is locked. */
 private fun isDictationCommandBlockedByDeviceLock(
     context: Context,
     intent: Intent,
@@ -433,6 +419,7 @@ private fun isDictationCommandBlockedByDeviceLock(
             ConversationDictationForegroundService.ACTION_PASTE,
             ConversationDictationForegroundService.ACTION_SEND,
             ConversationDictationForegroundService.ACTION_RETRY_AUDIO,
+            ConversationDictationForegroundService.ACTION_DISCARD_RECOVERY,
         )
 
 /** Rechecks a drawer action's audio and closure prerequisites at the moment it is handled. */

@@ -380,14 +380,18 @@ internal suspend fun verifyRestoredForwardForSubmit(
     return sourcesOk && sameContext && trackers.probeInvalidationEpoch == probeInvalidationBefore
 }
 
-/** Snapshot of restored media validation, confirmation gating and pre-submit verification. */
+/** Snapshot of restored validation, confirmation gating, pre-submit verification and the payloads to send. */
 internal class RestoredForwardValidationState(
     val gate: RestoredForwardGateState,
+    val payloads: List<ForwardMessagePayload>,
     val canSubmit: () -> Boolean,
     val verifySubmit: (suspend () -> Boolean)?,
 )
 
-/** Runs off-window source validation, native probing and freshness tracking for [RestoredForwardMediaSheetHost]. */
+/**
+ * Runs off-window source validation, native probing and freshness tracking for [RestoredForwardMediaSheetHost], and
+ * folds in [rememberRestoredTextForwardValidation] so a gone text source discards the restore like a gone media one.
+ */
 @Composable
 internal fun rememberRestoredForwardValidation(
     appState: WhiteNoiseAppState,
@@ -429,12 +433,19 @@ internal fun rememberRestoredForwardValidation(
             trackers.observeProbe(account, generation, revision, missingSlots, freshnessMs, lifecycle, mediaPayloads)
         }
     }
+    val text = rememberRestoredTextForwardValidation(appState, controller, request)
     val gate =
         restoredForwardGateState(sourceState, missingSlots, trackers.probeVerdict.value, account, generation, revision)
     return RestoredForwardValidationState(
-        gate = gate,
-        canSubmit = { trackers.canSubmit(mediaPayloads) },
-        verifySubmit = trackers.verifySubmit(mediaPayloads, pendingPayloads, account, generation),
+        gate = gate.withTextSource(text.sourceState),
+        payloads = text.payloads,
+        canSubmit = { trackers.canSubmit(mediaPayloads) && text.canSubmit() },
+        // Text is checked last, so a text source deleted while the media probes run cannot pass on an older verdict.
+        verifySubmit =
+            combineRestoredSubmitChecks(
+                trackers.verifySubmit(mediaPayloads, pendingPayloads, account, generation),
+                text.verifySubmit,
+            ),
     )
 }
 

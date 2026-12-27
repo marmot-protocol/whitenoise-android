@@ -24,8 +24,8 @@ import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.labelFor
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.allowedAvatarSource
@@ -68,7 +68,7 @@ private fun messageRecipientIdentity(
     appState: WhiteNoiseAppState,
     memberIdHex: String,
 ): MessageRecipientIdentity {
-    val allowRemote = !controller.automaticMediaBlockedFor(memberIdHex)
+    val allowRemote = !controller.remotePictureBlockedFor(memberIdHex)
     return MessageRecipientIdentity(
         title = appState.displayName(memberIdHex),
         seed = memberIdHex,

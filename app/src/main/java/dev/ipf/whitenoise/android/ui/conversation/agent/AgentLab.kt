@@ -59,9 +59,11 @@ internal fun agentMarkFor(
     settings: List<AgentSessionSetting>,
     seen: SeenAgentMark? = null,
 ): SeenAgentMark {
-    val model = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }?.value?.takeIf { it.isNotBlank() }
+    val setting = settings.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }
+    val model = setting?.value?.takeIf { it.isNotBlank() }
+    val modelLabel = setting?.displayValue?.takeIf { it.isNotBlank() } ?: model
     val kept = seen?.takeIf { model == null && session != null && it.session == session }
-    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model)
+    return kept ?: SeenAgentMark(session, agentLabFor(harness, settings), model, modelLabel)
 }
 
 /** The lab behind the model these session [settings] name. */

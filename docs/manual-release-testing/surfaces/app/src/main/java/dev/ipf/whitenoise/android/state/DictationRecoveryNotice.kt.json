@@ -1,0 +1,58 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Notice that a recording waits in another chat",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "fun AppConversationDictationHost.presentDictationRecoveryElsewhere(",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "Blocked dictation send reported inside or outside the app",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "fun AppConversationDictationHost.presentDictationSendBlocked(",
+        "test_ids": [
+          "DIC-034"
+        ]
+      }
+    ],
+    "feedback_surfaces": [
+      {
+        "surface": "string:dictation_recovery_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "R.string.dictation_recovery_title",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_original_conversation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "R.string.dictation_original_conversation",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "R.string.dictation_unsaved_title",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/DictationRecoveryNotice.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ]
+  }
+}

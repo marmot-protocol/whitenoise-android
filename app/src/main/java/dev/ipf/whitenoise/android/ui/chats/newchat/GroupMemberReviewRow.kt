@@ -27,6 +27,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
 import dev.ipf.whitenoise.android.ui.common.Avatar
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
+import dev.ipf.whitenoise.android.ui.common.mayRequest
+import dev.ipf.whitenoise.android.ui.common.picturesOf
 
 /** Scrollable review body holding destination rows (with optional role switches) and member rows. */
 @Composable
@@ -87,14 +89,7 @@ internal fun GroupMemberReviewRow(
         val stacked = groupReviewStacked(maxWidth) || person.official
         val identity: @Composable (Modifier) -> Unit = { modifier ->
             val content: @Composable RowScope.() -> Unit = {
-                Avatar(
-                    person.publicName ?: person.identifier,
-                    member.accountIdHex,
-                    GroupReviewAvatarSize,
-                    pictureUrl = person.picture,
-                    pictureDomain = AvatarImageLoader.publicProfiles(),
-                    followedAccount = member.accountIdHex,
-                )
+                GroupReviewPersonAvatar(member, person, GroupReviewAvatarSize)
                 Column(Modifier.weight(1f)) {
                     GroupReviewPersonText(person, memberRole, copyable = false)
                 }
@@ -209,5 +204,26 @@ internal fun GroupReviewAvatar(
         picture = group.image,
         groupAnimation = group.groupAnimation,
         pictureDomain = MediaTrustDomain.Unique,
+        permission = group.permission,
+    )
+}
+
+/** The reviewed person's public picture, or initials while there is no reason to load it (#6279). */
+@Composable
+internal fun GroupReviewPersonAvatar(
+    member: RecipientSearch.Candidate,
+    person: GroupReviewPerson,
+    size: Dp,
+) {
+    val pictures = picturesOf(member)
+    Avatar(
+        person.publicName ?: person.identifier,
+        member.accountIdHex,
+        size,
+        pictureUrl = person.picture,
+        pictureDomain = AvatarImageLoader.publicProfiles(),
+        followedAccount = member.accountIdHex,
+        allowRemoteFetch = pictures?.mayRequest(member.accountIdHex) != false,
+        permission = pictures,
     )
 }

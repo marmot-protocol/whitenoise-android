@@ -93,7 +93,7 @@ internal fun withDirectoryResults(
     val rows = device.associateByTo(LinkedHashMap()) { it.accountIdHex }
     for (row in directory) {
         val following = rows[row.accountIdHex]?.isFollowing ?: (followsUnchanged && row.isFollowing)
-        rows[row.accountIdHex] = row.copy(isFollowing = following)
+        rows[row.accountIdHex] = row.copy(isFollowing = following, isLookedUp = true)
     }
     return rows.values.map { it.copy(isDirectoryOnly = it.accountIdHex !in known) }
 }
