@@ -23,10 +23,12 @@ internal object SharedAttachmentLinks {
 
     @Volatile private var closed = false
 
+    /** Records [uri], and drops the links whose copy was evicted, so the records stay as few as the cached copies. */
     fun record(
         uri: Uri,
         attachment: HandedOutAttachment,
     ) {
+        links.values.removeIf { !it.file.exists() }
         links[uri] = attachment
     }
 

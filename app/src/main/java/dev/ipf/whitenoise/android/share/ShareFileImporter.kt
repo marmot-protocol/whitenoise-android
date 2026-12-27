@@ -263,7 +263,9 @@ internal class ShareFileImporter(
                             copyLimit < remaining -> ShareImportError.Storage
                             else -> ShareImportError.BatchTooLarge
                         }
-                    is ShareSourceUnavailable -> ShareImportError.Unreadable
+                    // A link that ended meanwhile is refused like one refused at intake: sharing it again cannot work.
+                    is ShareSourceUnavailable ->
+                        if (trusted?.stillAdmitted() == false) ShareImportError.Scheme else ShareImportError.Unreadable
                     else -> ShareImportError.Storage
                 }
             importFailure(error)

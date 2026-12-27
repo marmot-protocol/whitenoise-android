@@ -17,6 +17,7 @@ import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.MessageDraftRevisionFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.marmotkit.RetentionSweepGroupOutcomeFfi
+import dev.ipf.marmotkit.RetentionSweepReportFfi
 import dev.ipf.marmotkit.RetentionSweepStatusFfi
 import dev.ipf.marmotkit.RuntimeProjectionUpdateFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
@@ -65,6 +66,7 @@ import dev.ipf.whitenoise.android.state.discardOptimisticSend
 import dev.ipf.whitenoise.android.state.handleNotificationContentEvent
 import dev.ipf.whitenoise.android.state.installAttachmentHandoffsForTesting
 import dev.ipf.whitenoise.android.state.mediaCacheKey
+import dev.ipf.whitenoise.android.state.runRetentionSweep
 import dev.ipf.whitenoise.android.state.wipeDecryptedMediaFromDisk
 import dev.ipf.whitenoise.android.ui.conversation.media.OpenAttachmentResult
 import dev.ipf.whitenoise.android.ui.conversation.media.attachmentOpenIntent
@@ -290,7 +292,7 @@ class OwnAttachmentSelfShareCoverageTest {
         runBlocking<Unit> {
             val survivor = materialize()
             val uri = openedElsewhere(survivor)
-            val handoff = messageHandoff(handoffCoordinator())
+            val handoff = messageHandoff(handoffCoordinator(coordinatorScope))
             listOf(true, false).forEach { includeUnscoped ->
                 assertTrue(recordSharedPlaintextWipe(context, ACCOUNT, includeUnscoped))
                 assertTrue("cleanup has not run yet", survivor.isFile)
@@ -331,7 +333,7 @@ class OwnAttachmentSelfShareCoverageTest {
     @Test
     fun accountSwitchEndsHandoffAdmission() =
         runBlocking<Unit> {
-            val coordinator = handoffCoordinator()
+            val coordinator = handoffCoordinator(coordinatorScope)
             val handoff = messageHandoff(coordinator)
 
             coordinator.retireAccountsExcept(ACCOUNT)
@@ -447,6 +449,27 @@ class OwnAttachmentSelfShareCoverageTest {
             assertAccepted(viewerShares(handOff().uri), "report.pdf")
         }
 
+    /** The refusal starts with MDK's report, also while the main thread is too busy to run the next step. */
+    @Test
+    fun expiredMessageIsRejectedAsSoonAsMdkReportsIt() =
+        runBlocking<Unit> {
+            val hash = MediaDownloadIntegrationFixture.reference(0).ciphertextSha256
+            val state = appState(native = { RetentionSweepReportFfi(listOf(expiredIn("ab", hash))) })
+            val copy = openedElsewhere(materialize())
+            val handoff = messageHandoff(state.attachmentHandoffs, hash)
+
+            // The next step needs the main looper, which stands still until this test runs it.
+            val sweep = coordinatorScope.launch { state.runRetentionSweep(ACCOUNT, 1L) }
+            withTimeout(CLEANUP_TIMEOUT_MILLIS) { while (!DeletedMessageCleanups.isPending) delay(10) }
+            assertRejected(copy)
+            assertRejected(handoff)
+
+            awaitCleanup()
+            sweep.join()
+            assertRejected(copy)
+            assertRejected(handoff)
+        }
+
     /** A chat whose cleanup fails keeps no other chat's expired attachment shareable, and the failure is reported. */
     @Test
     fun expiredMessageIsRejectedWhenAnotherChatsCleanupFails() =
@@ -506,6 +529,22 @@ class OwnAttachmentSelfShareCoverageTest {
             }
         }
 
+    /** A damaged installation key hides which copies are the deleted message's, so no copy comes back. */
+    @Test
+    fun deletedMessageStaysRejectedWhenTheInstallationKeyIsDamaged() =
+        runBlocking<Unit> {
+            val copy = openedElsewhere(materialize())
+            val state = appState()
+            val handoff = messageHandoff(state.attachmentHandoffs)
+            withDamagedInstallationKey {
+                ConversationActionFixtures.controller(state).deleteMessageForEveryone(ACCOUNT, MESSAGE) {}
+                awaitCleanup()
+            }
+            // The key works again, so only the failed cleanup refuses the copy.
+            assertRejected(copy)
+            assertRejected(handoff)
+        }
+
     /** A stalled native release keeps no deleted link alive, refuses no other attachment and ends no later handoff. */
     @Test
     fun stalledHandoffReleaseDoesNotBlockOtherAttachments() =
@@ -557,7 +596,7 @@ class OwnAttachmentSelfShareCoverageTest {
                             source
                         }
                     val imported = importer.import(viewerShares(uri))
-                    assertEquals("$uri", listOf(ShareImportError.Unreadable), imported.payload.importErrors)
+                    assertEquals("$uri", listOf(ShareImportError.Scheme), imported.payload.importErrors)
                     assertTrue(imported.payload.streamUris.isEmpty())
                 }
                 awaitCleanup()
@@ -738,10 +777,7 @@ class OwnAttachmentSelfShareCoverageTest {
         runBlocking<Unit> {
             val copy = shareSheetCopy("Lease 2026.pdf")
             val handoff = handOff().uri
-            val key = File(context.noBackupFilesDir, SHARE_KEY)
-            val intact = key.readBytes()
-            key.writeBytes(byteArrayOf(1))
-            try {
+            withDamagedInstallationKey {
                 val send =
                     Intent(Intent.ACTION_SEND_MULTIPLE).apply {
                         type = PDF
@@ -751,8 +787,6 @@ class OwnAttachmentSelfShareCoverageTest {
                 assertEquals(listOf(ShareImportError.Scheme), imported.payload.importErrors)
                 val arrived = files.metadata(imported.payload.streamUris.single())!!
                 assertEquals("Lease 2026.pdf", arrived.getString("name"))
-            } finally {
-                key.writeBytes(intact)
             }
         }
 
@@ -778,24 +812,12 @@ class OwnAttachmentSelfShareCoverageTest {
     /** App state without a runtime, whose handoffs serve [writeHandoffFile] and end with [release] on [dispatcher]. */
     private fun appState(
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        native: (String) -> Any? = { error(it) },
         release: suspend () -> Unit = {},
     ): WhiteNoiseAppState =
         ConversationActionFixtures
-            .appState(ConversationActionFixtures.native { name, _ -> error(name) })
-            .apply { installAttachmentHandoffsForTesting(handoffCoordinator(dispatcher, release)) }
-
-    private fun handoffCoordinator(
-        dispatcher: CoroutineDispatcher = Dispatchers.IO,
-        release: suspend () -> Unit = {},
-    ) = AttachmentHandoffCoordinator(
-        authority = attachmentHandoffAuthority(context),
-        gateway = SingleHandoffGateway(writeHandoffFile(), release),
-        revokeGrant = {},
-        allowedRoot = { accountsRoot },
-        newControl = { InertControl },
-        ioDispatcher = dispatcher,
-        coordinatorScope = CoroutineScope(coordinatorScope.coroutineContext + dispatcher),
-    )
+            .appState(ConversationActionFixtures.native { name, _ -> native(name) })
+            .apply { installAttachmentHandoffsForTesting(handoffCoordinator(coordinatorScope, dispatcher, release)) }
 
     /** Fails unless [uri] is refused before anything is staged. */
     private suspend fun assertRejected(uri: Uri) {
@@ -951,6 +973,33 @@ private fun expiredIn(
     secretsDeleted = 0uL,
     mediaCiphertextSha256 = listOf(ciphertextSha256),
     failureKind = null,
+)
+
+/** Runs [block] while the key that ties copies to their messages and accounts cannot be used. */
+private suspend fun withDamagedInstallationKey(block: suspend () -> Unit) {
+    val key = File(context.noBackupFilesDir, SHARE_KEY)
+    val intact = key.readBytes()
+    key.writeBytes(byteArrayOf(1))
+    try {
+        block()
+    } finally {
+        key.writeBytes(intact)
+    }
+}
+
+/** A coordinator on [scope] that hands out one PDF, as MDK does for a confirmed attachment. */
+private fun handoffCoordinator(
+    scope: CoroutineScope,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    release: suspend () -> Unit = {},
+) = AttachmentHandoffCoordinator(
+    authority = attachmentHandoffAuthority(context),
+    gateway = SingleHandoffGateway(writeHandoffFile(), release),
+    revokeGrant = {},
+    allowedRoot = { accountsRoot },
+    newControl = { InertControl },
+    ioDispatcher = dispatcher,
+    coordinatorScope = CoroutineScope(scope.coroutineContext + dispatcher),
 )
 
 /** Runs the main looper until every deleted message is cleaned up. */

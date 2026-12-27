@@ -533,11 +533,15 @@ private fun purgeTrackedSharedMediaLocked(
     val messageIds = messageIdsHex + pendingIdsOf(messageIdsHex, ciphertextSha256)
     val wantedMessageTags = computeTags(context, MESSAGE_TAG_DOMAIN, messageIds)
     val wantedCiphertextTags = computeTags(context, CIPHERTEXT_TAG_DOMAIN, ciphertextSha256)
-    if (wantedMessageTags.isEmpty() && wantedCiphertextTags.isEmpty()) return emptySet()
     val sharedDir = File(context.cacheDir, MediaCacheDirs.SHARED)
     val purged = HashSet<String>()
     synchronized(sharedMediaIndexLock) {
         val existing = readTrackedEntries(context)
+        if (wantedMessageTags.isEmpty() && wantedCiphertextTags.isEmpty()) {
+            if (existing.isEmpty()) return emptySet()
+            // Tags need the installation key, so a damaged key hides which copies are these messages'.
+            throw IOException("staged attachment copies cannot be matched to their messages")
+        }
         if (existing.isNotEmpty()) {
             val remaining = mutableListOf<TrackedSharedMediaEntry>()
             for (entry in existing) {
