@@ -1,7 +1,14 @@
 package dev.ipf.whitenoise.android.core
 
+import dev.ipf.marmotkit.MarkdownBlockFfi
+import dev.ipf.marmotkit.MarkdownDocumentFfi
+import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
+import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.whitenoise.android.state.StateRecords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -36,6 +43,18 @@ class LoadedBodySearchTest {
         assertEquals(3, search.preparedBodies)
     }
 
+    /** A parsed body's links are collected once, and again only when the body is parsed again. */
+    @Test
+    fun linksAreCollectedOncePerParsedBody() {
+        val parsed = linkedBody("https://example.com/a")
+        search.matches("id", "a link", "absent")
+        val links = search.webLinks("id", parsed)
+
+        assertEquals(listOf("https://example.com/a"), links)
+        assertSame(links, search.webLinks("id", parsed))
+        assertEquals(listOf("https://example.com/b"), search.webLinks("id", linkedBody("https://example.com/b")))
+    }
+
     /** The answer equals the uncached comparison over every substring of awkward bodies, in every letter case. */
     @Test
     fun answersLikeTheUncachedComparison() {
@@ -65,6 +84,19 @@ class LoadedBodySearchTest {
             }
         }
         assertEquals(bodies.size, search.preparedBodies)
+    }
+
+    /** A parsed body that is only a link to [url]. */
+    private fun linkedBody(url: String): MarkdownDocumentFfi {
+        val link =
+            MarkdownInlineFfi.Link(
+                dest = url,
+                title = null,
+                children = listOf(MarkdownInlineFfi.Text("a link")),
+                classification = MarkdownLinkDestinationKindFfi.WEB,
+                verdict = MarkdownLinkVerdictFfi.External(url, null, emptyList()),
+            )
+        return StateRecords.markdown(blocks = listOf(MarkdownBlockFfi.Paragraph(listOf(link))))
     }
 
     /** Whether this substring starts or ends in the middle of a character such as an emoji. */

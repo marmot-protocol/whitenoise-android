@@ -91,17 +91,13 @@ internal fun rememberConversationSearchMatches(
             controller.deletedMessageIds,
             renderedTimeline,
         ) {
-            if (!hasSearchRequest || !searchControls.includesConversation) {
-                emptyList()
-            } else {
-                loadedWindowSearchMatches(
-                    controller = controller,
-                    renderedTimeline = renderedTimeline,
-                    query = navigationState.searchQuery,
-                    searchConstraints = searchConstraints,
-                    loadedBodies = loadedBodies,
-                )
-            }
+            loadedWindowSearchMatches(
+                controller = controller,
+                renderedTimeline = renderedTimeline,
+                query = navigationState.searchQuery.takeIf { hasSearchRequest && searchControls.includesConversation },
+                searchConstraints = searchConstraints,
+                loadedBodies = loadedBodies,
+            )
         }
     return rememberEffectiveSearchMatches(
         navigationState = navigationState,
@@ -166,34 +162,30 @@ private fun rememberConversationHistoryScan(
     }
 }
 
-/** Apply the same body, filename and content filters to the loaded rows, using their displayed edits. */
-private fun loadedWindowSearchMatches(
+/**
+ * Apply the same body, filename and content filters to the loaded rows, using their displayed edits. Nothing
+ * is searched without a [query]. [loadedBodies] keeps only rows that search can still find, so it drops the text of a
+ * deleted or expired message, and all text once the search is cleared.
+ */
+internal fun loadedWindowSearchMatches(
     controller: ConversationController,
     renderedTimeline: List<TimelineMessage>,
-    query: String,
+    query: String?,
     searchConstraints: MessageSearchConstraints?,
     loadedBodies: LoadedBodySearch,
 ): List<ConversationSearchMatch> {
+    if (query == null) {
+        loadedBodies.clear()
+        return emptyList()
+    }
     val ciNeedle = MessageSearch.normalize(query)
     val nowMillis = System.currentTimeMillis()
-    loadedBodies.retain(renderedTimeline.mapTo(HashSet(renderedTimeline.size)) { it.record.messageIdHex })
-    return renderedTimeline.mapNotNull { item ->
-        val record = conversationSearchRecord(controller, item, nowMillis, loadedBodies)
-        if (ChatListMessageSearch.isEligibleMatch(
-                record,
-                ciNeedle,
-                searchConstraints,
-                normalizeBodyWhitespace = true,
-            )
-        ) {
-            ConversationSearchMatch(
-                messageIdHex = item.record.messageIdHex,
-                timelineAt = item.projected?.timelineAt ?: item.record.recordedAt,
-            )
-        } else {
-            null
-        }
-    }
+    val records = renderedTimeline.map { conversationSearchRecord(controller, it, nowMillis, loadedBodies) }
+    loadedBodies.retain(records.filterNot { it.deleted }.mapTo(HashSet(records.size)) { it.messageIdHex })
+    return records
+        .filter {
+            ChatListMessageSearch.isEligibleMatch(it, ciNeedle, searchConstraints, normalizeBodyWhitespace = true)
+        }.map { ConversationSearchMatch(messageIdHex = it.messageIdHex, timelineAt = it.timelineAt) }
 }
 
 /** Prefers the history scan's matches once it lands and resolves the pinned match's position among them. */

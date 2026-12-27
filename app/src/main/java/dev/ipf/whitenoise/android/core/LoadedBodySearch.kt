@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.core
 
+import dev.ipf.marmotkit.MarkdownDocumentFfi
 import java.util.Locale
 
 /**
- * Keeps the comparison forms of an open chat's message bodies while its search is open, so each letter typed only
- * looks the needle up instead of rewriting every loaded body. It answers exactly like the per-row comparison in
- * [ChatListMessageSearch.isEligibleMatch] with whitespace normalized. Confined to the composition that owns it.
+ * Keeps the comparison forms and web links of an open chat's message bodies while it is being searched, so a typed
+ * letter only looks the needle up instead of rewriting and walking every loaded body. It answers exactly like the
+ * per-row comparison in [ChatListMessageSearch.isEligibleMatch] with whitespace normalized. Confined to the
+ * composition that owns it.
  */
 internal class LoadedBodySearch {
     private val bodies = HashMap<String, FoldedBody>()
@@ -26,10 +28,22 @@ internal class LoadedBodySearch {
         return (known ?: prepare(messageIdHex, plaintext)).matches(needle)
     }
 
-    /** Forgets every body outside [loadedMessageIds], so paged-out, hidden and expired text is not kept. */
-    fun retain(loadedMessageIds: Set<String>) {
-        bodies.keys.retainAll(loadedMessageIds)
+    /** The web links in [document], the parsed body of [messageIdHex], collected once while its body is kept. */
+    fun webLinks(
+        messageIdHex: String,
+        document: MarkdownDocumentFfi,
+    ): List<String> = bodies[messageIdHex]?.webLinks(document) ?: discoverableWebLinks(document)
+
+    /** Forgets every body outside [searchableIds], so paged-out, hidden, deleted and expired text is not kept. */
+    fun retain(searchableIds: Set<String>) {
+        bodies.keys.retainAll(searchableIds)
     }
+
+    /** Forgets every body, once nothing is being searched for. */
+    fun clear() = bodies.clear()
+
+    /** Whether text of [messageIdHex] is still held, for tests. */
+    fun holds(messageIdHex: String): Boolean = messageIdHex in bodies
 
     /** Keeps [plaintext] under [messageIdHex] in place of any older body it had. */
     private fun prepare(
@@ -58,6 +72,18 @@ private class FoldedBody(
     private val folded by lazy(LazyThreadSafetyMode.NONE) { if (isAscii) lower else foldLetters(plaintext) }
     private val singleSpaced by lazy(LazyThreadSafetyMode.NONE) {
         if (isAscii && !hasWhitespaceToCollapse(folded)) folded else folded.replace(WHITESPACE_RUN, " ")
+    }
+
+    private var linkSource: MarkdownDocumentFfi? = null
+    private var links = emptyList<String>()
+
+    /** The links in [document], collected again only when the body was parsed again. */
+    fun webLinks(document: MarkdownDocumentFfi): List<String> {
+        if (linkSource !== document) {
+            links = discoverableWebLinks(document)
+            linkSource = document
+        }
+        return links
     }
 
     /** Tries the cheapest form first; whitespace is collapsed only for a phrase whose first word is present. */

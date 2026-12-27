@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.ConversationMessageReferencesFfi
 import dev.ipf.marmotkit.ConversationReactionFfi
 import dev.ipf.marmotkit.ConversationReactionsFfi
 import dev.ipf.marmotkit.ConversationWindowRevisionFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.marmotkit.TimelineReactionEmojiFfi
 import dev.ipf.marmotkit.TimelineReactionSummaryFfi
@@ -145,11 +146,14 @@ class ConversationLiveReactionReferenceTest {
                 val shown = controller.timeline
 
                 val sequence = ConversationWindowRevisionFfi("test", 2uL)
-                val draft = MarmotWindowTestFakes.conversationFrame("Timeline group").draft
+                val typed = SelectedMessageDraftContentFfi("group", "typed so far", null, emptyList(), 1L, 2L)
+                val draft = MarmotWindowTestFakes.conversationFrame("Timeline group").draft.copy(draft = typed)
                 val drafted = opening.copy(revision = sequence, draft = draft)
                 assertNotEquals(opening.draft, drafted.draft)
                 handle.replace(drafted)
                 awaitLiveWindowApplied(handle, calls = 2) { controller.window.frame == drafted }
+                val shownDraft = controller.window.frame?.draft
+                assertEquals("typed so far", shownDraft?.draft?.content)
 
                 val readState = drafted.readState.copy(lastReadMessageIdHex = messageId, lastReadTimelineAt = 1uL)
                 val read = drafted.copy(revision = sequence.copy(sequence = 3uL), readState = readState)

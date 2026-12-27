@@ -13,6 +13,7 @@ import dev.ipf.marmotkit.ConversationIdentityFfi
 import dev.ipf.marmotkit.PresentationSourceFfi
 import dev.ipf.marmotkit.PresentationTextFfi
 import dev.ipf.marmotkit.SelectedAvatarFfi
+import dev.ipf.marmotkit.SelectedMessageDraftContentFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.PrivateContactAvatarLoader
 import dev.ipf.whitenoise.android.state.ContactPictureChange
@@ -174,7 +175,7 @@ class ConversationWindowFrameRecompositionTest {
         composerRuns = 0
     }
 
-    /** A window built from new objects each time, with its own draft revision, the way MDK delivers one. */
+    /** A window built from new objects each time, with its own saved draft, the way MDK delivers one. */
     private fun frame(
         sequence: ULong,
         avatarRevision: ULong = 1uL,
@@ -202,6 +203,10 @@ class ConversationWindowFrameRecompositionTest {
             revision = base.revision.copy(sequence = sequence),
             header = base.header.copy(selected = base.header.selected.copy(title = PresentationTextFfi.Literal(title))),
             identities = mapOf(SENDER_HEX to identity),
+            draft =
+                base.draft.copy(
+                    draft = SelectedMessageDraftContentFfi("group", "typed $sequence", null, emptyList(), 1L, 2L),
+                ),
         )
     }
 }
