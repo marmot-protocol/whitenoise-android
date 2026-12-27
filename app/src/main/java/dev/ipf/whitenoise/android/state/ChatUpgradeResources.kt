@@ -23,6 +23,7 @@ internal class ChatUpgradeResources(
             context.applicationContext,
             "chat_upgrade_resources.keystore",
             keys.current,
+            cacheReads = true,
             rollbackOnFailedCommit = true,
         )
 

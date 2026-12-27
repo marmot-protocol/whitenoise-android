@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
+import dev.ipf.whitenoise.android.media.sandbox.localStoreTestKey
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
@@ -112,11 +113,13 @@ class ChatUpgradeMigrationTest {
                         return key
                     }
                 }
-            ChatUpgradeResources.installKeyProvider(provider)
             try {
+                // Saved by an earlier process, so this one has nothing cached when the key is unavailable.
+                ChatUpgradeResources.installKeyProvider(localStoreTestKey(0))
+                ChatUpgradeResources(appState().appContext).remember(OTHER_ACCOUNT, listOf(old)) { true }
+                ChatUpgradeResources.installKeyProvider(provider)
                 val app = appState()
                 val resources = app.conversationAlertPreferences.resources
-                resources.remember(OTHER_ACCOUNT, listOf(old)) { true }
                 val reads = mutableListOf<String>()
                 provider.available = false
                 app.prepareChatPreferences(OTHER_ACCOUNT, head) { _, id ->
