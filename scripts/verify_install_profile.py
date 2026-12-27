@@ -33,6 +33,8 @@ def profile_sections(profile):
         kind, offset, size, inflated = struct.unpack_from("<4I", profile, 12 + 16 * index)
         if (kind == DEX_FILES) != (index == 0):
             raise ProfileError(f"section {index} has type {kind}, but Android wants the DEX files first and only once")
+        if kind in sections:
+            raise ProfileError(f"section {kind} is there twice")
         data = profile[offset : offset + size]
         if len(data) != size:
             raise ProfileError(f"section {kind} is cut off")
@@ -57,6 +59,8 @@ def profile_dexes(data):
         name = data[position : position + length]
         if len(name) != length:
             raise ProfileError("the list of DEX files is cut off")
+        if name.decode() in dexes:
+            raise ProfileError(f"{name.decode()} is listed twice")
         dexes[name.decode()] = (checksum, types, methods)
         position += length
     if position != len(data):

@@ -79,7 +79,7 @@ internal suspend fun ChatsController.readChatUpgrade(
 
 /**
  * The engine carries its own mutes. Only transfer the app's account-scoped presentation choices here.
- * [unsaved] runs when the inventory could not record the move, which leaves it for a later attempt.
+ * [unsaved] runs when the inventory could not record a step of the move, which leaves it for a later attempt.
  */
 internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     owner: ChatUpgradeOwner,
@@ -92,6 +92,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
         val account = owner.label
         val current = { chatUpgradeOwner(account) == owner }
         if (!current()) return@withContext false
+        val reportUnsaved = { failure: Throwable -> if (failure is ChatUpgradeUnsavedException) unsaved() }
         runCatchingCancellable {
             val resources = conversationAlertPreferences.resources
             // A confirmed local deletion retires captures before it deletes the platform inventory.
@@ -107,7 +108,10 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                             conversationNotificationRouting,
                             current,
                         )
-                    }.onFailure { appStateDebug(it) { "chat platform upgrade pending" } }
+                    }.onFailure {
+                        appStateDebug(it) { "chat platform upgrade pending" }
+                        reportUnsaved(it)
+                    }
                 if (!current()) return@withLock false
                 chatMutePreferences.moveNotifyMode(account, previousId, target)
                 conversationAlertPreferences.moveAlertChoices(account, previousId, target)
@@ -122,7 +126,9 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                     ).firstNotNullOfOrNull { it.exceptionOrNull() }
                 moveVoiceTake(VoiceNoteKey(account, previousId), VoiceNoteKey(account, target), current) { movedTo ->
                     if (platform.isSuccess && remainingFailure == null) {
-                        resources.complete(account, previousId, movedTo.groupIdHex, current)
+                        runCatching { resources.complete(account, previousId, movedTo.groupIdHex, current) }
+                            .onFailure(reportUnsaved)
+                            .getOrThrow()
                     }
                 }
                 remainingFailure?.let { throw it }
@@ -130,7 +136,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
             }
         }.onFailure {
             appStateDebug(it) { "chat preferences upgrade pending" }
-            if (it is ChatUpgradeUnsavedException) unsaved()
+            reportUnsaved(it)
         }.getOrDefault(false)
     }
 
@@ -467,6 +473,7 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
     val owner = appState.chatUpgradeOwner(accountRef)?.takeIf { it.label == appState.activeAccountRef } ?: return
     val epoch = bindEpoch
     val current = groupRecordsById
+    val failuresBefore = appState.chatMuteOwner.upgrades.discoveryFailures
     var inventoryUnavailable = false
     val candidates =
         withContext(Dispatchers.IO) {
@@ -492,10 +499,10 @@ internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, A
     }
     // The inventory can be read from memory while its key is unavailable, so a failed move needs the retry as well.
     // Only a pass that saved everything ends it; ending it earlier would restart the backoff on every attempt.
+    // A failure noted since this pass began, by itself or by a pass for a newer snapshot, keeps its retry.
     if (moveUnsaved) {
         retryLater()
-    } else if (!inventoryUnavailable) {
-        appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner)
+    } else if (appState.chatMuteOwner.upgrades.clearDiscoveryRetry(owner, failuresBefore)) {
         upgrades.cancelDiscoveryRetry()
     }
 }

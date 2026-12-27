@@ -33,18 +33,21 @@ def method_record(dex, count, *steps, cache=0, flags=7):
 CLASSES = class_record(0, 0, 2) + class_record(1, 1)
 METHODS = method_record(0, 5, 1, 3) + method_record(1, 4, 3)
 
-def profile(dexes, version=b"015", compressed=True, classes=CLASSES, methods=METHODS, tail=b""):
-    body = struct.pack("<H", len(dexes))
-    for name, data in dexes.items():
+def profile(dexes, version=b"015", compressed=True, classes=CLASSES, methods=METHODS, tail=b"", stale=None, extra=()):
+    listed = [*(stale or {}).items(), *dexes.items()]
+    body = struct.pack("<H", len(listed))
+    for name, data in listed:
         counts = (struct.unpack_from("<I", data, at)[0] for at in (0x40, 0x58))
         key = name.encode()
         body += struct.pack("<IIIH", zlib.crc32(data), *counts, len(key)) + key
     body += tail
-    # DEX files, classes and methods, in that order.
-    table, content = struct.pack("<I", 3), b""
-    for kind, data in ((0, body), (2, classes), (3, methods)):
+    # DEX files, any extra sections, classes and methods, in that order.
+    parts = ((0, body), *extra, (2, classes), (3, methods))
+    table, content = struct.pack("<I", len(parts)), b""
+    for kind, data in parts:
         stored = zlib.compress(data) if compressed and data else data
-        table += struct.pack("<4I", kind, 60 + len(content), len(stored), len(data) if compressed else 0)
+        start = 12 + 16 * len(parts) + len(content)
+        table += struct.pack("<4I", kind, start, len(stored), len(data) if compressed else 0)
         content += stored
     return b"pro\0" + version + b"\0" + table + content
 
@@ -77,6 +80,10 @@ write("no-main-dex", profile({"classes2.dex": shipped["classes2.dex"]}), shipped
 write("dex-section-second", good[:12] + good[28:44] + good[12:28] + good[44:], shipped)
 write("dex-section-twice", good[:28] + struct.pack("<I", 0) + good[32:], shipped)
 # Each section is stored correctly, but Android cannot use the records inside it.
+# A damaged entry comes first and a good one of the same kind or name follows it.
+write("classes-section-twice", profile(shipped, extra=((2, class_record(0, 3)),)), shipped)
+write("methods-section-twice", profile(shipped, extra=((3, method_record(0, 5, 5)),)), shipped)
+write("dex-listed-twice", profile(shipped, stale={"classes.dex": dex(3, 5, b"ONE")}), shipped)
 write("dex-section-tail", profile(shipped, tail=b"\0"), shipped)
 write("text-classes", profile(shipped, classes=b"classes"), shipped)
 write("text-methods", profile(shipped, methods=b"methods"), shipped)
@@ -173,6 +180,9 @@ expect_bad_install_profile text-classes "requires a buffer"
 expect_bad_install_profile text-methods "requires a buffer"
 expect_bad_install_profile class-dex-unknown "a class record names DEX file 2 of 2"
 expect_bad_install_profile class-out-of-range "class 3 is not in its DEX file"
+expect_bad_install_profile classes-section-twice "section 2 is there twice"
+expect_bad_install_profile methods-section-twice "section 3 is there twice"
+expect_bad_install_profile dex-listed-twice "classes.dex is listed twice"
 expect_bad_install_profile dex-section-tail "unexpected data at its end"
 expect_bad_install_profile class-twice "a class is listed twice"
 expect_bad_install_profile no-class-listed "lists no classes of classes.dex"
