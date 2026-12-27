@@ -145,6 +145,8 @@ private suspend fun ConversationController.commitQueuedInvite(
             check(reviewed.adminsFromSelection) { "Initial admin selection contains an unselected recipient" }
             val reply =
                 appState.withMemberChangeLock(account, owner.groupIdHex) {
+                    // A refused sign-out or wipe runs this again, and only the latest roster read counts.
+                    progress.authorityRead = false
                     withStartingRosterAuthority(owner, refreshAuthority) {
                         progress.authorityRead = true
                         invokeQueuedInvite(this@commitQueuedInvite, reviewed, turn, progress)
