@@ -60,7 +60,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * On mobile data with default settings, images load only after a tap. When a GIF still has its picture in memory but
@@ -539,11 +538,10 @@ class HeldGifRetryTest {
     /** Playback misses the file while it is still being downloaded. Returns its one start. */
     private fun playAfterTheLoad(): Int {
         letRequestsArrive()
-        val looks = AtomicInteger()
-        fixture.onLocalAssetProbe = { looks.incrementAndGet() }
+        val demandsBefore = foregroundDemandCount(fixture)
         composeRule.runOnIdle { focused = true }
-        // The first look is playback's own. Its miss restarts the row's load, which looks again.
-        awaitCondition { looks.get() >= 2 }
+        // Playback's miss restarts the row's load, which misses local/native lookups and rejoins the pending transfer.
+        awaitCondition { foregroundDemandCount(fixture) > demandsBefore }
         composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
         awaitPlaying(started = 1)
         return 1
@@ -558,13 +556,17 @@ class HeldGifRetryTest {
         val pictureAllowed = CountDownLatch(1)
         onDecode = {
             decoding.countDown()
-            check(pictureAllowed.await(WAIT_MS, TimeUnit.MILLISECONDS))
+            pictureAllowed.await()
         }
-        composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
-        awaitCondition { decoding.count == 0L }
-        composeRule.runOnIdle { focused = true }
-        awaitPlaying(started = 1)
-        pictureAllowed.countDown()
+        try {
+            composeRule.runOnIdle { fixture.calls.single().succeed(twoFrameGif()) }
+            awaitCondition { decoding.count == 0L }
+            composeRule.runOnIdle { focused = true }
+            awaitPlaying(started = 1)
+        } finally {
+            onDecode = {}
+            pictureAllowed.countDown()
+        }
         awaitPlaying(started = 2)
         return 2
     }
@@ -877,4 +879,13 @@ private fun replaceGiphyFetch(fetches: MutableList<CompletableDeferred<ByteArray
     }
     field.set(giphyAcquisition, replacement)
     return { field.set(giphyAcquisition, original) }
+}
+
+/** Reads how many foreground automatic loads have reached [fixture]'s download gate, including joins of active work. */
+private fun foregroundDemandCount(fixture: MediaDownloadIntegrationFixture): Long {
+    val gate = fixture.state.downloads.attachmentDownloadGate
+    val lockField = gate.javaClass.getDeclaredField("lock").apply { isAccessible = true }
+    val demandField = gate.javaClass.getDeclaredField("lastForegroundDemand").apply { isAccessible = true }
+    val lock = checkNotNull(lockField.get(gate))
+    return synchronized(lock) { demandField.getLong(gate) }
 }
