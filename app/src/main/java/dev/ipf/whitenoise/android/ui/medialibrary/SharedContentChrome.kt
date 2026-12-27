@@ -149,6 +149,9 @@ internal class SharedContentHub(
 /**
  * The overview must observe the empty state before the optional row exists. A prepopulated
  * overview, a returning child route and a page still opening all need their full height at once.
+ *
+ * Links are searched only once no attachment offers the row. When the last attachment goes, the row stays until that
+ * search has settled, so a chat with links does not lose it for a moment.
  */
 @Composable
 internal fun rememberSharedContentHub(
@@ -161,8 +164,12 @@ internal fun rememberSharedContentHub(
     val category =
         categories.firstOrNull { it != SharedContentCategory.Links || tiles.urls.isNotEmpty() }
             ?: categories.firstOrNull().takeIf { history != null }
-    var presented by remember(owner) { mutableStateOf(category != null) }
-    if (category == null) return null
+    val offered = remember(owner) { OfferedShared() }
+    val awaitingLinks = offered.now && history != null && tiles.linkStatus?.loading == true
+    val shown = category ?: SharedContentCategory.Links.takeIf { awaitingLinks }
+    SideEffect { offered.now = shown != null }
+    var presented by remember(owner) { mutableStateOf(shown != null) }
+    if (shown == null) return null
 
     val motion = rememberSystemAnimationsEnabled()
     val bodyBlocked = LocalScaffoldBodyInputBlocked.current
@@ -174,7 +181,12 @@ internal fun rememberSharedContentHub(
         }
     // A rebind or change of the leading category must not replay the entrance.
     SideEffect { presented = true }
-    return SharedContentHub(category, entrance)
+    return SharedContentHub(shown, entrance)
+}
+
+/** Whether the last composition offered the Shared row. Only the next one reads it, so it is not snapshot state. */
+private class OfferedShared {
+    var now = false
 }
 
 /** Single 1-line hub row for chat details linking to the shared-content tabs. */

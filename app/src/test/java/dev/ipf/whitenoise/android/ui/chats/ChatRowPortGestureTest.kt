@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
@@ -57,6 +58,7 @@ class ChatRowPortGestureTest {
     private val swipes = mutableListOf<SwipeAction>()
     private var listScope = AtomicBoolean(true)
     private val heldMenu = mutableStateOf(false)
+    private val rowOwner = mutableStateOf<Any?>(null)
 
     /** A physical tap opens exactly once, through the native ListItem callback. */
     @Test fun tapOpensOnce() {
@@ -210,10 +212,9 @@ class ChatRowPortGestureTest {
         assertEquals(listOf(SwipeAction.PinUnpin), swipes)
     }
 
-    /** A press that lives through a list motion opens nothing, although the list accepts input again by then. */
+    /** A press that lives through a list motion opens neither the menu nor the chat once the list accepts again. */
     @Test fun aPressDoesNotOutliveAListMotion() {
-        swipeSettings.value = SwipePreferenceState(chatRight = SwipeAction.PinUnpin)
-        render()
+        render(inList = true)
         row().performTouchInput { down(center) }
         moveListOnce()
         row().performTouchInput {
@@ -221,17 +222,48 @@ class ChatRowPortGestureTest {
             moveBy(Offset.Zero)
         }
         composeRule.waitForIdle()
-        row().performTouchInput { cancel() }
+        row().performTouchInput { up() }
+        composeRule.waitForIdle()
         assertEquals(0, events.actions)
+        assertEquals(0, events.opens)
 
+        row().performTouchInput { click(center) }
+        assertEquals("the next press works again", 1, events.opens)
+    }
+
+    /** Letting go of a hold that opened its menu before a list motion does not open the chat too. */
+    @Test fun aHeldMenuDoesNotOpenTheChatAfterAListMotion() {
+        render(inList = true)
         row().performTouchInput {
             down(center)
-            moveBy(Offset(110f, 0f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset.Zero)
         }
+        composeRule.waitForIdle()
+        assertEquals(1, events.actions)
         moveListOnce()
         row().performTouchInput { up() }
         composeRule.waitForIdle()
-        assertTrue(swipes.isEmpty())
+        assertEquals(1, events.actions)
+        assertEquals(0, events.opens)
+    }
+
+    /** A list motion cancels a running swipe, also on a row that has been updated since it first showed. */
+    @Test fun aSwipeDoesNotOutliveAListMotion() {
+        swipeSettings.value = SwipePreferenceState(chatRight = SwipeAction.PinUnpin)
+        render()
+        repeat(2) { update ->
+            row().performTouchInput {
+                down(center)
+                moveBy(Offset(110f, 0f))
+            }
+            moveListOnce()
+            row().performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertTrue("after $update updates", swipes.isEmpty())
+            composeRule.runOnIdle { rowOwner.value = Any() }
+            composeRule.waitForIdle()
+        }
     }
 
     /** A list motion ends a running range selection once. */
@@ -475,6 +507,13 @@ class ChatRowPortGestureTest {
         assertTrue(swipes.isEmpty())
     }
 
+    /** Chats puts its rows under this gate, which takes the release of a press that outlived a motion. */
+    @Composable
+    private fun listGate(inList: Boolean): Modifier {
+        if (!inList) return Modifier
+        return Modifier.cancelPointersAcrossChatListMotion(acceptsInput.value)
+    }
+
     /** Uses real row state and callbacks, with no native IO or synthetic gesture-only Box substitute. */
     private fun render(
         enabled: Boolean = true,
@@ -482,16 +521,17 @@ class ChatRowPortGestureTest {
         amoled: Boolean = false,
         rtl: Boolean = false,
         item: ChatListItem = ChatRowPortFixtures.item(),
+        inList: Boolean = false,
     ) {
         val state = ChatRowPortFixtures.state(context)
         composeRule.setContent {
             val direction = if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 WhiteNoiseTheme(darkTheme = dark, amoled = amoled, fontScale = if (rtl) 2f else 1f) {
-                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                    Column(listGate(inList).fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
                         if (visible.value) {
                             ChatSwipeActions(
-                                owner = state,
+                                owner = rowOwner.value ?: state,
                                 settings = swipeSettings.value,
                                 enabled = enabled && !selecting.value && !rangeActive.value && !heldMenu.value,
                                 acceptsInput = acceptsInput::value,

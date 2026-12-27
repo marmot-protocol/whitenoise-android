@@ -132,7 +132,8 @@ internal fun ChatSwipeActions(
     DisposableEffect(state) {
         onDispose { state.cancel() }
     }
-    LaunchedEffect(enabled, acceptsInput, leftAllowed, rightAllowed) {
+    // Keyed on the state as well: an updated row brings a new swipe, and a cancel must reach that one.
+    LaunchedEffect(state, enabled, acceptsInput, leftAllowed, rightAllowed) {
         snapshotFlow(acceptsInput).collect { accepted ->
             if (!accepted || !canRecognize(direction)) {
                 guard.cancel()

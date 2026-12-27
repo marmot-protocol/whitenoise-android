@@ -32,6 +32,7 @@ class SharedContentHubMotionTest {
     @get:Rule val rule = createComposeRule()
     private val categories = mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
     private val pageOpening = mutableStateOf(false)
+    private val linksLoading = mutableStateOf(false)
     private var opened: SharedContentCategory? = null
 
     /** A visible member row, the optional category and the following settings section. */
@@ -43,7 +44,8 @@ class SharedContentHubMotionTest {
                     LocalSystemAnimationsEnabled provides animate,
                     LocalScaffoldBodyInputBlocked provides pageOpening,
                 ) {
-                    val hub = rememberSharedContentHub(Unit, emptySharedMediaTiles(), categories.value)
+                    val tiles = emptySharedMediaTiles().copy(linkStatus = SharedLinkStatus(linksLoading.value, null))
+                    val hub = rememberSharedContentHub(Unit, tiles, categories.value)
                     Column {
                         SettingsGroup {
                             row("members") { Box(Modifier.size(48.dp)) }
@@ -95,6 +97,29 @@ class SharedContentHubMotionTest {
         publish { categories.value = emptySet() }
         rule.onNodeWithTag("chat_info.shared_media").assertDoesNotExist()
         assertEquals(start, top(), 0f)
+    }
+
+    /** A link search keeps the row only until it settles; a later search in the same chat does not bring it back. */
+    @Test
+    fun aLinkSearchKeepsTheRowButNeverStartsIt() {
+        mount(animate = false)
+        publish {
+            categories.value = emptySet()
+            linksLoading.value = true
+        }
+        rule.onNodeWithTag("chat_info.shared_media").assertDoesNotExist()
+        publish { linksLoading.value = false }
+        reveal()
+        publish {
+            categories.value = emptySet()
+            linksLoading.value = true
+        }
+        rule.onNodeWithTag("chat_info.shared_media").performClick()
+        assertEquals(SharedContentCategory.Links, opened)
+        publish { linksLoading.value = false }
+        rule.onNodeWithTag("chat_info.shared_media").assertDoesNotExist()
+        publish { linksLoading.value = true }
+        rule.onNodeWithTag("chat_info.shared_media").assertDoesNotExist()
     }
 
     /** The first published frame is final with system animations disabled. */

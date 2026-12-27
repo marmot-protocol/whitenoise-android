@@ -42,8 +42,8 @@ internal fun SharedLinksTestRoute(
             onJumpToMessage = onJumpToMessage,
         )
     } else {
-        tiles.sharedCategories(attachmentCategories).firstOrNull()?.let { first ->
-            TextButton(onClick = { selected = first }) { Text(stringResource(R.string.shared_content_in_chat)) }
+        rememberSharedContentHub(controller, tiles, attachmentCategories)?.let { hub ->
+            TextButton(onClick = { selected = hub.category }) { Text(stringResource(R.string.shared_content_in_chat)) }
         }
     }
 }

@@ -65,6 +65,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -382,6 +383,40 @@ class MediaLibraryLinkOpenCoverageTest {
             composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
             assertEquals("the finished scan keeps the same probe", 1, reads.get())
         } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** When the last attachment goes, links are searched for the first time; the row must not leave meanwhile. */
+    @Test fun sharedStaysWhileLinksAreReadAfterTheLastAttachmentGoes() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        controller.timeline = listOf(loadedPhoto())
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        fixture.onTimelineMessages = {
+            started.countDown()
+            check(release.await(20, TimeUnit.SECONDS))
+            recentLinkPage(group.groupIdHex)
+        }
+        var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(setOf(AttachmentCategoryFfi.IMAGE))
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            awaitShared()
+            settleReads()
+            assertEquals("no link search while the photo offers the row", 1L, started.count)
+            composeRule.runOnIdle {
+                controller.timeline = emptyList()
+                categories = emptySet()
+            }
+            settleReads()
+            assertTrue("the link search starts", started.await(5, TimeUnit.SECONDS))
+            composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
+            release.countDown()
+            settleReads()
+            composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
+        } finally {
+            release.countDown()
             controller.onCleared()
         }
     }
