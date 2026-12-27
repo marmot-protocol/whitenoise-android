@@ -496,8 +496,8 @@ class BlockedLeaveCancellationCoverageTest {
             blocked | cancel, grey | cancel, grey | cancel | cancel, grey | cancel, grey | - | -
             blocked, then a details read | cancel, grey | cancel, grey | cancel | cancel, grey | cancel, grey | - | -
             blocked, then a cancel that failed | cancel, grey | cancel, grey | cancel | cancel, grey | cancel, grey | - | -
-            goes on | - | - | cancel | - | - | - | -
-            goes on, then a details read | - | - | cancel | - | - | - | -
+            goes on | - | - | - | - | - | - | -
+            goes on, then a details read | - | - | - | - | - | - | -
             over, members unread | refresh | cancel, grey | cancel | cancel, grey | refresh | - | -
             over, members read | - | - | - | - | - | - | -
             cancelled, members unread | refresh | refresh | refresh | refresh | refresh | refresh | refresh

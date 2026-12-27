@@ -117,7 +117,7 @@ internal enum class BlockedLeaveNotice {
  * and holds from the first window on, while an opening window withholds every permission until MDK has loaded the
  * group. [detailsOffer] is the permission from a details read, which counts only while there is no window.
  *
- * Refresh needs a leave that MDK reported as over or cancelled. A window that still says leaving never shows it.
+ * A resumed departure hides the notice even if the previous window still permits cancellation.
  */
 internal fun blockedLeaveNotice(
     leave: BlockedLeave,
@@ -126,12 +126,11 @@ internal fun blockedLeaveNotice(
 ): BlockedLeaveNotice {
     val participation = window?.participation
     return when {
-        leave == BlockedLeave.NONE -> BlockedLeaveNotice.HIDDEN
+        leave == BlockedLeave.NONE || leave == BlockedLeave.GOING_ON -> BlockedLeaveNotice.HIDDEN
         leave == BlockedLeave.CANCELLED -> BlockedLeaveNotice.REFRESH
         window?.canCancelLeave == true -> BlockedLeaveNotice.CANCEL
         // MDK already says that this account is out, or that the group is closed.
         participation != null && !participation.isLeavingOrActive() -> BlockedLeaveNotice.HIDDEN
-        leave == BlockedLeave.GOING_ON -> BlockedLeaveNotice.HIDDEN
         leave == BlockedLeave.BLOCKED ->
             if (window == null && detailsOffer) BlockedLeaveNotice.CANCEL else BlockedLeaveNotice.CANCEL_WAITING
         participation == ConversationParticipationFfi.LEAVING -> BlockedLeaveNotice.CANCEL_WAITING

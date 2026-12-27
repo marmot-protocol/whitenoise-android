@@ -57,6 +57,30 @@ class BlockedLeaveNoticeTest {
     @Test
     fun chatInfoCancelsOnceAfterTheLiveWindowArrives() = assertWaitsAndCancelsOnce(cancelsFromChatInfo = true)
 
+    /** A resumed departure hides both actions even before the window withdraws its permission. */
+    @Test
+    fun resumedLeaveHidesCancelInChatAndChatInfoBeforeTheWindowChanges() {
+        val engine = BlockedLeaveEngine(blocked = true)
+        controller = engine.openConversation()
+        render()
+        settle { controller.canCancelBlockedLeave }
+        assertCancelLeave(enabled = true)
+        composeRule.runOnIdle { controller.applyGroupStateForTest(engine.group().copy(leaveBlocked = false)) }
+        assertNoLeaveNotice()
+        composeRule.runOnIdle { showsChatInfo = true }
+        settle { controller.managementState != null }
+        assertTrue("Chat Info must have read the details", controller.managementState != null)
+        assertNoLeaveNotice()
+        assertEquals(0, engine.cancellations.size)
+    }
+
+    /** A leave that is going ahead offers neither cancellation nor a membership refresh. */
+    private fun assertNoLeaveNotice() {
+        composeRule.onNodeWithText(app.getString(R.string.group_cancel_leave)).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.group_leave_refresh_action)).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.group_leave_blocked_hint)).assertDoesNotExist()
+    }
+
     /** Opens the chat, then Chat Info, whose details read succeeds before the live window. */
     private fun assertWaitsAndCancelsOnce(cancelsFromChatInfo: Boolean) {
         val engine = BlockedLeaveEngine(blocked = true).apply { withholdPermissions() }
