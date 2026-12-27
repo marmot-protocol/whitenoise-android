@@ -628,7 +628,7 @@ internal fun MainShell(
         commitExplicitConversationOpen(item.group.groupIdHex)
         selectedChatJustCreated = false
         selectedChatOpenedAsDmHint = false
-        shellNav(ShellNavEvent.JumpToConversation(routeOf(item, ConversationOpenContext())))
+        shellStateHolder.jumpToTranscript(routeOf(item, ConversationOpenContext()))
     }
 
     val stageShareToChats:
@@ -1122,17 +1122,17 @@ internal fun MainShell(
         selectedConversationSurfaceState,
         selectedChatOpenContext.notificationOpenRequestId,
     )
-    // Chat-list callbacks read the open chat through these: capturing it would compose the list on every open (#5987).
-    val latestSurfaceState by rememberUpdatedState(selectedConversationSurfaceState)
+    // Chat-list callbacks read the open chat through this: capturing it would compose the list on every open (#5987).
+    SideEffect { shellStateHolder.paneStops.openSurface = selectedConversationSurfaceState }
     val searchNavigationOwner =
-        shellStateHolder.shellNavigator.rememberSearchOwner(::chatListOwner, globalSearch, latestSurfaceState)
+        shellStateHolder.rememberSearchOwner(::chatListOwner, globalSearch, selectedConversationSurfaceState)
     val conversationTimelineVisibility = remember { ConversationTimelineVisibilityOwner<ConversationController>() }
     val currentConversationTimelineOwner by rememberUpdatedState(selectedConversationController)
     val currentConversationTimelineRequestId by
         rememberUpdatedState(selectedChatOpenContext.notificationOpenRequestId)
     // A conversation hidden behind the list is not the active one: it marks nothing read and still notifies.
     val selectedConversationTimelineVisible =
-        panes.conversationShown &&
+        panes.conversationRead &&
             conversationTimelineVisibility.isCurrent(
                 owner = selectedConversationController,
                 notificationOpenRequestId = selectedChatOpenContext.notificationOpenRequestId,
@@ -1375,7 +1375,7 @@ internal fun MainShell(
                 exitingConversationContent = content
                 selectedChatJustCreated = false
                 selectedChatOpenedAsDmHint = false
-                shellNav(ShellNavEvent.CloseConversation)
+                shellNav(panes.closeEvent)
             }
 
             // A pane that slides over the other brings its chat along, so the chat must not animate inside it too.
@@ -1545,11 +1545,11 @@ internal fun MainShell(
                                             panes.room &&
                                                 selectedChat?.id == item.id &&
                                                 conversationAccountRef == chatListBindAccountRef
-                                        if (sameConversation) shellStateHolder.paneStops.revealConversation()
+                                        if (sameConversation) shellStateHolder.revealHiddenConversation(panes)
                                         if (chatListOwner() != null && (!sameConversation || focusMessageId != null)) {
                                             if (sameConversation) {
                                                 // Reveal the transcript while keeping the open chat's read ownership.
-                                                latestSurfaceState.revealTranscript(shellStateHolder)
+                                                shellStateHolder.revealOpenTranscript()
                                                 val traceId = selectedChatOpenContext.notificationRouteTraceRequestId
                                                 finishAbandonedNotificationOpen(traceId)
                                             } else if (panes.room) {

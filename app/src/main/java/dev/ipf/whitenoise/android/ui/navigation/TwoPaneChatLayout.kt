@@ -82,7 +82,9 @@ internal fun TwoPaneChatFrame(
 ) {
     val listShown = twoPane && panes.listShown
     val conversationShown = !twoPane || panes.conversationShown
-    val motion = remember(twoPane) { ChatPaneMotion(panes.visible) }
+    // A hinge fixes the split. Folding starts from it at once, the panes must not slide across the hinge.
+    val adjustable = panes.offered.isNotEmpty()
+    val motion = remember(twoPane, adjustable) { ChatPaneMotion(panes.visible) }
     val keyOwner = rememberChatPaneKeyOwner(listShown, conversationShown)
     ChatPaneSettleEffect(motion, panes.visible, keyOwner)
     val handleInteractions = remember { MutableInteractionSource() }
@@ -113,7 +115,7 @@ internal fun TwoPaneChatFrame(
                     ChatPaneBackScope(conversationShown, conversationPane)
                 }
             }
-            if (twoPane && panes.offered.isNotEmpty()) {
+            if (twoPane && adjustable) {
                 ChatPaneHandleMark(handleInteractions)
                 ChatPaneHandleTouchArea(panes, stops, motion, handleInteractions)
             }
@@ -131,7 +133,7 @@ private fun ChatPaneSettleEffect(
 ) {
     val animate = rememberSystemAnimationsEnabled()
     val focusManager = LocalFocusManager.current
-    LaunchedEffect(motion, visible, motion.dragging) { motion.settle(visible, animate) }
+    LaunchedEffect(motion, visible, motion.dragging, motion.releases) { motion.settle(visible, animate) }
     // Runs as the change is applied, before the key owner forgets which pane had focus.
     DisposableEffect(motion, visible) {
         val hiddenPaneFocused =

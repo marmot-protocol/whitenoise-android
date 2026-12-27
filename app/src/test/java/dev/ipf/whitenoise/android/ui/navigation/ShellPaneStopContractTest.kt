@@ -77,6 +77,35 @@ class ShellPaneStopContractTest {
         }
     }
 
+    /**
+     * A finger that holds the divider at the end hides the whole chat before any stop is chosen, so a message that
+     * arrives then stays unread and notifies. Any part of the chat back on screen makes it the active one again.
+     */
+    @Test fun aChatHeldOffScreenIsNotActiveBeforeTheFingerLetsGo() {
+        withOpenChat { fixture, holder ->
+            val handle = composeRule.onNodeWithTag(CHAT_PANE_HANDLE_TAG)
+            handle.performTouchInput {
+                down(center)
+                moveBy(Offset(viewConfiguration.touchSlop, 0f))
+                moveBy(Offset(FULL_WIDTH, 0f))
+            }
+            composeRule.waitForIdle()
+            assertEquals(ChatPaneStop.Both, holder.paneStops.chosen)
+            composer().assertIsNotDisplayed()
+            assertActive(fixture, active = false)
+            handle.performTouchInput { moveBy(Offset(-FULL_WIDTH / 2, 0f)) }
+            composeRule.waitForIdle()
+            assertActive(fixture, active = true)
+            handle.performTouchInput {
+                moveBy(Offset(FULL_WIDTH, 0f))
+                up()
+            }
+            shell.settle()
+            assertEquals(ChatPaneStop.ListOnly, holder.paneStops.chosen)
+            assertActive(fixture, active = false)
+        }
+    }
+
     /** The conversation keeps its controller, its draft and the read list its place through every stop. */
     @Test fun everyStopKeepsTheOpenChatAndItsDraft() {
         withOpenChat { fixture, holder ->
@@ -277,6 +306,25 @@ class ShellPaneStopContractTest {
         }
     }
 
+    /** Opening a chat upright shows it there and leaves the stop chosen for the wide window as it was. */
+    @Test fun openingAChatUprightKeepsTheWideWindowsStop() {
+        withOpenChat { fixture, holder ->
+            moveTo(holder, ChatPaneStop.ListOnly)
+            width.value = NARROW
+            shell.settle()
+            composeRule.onNodeWithContentDescription(BACK).performClick()
+            shell.awaitCondition { holder.selectedChat.value == null }
+            shell.settle()
+            shell.openTarget(fixture, holder)
+            composer().assertIsDisplayed()
+            assertEquals(ChatPaneStop.ListOnly, holder.paneStops.chosen)
+            width.value = WIDE
+            shell.settle()
+            composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).assertIsDisplayed()
+            composer().assertIsNotDisplayed()
+        }
+    }
+
     /** Recreating the Activity's composition keeps the stop its holder has, and a new holder starts with both panes. */
     @Test fun recreationKeepsTheStopAndAFreshStartDoesNot() {
         withOpenChat { _, holder ->
@@ -368,6 +416,9 @@ class ShellPaneStopContractTest {
         const val SEARCH_MESSAGE = "find this message"
         val SEARCH_MESSAGE_ID = "ef".repeat(32)
         const val DRAG_FRAMES = 12
+
+        /** The width of the test's screen, which the shell fills, in pixels at density 1. */
+        const val FULL_WIDTH = 1280f
 
         /** The shell, its frame, and the screens, lists and rows of both panes. */
         val PANE_PARTS =

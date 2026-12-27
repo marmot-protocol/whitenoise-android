@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -78,6 +79,10 @@ internal class ChatPaneMotion(
     var dragging by mutableStateOf(false)
         private set
 
+    /** Counts the times a finger let go, so a drag that starts and ends within one frame still settles. */
+    var releases by mutableIntStateOf(0)
+        private set
+
     /** Where the list ends during a move, or NaN at rest. */
     private var position by mutableFloatStateOf(Float.NaN)
 
@@ -148,11 +153,16 @@ internal class ChatPaneMotion(
         position = (position + delta).coerceIn(ends.min(), ends.max())
     }
 
+    /** Whether a held divider leaves no part of the conversation in the frame. */
+    val hidesConversation: Boolean
+        get() = track?.let { dragging && it.conversationStart(listEnd(it)) >= it.width } == true
+
     /** Lets go and returns the nearest [offered] stop, or null when nothing was held. */
     fun endDrag(offered: List<ChatPaneStop>): ChatPaneStop? {
         val path = track
         if (!dragging) return null
         dragging = false
+        releases += 1
         return if (path == null || offered.isEmpty()) null else path.nearest(position, offered)
     }
 
@@ -163,6 +173,9 @@ internal class ChatPaneMotion(
     ) {
         if (dragging) return
         val path = track
+        val release = releases
+        // A finger can take the divider, and let go of it again, before this animation is cancelled.
+        val untouched = { !dragging && releases == release }
         val alreadyThere = !moving && restingAt == target
         if (path != null && animate && !alreadyThere) {
             val from = if (moving) position else path.listEnd(restingAt).toFloat()
@@ -173,11 +186,10 @@ internal class ChatPaneMotion(
             val spec = (if (closing) SurfaceMotion.Close else SurfaceMotion.Open).spec<Float>()
             withTransitionClock {
                 Animatable(from).animateTo(path.listEnd(target).toFloat(), spec) {
-                    // A finger can take the divider before this animation is cancelled.
-                    if (!dragging) position = value
+                    if (untouched()) position = value
                 }
             }
-            if (dragging) return
+            if (!untouched()) return
         }
         restingAt = target
         position = Float.NaN

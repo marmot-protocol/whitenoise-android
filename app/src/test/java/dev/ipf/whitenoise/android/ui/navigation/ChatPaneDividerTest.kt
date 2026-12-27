@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -106,6 +107,21 @@ class ChatPaneDividerTest {
         assertAtRest(ChatPaneStop.Both)
         dragHandle(release = true, 60f)
         assertAtRest(ChatPaneStop.Both)
+    }
+
+    /** A flick that starts and ends within one frame, too short to leave its stop, still brings the divider back. */
+    @Test fun aDragWithinOneFrameSettles() {
+        mount()
+        val rest = conversationLeft()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(CHAT_PANE_HANDLE_TAG).performTouchInput {
+            down(center)
+            moveBy(Offset(viewConfiguration.touchSlop + SHORT_DRAG, 0f))
+            up()
+        }
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(ChatPaneStop.Both)
+        assertEquals(rest, conversationLeft(), TOLERANCE)
     }
 
     /** Right to left the list is on the right, so dragging right uncovers the chat and dragging left the list. */
@@ -252,6 +268,28 @@ class ChatPaneDividerTest {
         composeRule.waitForIdle()
         assertEquals(false, stops.dragging)
         assertEquals(501f, conversationLeft(), TOLERANCE)
+    }
+
+    /**
+     * The first frame of a half-open fold already has a pane on either side of the hinge, from a full-width list and
+     * from a held divider, so nothing slides across it.
+     */
+    @Test fun theFirstFoldedFrameKeepsBothPanesOffTheHinge() {
+        mount()
+        listOf(true, false).forEach { release ->
+            dragHandle(release = true, 350f)
+            dragHandle(release, -100f)
+            composeRule.mainClock.autoAdvance = false
+            folds.value = WindowFolds(upright = listOf(WindowFold(500.dp, 500.dp, separating = true)))
+            Snapshot.sendApplyNotifications()
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals("released: $release", 501f, conversationLeft(), TOLERANCE)
+            val list = composeRule.onNodeWithTag(TWO_PANE_LIST_TAG).getUnclippedBoundsInRoot()
+            assertEquals("released: $release", 500f, list.right.value, TOLERANCE)
+            composeRule.mainClock.autoAdvance = true
+            folds.value = WindowFolds.None
+            assertAtRest(ChatPaneStop.ListOnly)
+        }
     }
 
     /** Only a pane on screen receives Back, so a hidden screen cannot swallow it. */
@@ -404,6 +442,9 @@ class ChatPaneDividerTest {
         const val ROW_COUNT = 40
         const val SCROLLED_ROW = 12
         const val DRAG_FRAMES = 10
+
+        /** Pixels past the slop that leave the divider nearest to the stop it came from. */
+        const val SHORT_DRAG = 30f
         const val DRAFT = "kept while hidden"
         const val SHOW_LIST = "Show only the chat list"
         const val SHOW_BOTH = "Show the chat list and the chat"

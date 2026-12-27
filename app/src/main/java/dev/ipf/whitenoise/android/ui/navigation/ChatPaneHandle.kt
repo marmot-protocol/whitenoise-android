@@ -70,6 +70,7 @@ internal fun ChatPaneHandleTouchArea(
         onDispose {
             motion.endDrag(emptyList())
             stops.dragging = false
+            stops.heldOverConversation = false
         }
     }
     Box(
@@ -84,10 +85,14 @@ internal fun ChatPaneHandleTouchArea(
                     motion.beginDrag()
                     stops.dragging = true
                 },
-                onMove = { motion.dragBy(it, offered) },
+                onMove = {
+                    motion.dragBy(it, offered)
+                    stops.heldOverConversation = motion.hidesConversation
+                },
                 onEnd = {
                     motion.endDrag(offered)?.let { stops.chosen = it }
                     stops.dragging = false
+                    stops.heldOverConversation = false
                 },
             ).semantics {
                 contentDescription = description

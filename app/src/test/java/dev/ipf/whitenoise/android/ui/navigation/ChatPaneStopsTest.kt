@@ -59,6 +59,17 @@ class ChatPaneStopsTest {
         }
     }
 
+    /** A window that shows the chat anyway, upright or folded half open, does not change the stop of the other one. */
+    @Test fun openingAChatWithoutADividerKeepsTheStop() {
+        val stops =
+            ChatPaneStops().apply {
+                chosen = ChatPaneStop.ListOnly
+                adjustable = false
+            }
+        stops.revealConversation()
+        assertEquals(ChatPaneStop.ListOnly, stops.chosen)
+    }
+
     /** Runs [chatPanes] for a window without a hinge. */
     private fun panes(
         chosen: ChatPaneStop,
