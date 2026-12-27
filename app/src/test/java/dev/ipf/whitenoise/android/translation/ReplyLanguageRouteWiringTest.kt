@@ -17,7 +17,6 @@ import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,7 +70,7 @@ class ReplyLanguageRouteWiringTest {
                 val source = TranslationSource(replyId, record.plaintext, "en", revision, incomingRecordedAt = 10uL)
                 evidence.retain(source, TranslationRendition("English rendition", sourceLanguage = "fr"))
             }
-            assertEquals("fr", evidence.forReply(replyId))
+            assertEquals(SharedLanguage.One("fr"), evidence.forReply(replyId))
 
             val edited = reply.copy(plaintext = "de", edit = TimelineEditSummaryFfi(1uL, "e1".repeat(32), 30uL))
             composeRule.runOnUiThread {
@@ -83,7 +82,7 @@ class ReplyLanguageRouteWiringTest {
                 Snapshot.sendApplyNotifications()
             }
             composeRule.waitForIdle()
-            assertNull(evidence.forReply(replyId))
+            assertEquals(SharedLanguage.Unknown, evidence.forReply(replyId))
         } finally {
             controller.onCleared()
         }

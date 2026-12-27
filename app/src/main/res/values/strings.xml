@@ -1792,6 +1792,7 @@
     <string name="audio_transcription_working">Transcribing the recording on this device…</string>
     <!-- Small label above a voice message transcript generated on this device. -->
     <string name="audio_transcription_generated">Generated transcript · not the sender’s text</string>
+    <string name="audio_transcription_translated">Translated transcript · not the sender’s text</string>
     <string name="audio_transcription_android_version">Transcribing recordings requires Android 13 or later.</string>
     <string name="audio_transcription_provider_missing">Install Offline Speech to Text and set up a speech model to transcribe recordings on this device.</string>
     <string name="audio_transcription_provider_outdated">Update Offline Speech to Text to version 0.21.0 or later. Earlier builds have not been qualified for recording-only transcription.</string>

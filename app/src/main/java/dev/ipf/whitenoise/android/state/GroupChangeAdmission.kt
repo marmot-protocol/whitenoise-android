@@ -83,6 +83,9 @@ internal class GroupChangeConfirmation(
 ) {
     private var resolution: GroupChangeAnswer? = null
 
+    /** Whether the user has chosen to wait, true from the tap on and before the asking coroutine has resumed. */
+    val waitChosen: Boolean get() = synchronized(this) { resolution == GroupChangeAnswer.Wait }
+
     /** Records the user's answer; only the first answer counts. */
     fun answer(proceed: Boolean) {
         val next = if (proceed) GroupChangeAnswer.Continue else GroupChangeAnswer.Wait
@@ -148,15 +151,32 @@ internal class GroupChangeConfirmations {
         target: GroupChangeTarget,
     ): Boolean = askAllAnswers(cautions, invite, target) == GroupChangeAnswer.Continue
 
-    /** Shows each of [cautions] in turn and distinguishes a user Wait from a dialog withdrawal. */
-    internal suspend fun askAllAnswers(
+    /**
+     * Shows each of [cautions] in turn while [wanted] holds, and distinguishes a user Wait from a withdrawal. A Wait
+     * that was chosen in time stands, even if [wanted] ends before the asking coroutine has resumed with it.
+     */
+    internal suspend fun askAllWhileWanted(
+        wanted: () -> Boolean,
         cautions: List<GroupChangeCaution>,
         invite: Boolean,
         target: GroupChangeTarget,
+    ): GroupChangeAnswer {
+        var shown: GroupChangeConfirmation? = null
+        return askWhileWanted({ shown?.waitChosen == true || wanted() }) {
+            askAllAnswers(cautions, invite, target) { shown = it }
+        }
+    }
+
+    /** Shows each of [cautions] in turn, telling [onShown] about each question, until one is not continued past. */
+    private suspend fun askAllAnswers(
+        cautions: List<GroupChangeCaution>,
+        invite: Boolean,
+        target: GroupChangeTarget,
+        onShown: (GroupChangeConfirmation) -> Unit = {},
     ): GroupChangeAnswer =
         questions.withLock {
             for (caution in cautions) {
-                val answer = show(caution, invite, target)
+                val answer = show(caution, invite, target, onShown)
                 if (answer != GroupChangeAnswer.Continue) return@withLock answer
             }
             GroupChangeAnswer.Continue
@@ -167,9 +187,11 @@ internal class GroupChangeConfirmations {
         caution: GroupChangeCaution,
         invite: Boolean,
         target: GroupChangeTarget,
+        onShown: (GroupChangeConfirmation) -> Unit,
     ): GroupChangeAnswer {
         val decision = CompletableDeferred<Boolean>()
         val question = GroupChangeConfirmation(caution, invite, target, decision)
+        onShown(question)
         pending = question
         try {
             return question.resolvedAnswer(decision.await())
@@ -194,7 +216,8 @@ internal class GroupChangeConfirmations {
  * a switch away from it is under way, or when [askUser] is false for a change the user never asked for, nothing is
  * shown and the refusal is reported as an ordinary failure. The question is withdrawn as soon as its account,
  * runtime or [stillWanted] no longer holds, and all three are checked again just before acknowledging, so an answer
- * given after switching accounts, or after the change stopped applying, never acknowledges anything.
+ * given after switching accounts, or after the change stopped applying, never acknowledges anything. A Wait chosen
+ * before that stays the user's own answer.
  */
 internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
     accountRef: String,
@@ -244,9 +267,7 @@ internal suspend fun <T> WhiteNoiseAppState.runGroupChange(
                     else -> {
                         val answer =
                             outsideGroupCommitLock(accountRef, groupIdHex) {
-                                askWhileWanted(sameTurn) {
-                                    groupChangeConfirmations.askAllAnswers(cautions, invite, target)
-                                }
+                                groupChangeConfirmations.askAllWhileWanted(sameTurn, cautions, invite, target)
                             }
                         if (answer == GroupChangeAnswer.Wait || sameTurn()) answer else GroupChangeAnswer.Withdrawn
                     }
@@ -297,7 +318,7 @@ private suspend fun WhiteNoiseAppState.resolveReviewedMemberRef(reference: Strin
  * Runs [question] while [wanted] holds, rechecking it every [GROUP_CHANGE_RECHECK_MILLIS], and withdraws the question
  * as soon as it no longer does, so nobody answers for a change that stopped applying.
  */
-internal suspend fun askWhileWanted(
+private suspend fun askWhileWanted(
     wanted: () -> Boolean,
     question: suspend () -> GroupChangeAnswer,
 ): GroupChangeAnswer =
@@ -314,7 +335,7 @@ internal suspend fun askWhileWanted(
         }
     }
 
-private const val GROUP_CHANGE_RECHECK_MILLIS = 250L
+internal const val GROUP_CHANGE_RECHECK_MILLIS = 250L
 
 /** True while [target]'s account is still the active one in the runtime the question was asked in. */
 internal fun WhiteNoiseAppState.ownsGroupChange(target: GroupChangeTarget): Boolean =

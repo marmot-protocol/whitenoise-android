@@ -335,7 +335,7 @@ internal fun messageBubbleAutomaticTranslationEligible(
 ): Boolean = !mine && !restrictLocalActions && !isDisappearingTimelineMessage(item)
 
 /** Whether [item] carries any disappearing-message retention policy or expiry deadline. */
-private fun isDisappearingTimelineMessage(item: TimelineMessage): Boolean =
+internal fun isDisappearingTimelineMessage(item: TimelineMessage): Boolean =
     item.record.retentionExpiresAt?.let { it > 0uL } == true ||
         item.record.retentionSeconds?.let { it > 0uL } == true ||
         item.projected?.retentionExpiresAt?.let { it > 0uL } == true ||

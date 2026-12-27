@@ -1477,6 +1477,7 @@
     <string name="transcribe_audio">Расшифровать</string>
     <string name="audio_transcription_working">Расшифровка записи на этом устройстве…</string>
     <string name="audio_transcription_generated">Автоматическая расшифровка · не текст отправителя</string>
+    <string name="audio_transcription_translated">Переведённая расшифровка · не текст отправителя</string>
     <string name="audio_transcription_android_version">Для расшифровки записей требуется Android 13 или новее.</string>
     <string name="audio_transcription_provider_missing">Установите Offline Speech to Text и настройте модель распознавания речи, чтобы расшифровывать записи на этом устройстве.</string>
     <string name="audio_transcription_provider_outdated">Обновите Offline Speech to Text до версии 0.21.0 или новее. Более ранние версии не прошли проверку для расшифровки только готовых записей.</string>
