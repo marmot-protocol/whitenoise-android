@@ -54,6 +54,13 @@ class LocalizationResourceTest {
             "Italian strings use retired receiving-relay phrasing: $offendingItalian",
             offendingItalian.isEmpty(),
         )
+        val spanishStrings = parseStringsResource(File(resDir, "values-es")).strings
+        val spanishSupportKeys = listOf("support_relays_review", "support_receiving_relay_required")
+        val spanishRelays = Regex("\\brelays?\\b", RegexOption.IGNORE_CASE)
+        spanishSupportKeys.forEach { key ->
+            val value = spanishStrings.getValue(key)
+            assertTrue("Spanish $key must use relé/relés: $value", !spanishRelays.containsMatchIn(value))
+        }
     }
 
     @Test

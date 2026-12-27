@@ -2516,8 +2516,8 @@
     <string name="support_contact_explainer">Задайте вопрос, сообщите о проблеме или поделитесь отзывом с разработчиками White Noise.</string>
     <string name="support_relays_attention">Ретрансляторы профиля требуют внимания</string>
     <string name="support_open_relays">Открыть ретрансляторы</string>
-    <string name="support_relays_review">Проверьте список входящих ретрансляторов этого профиля.</string>
-    <string name="support_receiving_relay_required">Сначала добавьте и опубликуйте входящий ретранслятор.</string>
+    <string name="support_relays_review">Проверьте список входящих реле этого профиля.</string>
+    <string name="support_receiving_relay_required">Сначала добавьте и опубликуйте входящее реле.</string>
     <string name="support_relays_loading">Проверка настроек ретрансляторов профиля…</string>
     <string name="support_relays_unavailable">Не удалось проверить реле. Повторите или откройте «Сетевые реле».</string>
     <string name="app_self_update_remind_later">Скрыть обновление</string>

@@ -84,7 +84,7 @@
     <string name="retry">重試</string>
     <string name="creating_identity_title">正在建立身分</string>
     <string name="sign_in">登入</string>
-    <string name="sign_in_secret_key_help">輸入您的 Nostr 私密金鑰以使用此裝置上的現有身分。</string>
+    <string name="sign_in_secret_key_help">輸入你的 Nostr 私鑰以使用此裝置上的現有身分。</string>
     <string name="nostr_nsec">輸入您的私鑰</string>
     <string name="back">返回</string>
     <string name="open_settings">開啟設定</string>
@@ -1517,11 +1517,11 @@
     <string name="wipe_outcome_local_wipe_incomplete">本機資料未完全清除</string>
     <string name="wipe_media_ownership_unknown">部分暫存檔無法確認所屬的個人檔案。此裝置上仍有加密媒體、縮圖，或語音、影片、文件、附件、貼上內容或上傳內容的暫存檔。</string>
     <string name="wipe_media_cleanup_failed">部分本機媒體檔案無法刪除，或部分分享權限無法撤銷。</string>
-    <string name="export_nsec">匯出私密金鑰</string>
-    <string name="share_secret_key">分享私密金鑰</string>
+    <string name="export_nsec">匯出私鑰</string>
+    <string name="share_secret_key">分享私鑰</string>
     <string name="signed_out">已登出</string>
     <string name="toast_couldnt_sign_in_account">無法登入該帳戶</string>
-    <string name="toast_couldnt_export_nsec">無法匯出私密金鑰</string>
+    <string name="toast_couldnt_export_nsec">無法匯出私鑰</string>
     <string name="sign_out_and_wipe_confirm_instruction">輸入 %1$s 以確認。</string>
     <string name="sign_out_and_wipe_confirm_title">要清除此帳戶嗎？</string>
     <string name="sign_out_and_wipe_sheet_destroyed_db">訊息和群組加密資料。</string>

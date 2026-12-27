@@ -84,7 +84,7 @@
     <string name="retry">重试</string>
     <string name="creating_identity_title">正在创建身份</string>
     <string name="sign_in">登录</string>
-    <string name="sign_in_secret_key_help">输入您的 Nostr 私钥以使用此设备上的现有身份。</string>
+    <string name="sign_in_secret_key_help">输入你的 Nostr 私钥以使用此设备上的现有身份。</string>
     <string name="nostr_nsec">输入您的私钥</string>
     <string name="back">返回</string>
     <string name="open_settings">打开设置</string>

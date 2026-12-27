@@ -2404,8 +2404,8 @@
     <string name="support_contact_explainer">Pregunta, informa de un problema o comparte tus comentarios con quienes crean White Noise.</string>
     <string name="support_relays_attention">Los relés del perfil requieren atención</string>
     <string name="support_open_relays">Abrir relés</string>
-    <string name="support_relays_review">Revisa la lista de relays de entrada de este perfil.</string>
-    <string name="support_receiving_relay_required">Añade y publica primero un relay de entrada.</string>
+    <string name="support_relays_review">Revisa la lista de relés de entrada de este perfil.</string>
+    <string name="support_receiving_relay_required">Añade y publica primero un relé de entrada.</string>
     <string name="support_relays_loading">Comprobando la configuración de relés de este perfil…</string>
     <string name="support_relays_unavailable">No se pudieron comprobar los relés. Reinténtalo o abre Relés de red.</string>
     <string name="app_self_update_remind_later">Descartar actualización</string>

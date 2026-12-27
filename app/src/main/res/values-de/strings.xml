@@ -89,7 +89,7 @@
     <string name="retry">Erneut versuchen</string>
     <string name="creating_identity_title">Identität wird erstellt</string>
     <string name="sign_in">Anmelden</string>
-    <string name="sign_in_secret_key_help">Geben Sie Ihren privaten Nostr-Schlüssel ein, um eine vorhandene Identität auf diesem Gerät zu verwenden.</string>
+    <string name="sign_in_secret_key_help">Gib deinen privaten Nostr-Schlüssel ein, um eine vorhandene Identität auf diesem Gerät zu verwenden.</string>
     <string name="nostr_nsec">Privaten Schlüssel eingeben</string>
     <string name="back">Zurück</string>
     <string name="open_settings">Einstellungen öffnen</string>

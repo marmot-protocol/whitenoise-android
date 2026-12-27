@@ -90,7 +90,7 @@
     <string name="error_loaded_content_kept">Lisää ei voitu ladata. Viestisi ovat yhä saatavilla; yritä uudelleen, kun olet valmis.</string>
     <string name="creating_identity_title">Luodaan identiteettiä</string>
     <string name="sign_in">Kirjaudu sisään</string>
-    <string name="sign_in_secret_key_help">Anna Nostr-yksityinen avaimesi käyttääksesi olemassa olevaa identiteettiä tällä laitteella.</string>
+    <string name="sign_in_secret_key_help">Anna yksityinen Nostr-avaimesi käyttääksesi olemassa olevaa identiteettiä tällä laitteella.</string>
     <string name="nostr_nsec">Syötä yksityinen avaimesi</string>
     <string name="back">Takaisin</string>
     <string name="open_settings">Avaa asetukset</string>
