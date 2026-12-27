@@ -44,7 +44,7 @@ class RecipientLookupRecreationTest {
     @Test
     fun addMembersRestoresOnlyTheQuery() = checkRecreation(Picker.AddMembers)
 
-    /** Exercise the same address through two distinct actions with a real Activity recreation between them. */
+    /** Recreate the Activity during each kind of lookup. Only explicit taps may reach the recording source. */
     private fun checkRecreation(picker: Picker) {
         val app = pickerState()
         mount(picker, app)
@@ -55,20 +55,28 @@ class RecipientLookupRecreationTest {
         rule.waitUntil(timeoutMillis = TIMEOUT) { source.directoryStreams.isNotEmpty() }
         val first = source.directoryStreams.single()
 
-        rule.activityRule.scenario.recreate()
-        mount(picker, app)
+        restoreField(picker, app)
         rule.waitUntil(timeoutMillis = TIMEOUT) { first.closed }
-        awaitAction("people.lookup.address")
-        rule.onNode(hasSetTextAction()).assertTextEquals(ADDRESS).performImeAction()
-        rule.waitForIdle()
         assertEquals(listOf(ADDRESS), source.directoryQueries.toList())
         assertEquals(emptyList<String>(), source.addressLookups.toList())
 
         rule.onNodeWithTag("people.lookup.address").performClick()
-        source.addressAnswers.trySend(null)
-        awaitAction("people.retry_address")
+        rule.waitUntil(timeoutMillis = TIMEOUT) { source.addressLookups.isNotEmpty() }
+        restoreField(picker, app)
         assertEquals(listOf(ADDRESS), source.addressLookups.toList())
         assertEquals(listOf(ADDRESS), source.directoryQueries.toList())
+    }
+
+    /** Android restores the text. Submitting it from the keyboard still cannot authorize a network call. */
+    private fun restoreField(
+        picker: Picker,
+        app: WhiteNoiseAppState,
+    ) {
+        rule.activityRule.scenario.recreate()
+        mount(picker, app)
+        awaitAction("people.lookup.address")
+        rule.onNode(hasSetTextAction()).assertTextEquals(ADDRESS).performImeAction()
+        rule.waitForIdle()
     }
 
     /** Wait for the picker to finish searching this device before interacting with a lookup action. */

@@ -359,9 +359,11 @@ that is a caught regression: fix the UI, don't re-record.
 
 ## People search
 
-In New message, New group, Add members and Share user, typing searches
-profiles already on your device. Pressing Search on the keyboard keeps your
-query on the device too.
+In New message, New group, Add members and Share user, typing a name,
+NIP-05 address or bare domain searches profiles already on your device.
+Pressing Search on the keyboard keeps those searches local too. Entering a
+complete public key (npub or hex) or profile link can automatically fetch
+that profile from relays.
 
 - **Search public directory (Vertex)** sends your search to Vertex.
 - **Look up on example.com** asks that domain to verify a Nostr address
