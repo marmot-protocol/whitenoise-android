@@ -3,7 +3,6 @@
 package dev.ipf.whitenoise.android.ui.conversation.composer
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -35,7 +34,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.OutgoingSecretDetector
 import dev.ipf.whitenoise.android.core.OutgoingSecretKind
@@ -45,7 +43,6 @@ import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCallout
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseCompactButton
 import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import dev.ipf.whitenoise.android.ui.theme.Dimens
-import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
 
 internal typealias ComposerAttachmentSend = (ComposerAgentPrompt, (Boolean) -> Unit) -> Unit
 
@@ -249,24 +246,10 @@ internal fun ComposerSecretWarningBanner(
         icon = R.drawable.ic_warning,
         isError = true,
     ) {
-        val amoled = isAmoledSurfaceTheme()
-        val scheme = MaterialTheme.colorScheme
         WhiteNoiseCompactButton(
             onClick = onRemoveKey,
             modifier = Modifier.testTag(COMPOSER_SECRET_BANNER_REMOVE_TAG),
-            colors =
-                if (amoled) {
-                    ButtonDefaults.outlinedButtonColors(
-                        containerColor = scheme.surface,
-                        contentColor = scheme.error,
-                    )
-                } else {
-                    ButtonDefaults.buttonColors(
-                        containerColor = scheme.error,
-                        contentColor = scheme.onError,
-                    )
-                },
-            border = if (amoled) BorderStroke(1.dp, scheme.error) else null,
+            destructive = true,
         ) {
             Text(stringResource(R.string.composer_secret_remove_key))
         }
