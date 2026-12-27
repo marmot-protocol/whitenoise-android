@@ -4357,7 +4357,7 @@ class WhiteNoiseAppState private constructor(
     suspend fun refreshProfile(
         accountIdHex: String,
         epoch: Long = profileCacheLifetime.capture(),
-    ) = profiles.refreshProfile(accountIdHex, epoch)
+    ) = profiles.refreshProfile(accountIdHex, profiles.profileRefreshOwner(epoch))
 
     fun mentionDisplayName(bech32: String): String? = mentionDisplayNameFor(activeAccountRef, bech32)
 

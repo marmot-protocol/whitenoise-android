@@ -38,8 +38,9 @@ internal class LoadedFolderRequest(
     /**
      * Counts one folder over the first page of chats on the caller's thread, once, so a frame that shows chats has
      * their folder chips too instead of adding them a moment later. Only a worker counts the rows after that page.
-     * The count of a folder that reads more rows is a lower bound that does not prove it empty. An unread folder is
-     * the exception: unread chats are nearly always among the newest, so without any it waits instead of flashing.
+     * The count of a folder that reads more rows is a lower bound that does not prove it empty. The default unread
+     * folder is the exception: unread chats are nearly always among the newest, so without any it waits instead of
+     * flashing. A folder that also asks for more, such as certain people, is not.
      */
     fun firstPageCount(folderId: String): LoadedFolderCount? {
         val input = folders[folderId] ?: return null
@@ -48,11 +49,17 @@ internal class LoadedFolderRequest(
             val count = input.copy(rows = page).count(displayTitle)
             when {
                 input.native != null || input.rows.sameSource(page, input.rule) -> count
-                else -> count.copy(lowerBound = true, firstPageOnly = input.rule?.unreadOnly != true)
+                else -> count.copy(lowerBound = true, firstPageOnly = !input.isDefaultUnread(folderId))
             }
         }
     }
 }
+
+/** Whether this is [folderId] Unread as it comes, without another rule or a chat added by hand. */
+private fun LoadedFolderInput.isDefaultUnread(folderId: String): Boolean =
+    folderId == ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID &&
+        rule == ChatFolderPreferences.defaultRuleFor(SystemFolderKind.UNREAD) &&
+        manualChatIds.isEmpty()
 
 /** A folder's count with the inputs it was evaluated from. */
 internal class EvaluatedFolder(

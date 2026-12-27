@@ -129,20 +129,27 @@ class LoadedFolderCountsTest {
 
     /**
      * Folders that are usually empty do not flash on a large account: every archived chat fits on the page, and the
-     * page holds the newest chats, where unread ones are.
+     * page holds the newest chats, where unread ones are. An unread folder that asks for more than that is kept.
      */
     @Test
     fun emptyArchivedAndUnreadFoldersAreNotKeptByTheFirstPage() {
         val active = rows(*Array(150) { "red" }).active
-        val count = { rule: ChatFolderRule, archived: Int ->
+        val count = { rule: ChatFolderRule, archived: Int, folder: String, manual: Set<String> ->
             val rows = LoadedFolderRows(active, archivedRows(archived), null)
-            val input = keyword(rows, "red").copy(rule = rule)
-            request(OWNER, "page", mapOf("red" to input)).firstPageCount("red")
+            val input = keyword(rows, "red").copy(rule = rule, manualChatIds = manual)
+            request(OWNER, "page", mapOf(folder to input)).firstPageCount(folder)
         }
-        assertEquals(LoadedFolderCount(0, 0), count(ChatFolderRule(archivedOnly = true, includeMuted = true), 0))
-        assertEquals(LoadedFolderCount(20, 0), count(ChatFolderRule(archivedOnly = true, includeMuted = true), 20))
-        val unread = count(ChatFolderRule(unreadOnly = true, includeMuted = true), 0)
-        assertEquals(LoadedFolderCount(0, 0, lowerBound = true), unread)
+        val archivedRule = ChatFolderRule(archivedOnly = true, includeMuted = true)
+        assertEquals(LoadedFolderCount(0, 0), count(archivedRule, 0, "red", emptySet()))
+        assertEquals(LoadedFolderCount(20, 0), count(archivedRule, 20, "red", emptySet()))
+        val unread = ChatFolderPreferences.SYSTEM_FOLDER_UNREAD_ID
+        val unreadRule = ChatFolderPreferences.defaultRuleFor(SystemFolderKind.UNREAD)
+        assertEquals(LoadedFolderCount(0, 0, lowerBound = true), count(unreadRule, 0, unread, emptySet()))
+        val unproven = LoadedFolderCount(0, 0, lowerBound = true, firstPageOnly = true)
+        val named = unreadRule.copy(keyword = "blue")
+        assertEquals("a folder of its own", unproven, count(named, 0, "red", emptySet()))
+        assertEquals("Unread, narrowed to a title", unproven, count(named, 0, unread, emptySet()))
+        assertEquals("Unread with a chat added by hand", unproven, count(unreadRule, 0, unread, setOf("late")))
     }
 
     /** A request whose title reads are recorded as [name]. */

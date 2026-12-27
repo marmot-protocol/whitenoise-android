@@ -7,23 +7,27 @@ internal class ProfileRefreshGate(
     private val hydratedCooldownMillis: Long = retryCooldownMillis,
     private val missingBackoffMillis: LongArray = longArrayOf(retryCooldownMillis),
 ) {
-    private val inFlight = mutableSetOf<String>()
+    private val inFlight = mutableSetOf<Pair<String, ProfileRefreshOwner?>>()
     private val retryAfterMillis = mutableMapOf<String, Long>()
     private val consecutiveMisses =
         object : LinkedHashMap<String, Int>(INITIAL_CAPACITY, LOAD_FACTOR, true) {
             override fun removeEldestEntry(eldest: MissEntry?): Boolean = size > MAX_TRACKED_MISSES
         }
 
-    /** Reserves an in-flight refresh slot for [accountIdHex] if not already running or cooling down. */
+    /**
+     * Reserves an in-flight refresh slot for [accountIdHex] if not already running for [owner] or cooling down. One
+     * still queued for an earlier owner does not count, since it ends without asking anything.
+     */
     @Synchronized
     fun tryStart(
         accountIdHex: String,
         nowMillis: Long,
+        owner: ProfileRefreshOwner? = null,
     ): Boolean {
         pruneExpired(nowMillis)
-        if (accountIdHex in inFlight) return false
+        if (accountIdHex to owner in inFlight) return false
         if (nowMillis < retryAfterMillis.getOrDefault(accountIdHex, 0L)) return false
-        inFlight.add(accountIdHex)
+        inFlight.add(accountIdHex to owner)
         return true
     }
 
@@ -33,7 +37,7 @@ internal class ProfileRefreshGate(
      * Hydrated profiles reset miss backoff and use [hydratedCooldownMillis]; normal unhydrated
      * completions advance [consecutiveMisses] through [missingBackoffMillis]; failed or cancelled
      * attempts ([failed] = true) keep the current backoff step so offline stretches never penalize
-     * recovery after connectivity returns.
+     * recovery after connectivity returns. One that [asked] no relay leaves the cooldown as it was.
      */
     @Synchronized
     fun finish(
@@ -41,8 +45,10 @@ internal class ProfileRefreshGate(
         nowMillis: Long,
         hydrated: Boolean = false,
         failed: Boolean = false,
+        owner: ProfileRefreshOwner? = null,
+        asked: Boolean = true,
     ) {
-        inFlight.remove(accountIdHex)
+        inFlight.remove(accountIdHex to owner)
         // Sweep elapsed cooldowns here too: tryStart is the only other place
         // that prunes, so on a gate that goes quiescent after a burst of
         // finish() calls (e.g. many distinct senders seen between tryStart
@@ -51,6 +57,7 @@ internal class ProfileRefreshGate(
         // (see #230). Pruning on every finish keeps the retained set bounded
         // by the number of pubkeys with a *live* (unexpired) cooldown.
         pruneExpired(nowMillis)
+        if (!asked) return
         val cooldown =
             if (hydrated) {
                 consecutiveMisses.remove(accountIdHex)

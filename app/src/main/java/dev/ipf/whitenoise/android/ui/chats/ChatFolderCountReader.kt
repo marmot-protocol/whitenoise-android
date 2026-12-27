@@ -46,7 +46,8 @@ internal class ChatFolderCountReader(
 
     /**
      * The latest evaluation, which stays while a newer one runs. One that found no chat in other rows than the current
-     * ones hides no folder that they fill: the first page of the current rows decides, and also after chats were added.
+     * ones hides no folder that they fill: the first page of the current rows decides, and also after chats were added
+     * to the list or the folder now asks for others.
      */
     private fun loadedCount(
         request: LoadedFolderRequest,
@@ -56,7 +57,8 @@ internal class ChatFolderCountReader(
         val latest = counts.latest(request.owner)[folderId] ?: return request.firstPageCount(folderId)
         if (latest.count.chats > 0 || latest.input == input) return latest.count
         val page = request.firstPageCount(folderId)
-        val stillEmpty = page?.chats == 0 && !input.rows.grewSince(latest.input.rows)
+        val earlier = latest.input
+        val stillEmpty = page?.chats == 0 && !input.rows.grewSince(earlier.rows) && input.asksForSameChats(earlier)
         return if (stillEmpty) latest.count else page
     }
 }
@@ -100,7 +102,7 @@ internal fun rememberChatFolderCounts(
         ) {
             countable?.let { counted ->
                 val account = counted.accountRef
-                val chatTitles = AccountChatTitles(appState, account, titles.copy)
+                val chatTitles = AccountChatTitles(appState, counted, titles.copy)
                 val every = LoadedFolderInput(rows, null, emptySet(), emptySet(), accountFacts, titles = titles)
                 LoadedFolderRequest(
                     owner = counted,
@@ -142,15 +144,16 @@ private fun WhiteNoiseAppState.folderInput(
 }
 
 /**
- * Chat titles as [accountRef]'s list shows them, for a worker. They use that account's own nicknames, so a switch
- * during a round cannot mix in another account's. Reading one requests nothing: a refresh runs for the account that is
- * active when it starts, so the names a round misses are requested after it, while its account is still that one.
+ * Chat titles as [owner]'s list shows them, for a worker. They use that account's own nicknames, so a switch during a
+ * round cannot mix in another account's. Reading one requests nothing: the names a round misses are requested after it,
+ * while its account and runtime are still the current ones, and that request then stays with them.
  */
 private class AccountChatTitles(
     private val appState: WhiteNoiseAppState,
-    private val accountRef: String,
+    private val owner: LoadedFolderOwner,
     private val copy: GroupTitleCopy,
 ) {
+    private val accountRef = owner.accountRef
     private val missingNames = ConcurrentHashMap.newKeySet<String>()
 
     /** The title of [item], from cached names only. */
@@ -167,10 +170,11 @@ private class AccountChatTitles(
             copy = copy,
         )
 
-    /** Requests the names that were missing, unless another account is active by now. Called on the main thread. */
+    /** Requests the names that were missing, unless [owner] is no longer the current one. Called on the main thread. */
     fun requestMissingNames() {
         val missing = missingNames.toList()
         missingNames.clear()
-        if (appState.activeAccountRef == accountRef) appState.requestProfiles(missing)
+        val current = appState.activeAccountRef == accountRef && appState.runtimeGeneration == owner.runtimeGeneration
+        if (current) appState.requestProfiles(missing)
     }
 }

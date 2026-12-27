@@ -242,6 +242,49 @@ class ChatFolderCountThreadingTest {
         awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 1 }
     }
 
+    /** An unread folder for certain people shows while the worker is held, although its only match comes late. */
+    @Test
+    fun anUnreadPeopleFolderShowsBeforeItsLateMatchIsCounted() {
+        val folder = peopleFolder(unreadOnly = true)
+        val gate = CountDownLatch(1)
+        controller.items =
+            MainWalkList(List(PAGE + 50) { chat("s$it", peer = STRANGER) } + chat("late", unread = true), gate)
+        val seen = mutableListOf<Boolean>()
+        composeRule.setContent { seen += chipModels().any { it.folderId == folder } }
+        composeRule.waitForIdle()
+        assertTrue("$seen", seen.first())
+        gate.countDown()
+        awaitOnScreen {
+            controller.folderMembership.loadedCounts
+                .latest(owner())[folder]
+                ?.count
+                ?.chats == 1
+        }
+        assertTrue("$seen", seen.all { it })
+    }
+
+    /** A chat added by hand to an empty folder shows the folder at once, also from below the first page. */
+    @Test
+    fun aChatAddedByHandShowsItsEmptyFolderAtOnce() {
+        val folder = peopleFolder()
+        val gate = CountDownLatch(1)
+        var held = false
+        val rows = MainWalkList(List(PAGE + 50) { chat("a$it", peer = STRANGER) }, gate) { held }
+        controller.items = rows
+        var shown = true
+        composeRule.setContent { shown = chipModels().any { it.folderId == folder } }
+        val counts = controller.folderMembership.loadedCounts
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 0 && !shown }
+        held = true
+        val late = "a${PAGE + 40}"
+        composeRule.runOnIdle { appState.chatFolderPreferences.setChatInFolder(ACCOUNT, folder, late, true) }
+        composeRule.waitForIdle()
+        assertTrue("shown while the worker is held", shown)
+        gate.countDown()
+        awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 1 }
+        assertTrue("shown once counted", shown)
+    }
+
     /** A title count still running after an account switch requests no profile, which would be for the new account. */
     @Test
     fun aRunningTitleCountRequestsNoProfileAfterASwitch() {
@@ -296,7 +339,9 @@ class ChatFolderCountThreadingTest {
         val gate = checkNotNull(read(appState.profiles, "profileRefreshGate"))
         val running = read(gate, "inFlight") as Set<*>
         val cooling = read(gate, "retryAfterMillis") as Map<*, *>
-        return synchronized(gate) { accountIdHex in running || accountIdHex in cooling }
+        return synchronized(gate) {
+            running.any { (it as Pair<*, *>).first == accountIdHex } || accountIdHex in cooling
+        }
     }
 
     /** While a new round runs, Settings and the chips keep the counts of the previous one. */
@@ -414,10 +459,11 @@ class ChatFolderCountThreadingTest {
     private fun peopleFolder(
         account: String = ACCOUNT,
         peer: String = PEER,
+        unreadOnly: Boolean = false,
     ): String {
         val store = appState.chatFolderPreferences
         store.foldersFor(account)
-        val rule = ChatFolderRule(includeMemberPubkeys = setOf(peer))
+        val rule = ChatFolderRule(includeMemberPubkeys = setOf(peer), unreadOnly = unreadOnly)
         return checkNotNull(store.commitFolderDraft(account, null, "People", "", emptySet(), rule)).id
     }
 
@@ -480,13 +526,14 @@ private fun WhiteNoiseAppState.replaceRuntimeForTest() {
 }
 
 /**
- * Rows that count each walk by thread, and hold a worker's walk until [workerGate] opens. Compared by identity, so
- * state writes do not walk them, unless they are [equalByRows] as the app's own lists are.
+ * Rows that count each walk by thread, and hold a worker's walk while [held] until [workerGate] opens. Compared by
+ * identity, so state writes do not walk them, unless they are [equalByRows] as the app's own lists are.
  */
 private class MainWalkList(
     private val rows: List<ChatListItem>,
     private val workerGate: CountDownLatch? = null,
     private val equalByRows: Boolean = false,
+    private val held: () -> Boolean = { true },
 ) : AbstractList<ChatListItem>() {
     val mainWalks = AtomicInteger()
     val mainReadsPastAPage = AtomicInteger()
@@ -502,7 +549,8 @@ private class MainWalkList(
         } else {
             if (index == 0) workerWalks.incrementAndGet()
             workerReads.incrementAndGet()
-            check(workerGate?.await(GATE_SECONDS, TimeUnit.SECONDS) ?: true) { "the gate never opened" }
+            val gate = workerGate?.takeIf { held() }
+            check(gate?.await(GATE_SECONDS, TimeUnit.SECONDS) ?: true) { "the gate never opened" }
         }
         return rows[index]
     }

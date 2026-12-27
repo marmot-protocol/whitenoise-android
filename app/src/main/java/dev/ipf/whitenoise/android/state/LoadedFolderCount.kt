@@ -125,7 +125,18 @@ internal data class LoadedFolderInput(
     val titles: LoadedFolderTitles? = null,
     /** MarmotKit's exact count, which needs no evaluation. */
     val native: LoadedFolderCount? = null,
-)
+) {
+    /**
+     * Whether the folder still asks for the same chats as in the [earlier] input: its rule, the chats added or left
+     * out by hand, and what the account knows. Other names are not compared, since they arrive one by one on a start
+     * and would make an empty folder flash each time.
+     */
+    fun asksForSameChats(earlier: LoadedFolderInput): Boolean =
+        rule == earlier.rule &&
+            manualChatIds == earlier.manualChatIds &&
+            excludedChatIds == earlier.excludedChatIds &&
+            accountFacts == earlier.accountFacts
+}
 
 /** Counts one folder: MarmotKit's exact answer when it has one, otherwise the loaded rows its rule matches. */
 internal fun LoadedFolderInput.count(displayTitle: (ChatListItem) -> String): LoadedFolderCount {
