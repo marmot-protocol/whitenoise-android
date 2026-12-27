@@ -70,7 +70,7 @@
     <string name="relay_health_size_limit_title">El relé bloquea actualizaciones grandes de grupo</string>
     <string name="relay_health_size_limit_detail">El límite de tamaño en %1$s puede rechazar actualizaciones grandes de grupo.</string>
     <string name="relay_health_restricts_title">Algunos relés de bandeja de entrada restringen a los remitentes</string>
-    <string name="relay_health_restricts_detail">%1$s puede exigir a los remitentes inicio de sesión, pago o aprobación, lo que puede impedir que te inviten.</string>
+    <string name="relay_health_restricts_detail">Se puede exigir inicio de sesión, pago o aprobación en %1$s, lo que puede impedir que te inviten.</string>
     <string name="relay_health_pow_title">El relé exige comprobaciones antispam exigentes</string>
     <string name="relay_health_pow_detail">El trabajo antispam exigido en %1$s puede ralentizar o bloquear la publicación.</string>
     <string name="relay_repair_action">Reparar configuración</string>
@@ -97,7 +97,7 @@
     <string name="relay_repair_unconfirmed_title">No se pudieron confirmar los cambios</string>
     <string name="relay_repair_unconfirmed_detail">Se publicó al menos una lista, pero puede que tus listas no coincidan con los cambios que confirmaste.</string>
     <string name="relay_health_size_limit_notice_title">El relé tiene un límite de tamaño pequeño</string>
-    <string name="relay_health_size_limit_notice_detail">%1$s podría rechazar actualizaciones grandes de grupo.</string>
+    <string name="relay_health_size_limit_notice_detail">Las actualizaciones grandes de grupo podrían rechazarse en %1$s.</string>
     <string name="relay_health_pow_notice_title">El relé pide comprobaciones antispam adicionales</string>
     <string name="relay_health_pow_notice_detail">El trabajo antispam adicional pedido en %1$s puede ralentizar la publicación.</string>
 </resources>

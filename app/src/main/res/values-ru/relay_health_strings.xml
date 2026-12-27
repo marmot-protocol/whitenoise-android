@@ -70,7 +70,7 @@
     <string name="relay_health_size_limit_title">Реле блокирует крупные обновления групп</string>
     <string name="relay_health_size_limit_detail">Ограничение размера на %1$s может отклонять крупные обновления групп.</string>
     <string name="relay_health_restricts_title">Некоторые реле входящих сообщений ограничивают отправителей</string>
-    <string name="relay_health_restricts_detail">%1$s может требовать от отправителей входа, оплаты или одобрения, из-за чего вас могут не суметь пригласить.</string>
+    <string name="relay_health_restricts_detail">Возможны требования входа, оплаты или одобрения (%1$s), из-за чего вас могут не суметь пригласить.</string>
     <string name="relay_health_pow_title">Реле требует сложной защиты от спама</string>
     <string name="relay_health_pow_detail">Трудоёмкая антиспам-проверка на %1$s может замедлять или блокировать публикацию.</string>
     <string name="relay_repair_action">Исправить настройку</string>
@@ -97,7 +97,7 @@
     <string name="relay_repair_unconfirmed_title">Не удалось подтвердить изменения</string>
     <string name="relay_repair_unconfirmed_detail">Опубликован как минимум один список, но ваши списки могут не совпадать с изменениями, которые вы подтвердили.</string>
     <string name="relay_health_size_limit_notice_title">У реле небольшой лимит размера</string>
-    <string name="relay_health_size_limit_notice_detail">%1$s может отклонять крупные обновления групп.</string>
+    <string name="relay_health_size_limit_notice_detail">Крупные обновления групп могут отклоняться: %1$s.</string>
     <string name="relay_health_pow_notice_title">Реле запрашивает дополнительную защиту от спама</string>
     <string name="relay_health_pow_notice_detail">Дополнительная антиспам-проверка на %1$s может замедлять публикацию.</string>
 </resources>

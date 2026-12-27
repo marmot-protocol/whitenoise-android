@@ -3133,10 +3133,14 @@
     <string name="setup_finding_summary_incomplete">%1$s : résultat non confirmé</string>
     <string name="setup_check_relay_lookup">Recherche de votre liste de relais</string>
     <string name="setup_check_published_list">Vérification de votre liste de relais publiée</string>
+    <string name="setup_check_published_profile">Vérification de votre profil publié</string>
+    <string name="setup_check_published_keys">Vérification de vos clés de messagerie</string>
     <string name="setup_check_relay">Vérification du relais</string>
     <string name="setup_check_newer_changes">Recherche de changements de relais plus récents</string>
     <string name="setup_check_validate_changes">Validation des changements de relais</string>
     <string name="setup_check_publish_changes">Publication des changements de relais</string>
+    <string name="setup_check_publish_profile">Publication des changements de profil</string>
+    <string name="setup_check_publish_keys">Publication des clés de messagerie</string>
     <string name="setup_check_account_lookup">Recherche de votre compte</string>
     <string name="setup_check_save_changes">Enregistrement des changements de relais</string>
     <string name="setup_check_generic">Vérification de la configuration</string>

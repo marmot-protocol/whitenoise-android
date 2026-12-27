@@ -70,7 +70,7 @@
     <string name="relay_health_size_limit_title">Röle büyük grup güncellemelerini engelliyor</string>
     <string name="relay_health_size_limit_detail">%1$s üzerindeki boyut sınırı büyük grup güncellemelerini reddedebilir.</string>
     <string name="relay_health_restricts_title">Bazı gelen kutusu röleleri gönderenleri kısıtlıyor</string>
-    <string name="relay_health_restricts_detail">%1$s gönderenlerden oturum açma, ödeme veya onay isteyebilir, bu da başkalarının seni davet etmesini engelleyebilir.</string>
+    <string name="relay_health_restricts_detail">Oturum açma, ödeme veya onay istenebilir (%1$s); bu da başkalarının seni davet etmesini engelleyebilir.</string>
     <string name="relay_health_pow_title">Röle ağır spam kontrolleri gerektiriyor</string>
     <string name="relay_health_pow_detail">%1$s için gereken yoğun spam koruma işi yayınlamayı yavaşlatabilir veya engelleyebilir.</string>
     <string name="relay_repair_action">Kurulumu düzelt</string>
@@ -97,7 +97,7 @@
     <string name="relay_repair_unconfirmed_title">Değişiklikler doğrulanamadı</string>
     <string name="relay_repair_unconfirmed_detail">En az bir liste yayımlandı, ancak listelerin onayladığın değişikliklerle eşleşmeyebilir.</string>
     <string name="relay_health_size_limit_notice_title">Rölenin boyut sınırı küçük</string>
-    <string name="relay_health_size_limit_notice_detail">%1$s büyük grup güncellemelerini reddedebilir.</string>
+    <string name="relay_health_size_limit_notice_detail">Büyük grup güncellemeleri reddedilebilir: %1$s.</string>
     <string name="relay_health_pow_notice_title">Röle ek spam kontrolleri istiyor</string>
     <string name="relay_health_pow_notice_detail">%1$s için istenen ek spam koruma işi yayınlamayı yavaşlatabilir.</string>
 </resources>

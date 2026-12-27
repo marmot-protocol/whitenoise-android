@@ -3217,10 +3217,14 @@
     <string name="setup_finding_summary_incomplete">%1$s: tulos vahvistamaton</string>
     <string name="setup_check_relay_lookup">Haetaan relelistaasi</string>
     <string name="setup_check_published_list">Tarkistetaan julkaistua relelistaasi</string>
+    <string name="setup_check_published_profile">Tarkistetaan julkaistua profiiliasi</string>
+    <string name="setup_check_published_keys">Tarkistetaan viestiavaimiasi</string>
     <string name="setup_check_relay">Tarkistetaan relettä</string>
     <string name="setup_check_newer_changes">Tarkistetaan uudemmat relemuutokset</string>
     <string name="setup_check_validate_changes">Vahvistetaan relemuutoksia</string>
     <string name="setup_check_publish_changes">Julkaistaan relemuutoksia</string>
+    <string name="setup_check_publish_profile">Julkaistaan profiilimuutoksia</string>
+    <string name="setup_check_publish_keys">Julkaistaan viestiavaimia</string>
     <string name="setup_check_account_lookup">Haetaan tiliäsi</string>
     <string name="setup_check_save_changes">Tallennetaan relemuutoksia</string>
     <string name="setup_check_generic">Käyttöönoton tarkistus</string>

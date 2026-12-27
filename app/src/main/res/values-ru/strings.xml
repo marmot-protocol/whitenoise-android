@@ -3273,10 +3273,14 @@
     <string name="setup_finding_summary_incomplete">%1$s: результат не подтверждён</string>
     <string name="setup_check_relay_lookup">Поиск вашего списка реле</string>
     <string name="setup_check_published_list">Проверка опубликованного списка реле</string>
+    <string name="setup_check_published_profile">Проверка опубликованного профиля</string>
+    <string name="setup_check_published_keys">Проверка ключей обмена сообщениями</string>
     <string name="setup_check_relay">Проверка реле</string>
     <string name="setup_check_newer_changes">Проверка более новых изменений реле</string>
     <string name="setup_check_validate_changes">Проверка изменений реле</string>
     <string name="setup_check_publish_changes">Публикация изменений реле</string>
+    <string name="setup_check_publish_profile">Публикация изменений профиля</string>
+    <string name="setup_check_publish_keys">Публикация ключей обмена сообщениями</string>
     <string name="setup_check_account_lookup">Поиск вашего аккаунта</string>
     <string name="setup_check_save_changes">Сохранение изменений реле</string>
     <string name="setup_check_generic">Проверка настройки</string>

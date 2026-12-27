@@ -70,7 +70,7 @@
     <string name="relay_health_size_limit_title">Relay blockiert große Gruppenupdates</string>
     <string name="relay_health_size_limit_detail">Das Größenlimit bei %1$s kann große Gruppenupdates ablehnen.</string>
     <string name="relay_health_restricts_title">Einige Posteingangs-Relays schränken Absender ein</string>
-    <string name="relay_health_restricts_detail">%1$s kann von Absendern Anmeldung, Bezahlung oder Freigabe verlangen, was andere daran hindern kann, dich einzuladen.</string>
+    <string name="relay_health_restricts_detail">Anmeldung, Bezahlung oder Freigabe kann bei %1$s verlangt werden, was Einladungen verhindern kann.</string>
     <string name="relay_health_pow_title">Relay verlangt starke Spam-Prüfungen</string>
     <string name="relay_health_pow_detail">Aufwendige Spam-Schutzarbeit bei %1$s kann das Veröffentlichen verlangsamen oder blockieren.</string>
     <string name="relay_repair_action">Einrichtung reparieren</string>
@@ -97,7 +97,7 @@
     <string name="relay_repair_unconfirmed_title">Änderungen konnten nicht bestätigt werden</string>
     <string name="relay_repair_unconfirmed_detail">Mindestens eine Liste wurde veröffentlicht, aber deine Listen entsprechen möglicherweise nicht den Änderungen, die du bestätigt hast.</string>
     <string name="relay_health_size_limit_notice_title">Relay hat ein kleines Größenlimit</string>
-    <string name="relay_health_size_limit_notice_detail">%1$s lehnt große Gruppenupdates möglicherweise ab.</string>
+    <string name="relay_health_size_limit_notice_detail">Große Gruppenupdates werden von %1$s möglicherweise abgelehnt.</string>
     <string name="relay_health_pow_notice_title">Relay fragt nach zusätzlichen Spam-Prüfungen</string>
     <string name="relay_health_pow_notice_detail">Zusätzliche Spam-Schutzarbeit bei %1$s kann das Veröffentlichen verlangsamen.</string>
 </resources>

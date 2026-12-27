@@ -70,7 +70,7 @@
     <string name="relay_health_size_limit_title">Il relay blocca gli aggiornamenti di gruppo grandi</string>
     <string name="relay_health_size_limit_detail">Il limite di dimensione su %1$s può rifiutare gli aggiornamenti di gruppo grandi.</string>
     <string name="relay_health_restricts_title">Alcuni relay della posta in arrivo limitano i mittenti</string>
-    <string name="relay_health_restricts_detail">%1$s può richiedere ai mittenti accesso, pagamento o approvazione, il che può impedire ad altri di invitarti.</string>
+    <string name="relay_health_restricts_detail">Accesso, pagamento o approvazione possono essere richiesti su %1$s, impedendo ad altri di invitarti.</string>
     <string name="relay_health_pow_title">Il relay richiede controlli antispam pesanti</string>
     <string name="relay_health_pow_detail">Il lavoro antispam intenso richiesto su %1$s può rallentare o bloccare la pubblicazione.</string>
     <string name="relay_repair_action">Ripara configurazione</string>
@@ -97,7 +97,7 @@
     <string name="relay_repair_unconfirmed_title">Impossibile confermare le modifiche</string>
     <string name="relay_repair_unconfirmed_detail">Almeno un elenco è stato pubblicato, ma i tuoi elenchi potrebbero non corrispondere alle modifiche che hai confermato.</string>
     <string name="relay_health_size_limit_notice_title">Il relay ha un limite di dimensione ridotto</string>
-    <string name="relay_health_size_limit_notice_detail">%1$s potrebbe rifiutare gli aggiornamenti di gruppo grandi.</string>
+    <string name="relay_health_size_limit_notice_detail">Gli aggiornamenti di gruppo grandi potrebbero essere rifiutati da %1$s.</string>
     <string name="relay_health_pow_notice_title">Il relay chiede controlli antispam aggiuntivi</string>
     <string name="relay_health_pow_notice_detail">Il lavoro antispam aggiuntivo richiesto su %1$s può rallentare la pubblicazione.</string>
 </resources>

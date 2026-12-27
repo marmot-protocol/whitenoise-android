@@ -25,7 +25,7 @@ internal fun setupFindingCheckLabel(
     return when (context to purpose) {
         OnboardingFindingContextFfi.RECORD_DISCOVERY to OnboardingCheckPurposeFfi.RECORD_LOOKUP -> discoveryLabel
         OnboardingFindingContextFfi.PUBLISHED_DECLARATION to OnboardingCheckPurposeFfi.DECLARATION_VALIDATION ->
-            R.string.setup_check_published_list
+            publishedDeclarationLabel(step)
         OnboardingFindingContextFfi.DECLARED_ROUTE to OnboardingCheckPurposeFfi.DIRECTORY_QUERY ->
             R.string.setup_check_relay
         OnboardingFindingContextFfi.REPAIR_APPROVAL to OnboardingCheckPurposeFfi.SOURCE_FRESHNESS ->
@@ -33,8 +33,8 @@ internal fun setupFindingCheckLabel(
         OnboardingFindingContextFfi.REPAIR_APPROVAL to OnboardingCheckPurposeFfi.DECLARATION_VALIDATION ->
             R.string.setup_check_validate_changes
         OnboardingFindingContextFfi.REPAIR_PUBLICATION to OnboardingCheckPurposeFfi.EVENT_PUBLICATION ->
-            R.string.setup_check_publish_changes
-        else -> setupFindingFallbackCheckLabel(context, purpose, discoveryLabel)
+            publicationLabel(step)
+        else -> setupFindingFallbackCheckLabel(context, purpose, discoveryLabel, step)
     }
 }
 
@@ -44,22 +44,41 @@ private fun setupFindingFallbackCheckLabel(
     context: OnboardingFindingContextFfi,
     purpose: OnboardingCheckPurposeFfi,
     @StringRes discoveryLabel: Int,
+    step: OnboardingStepFfi?,
 ): Int =
     when (purpose) {
         OnboardingCheckPurposeFfi.RECORD_LOOKUP -> R.string.setup_check_account_lookup
-        OnboardingCheckPurposeFfi.DECLARATION_VALIDATION -> R.string.setup_check_published_list
+        OnboardingCheckPurposeFfi.DECLARATION_VALIDATION -> publishedDeclarationLabel(step)
         OnboardingCheckPurposeFfi.DIRECTORY_QUERY -> R.string.setup_check_relay
         OnboardingCheckPurposeFfi.SOURCE_FRESHNESS -> R.string.setup_check_newer_changes
-        OnboardingCheckPurposeFfi.EVENT_PUBLICATION -> R.string.setup_check_publish_changes
+        OnboardingCheckPurposeFfi.EVENT_PUBLICATION -> publicationLabel(step)
         OnboardingCheckPurposeFfi.UNKNOWN ->
             when (context) {
                 OnboardingFindingContextFfi.RECORD_DISCOVERY -> discoveryLabel
-                OnboardingFindingContextFfi.PUBLISHED_DECLARATION -> R.string.setup_check_published_list
+                OnboardingFindingContextFfi.PUBLISHED_DECLARATION -> publishedDeclarationLabel(step)
                 OnboardingFindingContextFfi.DECLARED_ROUTE -> R.string.setup_check_relay
                 OnboardingFindingContextFfi.REPAIR_APPROVAL -> R.string.setup_check_save_changes
-                OnboardingFindingContextFfi.REPAIR_PUBLICATION -> R.string.setup_check_publish_changes
+                OnboardingFindingContextFfi.REPAIR_PUBLICATION -> publicationLabel(step)
                 OnboardingFindingContextFfi.UNKNOWN -> R.string.setup_check_generic
             }
+    }
+
+/** Stage-specific label when validating a published record during setup. */
+@StringRes
+private fun publishedDeclarationLabel(step: OnboardingStepFfi?): Int =
+    when (step) {
+        OnboardingStepFfi.PROFILE -> R.string.setup_check_published_profile
+        OnboardingStepFfi.KEY_PACKAGE -> R.string.setup_check_published_keys
+        else -> R.string.setup_check_published_list
+    }
+
+/** Stage-specific label when publishing a record during setup. */
+@StringRes
+private fun publicationLabel(step: OnboardingStepFfi?): Int =
+    when (step) {
+        OnboardingStepFfi.PROFILE -> R.string.setup_check_publish_profile
+        OnboardingStepFfi.KEY_PACKAGE -> R.string.setup_check_publish_keys
+        else -> R.string.setup_check_publish_changes
     }
 
 /** Plain-English format string pairing a check description with its native outcome. */

@@ -3147,10 +3147,14 @@
     <string name="setup_finding_summary_incomplete">%1$s: Ergebnis unbestätigt</string>
     <string name="setup_check_relay_lookup">Relay-Liste wird gesucht</string>
     <string name="setup_check_published_list">Veröffentlichte Relay-Liste wird geprüft</string>
+    <string name="setup_check_published_profile">Veröffentlichtes Profil wird geprüft</string>
+    <string name="setup_check_published_keys">Nachrichtenschlüssel werden geprüft</string>
     <string name="setup_check_relay">Relay wird geprüft</string>
     <string name="setup_check_newer_changes">Suche nach neueren Relay-Änderungen</string>
     <string name="setup_check_validate_changes">Relay-Änderungen werden geprüft</string>
     <string name="setup_check_publish_changes">Relay-Änderungen werden veröffentlicht</string>
+    <string name="setup_check_publish_profile">Profiländerungen werden veröffentlicht</string>
+    <string name="setup_check_publish_keys">Nachrichtenschlüssel werden veröffentlicht</string>
     <string name="setup_check_account_lookup">Konto wird gesucht</string>
     <string name="setup_check_save_changes">Relay-Änderungen werden gespeichert</string>
     <string name="setup_check_generic">Einrichtungsprüfung</string>

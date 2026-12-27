@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -251,7 +252,7 @@ class RelaysGuidanceContentTest {
             composeRule
                 .onNodeWithTag("relays.row.$working")
                 .assertIsDisplayed()
-                .getBoundsInRoot()
+                .getUnclippedBoundsInRoot()
         assertTrue(
             "Expected account warning toggle above first relay row: toggle=$accountToggleBounds relay=$relayBounds",
             accountToggleBounds.bottom <= relayBounds.top,
@@ -328,10 +329,11 @@ class RelaysGuidanceContentTest {
         val listBounds = composeRule.onNodeWithTag("settings.list").getBoundsInRoot()
         val accountWarning = composeRule.onNodeWithTag(countWarning.tag).assertIsDisplayed()
         val firstRelay = composeRule.onNodeWithTag("relays.row.${relays.first()}").assertIsDisplayed()
-        assertTrue(accountWarning.getBoundsInRoot().bottom <= firstRelay.getBoundsInRoot().top)
+        val firstRelayBounds = firstRelay.getUnclippedBoundsInRoot()
+        assertTrue(accountWarning.getBoundsInRoot().bottom <= firstRelayBounds.top)
         assertTrue(
-            "Expected first relay fully above 780dp: relay=${firstRelay.getBoundsInRoot()} list=$listBounds",
-            firstRelay.getBoundsInRoot().bottom <= listBounds.bottom && firstRelay.getBoundsInRoot().bottom <= 780.dp,
+            "Expected first relay fully above 780dp: relay=$firstRelayBounds list=$listBounds",
+            firstRelayBounds.bottom <= listBounds.bottom && firstRelayBounds.bottom <= 780.dp,
         )
     }
 

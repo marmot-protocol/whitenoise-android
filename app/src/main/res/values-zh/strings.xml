@@ -3059,10 +3059,14 @@
     <string name="setup_finding_summary_incomplete">%1$s：结果未确认</string>
     <string name="setup_check_relay_lookup">查找你的中继器列表</string>
     <string name="setup_check_published_list">检查已发布的中继器列表</string>
+    <string name="setup_check_published_profile">检查已发布的个人资料</string>
+    <string name="setup_check_published_keys">检查消息密钥</string>
     <string name="setup_check_relay">检查中继器</string>
     <string name="setup_check_newer_changes">检查更新的中继器更改</string>
     <string name="setup_check_validate_changes">验证中继器更改</string>
     <string name="setup_check_publish_changes">发布中继器更改</string>
+    <string name="setup_check_publish_profile">发布个人资料更改</string>
+    <string name="setup_check_publish_keys">发布消息密钥</string>
     <string name="setup_check_account_lookup">查找你的账号</string>
     <string name="setup_check_save_changes">保存中继器更改</string>
     <string name="setup_check_generic">设置检查</string>

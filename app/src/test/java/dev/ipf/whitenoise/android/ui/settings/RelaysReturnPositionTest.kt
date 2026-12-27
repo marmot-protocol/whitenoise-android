@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -185,6 +186,9 @@ class RelaysReturnPositionTest {
         composeRule.waitForIdle()
         assertTrue(consumed.value)
         composeRule.onNodeWithText(expectedText).assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(2_500L)
+        composeRule.waitForIdle()
+        composeRule.onNode(hasStateDescription("$expectedText. Setting highlighted.")).assertDoesNotExist()
     }
 
     /**

@@ -3059,10 +3059,14 @@
     <string name="setup_finding_summary_incomplete">%1$s：結果未確認</string>
     <string name="setup_check_relay_lookup">查詢你的中繼站清單</string>
     <string name="setup_check_published_list">檢查已發布的中繼站清單</string>
+    <string name="setup_check_published_profile">檢查已發布的個人檔案</string>
+    <string name="setup_check_published_keys">檢查訊息金鑰</string>
     <string name="setup_check_relay">檢查中繼站</string>
     <string name="setup_check_newer_changes">檢查更新的中繼站變更</string>
     <string name="setup_check_validate_changes">驗證中繼站變更</string>
     <string name="setup_check_publish_changes">發布中繼站變更</string>
+    <string name="setup_check_publish_profile">發布個人檔案變更</string>
+    <string name="setup_check_publish_keys">發布訊息金鑰</string>
     <string name="setup_check_account_lookup">查詢你的帳號</string>
     <string name="setup_check_save_changes">儲存中繼站變更</string>
     <string name="setup_check_generic">設定檢查</string>

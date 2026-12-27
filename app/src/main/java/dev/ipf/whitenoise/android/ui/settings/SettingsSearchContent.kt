@@ -234,7 +234,7 @@ internal fun SettingsSearchRowReveal(
         stringResource(R.string.settings_search_revealed, target?.let { stringResource(it.titleRes) }.orEmpty())
     val requester = remember { BringIntoViewRequester() }
     var highlighted by remember(target?.id) { mutableStateOf(selected && !consumed && revealReady) }
-    LaunchedEffect(selected, target?.id, consumed, revealReady) {
+    LaunchedEffect(selected, target?.id, revealReady) {
         if (selected && !consumed && revealReady) {
             highlighted = true
             androidx.compose.runtime.withFrameNanos { }

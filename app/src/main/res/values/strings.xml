@@ -3028,10 +3028,14 @@
     <string name="setup_finding_summary_incomplete">%1$s: result unconfirmed</string>
     <string name="setup_check_relay_lookup">Looking up your relay list</string>
     <string name="setup_check_published_list">Checking your published relay list</string>
+    <string name="setup_check_published_profile">Checking your published profile</string>
+    <string name="setup_check_published_keys">Checking your messaging keys</string>
     <string name="setup_check_relay">Checking relay</string>
     <string name="setup_check_newer_changes">Checking for newer relay changes</string>
     <string name="setup_check_validate_changes">Validating relay changes</string>
     <string name="setup_check_publish_changes">Publishing relay changes</string>
+    <string name="setup_check_publish_profile">Publishing profile changes</string>
+    <string name="setup_check_publish_keys">Publishing messaging keys</string>
     <string name="setup_check_account_lookup">Looking up your account</string>
     <string name="setup_check_save_changes">Saving relay changes</string>
     <string name="setup_check_generic">Setup check</string>

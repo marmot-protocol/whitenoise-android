@@ -379,6 +379,43 @@ class AccountSetupFindingContentTest {
         composeRule.onNodeWithText("Too many requests. Try again shortly.").assertExists()
     }
 
+    /** Profile validation failures in Details label the check as profile validation rather than relay-list checking. */
+    @Test fun profileMalformedMetadataUsesProfileCheckLabel() {
+        val snapshot = setupSnapshot(OnboardingStepFfi.PROFILE, listOf(OnboardingActionFfi.EDIT_PROFILE))
+        snapshot.steps.first { it.step == OnboardingStepFfi.PROFILE }.findings =
+            listOf(
+                setupFinding(
+                    OnboardingIssueFfi.MALFORMED,
+                    endpoint = null,
+                    context = OnboardingFindingContextFfi.PUBLISHED_DECLARATION,
+                    purpose = OnboardingCheckPurposeFfi.DECLARATION_VALIDATION,
+                    outcome = OnboardingCheckOutcomeFfi.FAILURE,
+                ),
+            )
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        composeRule.onNodeWithText("Checking your published profile: failed").performScrollTo().assertExists()
+        composeRule.onNodeWithText("Checking your published relay list: failed").assertDoesNotExist()
+    }
+
+    /** Messaging-key publication refusals label the operation as messaging-key publication, not relay changes. */
+    @Test fun messagingKeyPublicationRefusalUsesMessagingKeysLabel() {
+        val snapshot = setupSnapshot(OnboardingStepFfi.KEY_PACKAGE, listOf(OnboardingActionFfi.RETRY))
+        snapshot.steps.first { it.step == OnboardingStepFfi.KEY_PACKAGE }.findings =
+            listOf(
+                setupFinding(
+                    OnboardingIssueFfi.PUBLICATION_FAILED,
+                    "wss://refusing.example",
+                    context = OnboardingFindingContextFfi.REPAIR_PUBLICATION,
+                    purpose = OnboardingCheckPurposeFfi.EVENT_PUBLICATION,
+                    outcome = OnboardingCheckOutcomeFfi.FAILURE,
+                ),
+            )
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText("Publishing messaging keys: failed").assertExists()
+        composeRule.onNodeWithText("Publishing relay changes: failed").assertDoesNotExist()
+    }
+
     /** Mounts the production screen without expanding details or submitting any native action. */
     private fun show(state: AccountSetupState) {
         composeRule.setUiOtherContent {

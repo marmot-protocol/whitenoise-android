@@ -3125,10 +3125,14 @@
     <string name="setup_finding_summary_incomplete">%1$s: sonuç doğrulanmadı</string>
     <string name="setup_check_relay_lookup">Röle listen aranıyor</string>
     <string name="setup_check_published_list">Yayınlanan röle listen kontrol ediliyor</string>
+    <string name="setup_check_published_profile">Yayınlanan profilin kontrol ediliyor</string>
+    <string name="setup_check_published_keys">Mesajlaşma anahtarların kontrol ediliyor</string>
     <string name="setup_check_relay">Röle kontrol ediliyor</string>
     <string name="setup_check_newer_changes">Daha yeni röle değişiklikleri kontrol ediliyor</string>
     <string name="setup_check_validate_changes">Röle değişiklikleri doğrulanıyor</string>
     <string name="setup_check_publish_changes">Röle değişiklikleri yayınlanıyor</string>
+    <string name="setup_check_publish_profile">Profil değişiklikleri yayınlanıyor</string>
+    <string name="setup_check_publish_keys">Mesajlaşma anahtarları yayınlanıyor</string>
     <string name="setup_check_account_lookup">Hesabın aranıyor</string>
     <string name="setup_check_save_changes">Röle değişiklikleri kaydediliyor</string>
     <string name="setup_check_generic">Kurulum kontrolü</string>
