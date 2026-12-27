@@ -196,6 +196,7 @@ internal class EmojiSetImages(
     }
 }
 
+/** Decodes emoji bytes off the main thread, in the worker that serves [domain]. */
 private fun emojiArtDecoder(domain: MediaTrustDomain): suspend (ByteArray) -> EmojiArt? =
     { bytes ->
         withContext(Dispatchers.Default) {

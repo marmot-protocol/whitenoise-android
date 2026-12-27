@@ -1134,6 +1134,7 @@ internal fun ChatsScreen(
         }
     }
 
+    /** Opens the chat behind a search result while that result is still current. */
     fun openSearchSource(source: GlobalSearchSelectedResult) {
         searchSourceNavigation.open(
             groupId = source.groupId,

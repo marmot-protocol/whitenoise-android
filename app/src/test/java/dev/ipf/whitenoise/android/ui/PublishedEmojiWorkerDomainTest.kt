@@ -65,11 +65,13 @@ class PublishedEmojiWorkerDomainTest {
     fun recordDomains() {
         IsolatedMediaDecoder.installTestTransport(
             object : MediaDecodeTransport by TestMediaDecodeTransport {
+                /** Records the request, then inspects as usual. */
                 override fun inspect(bytes: ByteArray): ImageInspection? {
                     record(bytes)
                     return TestMediaDecodeTransport.inspect(bytes)
                 }
 
+                /** Records the request, then decodes as usual. */
                 override fun decode(
                     bytes: ByteArray,
                     edge: Int,
@@ -80,6 +82,7 @@ class PublishedEmojiWorkerDomainTest {
                     return TestMediaDecodeTransport.decode(bytes, edge, oriented, operation)
                 }
 
+                /** Records the request, then decodes the region as usual. */
                 override fun region(
                     bytes: ByteArray,
                     region: MediaImageRegion,
@@ -96,6 +99,7 @@ class PublishedEmojiWorkerDomainTest {
     @After
     fun restoreCodec() = IsolatedMediaDecoder.installTestTransport(TestMediaDecodeTransport)
 
+    /** Every emoji in the installed picker decodes in the same worker. */
     @Test
     fun installedPickerEmojiShareOneWorker() {
         var picker: InstalledEmojiPicker? = null
@@ -108,6 +112,7 @@ class PublishedEmojiWorkerDomainTest {
         assertOneSharedWorker()
     }
 
+    /** A remote set's cover and its emoji decode in the same worker. */
     @Test
     fun aSetsCoverAndEmojiShareOneWorker() =
         runBlocking {
@@ -134,10 +139,12 @@ class PublishedEmojiWorkerDomainTest {
         assertEquals(setOf(MediaTrustDomain.publicProfiles(ACCOUNT_REF)), seen.map { it.first }.toSet())
     }
 
+    /** Notes which trust domain asked for these bytes. */
     private fun record(bytes: ByteArray) {
         requests += MediaTrustScope.current() to bytes.contentHashCode()
     }
 
+    /** App state for one signed-in account, backed by the fake client. */
     private fun appState() =
         WhiteNoiseAppState(
             context = ApplicationProvider.getApplicationContext<Context>(),
@@ -165,6 +172,7 @@ class PublishedEmojiWorkerDomainTest {
             }
         } as MarmotInterface
 
+    /** The installed emoji image for [shortcode]. */
     private fun asset(shortcode: String): InstalledCustomEmojiAssetFfi {
         val entry: InstalledCustomEmojiFfi = assets.keys.single { it.shortcode == shortcode }
         return InstalledCustomEmojiAssetFfi(entry, assets.getValue(entry))

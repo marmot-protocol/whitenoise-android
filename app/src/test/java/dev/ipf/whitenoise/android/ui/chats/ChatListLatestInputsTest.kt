@@ -126,6 +126,7 @@ class ChatListLatestInputsTest {
         repeat(FEW_FRAMES) { frame() }
     }
 
+    /** A chat list whose rows can be dragged, reading its inputs from the test. */
     @Suppress("FunctionNaming")
     @Composable
     private fun DragList() {
@@ -146,16 +147,19 @@ class ChatListLatestInputsTest {
         }
     }
 
+    /** Reorders the list and lets the change settle. */
     private fun changeOrder(vararg ids: String) {
         order = ids.toList()
         repeat(FEW_FRAMES) { frame() }
     }
 
+    /** Applies pending state writes and draws one frame. */
     private fun frame() {
         composeRule.runOnIdle { Snapshot.sendApplyNotifications() }
         composeRule.mainClock.advanceTimeByFrame()
     }
 
+    /** Holds a drag at the bottom edge, where the list scrolls by itself. */
     private fun holdAtBottomEdge(anchor: String) = drag.startChatDrag(anchor, listTop + LIST_HEIGHT - 1f)
 
     /** The window position of the middle of row [id]. */
@@ -164,6 +168,7 @@ class ChatListLatestInputsTest {
         return listTop + row.offset + row.size / 2f
     }
 
+    /** A chat row with [id]. */
     private fun item(id: String): ChatListItem {
         val base = ChatRowPortFixtures.item()
         return base.copy(

@@ -49,6 +49,7 @@ internal class ChatListNavigation(
         private val advancedFolder: Boolean,
         val onOpenGroup: (ChatListItem, String?, Boolean, visibleActiveListHead: ChatListReturnHead?) -> Unit,
     ) {
+        /** The head of this list for the return scroll, or null for archived and advanced views. */
         fun visibleReturnHead() = chatListVisibleReturnHead(visibleItems, showArchived, advancedFolder)
     }
 
@@ -64,6 +65,7 @@ internal class ChatListNavigation(
     }
 }
 
+/** Keeps one navigation holder and hands it the latest list, folder and callbacks. */
 @Composable
 internal fun rememberChatListNavigation(
     visibleItems: List<ChatListItem>,

@@ -250,6 +250,7 @@ class ChatRowPortGestureTest {
         assertEquals(0, events.ends)
     }
 
+    /** Scrolls the list once under a held row. */
     private fun moveListOnce() {
         composeRule.runOnIdle { acceptsInput.value = false }
         composeRule.waitForIdle()
