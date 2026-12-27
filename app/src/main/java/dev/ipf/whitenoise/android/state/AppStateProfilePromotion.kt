@@ -32,7 +32,7 @@ internal fun WhiteNoiseAppState.chatMemberTitleForAccount(
 /**
  * Makes [targetRef] an admin of [groupIdHex] and returns the confirmation for the committed change. Switching accounts
  * while this waits for the group leaves the change to be sent for the account that confirmed it. A failure then names
- * [groupTitle], since that account's groups are out of view.
+ * [groupTitle] and the account if the visit that sent the promotion has ended.
  */
 suspend fun WhiteNoiseAppState.promoteProfileInGroup(
     targetRef: String,
@@ -76,8 +76,8 @@ suspend fun WhiteNoiseAppState.promoteProfileInGroup(
                     if (canShowReply()) {
                         notice = presentProfilePromotionFailure(account, groupId, target, error, canShowReply)
                     }
-                    // The account can leave view while the failure handler reads the group again.
-                    if (notice == null && !visible()) reportHidden()
+                    // Returning to this account during the call or readback does not restore the original visit.
+                    if (notice == null && !canShowReply()) reportHidden()
                 }
                 notice != null
             }

@@ -41,37 +41,52 @@ class ProfileGroupChangeAccountEventExtraTest {
             }
         }
 
+    /** Returning to the same account cannot revive the Contacts visit that started the promotion. */
+    @Test
+    fun returningBeforePromotionFailsNamesTheAccountAndGroup() {
+        assertPromotionFailureAfterSwitch(returnToAccount = true) { hold -> onSent = hold }
+    }
+
     /** Switching during the recovery read must still name the original account and group exactly once. */
     @Test
-    fun switchingDuringPromotionReadbackReportsTheHiddenFailure() =
-        runBlocking {
-            val waiting = ProfileGroupChangeWaiting(ProfileGroupChangeKind.Promote, IllegalStateException("synthetic"))
-            val reading = CompletableDeferred<Unit>()
-            val resume = CountDownLatch(1)
-            try {
-                withTimeout(PROFILE_CHANGE_BODY_TIMEOUT_MILLIS) {
-                    waiting.onReadback = {
-                        reading.complete(Unit)
-                        resume.await(PROFILE_CHANGE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-                    }
-                    waiting.start()
-                    waiting.release.complete(Unit)
-                    waiting.awaitIdle { reading.isCompleted }
-                    waiting.state.switchTo(PROFILE_CHANGE_OTHER)
-                    resume.countDown()
-                    waiting.finish()
-                    assertEquals(waiting.allSent, waiting.sent.toList())
-                    assertEquals(waiting.hiddenFailure(), waiting.state.toast)
-                    assertNull(waiting.state.transientNotice)
-                    waiting.state.clearToast()
-                    assertNull(waiting.state.toast)
+    fun switchingDuringPromotionReadbackReportsTheHiddenFailure() {
+        assertPromotionFailureAfterSwitch(returnToAccount = false) { hold -> onReadback = hold }
+    }
+
+    /** Holds the native call or recovery read until the original visit ends. */
+    private fun assertPromotionFailureAfterSwitch(
+        returnToAccount: Boolean,
+        installGate: ProfileGroupChangeWaiting.(() -> Unit) -> Unit,
+    ) = runBlocking {
+        val waiting = ProfileGroupChangeWaiting(ProfileGroupChangeKind.Promote, IllegalStateException("synthetic"))
+        val entered = CompletableDeferred<Unit>()
+        val resume = CountDownLatch(1)
+        try {
+            withTimeout(PROFILE_CHANGE_BODY_TIMEOUT_MILLIS) {
+                waiting.installGate {
+                    entered.complete(Unit)
+                    check(resume.await(PROFILE_CHANGE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
                 }
-            } finally {
-                resume.countDown()
+                waiting.start()
                 waiting.release.complete(Unit)
-                waiting.close()
+                waiting.awaitIdle { entered.isCompleted }
+                waiting.state.switchTo(PROFILE_CHANGE_OTHER)
+                if (returnToAccount) waiting.state.switchTo(PROFILE_CHANGE_ACCOUNT)
+                resume.countDown()
+                waiting.finish()
+                assertEquals(waiting.allSent, waiting.sent.toList())
+                assertNull(waiting.promotion?.await())
+                assertEquals(waiting.hiddenFailure(), waiting.state.toast)
+                assertNull(waiting.state.transientNotice)
+                waiting.state.clearToast()
+                assertNull(waiting.state.toast)
             }
+        } finally {
+            resume.countDown()
+            waiting.release.complete(Unit)
+            waiting.close()
         }
+    }
 
     /** Overlapping hidden member-change failures and teardown notices are queued so none is dropped. */
     @Test
