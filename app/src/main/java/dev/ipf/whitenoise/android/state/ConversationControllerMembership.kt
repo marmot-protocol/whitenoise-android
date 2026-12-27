@@ -143,15 +143,7 @@ private suspend fun ConversationController.commitQueuedInvite(
     ) {
         try {
             check(reviewed.adminsFromSelection) { "Initial admin selection contains an unselected recipient" }
-            val reply =
-                appState.withMemberChangeLock(account, owner.groupIdHex) {
-                    // A refused sign-out or wipe runs this again, and only the latest roster read counts.
-                    progress.authorityRead = false
-                    withStartingRosterAuthority(owner, refreshAuthority) {
-                        progress.authorityRead = true
-                        invokeQueuedInvite(this@commitQueuedInvite, reviewed, turn, progress)
-                    }
-                }
+            val reply = inviteUnderChangeLock(reviewed, turn, progress, refreshAuthority)
             if (reply == null) {
                 if (turn.pendingInvite() != null) {
                     inviteRefused(owner, diagnostic, unread = !progress.authorityRead)
@@ -188,6 +180,26 @@ private suspend fun ConversationController.commitQueuedInvite(
             GroupRosterChangeResult(listOf(false), authorityUncertain = true)
         } else {
             reconcileQueuedInviteFailure(reviewed, progress, failure)
+        }
+    }
+}
+
+/**
+ * Sends the invitation under the member change lock. A refused sign-out or wipe runs the locked part again, and only
+ * its latest roster read counts.
+ */
+private suspend fun ConversationController.inviteUnderChangeLock(
+    reviewed: ReviewedQueuedInvite,
+    turn: GroupRosterChangeTurn,
+    progress: InviteCommitProgress,
+    refreshAuthority: Boolean,
+): InviteMembersWithPlanResultFfi? {
+    val owner = reviewed.owner
+    return appState.withMemberChangeLock(owner.accountRef, owner.groupIdHex) {
+        progress.authorityRead = false
+        withStartingRosterAuthority(owner, refreshAuthority) {
+            progress.authorityRead = true
+            invokeQueuedInvite(this@inviteUnderChangeLock, reviewed, turn, progress)
         }
     }
 }
