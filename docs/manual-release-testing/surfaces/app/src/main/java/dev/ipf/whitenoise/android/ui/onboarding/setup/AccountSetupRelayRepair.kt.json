@@ -98,6 +98,38 @@
         "test_ids": [
           "ONB-017"
         ]
+      },
+      {
+        "surface": "SetupProposalRawRelayLists",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "fun SetupProposalRawRelayLists(",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.string.setup_inbox_list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.string.setup_inbox_list",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.string.setup_read_list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.string.setup_read_list",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "R.string.setup_write_list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupRelayRepair.kt",
+        "anchor": "R.string.setup_write_list",
+        "test_ids": [
+          "ONB-017"
+        ]
       }
     ],
     "settings_controls": [

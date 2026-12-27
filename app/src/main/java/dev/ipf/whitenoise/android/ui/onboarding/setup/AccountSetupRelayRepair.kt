@@ -38,6 +38,8 @@ import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
 import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
+import dev.ipf.marmotkit.OnboardingRepairProposalFfi
+import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.theme.Dimens
 import java.io.StringWriter
@@ -61,26 +63,33 @@ internal fun SetupRelayRepairContent(
 internal fun SetupRelayRepairDetails(
     repair: OnboardingRelayRepairFfi,
     findings: List<OnboardingFindingFfi> = emptyList(),
+    technicalFindings: List<Pair<OnboardingStepFfi?, OnboardingFindingFfi>> = findings.map { null to it },
 ) {
     val retained = repair.changes.filter { it.disposition == OnboardingRelayTagDispositionFfi.RETAINED }
     if (retained.isNotEmpty()) {
         Text(stringResource(R.string.setup_unchanged_relays), style = MaterialTheme.typography.titleMedium)
         retained.forEach { SetupRelayChange(it, findings) }
     }
-    SetupTechnicalDetailsSection(repair, findings)
+    SetupTechnicalDetailsSection(repair, technicalFindings)
 }
 
 /**
- * Collapsed Technical details toggle inside expanded Details, revealing raw native check states
- * (`context · purpose · outcome`) and any ordered repair declaration records on demand.
+ * Collapsed Technical details toggle inside expanded Details, revealing stage-labeled raw native check states
+ * (`context · purpose · outcome`), exact raw proposal endpoints, and any ordered repair declaration records on demand.
  */
 @Composable
 internal fun SetupTechnicalDetailsSection(
     repair: OnboardingRelayRepairFfi?,
-    findings: List<OnboardingFindingFfi>,
+    findings: List<Pair<OnboardingStepFfi?, OnboardingFindingFfi>>,
+    proposal: OnboardingRepairProposalFfi? = null,
 ) {
-    val technicalFindings = findings.filter { it.hasDiagnosticEvidence() }.distinct()
-    if (repair == null && technicalFindings.isEmpty()) return
+    val technicalFindings = findings.filter { it.second.hasDiagnosticEvidence() }.distinct()
+    val rawProposal =
+        proposal?.takeIf { candidate ->
+            val hasRelays = candidate.readRelays.isNotEmpty() || candidate.writeRelays.isNotEmpty()
+            candidate.relayRepair == null && candidate.step != OnboardingStepFfi.PROFILE && hasRelays
+        }
+    if (repair == null && rawProposal == null && technicalFindings.isEmpty()) return
     var technicalExpanded by rememberSaveable { mutableStateOf(false) }
     val toggleState =
         stringResource(
@@ -104,15 +113,16 @@ internal fun SetupTechnicalDetailsSection(
     if (technicalExpanded) {
         SetupTechnicalFindingStates(technicalFindings)
         repair?.let { SetupRelayRepairTechnicalData(it) }
+        rawProposal?.let { SetupProposalRawRelayLists(it) }
     }
 }
 
-/** Raw native check provenance lines (`context · purpose · outcome`) shown under expanded Technical details. */
+/** Stage-labeled raw native check states (`context · purpose · outcome`) shown under expanded Technical details. */
 @Composable
-private fun SetupTechnicalFindingStates(findings: List<OnboardingFindingFfi>) {
+private fun SetupTechnicalFindingStates(findings: List<Pair<OnboardingStepFfi?, OnboardingFindingFfi>>) {
     if (findings.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
-        findings.forEach { finding ->
+        findings.forEach { (step, finding) ->
             val stateLine =
                 stringResource(
                     R.string.setup_finding_check,
@@ -120,6 +130,13 @@ private fun SetupTechnicalFindingStates(findings: List<OnboardingFindingFfi>) {
                     stringResource(setupFindingPurposeTitle(finding.purpose)),
                     stringResource(setupFindingOutcomeTitle(finding.outcome)),
                 )
+            step?.let {
+                Text(
+                    stringResource(setupStepTitle(it)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             val endpoint = finding.endpoint?.takeIf { it.isNotBlank() }
             if (endpoint != null) {
                 Text(
@@ -132,6 +149,27 @@ private fun SetupTechnicalFindingStates(findings: List<OnboardingFindingFfi>) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** Exact raw relay endpoints for proposals without a typed native relay-repair record. */
+@Composable
+private fun SetupProposalRawRelayLists(proposal: OnboardingRepairProposalFfi) {
+    val primaryTitle =
+        if (proposal.step == OnboardingStepFfi.INBOX_RELAYS) {
+            R.string.setup_inbox_list
+        } else {
+            R.string.setup_read_list
+        }
+    Text(stringResource(primaryTitle), style = MaterialTheme.typography.titleSmall)
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        SetupNotice(proposal.readRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
+    }
+    if (proposal.step == OnboardingStepFfi.RELAYS || proposal.writeRelays.isNotEmpty()) {
+        Text(stringResource(R.string.setup_write_list), style = MaterialTheme.typography.titleSmall)
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            SetupNotice(proposal.writeRelays.joinToString("\n").ifEmpty { stringResource(R.string.setup_empty_list) })
         }
     }
 }

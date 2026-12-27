@@ -61,18 +61,18 @@
     <string name="relay_health_many_title">Viele Relays</string>
     <string name="relay_health_many_detail">Deine Relay-Listen enthalten mehr Relays als nötig. Weniger Relays verbinden schneller und verbrauchen weniger Akku.</string>
     <string name="relay_health_offline_title">Einige Posteingangs-Relays konnten nicht erreicht werden</string>
-    <string name="relay_health_offline_detail">%1$s hat seit über 12 Stunden nicht geantwortet; Einladungen dorthin kommen möglicherweise nicht an.</string>
-    <string name="relay_health_all_offline_detail">Keines deiner Posteingangs-Relays funktioniert. %1$s hat seit über 12 Stunden nicht geantwortet.</string>
+    <string name="relay_health_offline_detail">Keine Antwort von %1$s seit über 12 Stunden; Einladungen dorthin kommen möglicherweise nicht an.</string>
+    <string name="relay_health_all_offline_detail">Keines deiner Posteingangs-Relays funktioniert. Keine Antwort von %1$s seit über 12 Stunden.</string>
     <string name="relay_health_posting_offline_title">Einige Profil-Relays sind offline</string>
-    <string name="relay_health_posting_offline_detail">%1$s in deinen Profil-Relays hat seit über 12 Stunden nicht geantwortet.</string>
+    <string name="relay_health_posting_offline_detail">Keine Antwort von %1$s in deinen Profil-Relays seit über 12 Stunden.</string>
     <string name="relay_health_posting_not_allowed_title">Einige Profil-Relays können nicht verwendet werden</string>
     <string name="relay_health_posting_not_allowed_detail">Dieses Gerät verwendet %1$s aus deinen Profil-Relays nicht. Unbrauchbare Relays verlangsamen die Personensuche.</string>
     <string name="relay_health_size_limit_title">Relay blockiert große Gruppenupdates</string>
-    <string name="relay_health_size_limit_detail">%1$s kann große Gruppenupdates wegen seines Größenlimits ablehnen.</string>
+    <string name="relay_health_size_limit_detail">Das Größenlimit bei %1$s kann große Gruppenupdates ablehnen.</string>
     <string name="relay_health_restricts_title">Einige Posteingangs-Relays schränken Absender ein</string>
     <string name="relay_health_restricts_detail">%1$s kann von Absendern Anmeldung, Bezahlung oder Freigabe verlangen, was andere daran hindern kann, dich einzuladen.</string>
     <string name="relay_health_pow_title">Relay verlangt starke Spam-Prüfungen</string>
-    <string name="relay_health_pow_detail">%1$s verlangt aufwendige Spam-Schutzarbeit pro Ereignis, was das Veröffentlichen verlangsamen oder blockieren kann.</string>
+    <string name="relay_health_pow_detail">Aufwendige Spam-Schutzarbeit bei %1$s kann das Veröffentlichen verlangsamen oder blockieren.</string>
     <string name="relay_repair_action">Einrichtung reparieren</string>
     <string name="relay_repair_manual">White Noise kann das nicht für dich beheben. Aktualisiere deine veröffentlichten Listen oder prüfe unten deine Relays.</string>
     <string name="relay_repair_held_back">Einrichtung reparieren wird nicht angeboten, weil dadurch funktionierende Profil-Relays entfernt würden. Du kannst deine Relays unten ändern.</string>
@@ -99,5 +99,5 @@
     <string name="relay_health_size_limit_notice_title">Relay hat ein kleines Größenlimit</string>
     <string name="relay_health_size_limit_notice_detail">%1$s lehnt große Gruppenupdates möglicherweise ab.</string>
     <string name="relay_health_pow_notice_title">Relay fragt nach zusätzlichen Spam-Prüfungen</string>
-    <string name="relay_health_pow_notice_detail">%1$s fragt nach zusätzlicher Spam-Schutzarbeit pro Ereignis, was das Veröffentlichen verlangsamen kann.</string>
+    <string name="relay_health_pow_notice_detail">Zusätzliche Spam-Schutzarbeit bei %1$s kann das Veröffentlichen verlangsamen.</string>
 </resources>

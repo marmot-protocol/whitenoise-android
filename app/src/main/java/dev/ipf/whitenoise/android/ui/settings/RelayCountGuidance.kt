@@ -30,7 +30,7 @@ internal fun LazyListScope.accountRelaysHeading(
     health?.let { view ->
         val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
         if (delivery.isEmpty() && accountWide.isNotEmpty()) {
-            relayWarningCallouts(accountWide, view, busy)
+            relayWarningCallouts(accountWide, view, busy, groupKey = "relay-warnings.account")
             relayRepairAction(view, enabled = !busy && count != null)
         }
     }
@@ -48,7 +48,7 @@ internal fun LazyListScope.accountRelaysFooter(
     health?.let { view ->
         val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
         if (delivery.isNotEmpty() && accountWide.isNotEmpty()) {
-            relayWarningCallouts(accountWide, view, busy)
+            relayWarningCallouts(accountWide, view, busy, groupKey = "relay-warnings.account")
         }
     }
     item(key = "search.Relays.7") { SettingsExplainer(stringResource(R.string.relays_explanation)) }

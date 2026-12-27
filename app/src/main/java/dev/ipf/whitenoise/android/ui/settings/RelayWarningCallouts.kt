@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -86,18 +87,19 @@ internal fun LazyListScope.relayWarningCallouts(
     warnings: List<AccountRelayWarningFfi>,
     view: RelayHealthView,
     busy: Boolean,
+    groupKey: String,
 ) {
     val (critical, nonCritical) = warnings.partition { it.severity == RelayWarningSeverityFfi.CRITICAL }
     critical.forEach { warning ->
         item(key = warning.tag) { CriticalRelayWarningCallout(warning, view) }
     }
     if (nonCritical.isNotEmpty()) {
-        val groupKey = "relay-warnings-group.${nonCritical.first().tag}"
         item(key = groupKey) {
             GroupedRelayWarningsCard(
                 warnings = nonCritical,
                 view = view,
                 busy = busy,
+                groupKey = groupKey,
                 collapseAll = critical.isNotEmpty(),
             )
         }
@@ -110,6 +112,7 @@ internal fun RelayWarningCalloutsContent(
     warnings: List<AccountRelayWarningFfi>,
     view: RelayHealthView,
     busy: Boolean,
+    groupKey: String,
     inlineRepair: (@Composable () -> Unit)? = null,
 ) {
     val (critical, nonCritical) = warnings.partition { it.severity == RelayWarningSeverityFfi.CRITICAL }
@@ -119,6 +122,7 @@ internal fun RelayWarningCalloutsContent(
             warnings = nonCritical,
             view = view,
             busy = busy,
+            groupKey = groupKey,
             collapseAll = critical.isNotEmpty(),
             inlineRepair = inlineRepair.takeIf { critical.isEmpty() && nonCritical.size > 1 },
         )
@@ -173,11 +177,12 @@ private fun GroupedRelayWarningsCard(
     warnings: List<AccountRelayWarningFfi>,
     view: RelayHealthView,
     busy: Boolean,
+    groupKey: String,
     collapseAll: Boolean = false,
     inlineRepair: (@Composable () -> Unit)? = null,
 ) {
     val firstTag = warnings.first().tag
-    var expanded by rememberSaveable(firstTag, collapseAll) { mutableStateOf(false) }
+    var expanded by rememberSaveable(groupKey, collapseAll) { mutableStateOf(false) }
     val collapsedVisible = if (collapseAll) 0 else 1
     val visibleCount = if (expanded) warnings.size else minOf(warnings.size, collapsedVisible)
     val hiddenCount = (warnings.size - visibleCount).coerceAtLeast(0)
@@ -204,7 +209,9 @@ private fun GroupedRelayWarningsCard(
                         modifier = Modifier.padding(horizontal = WhiteNoiseSpacing.CompactScreenMargin),
                     )
                 }
-                CompactRelayWarningRow(warning, view, busy)
+                key(warning.tag, warning.affectedRelaysFingerprint) {
+                    CompactRelayWarningRow(warning, view, busy)
+                }
             }
             if (warnings.size > collapsedVisible) {
                 if (visibleCount > 0) {

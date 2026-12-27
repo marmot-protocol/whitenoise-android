@@ -180,6 +180,7 @@ internal fun LazyListScope.relayHealthSection(
                     warnings = delivery,
                     view = view,
                     busy = busy,
+                    groupKey = "relay-warnings.delivery",
                     inlineRepair =
                         if (inlineRepair) {
                             { RelayRepairActionContent(view, enabled = repairEnabled, compact = true) }

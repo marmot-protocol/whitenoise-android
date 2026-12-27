@@ -61,18 +61,18 @@
     <string name="relay_health_many_title">Muitos relays</string>
     <string name="relay_health_many_detail">Suas listas de relays têm mais relays do que o necessário. Menos relays conectam mais rápido e gastam menos bateria.</string>
     <string name="relay_health_offline_title">Não foi possível alcançar alguns relays da caixa de entrada</string>
-    <string name="relay_health_offline_detail">%1$s não responde há mais de 12 horas; convites enviados para lá podem não chegar.</string>
-    <string name="relay_health_all_offline_detail">Nenhum dos seus relays da caixa de entrada está funcionando. %1$s não responde há mais de 12 horas.</string>
+    <string name="relay_health_offline_detail">Sem resposta de %1$s há mais de 12 horas; convites enviados para lá podem não chegar.</string>
+    <string name="relay_health_all_offline_detail">Nenhum dos seus relays da caixa de entrada está funcionando. Sem resposta de %1$s há mais de 12 horas.</string>
     <string name="relay_health_posting_offline_title">Alguns relays de perfil estão offline</string>
-    <string name="relay_health_posting_offline_detail">%1$s dos seus relays de perfil não responde há mais de 12 horas.</string>
+    <string name="relay_health_posting_offline_detail">Sem resposta de %1$s nos seus relays de perfil há mais de 12 horas.</string>
     <string name="relay_health_posting_not_allowed_title">Alguns relays de perfil não podem ser usados</string>
     <string name="relay_health_posting_not_allowed_detail">Este dispositivo não usa %1$s dos seus relays de perfil. Relays inutilizáveis deixam a busca de pessoas mais lenta.</string>
     <string name="relay_health_size_limit_title">O relay bloqueia atualizações grandes de grupo</string>
-    <string name="relay_health_size_limit_detail">%1$s pode rejeitar atualizações grandes de grupo por causa do limite de tamanho.</string>
+    <string name="relay_health_size_limit_detail">O limite de tamanho em %1$s pode rejeitar atualizações grandes de grupo.</string>
     <string name="relay_health_restricts_title">Alguns relays da caixa de entrada restringem remetentes</string>
     <string name="relay_health_restricts_detail">%1$s pode exigir login, pagamento ou aprovação dos remetentes, o que pode impedir que pessoas convidem você.</string>
     <string name="relay_health_pow_title">O relay exige verificações antispam pesadas</string>
-    <string name="relay_health_pow_detail">%1$s exige muito trabalho antispam por evento, o que pode deixar a publicação lenta ou bloqueá-la.</string>
+    <string name="relay_health_pow_detail">O trabalho antispam intenso exigido em %1$s pode deixar a publicação lenta ou bloqueá-la.</string>
     <string name="relay_repair_action">Corrigir configuração</string>
     <string name="relay_repair_manual">O White Noise não consegue resolver isto por você. Atualize suas listas publicadas ou revise seus relays abaixo.</string>
     <string name="relay_repair_held_back">Corrigir configuração não é oferecido porque removeria relays de perfil que ainda funcionam. Você pode alterar seus relays abaixo.</string>
@@ -99,5 +99,5 @@
     <string name="relay_health_size_limit_notice_title">O relay tem um limite de tamanho pequeno</string>
     <string name="relay_health_size_limit_notice_detail">%1$s pode rejeitar atualizações grandes de grupo.</string>
     <string name="relay_health_pow_notice_title">O relay pede verificações antispam extras</string>
-    <string name="relay_health_pow_notice_detail">%1$s pede trabalho antispam extra por evento, o que pode deixar a publicação mais lenta.</string>
+    <string name="relay_health_pow_notice_detail">O trabalho antispam extra pedido em %1$s pode deixar a publicação mais lenta.</string>
 </resources>

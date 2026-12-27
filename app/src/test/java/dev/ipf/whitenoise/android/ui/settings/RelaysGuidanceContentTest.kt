@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.settings
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AccountRelayWarningFfi
@@ -68,6 +70,76 @@ class RelaysGuidanceContentTest {
         composeRule.onNodeWithTag("relay-warning.INBOX_LIST_EMPTY.dismiss").assertDoesNotExist()
         composeRule.onNodeWithTag("$COUNT_TAG.dismiss").performClick()
         composeRule.runOnIdle { assertEquals(listOf(TOO_MANY), dismissed) }
+    }
+
+    /** Replacing a warning between touch-down and touch-up on Dismiss does not dismiss the replacement warning. */
+    @Test fun replacingWarningMidDismissPressDoesNotDismissReplacement() {
+        val original = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
+        val replacement = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(INBOX))
+        val activeWarnings = mutableStateOf(listOf(original))
+        val rows = listOf(healthRow(url = INBOX), healthRow(url = POSTING, roles = listOf(RelayRoleFfi.WRITE)))
+        val state = RelaysUiState(lists = relayLists(nip65 = listOf(POSTING), inbox = listOf(INBOX)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val view =
+                RelayHealthView(
+                    health(rows = rows, warnings = activeWarnings.value),
+                    onDismissWarning = { dismissed += it },
+                )
+            RelaysContent(
+                state = state,
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = view,
+            )
+        }
+        composeRule.onNodeWithTag("${original.tag}.dismiss").performTouchInput { down(center) }
+        composeRule.runOnIdle { activeWarnings.value = listOf(replacement) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("${replacement.tag}.dismiss").assertIsDisplayed().performTouchInput { up() }
+        composeRule.runOnIdle { assertTrue("Expected replacement warning to stay active", dismissed.isEmpty()) }
+    }
+
+    /** Expanding a warning group and dismissing its first warning keeps the remaining warnings expanded. */
+    @Test fun dismissingFirstWarningKeepsExpandedGroupOpen() {
+        val first = warning(kind = RelayWarningKindFfi.INBOX_RELAY_UNREACHABLE, relays = listOf(INBOX))
+        val second = warning(kind = RelayWarningKindFfi.INBOX_RELAY_FAILING, relays = listOf(INBOX))
+        val third =
+            warning(
+                kind = RelayWarningKindFfi.RELAY_EVENT_LIMIT_TOO_SMALL,
+                severity = RelayWarningSeverityFfi.NOTICE,
+                relays = listOf(INBOX),
+            )
+        val activeWarnings = mutableStateOf(listOf(first, second, third))
+        val rows = listOf(healthRow(url = INBOX), healthRow(url = POSTING, roles = listOf(RelayRoleFfi.WRITE)))
+        val state = RelaysUiState(lists = relayLists(nip65 = listOf(POSTING), inbox = listOf(INBOX)))
+        composeRule.setUiOtherContent(darkTheme = false) {
+            val view =
+                RelayHealthView(
+                    health(rows = rows, warnings = activeWarnings.value),
+                    onDismissWarning = { dismissedWarning ->
+                        dismissed += dismissedWarning
+                        activeWarnings.value = activeWarnings.value.filterNot { it == dismissedWarning }
+                    },
+                )
+            RelaysContent(
+                state = state,
+                onBack = {},
+                onOpenRelay = {},
+                onAdd = {},
+                onRefresh = {},
+                onRestore = {},
+                health = view,
+            )
+        }
+        composeRule.onNodeWithTag("relay-warnings.toggle.${first.tag}").performClick()
+        composeRule.onNodeWithTag(third.tag).assertIsDisplayed()
+        composeRule.onNodeWithTag("${first.tag}.dismiss").performClick()
+        composeRule.onNodeWithTag(second.tag).assertIsDisplayed()
+        composeRule.onNodeWithTag(third.tag).assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(listOf(first), dismissed) }
     }
 
     /**

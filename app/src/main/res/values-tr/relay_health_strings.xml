@@ -61,18 +61,18 @@
     <string name="relay_health_many_title">Çok sayıda röle</string>
     <string name="relay_health_many_detail">Röle listelerinde gerekenden fazla röle var. Daha az röle daha hızlı bağlanır ve daha az pil harcar.</string>
     <string name="relay_health_offline_title">Bazı gelen kutusu rölelerine ulaşılamadı</string>
-    <string name="relay_health_offline_detail">%1$s 12 saatten uzun süredir yanıt vermiyor; oraya gönderilen davetler ulaşmayabilir.</string>
-    <string name="relay_health_all_offline_detail">Gelen kutusu rölelerinden hiçbiri çalışmıyor. %1$s 12 saatten uzun süredir yanıt vermiyor.</string>
+    <string name="relay_health_offline_detail">%1$s için 12 saatten uzun süredir yanıt yok; oraya gönderilen davetler ulaşmayabilir.</string>
+    <string name="relay_health_all_offline_detail">Gelen kutusu rölelerinden hiçbiri çalışmıyor. %1$s için 12 saatten uzun süredir yanıt yok.</string>
     <string name="relay_health_posting_offline_title">Bazı profil röleleri çevrimdışı</string>
-    <string name="relay_health_posting_offline_detail">Profil rölelerindeki %1$s 12 saatten uzun süredir yanıt vermiyor.</string>
+    <string name="relay_health_posting_offline_detail">Profil rölelerindeki %1$s için 12 saatten uzun süredir yanıt yok.</string>
     <string name="relay_health_posting_not_allowed_title">Bazı profil röleleri kullanılamıyor</string>
     <string name="relay_health_posting_not_allowed_detail">Bu cihaz profil rölelerindeki %1$s rölesini kullanmıyor. Kullanılamayan röleler kişileri bulmayı yavaşlatır.</string>
     <string name="relay_health_size_limit_title">Röle büyük grup güncellemelerini engelliyor</string>
-    <string name="relay_health_size_limit_detail">%1$s boyut sınırı nedeniyle büyük grup güncellemelerini reddedebilir.</string>
+    <string name="relay_health_size_limit_detail">%1$s üzerindeki boyut sınırı büyük grup güncellemelerini reddedebilir.</string>
     <string name="relay_health_restricts_title">Bazı gelen kutusu röleleri gönderenleri kısıtlıyor</string>
     <string name="relay_health_restricts_detail">%1$s gönderenlerden oturum açma, ödeme veya onay isteyebilir, bu da başkalarının seni davet etmesini engelleyebilir.</string>
     <string name="relay_health_pow_title">Röle ağır spam kontrolleri gerektiriyor</string>
-    <string name="relay_health_pow_detail">%1$s her olay için yoğun spam koruma işi istiyor; bu durum yayınlamayı yavaşlatabilir veya engelleyebilir.</string>
+    <string name="relay_health_pow_detail">%1$s için gereken yoğun spam koruma işi yayınlamayı yavaşlatabilir veya engelleyebilir.</string>
     <string name="relay_repair_action">Kurulumu düzelt</string>
     <string name="relay_repair_manual">White Noise bunu senin yerine düzeltemez. Yayımlanan listelerini yenile veya aşağıda rölelerini gözden geçir.</string>
     <string name="relay_repair_held_back">Çalışan profil rölelerini kaldıracağı için Kurulumu düzelt sunulmuyor. Rölelerini aşağıdan değiştirebilirsin.</string>
@@ -99,5 +99,5 @@
     <string name="relay_health_size_limit_notice_title">Rölenin boyut sınırı küçük</string>
     <string name="relay_health_size_limit_notice_detail">%1$s büyük grup güncellemelerini reddedebilir.</string>
     <string name="relay_health_pow_notice_title">Röle ek spam kontrolleri istiyor</string>
-    <string name="relay_health_pow_notice_detail">%1$s her olay için ek spam koruma işi istiyor; bu durum yayınlamayı yavaşlatabilir.</string>
+    <string name="relay_health_pow_notice_detail">%1$s için istenen ek spam koruma işi yayınlamayı yavaşlatabilir.</string>
 </resources>

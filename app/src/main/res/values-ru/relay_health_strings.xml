@@ -61,18 +61,18 @@
     <string name="relay_health_many_title">Много реле</string>
     <string name="relay_health_many_detail">В ваших списках реле больше, чем нужно. Меньшее число реле подключается быстрее и расходует меньше заряда.</string>
     <string name="relay_health_offline_title">Не удалось связаться с некоторыми реле входящих сообщений</string>
-    <string name="relay_health_offline_detail">%1$s не отвечает более 12 часов; отправленные туда приглашения могут не дойти.</string>
-    <string name="relay_health_all_offline_detail">Ни одно из ваших реле входящих сообщений не работает. %1$s не отвечает более 12 часов.</string>
+    <string name="relay_health_offline_detail">Нет ответа от %1$s более 12 часов; отправленные туда приглашения могут не дойти.</string>
+    <string name="relay_health_all_offline_detail">Ни одно из ваших реле входящих сообщений не работает. Нет ответа от %1$s более 12 часов.</string>
     <string name="relay_health_posting_offline_title">Некоторые реле профиля не в сети</string>
-    <string name="relay_health_posting_offline_detail">%1$s из ваших реле профиля не отвечает более 12 часов.</string>
+    <string name="relay_health_posting_offline_detail">Нет ответа от %1$s среди ваших реле профиля более 12 часов.</string>
     <string name="relay_health_posting_not_allowed_title">Некоторые реле профиля нельзя использовать</string>
     <string name="relay_health_posting_not_allowed_detail">Это устройство не использует %1$s из ваших реле профиля. Непригодные реле замедляют поиск людей.</string>
     <string name="relay_health_size_limit_title">Реле блокирует крупные обновления групп</string>
-    <string name="relay_health_size_limit_detail">%1$s может отклонять крупные обновления групп из-за ограничения размера.</string>
+    <string name="relay_health_size_limit_detail">Ограничение размера на %1$s может отклонять крупные обновления групп.</string>
     <string name="relay_health_restricts_title">Некоторые реле входящих сообщений ограничивают отправителей</string>
     <string name="relay_health_restricts_detail">%1$s может требовать от отправителей входа, оплаты или одобрения, из-за чего вас могут не суметь пригласить.</string>
     <string name="relay_health_pow_title">Реле требует сложной защиты от спама</string>
-    <string name="relay_health_pow_detail">%1$s требует трудоёмкой антиспам-проверки для каждого события, что может замедлять или блокировать публикацию.</string>
+    <string name="relay_health_pow_detail">Трудоёмкая антиспам-проверка на %1$s может замедлять или блокировать публикацию.</string>
     <string name="relay_repair_action">Исправить настройку</string>
     <string name="relay_repair_manual">White Noise не может исправить это за вас. Обновите опубликованные списки или проверьте свои реле ниже.</string>
     <string name="relay_repair_held_back">Исправление настройки не предлагается, потому что оно удалило бы работающие реле профиля. Вы можете изменить реле ниже.</string>
@@ -99,5 +99,5 @@
     <string name="relay_health_size_limit_notice_title">У реле небольшой лимит размера</string>
     <string name="relay_health_size_limit_notice_detail">%1$s может отклонять крупные обновления групп.</string>
     <string name="relay_health_pow_notice_title">Реле запрашивает дополнительную защиту от спама</string>
-    <string name="relay_health_pow_notice_detail">%1$s запрашивает дополнительную антиспам-проверку для каждого события, что может замедлять публикацию.</string>
+    <string name="relay_health_pow_notice_detail">Дополнительная антиспам-проверка на %1$s может замедлять публикацию.</string>
 </resources>

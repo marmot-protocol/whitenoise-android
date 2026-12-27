@@ -61,18 +61,18 @@
     <string name="relay_health_many_title">Paljon releitä</string>
     <string name="relay_health_many_detail">Releluetteloissasi on enemmän releitä kuin tarvitaan. Harvempi rele yhdistää nopeammin ja kuluttaa vähemmän akkua.</string>
     <string name="relay_health_offline_title">Osaan saapuvien viestien releistä ei saatu yhteyttä</string>
-    <string name="relay_health_offline_detail">%1$s ei ole vastannut yli 12 tuntiin; sinne lähetetyt kutsut eivät ehkä saavu.</string>
-    <string name="relay_health_all_offline_detail">Mikään saapuvien viestien releistäsi ei toimi. %1$s ei ole vastannut yli 12 tuntiin.</string>
+    <string name="relay_health_offline_detail">Ei vastausta yli 12 tuntiin (%1$s); sinne lähetetyt kutsut eivät ehkä saavu.</string>
+    <string name="relay_health_all_offline_detail">Mikään saapuvien viestien releistäsi ei toimi. Ei vastausta yli 12 tuntiin (%1$s).</string>
     <string name="relay_health_posting_offline_title">Osa profiilireleistä on offline-tilassa</string>
-    <string name="relay_health_posting_offline_detail">Profiilireleidesi %1$s ei ole vastannut yli 12 tuntiin.</string>
+    <string name="relay_health_posting_offline_detail">Ei vastausta yli 12 tuntiin profiilireleistäsi (%1$s).</string>
     <string name="relay_health_posting_not_allowed_title">Osaa profiilireleistä ei voi käyttää</string>
     <string name="relay_health_posting_not_allowed_detail">Tämä laite ei käytä profiilireleidesi kohdetta %1$s. Käyttökelvottomat releet hidastavat ihmisten löytämistä.</string>
     <string name="relay_health_size_limit_title">Rele estää suuret ryhmäpäivitykset</string>
-    <string name="relay_health_size_limit_detail">%1$s voi hylätä suuret ryhmäpäivitykset kokorajansa vuoksi.</string>
+    <string name="relay_health_size_limit_detail">Kokoraja voi hylätä suuret ryhmäpäivitykset (%1$s).</string>
     <string name="relay_health_restricts_title">Osa saapuvien viestien releistä rajoittaa lähettäjiä</string>
     <string name="relay_health_restricts_detail">%1$s voi vaatia lähettäjiltä kirjautumista, maksua tai hyväksyntää, mikä voi estää muita kutsumasta sinua.</string>
     <string name="relay_health_pow_title">Rele vaatii raskaat roskapostitarkistukset</string>
-    <string name="relay_health_pow_detail">%1$s vaatii raskasta roskapostin torjuntatyötä jokaiselle tapahtumalle, mikä voi hidastaa tai estää julkaisemisen.</string>
+    <string name="relay_health_pow_detail">Raskas roskapostin torjuntatyö voi hidastaa tai estää julkaisemisen (%1$s).</string>
     <string name="relay_repair_action">Korjaa asetukset</string>
     <string name="relay_repair_manual">White Noise ei voi korjata tätä puolestasi. Päivitä julkaistut listasi tai tarkista releesi alta.</string>
     <string name="relay_repair_held_back">Korjaa asetukset -toimintoa ei tarjota, koska se poistaisi toimivia profiilireleitä. Voit muuttaa releitäsi alla.</string>
@@ -99,5 +99,5 @@
     <string name="relay_health_size_limit_notice_title">Releen kokoraja on pieni</string>
     <string name="relay_health_size_limit_notice_detail">%1$s saattaa hylätä suuret ryhmäpäivitykset.</string>
     <string name="relay_health_pow_notice_title">Rele pyytää lisäroskapostitarkistuksia</string>
-    <string name="relay_health_pow_notice_detail">%1$s pyytää ylimääräistä roskapostin torjuntatyötä jokaiselle tapahtumalle, mikä voi hidastaa julkaisemista.</string>
+    <string name="relay_health_pow_notice_detail">Ylimääräinen roskapostin torjuntatyö voi hidastaa julkaisemista (%1$s).</string>
 </resources>

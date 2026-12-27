@@ -61,18 +61,18 @@
     <string name="relay_health_many_title">Nombreux relais</string>
     <string name="relay_health_many_detail">Vos listes de relais en contiennent plus que nécessaire. Moins de relais se connectent plus vite et consomment moins de batterie.</string>
     <string name="relay_health_offline_title">Certains relais de réception n’ont pas pu être joints</string>
-    <string name="relay_health_offline_detail">%1$s ne répond plus depuis plus de 12 heures ; les invitations envoyées là-bas peuvent ne pas arriver.</string>
-    <string name="relay_health_all_offline_detail">Aucun de vos relais de réception ne fonctionne. %1$s ne répond plus depuis plus de 12 heures.</string>
+    <string name="relay_health_offline_detail">Aucune réponse de %1$s depuis plus de 12 heures ; les invitations envoyées là-bas peuvent ne pas arriver.</string>
+    <string name="relay_health_all_offline_detail">Aucun de vos relais de réception ne fonctionne. Aucune réponse de %1$s depuis plus de 12 heures.</string>
     <string name="relay_health_posting_offline_title">Certains relais de profil sont hors ligne</string>
-    <string name="relay_health_posting_offline_detail">%1$s dans vos relais de profil ne répond plus depuis plus de 12 heures.</string>
+    <string name="relay_health_posting_offline_detail">Aucune réponse de %1$s dans vos relais de profil depuis plus de 12 heures.</string>
     <string name="relay_health_posting_not_allowed_title">Certains relais de profil sont inutilisables</string>
     <string name="relay_health_posting_not_allowed_detail">Cet appareil n’utilise pas %1$s de vos relais de profil. Les relais inutilisables ralentissent la recherche de contacts.</string>
     <string name="relay_health_size_limit_title">Le relais bloque les grandes mises à jour de groupe</string>
-    <string name="relay_health_size_limit_detail">%1$s peut rejeter les grandes mises à jour de groupe à cause de sa limite de taille.</string>
+    <string name="relay_health_size_limit_detail">La limite de taille sur %1$s peut rejeter les grandes mises à jour de groupe.</string>
     <string name="relay_health_restricts_title">Certains relais de réception restreignent les expéditeurs</string>
     <string name="relay_health_restricts_detail">%1$s peut exiger des expéditeurs une connexion, un paiement ou une approbation, ce qui peut empêcher des personnes de vous inviter.</string>
     <string name="relay_health_pow_title">Le relais exige un filtrage antispam lourd</string>
-    <string name="relay_health_pow_detail">%1$s exige un travail antispam important par événement, ce qui peut ralentir ou bloquer la publication.</string>
+    <string name="relay_health_pow_detail">Un travail antispam important exigé sur %1$s peut ralentir ou bloquer la publication.</string>
     <string name="relay_repair_action">Réparer la configuration</string>
     <string name="relay_repair_manual">White Noise ne peut pas corriger cela à votre place. Actualisez vos listes publiées ou vérifiez vos relais ci-dessous.</string>
     <string name="relay_repair_held_back">Réparer la configuration n’est pas proposé car cela retirerait des relais de profil qui fonctionnent encore. Vous pouvez modifier vos relais ci-dessous.</string>
@@ -99,5 +99,5 @@
     <string name="relay_health_size_limit_notice_title">Le relais a une petite limite de taille</string>
     <string name="relay_health_size_limit_notice_detail">%1$s peut rejeter les grandes mises à jour de groupe.</string>
     <string name="relay_health_pow_notice_title">Le relais demande un filtrage antispam supplémentaire</string>
-    <string name="relay_health_pow_notice_detail">%1$s demande un travail antispam supplémentaire par événement, ce qui peut ralentir la publication.</string>
+    <string name="relay_health_pow_notice_detail">Un travail antispam supplémentaire demandé sur %1$s peut ralentir la publication.</string>
 </resources>

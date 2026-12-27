@@ -43,6 +43,19 @@ class AccountSetupReadOnlyRecoveryTest {
         assertEquals(0, opens)
     }
 
+    /** A resumed proposal without typed relayRepair still exposes exact raw addresses inside Technical details. */
+    @Test fun approvedProposalWithoutRelayRepairExposesRawAddressesInTechnicalDetails() {
+        showNative(approvedRepair())
+        composeRule.onNodeWithText("wss://read.example").assertDoesNotExist()
+        composeRule.onNodeWithText("wss://write.example").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        composeRule.onNodeWithText("wss://read.example").assertDoesNotExist()
+        composeRule.onNodeWithText("wss://write.example").assertDoesNotExist()
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule.onNodeWithText("wss://read.example").performScrollTo().assertExists()
+        composeRule.onNodeWithText("wss://write.example").performScrollTo().assertExists()
+    }
+
     /** Cold cancellation with no grants retains its own explanation on checklist and inspected checkpoint. */
     @Test fun noActionCancellationRetainsExplanationAndNeverOffersApproval() {
         val snapshot = setupSnapshot(OnboardingStepFfi.INBOX_RELAYS, emptyList()).copy(cancellationPending = true)

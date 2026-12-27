@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding.setup
 
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import dev.ipf.marmotkit.OnboardingActionFfi
+import dev.ipf.marmotkit.OnboardingCheckOutcomeFfi
 import dev.ipf.marmotkit.OnboardingCheckPurposeFfi
 import dev.ipf.marmotkit.OnboardingFindingContextFfi
 import dev.ipf.marmotkit.OnboardingIssueFfi
@@ -17,6 +19,7 @@ import dev.ipf.marmotkit.OnboardingRelayRemovalReasonFfi
 import dev.ipf.marmotkit.OnboardingRelayRepairModeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagChangeFfi
 import dev.ipf.marmotkit.OnboardingRelayTagDispositionFfi
+import dev.ipf.marmotkit.OnboardingRelayTagRoleFfi
 import dev.ipf.marmotkit.OnboardingStepFfi
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import org.junit.Rule
@@ -190,6 +193,96 @@ class AccountSetupFindingContentTest {
         composeRule.onAllNodesWithText(endpoint).fetchSemanticsNodes().let { nodes ->
             org.junit.Assert.assertTrue(nodes.size >= 2)
         }
+    }
+
+    /**
+     * Retained Inbox repair rows only attribute current-stage findings, while Technical details keeps multi-stage
+     * diagnostic states separated by stage label.
+     */
+    @Test fun inboxRetainedRepairRowDoesNotAttributeProfileStageFinding() {
+        show(AccountSetupState(snapshot = crossStageInboxRepairSnapshot("wss://shared.example")))
+        composeRule.onNodeWithTag("setup-details").performScrollTo().performClick()
+        val checksTop = composeRule.onNodeWithText("Setup checks").getUnclippedBoundsInRoot().top
+        val paymentTop = composeRule.onNodeWithText("This relay requires payment.").getUnclippedBoundsInRoot().top
+        org.junit.Assert.assertTrue(
+            "Expected Profile-stage finding only below Setup checks ($checksTop), got $paymentTop",
+            paymentTop > checksTop,
+        )
+        val checksNode = composeRule.onNodeWithText("Setup checks").fetchSemanticsNode()
+        val checksTopPx = checksNode.positionInRoot.y
+        val timedOutNodes = composeRule.onAllNodesWithText("This check timed out.").fetchSemanticsNodes()
+        org.junit.Assert.assertTrue(timedOutNodes.any { it.positionInRoot.y < checksTopPx })
+        composeRule.onNodeWithTag("setup.repair.technical").performScrollTo().performClick()
+        composeRule
+            .onNodeWithText("Declared relay · Directory query · Check failed")
+            .performScrollTo()
+            .assertExists()
+        composeRule
+            .onNodeWithText("Record discovery · Record lookup · Result unknown")
+            .performScrollTo()
+            .assertExists()
+        composeRule.onAllNodesWithText("Profile relays").fetchSemanticsNodes().let { nodes ->
+            org.junit.Assert.assertTrue(nodes.size >= 2)
+        }
+    }
+
+    /** Builds an Inbox-stage repair snapshot where [shared] has distinct Profile-stage and Inbox-stage findings. */
+    private fun crossStageInboxRepairSnapshot(shared: String): dev.ipf.marmotkit.OnboardingSnapshotFfi {
+        val retired = "wss://retired.example"
+        val base = relayPreviewSnapshot()
+        val repair =
+            base.proposal!!.relayRepair!!.copy(
+                mode = OnboardingRelayRepairModeFfi.REMOVAL_ONLY,
+                changes =
+                    listOf(
+                        OnboardingRelayTagChangeFfi(
+                            OnboardingRelayTagDispositionFfi.REMOVED,
+                            0uL,
+                            null,
+                            listOf("relay", retired),
+                            retired,
+                            OnboardingRelayTagRoleFfi.INBOX,
+                            OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                            OnboardingRelayRemovalReasonFfi.RETIRED,
+                        ),
+                        OnboardingRelayTagChangeFfi(
+                            OnboardingRelayTagDispositionFfi.RETAINED,
+                            1uL,
+                            0uL,
+                            listOf("relay", shared),
+                            shared,
+                            OnboardingRelayTagRoleFfi.INBOX,
+                            OnboardingRelayCapabilityFfi.READ_AND_WRITE,
+                            OnboardingRelayRemovalReasonFfi.NONE,
+                        ),
+                    ),
+            )
+        val snapshot =
+            setupSnapshot(
+                OnboardingStepFfi.INBOX_RELAYS,
+                listOf(OnboardingActionFfi.APPROVE_REPAIR, OnboardingActionFfi.EDIT_RELAYS),
+            ).copy(proposal = base.proposal!!.copy(step = OnboardingStepFfi.INBOX_RELAYS, relayRepair = repair))
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
+            listOf(
+                setupFinding(
+                    OnboardingIssueFfi.PAYMENT_REQUIRED,
+                    shared,
+                    context = OnboardingFindingContextFfi.DECLARED_ROUTE,
+                    purpose = OnboardingCheckPurposeFfi.DIRECTORY_QUERY,
+                    outcome = OnboardingCheckOutcomeFfi.FAILURE,
+                ),
+            )
+        snapshot.steps.first { it.step == OnboardingStepFfi.INBOX_RELAYS }.findings =
+            listOf(
+                setupFinding(
+                    OnboardingIssueFfi.TIMED_OUT,
+                    shared,
+                    context = OnboardingFindingContextFfi.RECORD_DISCOVERY,
+                    purpose = OnboardingCheckPurposeFfi.RECORD_LOOKUP,
+                    outcome = OnboardingCheckOutcomeFfi.UNKNOWN,
+                ),
+            )
+        return snapshot
     }
 
     /** Mounts the production screen without expanding details or submitting any native action. */

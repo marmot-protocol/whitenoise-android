@@ -211,13 +211,18 @@ internal fun SetupDetails(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceMd)) {
         state.snapshot?.let { snapshot ->
-            val repair = snapshot.proposal?.takeIf { it.step == state.currentStep?.step }?.relayRepair
+            val currentStep = state.currentStep?.step
+            val currentProposal = snapshot.proposal?.takeIf { it.step == currentStep }
+            val repair = currentProposal?.relayRepair
             val stepFindings = state.currentStep?.findings.orEmpty()
-            val allFindings = snapshot.steps.flatMap { it.findings }.distinct()
+            val stagedFindings =
+                snapshot.steps
+                    .flatMap { stepState -> stepState.findings.map { stepState.step to it } }
+                    .distinct()
             if (repair != null) {
-                SetupRelayRepairDetails(repair, allFindings)
+                SetupRelayRepairDetails(repair, stepFindings, stagedFindings)
             } else {
-                SetupTechnicalDetailsSection(null, allFindings)
+                SetupTechnicalDetailsSection(null, stagedFindings, currentProposal)
             }
             Text(stringResource(R.string.setup_checks), style = MaterialTheme.typography.titleMedium)
             EmojiLabel(state.accountLabel, style = MaterialTheme.typography.labelMedium)
