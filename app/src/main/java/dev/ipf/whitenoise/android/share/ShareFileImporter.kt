@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.os.CancellationSignal
 import android.provider.OpenableColumns
+import dev.ipf.whitenoise.android.media.MediaPipeline
 import dev.ipf.whitenoise.android.state.stagedDiagnosticExportSource
 import dev.ipf.whitenoise.android.ui.conversation.media.normalizeDocumentMime
 import kotlinx.coroutines.CoroutineDispatcher
@@ -243,7 +244,8 @@ internal class ShareFileImporter(
             copyLimit = minOf(remaining, files.availableBytes())
             val copied = readerFor(trusted, intentMime).copy(source, file, copyLimit, progress)
             trusted?.verify(file)
-            files.finish(uri, copied.name, resolveShareMime(copied.mime, intentMime), copied.size)
+            val (name, mime) = keptNameAndType(trusted, copied)
+            files.finish(uri, name, resolveShareMime(mime, intentMime), copied.size)
             staged = null
             ImportedFile(uri, copied.size, onRetained = trusted?.onAdmitted)
         } catch (cancel: kotlinx.coroutines.CancellationException) {
@@ -271,6 +273,17 @@ internal class ShareFileImporter(
             staged?.let(files::delete)
         }
     }
+
+    /** Our own attachment keeps its recorded name and type; other files get a cleaned name and a sniffed type. */
+    private fun keptNameAndType(
+        trusted: TrustedShareSource?,
+        copied: CopiedShareSource,
+    ): Pair<String, String?> =
+        if (trusted == null) {
+            copied.name to copied.mime
+        } else {
+            MediaPipeline.safeDisplayName(trusted.name, copied.name) to trusted.mime
+        }
 
     /** Reads a [trusted] source from its own file, or any other source through the provider callbacks. */
     private fun readerFor(
@@ -306,7 +319,7 @@ internal class ShareFileImporter(
     ): Long {
         val isImage =
             resolveShareMime(info.mime, intentMime).startsWith("image/") ||
-                dev.ipf.whitenoise.android.media.MediaPipeline
+                MediaPipeline
                     .sniffImageMediaType(header) != null
         return if (isImage) files.limits.imageBytes else files.limits.documentBytes
     }

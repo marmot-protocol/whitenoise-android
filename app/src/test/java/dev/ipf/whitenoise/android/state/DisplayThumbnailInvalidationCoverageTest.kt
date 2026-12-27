@@ -57,10 +57,7 @@ class DisplayThumbnailInvalidationCoverageTest {
                 "DeletedMessageCleanups.end()" in localDelete.substringBefore("\n}\n"),
         )
         assertTrue(
-            notificationContent
-                .substringAfter("private fun WhiteNoiseAppState.handleNotificationContentEvent(")
-                .substringBefore("private suspend fun WhiteNoiseAppState.reconcileConversationNotificationCards(")
-                .contains("removeDeletedMessageMedia("),
+            "removeDeletedMessageMedia(" in notificationContent.functionBody("handleNotificationContentEvent"),
         )
         assertTrue(
             appModuleSource(root + "AppStateRetentionSweep.kt")

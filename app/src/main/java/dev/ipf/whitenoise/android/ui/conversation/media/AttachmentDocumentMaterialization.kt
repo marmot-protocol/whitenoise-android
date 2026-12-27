@@ -177,6 +177,7 @@ private suspend fun publishNewDocumentArtifact(
             validatedAttachmentCacheFile(artifact)?.takeIf { it.length() == source.size }?.let {
                 return@withSharedPlaintextWrite it
             }
+            SharedAttachmentLinks.forget(artifact)
             val published =
                 AttachmentCachePublication.publishSourceWithPermit(
                     attachmentKey,
@@ -190,7 +191,6 @@ private suspend fun publishNewDocumentArtifact(
                 requireCurrentDocumentBody(bodyToken)
                 documentIo("attachment cache publication aborted")
             }
-            SharedAttachmentLinks.forget(artifact)
             recordSharedMediaMessageFile(
                 context = context,
                 file = artifact,

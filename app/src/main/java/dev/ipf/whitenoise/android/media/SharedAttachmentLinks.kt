@@ -1,7 +1,6 @@
 package dev.ipf.whitenoise.android.media
 
 import android.net.Uri
-import androidx.annotation.VisibleForTesting
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -34,7 +33,6 @@ internal object SharedAttachmentLinks {
         links.values.removeIf { it.file.path == file.path }
     }
 
-    /** Forgets every link, as a process restart does. */
-    @VisibleForTesting
-    internal fun clearForTesting() = links.clear()
+    /** Forgets every link, as a process restart does. A removal that cannot tell which copies it owns uses this. */
+    fun forgetAll() = links.clear()
 }
