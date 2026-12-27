@@ -53,11 +53,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MessageDeleteCapability
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.hideMessageForMe
 import dev.ipf.whitenoise.android.state.hidesTranscriptSenderAvatars
 import dev.ipf.whitenoise.android.state.openingProfile
 import dev.ipf.whitenoise.android.state.presentAccountProfileAsync
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.usesDirectTranscriptChrome
 import dev.ipf.whitenoise.android.ui.common.AppDivider
 import dev.ipf.whitenoise.android.ui.common.Avatar
@@ -132,7 +132,7 @@ internal fun AgentOperationTimelineRow(
                     name = senderName,
                     seed = record.sender,
                     avatarUrl = conversationSenderAvatarUrl(record.sender, controller, appState),
-                    allowRemoteFetch = !controller.automaticMediaBlockedFor(record.sender),
+                    allowRemoteFetch = !controller.remotePictureBlockedFor(record.sender),
                     showAvatar = !controller.hidesTranscriptSenderAvatars(appState),
                     picture = senderPicture,
                 )

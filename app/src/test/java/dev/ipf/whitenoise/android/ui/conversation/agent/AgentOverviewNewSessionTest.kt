@@ -25,11 +25,13 @@ import dev.ipf.whitenoise.android.core.agent.AgentRightHolders
 import dev.ipf.whitenoise.android.core.agent.AgentSessionAction
 import dev.ipf.whitenoise.android.core.agent.AgentSessionRights
 import dev.ipf.whitenoise.android.core.agent.AgentSessionSetting
+import dev.ipf.whitenoise.android.state.AgentRequestProgress
 import dev.ipf.whitenoise.android.state.AgentRequestStatus
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,22 +49,29 @@ class AgentOverviewNewSessionTest {
     private var actions by mutableStateOf(AgentItemActions("Codex", enabled = true))
     private val sent = mutableListOf<AgentRequest>()
 
-    /** Settings and the agent's own actions need an open session that has a name; New session does not. */
+    /** Settings and New session act on the current session item whatever its state; own actions still need it open. */
     @Test
-    fun onlyNewSessionOutlivesTheSession() {
+    fun settingsAndNewSessionOutliveTheSessionWhileOwnActionsStayGated() {
         render()
         for (label in listOf("Model", "Compact", "New session")) node(label).assertIsEnabled()
 
         val done = sessionItem().copy(state = AgentItemState.Done)
         val cancelled = sessionItem().copy(state = AgentItemState.Cancelled)
-        for (closed in listOf(done, cancelled, done.copy(session = null))) {
+        val joined = done.copy(session = null)
+        for (closed in listOf(done, cancelled, joined)) {
             session = closed
             composeRule.waitForIdle()
-            node("Model").assertIsNotEnabled()
+            node("Model").assertIsEnabled()
             node("Compact").assertIsNotEnabled().performClick()
             node("New session").assertIsEnabled().performClick()
         }
-        assertEquals(List(3) { AgentRequest.NewSession("New session") }, sent)
+        node("Model").performClick()
+        node("b").performClick()
+        assertEquals(
+            List(3) { AgentRequest.NewSession("New session") } +
+                AgentRequest.Set("model", "b", "Model · b"),
+            sent,
+        )
     }
 
     /** A read-only chat, a request in flight and a missing right to prompt still disable it. */
@@ -124,23 +133,28 @@ class AgentOverviewNewSessionTest {
                 }
             }
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
             log = true
             composeRule.waitForIdle()
             node(composeRule.activity.getString(R.string.agent_session_controls)).performClick()
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
 
             // A failed read keeps the nearby one.
             reads.finish(session.agentPubkeyHex, null)
             composeRule.waitForIdle()
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
 
             val full = AgentSelectorRead(session, turn = null, activity = 0uL, serial = reads.begin())
             reads.finish(session.agentPubkeyHex, full)
             composeRule.waitForIdle()
             node("New session").assertIsEnabled()
+            node("Model").assertIsEnabled()
             log = false
             composeRule.waitForIdle()
             node("New session").assertIsEnabled()
+            node("Model").assertIsEnabled()
         } finally {
             controller.onCleared()
         }
@@ -159,6 +173,54 @@ class AgentOverviewNewSessionTest {
         readOnly = readOnly,
         onOpenActivity = {},
     )
+
+    /**
+     * Keeping one composition alive across an open -> ended -> open state change updates the remembered sender so
+     * ended sessions never trigger stale model-change holds and reopened sessions track the model label.
+     */
+    @Test
+    fun rememberAgentRequestSenderTracksStateTransitionsAcrossOneComposition() {
+        val harness = AgentTranscriptHarness()
+        val state = harness.appState("Codex")
+        val controller = harness.controller(state, group = false)
+        val progress = AgentRequestProgress { 0L }
+        val labeledModel =
+            AgentSessionSetting(
+                id = "model",
+                label = "Model",
+                value = "a",
+                options = listOf("a", "b"),
+                optionLabels = mapOf("a" to "Model A", "b" to "Model B"),
+            )
+        var currentItem by mutableStateOf(
+            sessionItem().copy(
+                body = AgentItemBody.Session(settings = listOf(labeledModel)),
+            ),
+        )
+        var sender: AgentRequestSender? = null
+        try {
+            composeRule.setContent {
+                sender = rememberAgentRequestSender(currentItem, controller, state, progress)
+            }
+            composeRule.waitForIdle()
+
+            // Transition open -> ended in place while keeping the same rowId and session name.
+            currentItem = currentItem.copy(state = AgentItemState.Done)
+            composeRule.waitForIdle()
+            requireNotNull(sender).send(AgentRequest.Set("model", "b", "Model · Model B"))
+            assertNull(progress.modelChange(currentItem.agentPubkeyHex))
+
+            // Transition ended -> open in place on a fresh row so the sender is idle again.
+            currentItem = currentItem.copy(rowId = "row-session-2", state = AgentItemState.Running)
+            composeRule.waitForIdle()
+            requireNotNull(sender).send(AgentRequest.Set("model", "b", "Model · Model B"))
+            val tracked = requireNotNull(progress.modelChange(currentItem.agentPubkeyHex))
+            assertEquals("b", tracked.value)
+            assertEquals("Model B", tracked.displayValue)
+        } finally {
+            controller.onCleared()
+        }
+    }
 
     /** The activity log's row for [session]. */
     @Composable
@@ -191,11 +253,13 @@ class AgentOverviewNewSessionTest {
             }
             if (expand) node(composeRule.activity.getString(R.string.agent_session_controls)).performClick()
             node("New session").assertIsEnabled()
-            for (label in listOf("Model", "Compact")) node(label).assertIsNotEnabled()
+            node("Model").assertIsEnabled()
+            node("Compact").assertIsNotEnabled()
 
             readOnly = true
             composeRule.waitForIdle()
             node("New session").assertIsNotEnabled()
+            node("Model").assertIsNotEnabled()
         } finally {
             controller.onCleared()
         }

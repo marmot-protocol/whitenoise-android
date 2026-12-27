@@ -8,6 +8,7 @@ import dev.ipf.whitenoise.android.ui.conversation.share.formatLocationShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.formatUserShareText
 import dev.ipf.whitenoise.android.ui.conversation.share.isBareLocationShare
 import dev.ipf.whitenoise.android.ui.conversation.share.isContactShareCaption
+import dev.ipf.whitenoise.android.ui.conversation.share.isStandaloneAgentMentionCaption
 import dev.ipf.whitenoise.android.ui.conversation.share.locationGrantAllowsSharing
 import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedContactFromText
 import dev.ipf.whitenoise.android.ui.conversation.share.parseSharedLocationFromText
@@ -146,6 +147,19 @@ class ShareFormattingTest {
         assertNull(parseSharedContactFromText("Please call 555-0100 tomorrow"))
         assertNull(parseSharedContactFromText("Ada\nRoom 4012345, ask at the desk"))
         assertEquals("+1 (555) 010-0100", parseSharedContactFromText("Ada\n+1 (555) 010-0100")?.phone)
+    }
+
+    /**
+     * Standalone agent mentions never parse as an email and do not corrupt contact previews when prefixed to a vCard.
+     */
+    @Test fun standaloneProfileMentionIsNotContactEmailAndPrefixedContactParses() {
+        assertNull(parseSharedContactFromText("@$sampleNpub"))
+        assertTrue(isStandaloneAgentMentionCaption("@$sampleNpub"))
+        assertFalse(isStandaloneAgentMentionCaption("@$sampleNpub check Ada's card"))
+        val parsed = parseSharedContactFromText("@$sampleNpub\nAda Lovelace\n+1 555 0100")
+        assertEquals("Ada Lovelace", parsed?.name)
+        assertEquals("+1 555 0100", parsed?.phone)
+        assertNull(parsed?.email)
     }
 
     /** Only the exact generated caption may be replaced by the card; extra sender words keep it visible. */

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.ui.onboarding.ONBOARDING_SAVED_ACCOUNT_TAG
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingContent
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingSavedAccountUi
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -130,10 +131,10 @@ class OnboardingContentTest {
         var resumedLabel: String? = null
         val account =
             OnboardingSavedAccountUi(
-                label = "amber-account",
+                label = "alice-account",
                 accountIdHex = "01".repeat(32),
-                displayName = "Amber User",
-                shortIdentity = "npub1amber…user",
+                displayName = "Alice",
+                shortIdentity = "npub1alice…user",
                 avatarUrl = null,
             )
 
@@ -153,11 +154,11 @@ class OnboardingContentTest {
             }
         }
 
-        composeRule.onNodeWithText("Continue as Amber User").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(ONBOARDING_SAVED_ACCOUNT_TAG).assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Sign in").assertIsDisplayed()
         composeRule.onNodeWithText("Sign up").assertIsDisplayed()
         composeRule.onNodeWithTag(SIGN_IN_AMBER_TAG).assertDoesNotExist()
-        composeRule.runOnIdle { assertEquals("amber-account", resumedLabel) }
+        composeRule.runOnIdle { assertEquals("alice-account", resumedLabel) }
 
         composeRule.onNodeWithText("Sign in").performClick()
         composeRule.onNodeWithTag(SIGN_IN_AMBER_TAG).assertIsDisplayed()

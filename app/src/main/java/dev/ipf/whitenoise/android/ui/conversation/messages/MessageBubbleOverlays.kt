@@ -12,12 +12,12 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ReportOutcome
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.authoritativeEditHistory
-import dev.ipf.whitenoise.android.state.automaticMediaBlockedFor
 import dev.ipf.whitenoise.android.state.dismissReports
 import dev.ipf.whitenoise.android.state.localForwardSlots
 import dev.ipf.whitenoise.android.state.nativeOnlyForwardSlots
 import dev.ipf.whitenoise.android.state.nativeSourceMessageIdsByMessage
 import dev.ipf.whitenoise.android.state.ownsForwardProbe
+import dev.ipf.whitenoise.android.state.remotePictureBlockedFor
 import dev.ipf.whitenoise.android.state.reportsFor
 import dev.ipf.whitenoise.android.state.restrictsLocalMessageActions
 import dev.ipf.whitenoise.android.state.teamReportingAvailable
@@ -241,7 +241,7 @@ private fun MessageBubbleInfoHost(
         senderDisplayName = appState.displayName(record.sender),
         senderNpub = appState.npubForDisplay(record.sender),
         senderAvatarUrl = messageDetailsSenderAvatarUrl(controller, appState, record.sender),
-        allowSenderRemoteAvatarFetch = !controller.automaticMediaBlockedFor(record.sender),
+        allowSenderRemoteAvatarFetch = !controller.remotePictureBlockedFor(record.sender),
         reactions = controller.reactions[record.messageIdHex].orEmpty(),
         recipients = messageDetailsRecipients(controller, appState, mine),
         attachmentLabels = inputs.mediaReferences.map { it.attachmentLabel.ifBlank { it.mediaType } },
@@ -259,7 +259,7 @@ internal fun messageDetailsSenderAvatarUrl(
 ): String? =
     allowedAvatarSource(
         pictureUrl = appState.contactAvatarSource(senderPubkeyHex, controller.boundAccountRef),
-        allowRemoteFetch = !controller.automaticMediaBlockedFor(senderPubkeyHex),
+        allowRemoteFetch = !controller.remotePictureBlockedFor(senderPubkeyHex),
     )
 
 /** Extracts attachment filename/media-type labels for [MessageDetailsScreen]. */

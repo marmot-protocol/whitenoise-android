@@ -420,12 +420,7 @@ class NotificationStreamForegroundService : AppLanguageService() {
             }
 
         /** Changing the presentation ID lets Android retire the old foreground card atomically. */
-        internal fun foregroundNotificationId(notification: Notification): Int =
-            when (notification.channelId) {
-                ConversationDictationForegroundService.CHANNEL_ID -> DICTATION_NOTIFICATION_ID
-                VoiceNoteForegroundService.CHANNEL_ID -> VOICE_NOTIFICATION_ID
-                else -> NOTIFICATION_ID
-            }
+        internal fun foregroundNotificationId(notification: Notification): Int = notification.foregroundRecordId()
 
         internal var foregroundRemover: (NotificationStreamForegroundService) -> Unit =
             { service -> service.stopForeground(STOP_FOREGROUND_REMOVE) }

@@ -86,3 +86,13 @@ internal suspend fun pauseLocalGroupDeleteRetry(pause: (suspend (Long) -> Unit)?
         pause(IDEMPOTENT_RUNTIME_MUTATION_RETRY_BACKOFF_MS)
     }
 }
+
+/** Ends what the running app still knows and does for a group that MDK has deleted on this device. */
+internal fun WhiteNoiseAppState.forgetDeletedGroup(
+    account: String,
+    groupIdHex: String,
+) {
+    runtimeMirrors.groupSync.forgetGroupProgress(account, groupIdHex)
+    receivedVoiceTranscripts.forgetGroup(account, groupIdHex)
+    withholdDeletedChatPictures(account, groupIdHex)
+}

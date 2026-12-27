@@ -6,9 +6,20 @@ import android.app.NotificationManager
 import android.content.pm.ServiceInfo
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.audio.LEGACY_DICTATION_CHANNEL_ID
 import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
+import dev.ipf.whitenoise.android.audio.conversationDictationChannelId
 import dev.ipf.whitenoise.android.audio.conversationDictationDiagnostic
 import dev.ipf.whitenoise.android.audio.isForegroundServiceStartRejection
+
+/** A retained dictation channel still owns the dictation record and never replaces the keep-connected card. */
+internal fun Notification.foregroundRecordId(): Int =
+    when (channelId) {
+        ConversationDictationForegroundService.CHANNEL_ID, LEGACY_DICTATION_CHANNEL_ID ->
+            NotificationStreamForegroundService.DICTATION_NOTIFICATION_ID
+        VoiceNoteForegroundService.CHANNEL_ID -> NotificationStreamForegroundService.VOICE_NOTIFICATION_ID
+        else -> BackgroundConnectionNotification.NOTIFICATION_ID
+    }
 
 /** Main-owned leases and presentation for one concrete Android foreground-service record. */
 @Suppress("TooManyFunctions") // Connection and capture share one Android foreground record.
@@ -142,6 +153,7 @@ internal class ConversationForegroundRecord(
     private val keepsAuthorizedMicrophone: Boolean
         get() = foregroundPromoted && publishedServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0
 
+    /** Keeps the existing foreground identity if Android rejected a switch between microphone services. */
     private fun notifyPresentation(notification: Notification) {
         val presentation =
             if (NotificationStreamForegroundService.foregroundNotificationId(notification) != publishedNotificationId) {
@@ -152,7 +164,7 @@ internal class ConversationForegroundRecord(
                         if (publishedNotificationId == NotificationStreamForegroundService.VOICE_NOTIFICATION_ID) {
                             VoiceNoteForegroundService.CHANNEL_ID
                         } else {
-                            ConversationDictationForegroundService.CHANNEL_ID
+                            conversationDictationChannelId(service)
                         },
                     ).build()
             } else {
@@ -189,29 +201,36 @@ internal class ConversationForegroundRecord(
         )
     }
 
-    /** Releases the voice-note lease, restoring connection or stopping cleanly. */
+    /** Releases the voice-note lease, restoring a kept dictation recording or the connection, or stopping cleanly. */
     fun releaseVoice(
         startId: Int = serviceStartId(),
         satisfyStartDeadline: Boolean = false,
     ) {
-        if (!isCurrent() || voice.notification != null || dictation.hasForegroundLease) return
-        finishCaptureRelease(startId, satisfyStartDeadline)
+        if (!isCurrent() || voice.notification != null) return
+        if (dictation.hasForegroundLease) {
+            // The voice card covered this one while a recording waited for Retry or Discard.
+            dictation.refreshNotification()
+        } else {
+            finishCaptureRelease(startId, satisfyStartDeadline)
+        }
     }
 
+    /** Gives a dictation its foreground protection. The card and the microphone of a voice note stay in front of it. */
     fun promoteDictation(
         notification: Notification,
         type: Int,
     ) {
         publishForeground(
-            notification,
-            connectionServiceType or type,
+            voice.notification ?: notification,
+            connectionServiceType or microphoneServiceType or type,
             acquireMicrophone = type and ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE != 0,
-            replaceRecord = true,
+            replaceRecord = voice.notification == null,
         )
     }
 
+    /** Redraws the dictation card, unless a voice note that records right now covers it. */
     fun updateDictationNotification(notification: Notification) {
-        if (isCurrent() && dictation.hasForegroundLease) {
+        if (isCurrent() && dictation.hasForegroundLease && voice.notification == null) {
             val type = connectionServiceType or microphoneServiceType
             publishForeground(
                 notification,

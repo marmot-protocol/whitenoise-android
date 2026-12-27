@@ -420,7 +420,7 @@ private fun AgentSelectorSingleAgentBody(
                 AgentSelectorRow(
                     icon = setting.setting.icon,
                     label = setting.setting.label,
-                    value = setting.setting.value,
+                    value = setting.setting.displayValue,
                     position = (backCount + targetCount + row) to totalRows,
                     enabled = setting.enabled,
                     onClick = { onSetting(setting.setting) },
@@ -487,7 +487,7 @@ internal fun AgentSelectorOptionsContent(
                     onClick = { onChoose(option) },
                     text = {
                         Text(
-                            option,
+                            setting.displayOption(option),
                             style = LocalTextStyle.current.copy(textDirection = TextDirection.Content),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

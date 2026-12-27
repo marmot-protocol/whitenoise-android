@@ -1,0 +1,74 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ConversationDictationUnsavedTextAction",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "fun ConversationDictationUnsavedTextAction(",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "ConversationDictationUnsavedTextDialog",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "fun ConversationDictationUnsavedTextDialog(",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ],
+    "settings_controls": [
+      {
+        "surface": "string:close",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "R.string.close",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:copy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "R.string.copy",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_show",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "R.string.dictation_unsaved_show",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_text",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "R.string.dictation_unsaved_text",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:dictation_unsaved_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "R.string.dictation_unsaved_title",
+        "test_ids": [
+          "DIC-033"
+        ]
+      },
+      {
+        "surface": "string:explanation_conversation_dictation_recovery_show",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/composer/ConversationDictationUnsavedText.kt",
+        "anchor": "R.string.explanation_conversation_dictation_recovery_show",
+        "test_ids": [
+          "DIC-033"
+        ]
+      }
+    ]
+  }
+}
