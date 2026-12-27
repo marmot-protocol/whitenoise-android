@@ -17,13 +17,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Applies the transport, chosen with [pushAvailable], enabling rendering and permission-refusal notices only for an
- * explicit selection. [checkSwitchNow] reads Android's app notification switch afresh before changing transports.
+ * explicit selection. [checkSwitchNow] reads Android's app notification switch afresh before changing transports, and
+ * [onAdmitted] runs under the delivery-mode lock only after availability and ownership checks succeed (#6381).
  */
+@Suppress("LongParameterList")
 internal suspend fun NotificationDeliveryController.applyMode(
     mode: NotificationDeliveryMode,
     enableRendering: Boolean,
     pushAvailable: Boolean = true,
     checkSwitchNow: Boolean = enableRendering,
+    onAdmitted: (() -> Boolean)? = null,
 ): Boolean {
     val intentGeneration = beginDeliveryModeTransaction()
     if (mode == NotificationDeliveryMode.Local) nativePushFallback.invalidateAll()
@@ -38,6 +41,7 @@ internal suspend fun NotificationDeliveryController.applyMode(
                 return@withLock false
             }
             val owner = captureNotificationDeliveryModeOwner(intentGeneration) ?: return@withLock false
+            if (onAdmitted != null && !onAdmitted()) return@withLock false
             if (enableRendering && !ensureNotificationRenderingEnabled(owner)) return@withLock false
             when (mode) {
                 NotificationDeliveryMode.Fcm -> selectFcmDelivery(owner, explicit = true)

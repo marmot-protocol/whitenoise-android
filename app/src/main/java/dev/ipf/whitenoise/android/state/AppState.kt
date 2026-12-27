@@ -4297,13 +4297,10 @@ class WhiteNoiseAppState private constructor(
         val pushAvailable = nativePushCapability().isAvailable
         val mode = if (pushAvailable) NotificationDeliveryMode.Fcm else NotificationDeliveryMode.Local
         refreshLocalNotificationPermission()
-        val canRun = notificationDelivery.modeCanRun(mode, explicit = true)
-        return if (canRun && !defaultNotificationsEnableAttempted && activeAccountRef != null) {
-            markDefaultNotificationsEnableAttempted()
-            notificationDelivery.applyDefaultDeliveryMode(mode, pushAvailable)
-        } else {
-            false
-        }
+        return notificationDelivery.modeCanRun(mode, explicit = true) &&
+            notificationDelivery.applyDefaultDeliveryMode(mode, pushAvailable) {
+                (!defaultNotificationsEnableAttempted).also { if (it) markDefaultNotificationsEnableAttempted() }
+            }
     }
 
     /** The active account's name for [accountIdHex]: its private nickname, else its network display name. */

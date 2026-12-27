@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.notifications.BackgroundConnectionPreferences
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -198,24 +199,85 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
                 assertFalse(BackgroundConnectionPreferences.isEnabled(context))
 
                 switchNotifications(on = true)
-                val setup = async { fixture.appState.enableDefaultNotificationsIfReady() }
-                awaitStart(fixture, platform)
-                fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
-                assertTrue("automatic setup stays eligible after notifications return", setup.await())
-                assertNull("automatic setup shows no permission refusal", fixture.appState.toast)
-                assertTrue(BackgroundConnectionPreferences.isEnabled(context))
-                assertFalse(
-                    "automatic setup preserves an intentionally disabled account setting",
-                    fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled,
-                )
-                assertFalse(
-                    "the one-shot is consumed after automatic setup runs",
-                    fixture.appState.enableDefaultNotificationsIfReady(),
-                )
+                assertDefaultSetupRunsOnceWithoutEnablingLocal(fixture, platform)
             } finally {
                 fixture.close()
             }
         }
+
+    /**
+     * Below Android 13, if the app's notification switch turns off after the pre-check while automatic default setup
+     * is queued on the delivery-mode lock, setup refuses silently without consuming the one-shot and remains eligible
+     * once notifications return.
+     */
+    @Test
+    @Config(sdk = [31])
+    fun queuedDefaultSetupDefersWithoutConsumingOneShotWhenNotificationsTurnOff() =
+        runBlocking {
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val fixture =
+                fixture(
+                    platform = platform,
+                    nativeEnabled = false,
+                    initialLocalEnabled = false,
+                    fcmAvailable = false,
+                )
+            try {
+                fixture.bootstrap()
+                switchNotifications(on = true)
+                val modeMutex = fixture.appState.notificationDelivery.notificationDeliveryModeMutex
+                modeMutex.lock()
+                val queued =
+                    try {
+                        val job = async { fixture.appState.enableDefaultNotificationsIfReady() }
+                        fixture.runWithMainLooperPumping {
+                            withTimeout(2_000L) {
+                                while (!fixture.appState.notificationDeliveryModeBusy) yield()
+                            }
+                        }
+                        switchNotifications(on = false)
+                        job
+                    } finally {
+                        modeMutex.unlock()
+                    }
+                val queuedResult =
+                    fixture.runWithMainLooperPumping { withTimeoutOrNull(2_000L) { queued.await() } }
+                assertEquals("queued setup must defer when notifications turn off", false, queuedResult)
+                assertNull("queued automated refusal must stay silent", fixture.appState.toast)
+                assertTrue("queued refused setup starts nothing", platform.starts.isEmpty())
+                assertFalse(BackgroundConnectionPreferences.isEnabled(context))
+
+                switchNotifications(on = true)
+                assertDefaultSetupRunsOnceWithoutEnablingLocal(fixture, platform)
+            } finally {
+                fixture.close()
+            }
+        }
+
+    /** Runs automatic default setup once, confirms Local starts without turning local rendering back on. */
+    private suspend fun assertDefaultSetupRunsOnceWithoutEnablingLocal(
+        fixture: NotificationBootstrapTestFixture,
+        platform: RecordingNativePushFallbackPlatform,
+    ) {
+        val setup =
+            coroutineScope {
+                val job = async { fixture.appState.enableDefaultNotificationsIfReady() }
+                awaitStart(fixture, platform)
+                fixture.acknowledgeNativePushFallbackRuntime(platform.starts.last())
+                job.await()
+            }
+        assertTrue("automatic setup stays eligible after notifications return", setup)
+        assertNull("automatic setup shows no permission refusal", fixture.appState.toast)
+        assertTrue(BackgroundConnectionPreferences.isEnabled(context))
+        assertFalse(
+            "automatic setup preserves an intentionally disabled account setting",
+            fixture.notificationSettings(ACCOUNT_A).localNotificationsEnabled,
+        )
+        assertFalse(
+            "the one-shot is consumed after automatic setup runs",
+            fixture.appState.enableDefaultNotificationsIfReady(),
+        )
+    }
 
     /** Turns the app's notifications back on, since the shadow keeps the switch in a static field across tests. */
     @After

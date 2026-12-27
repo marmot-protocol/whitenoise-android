@@ -114,9 +114,18 @@ internal suspend fun NotificationDeliveryController.modeCanRun(
 
 /**
  * Applies automatic default delivery setup silently without overriding an account's disabled notification setting,
- * while still reading Android's notification switch afresh before changing transports (#6381).
+ * while still reading Android's notification switch afresh under the delivery-mode lock before [admitAttempt] records
+ * the one-shot (#6381).
  */
 internal suspend fun NotificationDeliveryController.applyDefaultDeliveryMode(
     mode: NotificationDeliveryMode,
     pushAvailable: Boolean,
-): Boolean = applyMode(mode, enableRendering = false, pushAvailable = pushAvailable, checkSwitchNow = true)
+    admitAttempt: () -> Boolean,
+): Boolean =
+    applyMode(
+        mode = mode,
+        enableRendering = false,
+        pushAvailable = pushAvailable,
+        checkSwitchNow = true,
+        onAdmitted = admitAttempt,
+    )
