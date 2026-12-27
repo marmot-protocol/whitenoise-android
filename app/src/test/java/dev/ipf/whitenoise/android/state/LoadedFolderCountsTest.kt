@@ -105,6 +105,29 @@ class LoadedFolderCountsTest {
             assertEquals(listOf("0", "5"), evaluated)
         }
 
+    /**
+     * The caller counts at most a page of rows, some of each list, and says which counts that leaves unproven. Fewer
+     * rows, and folders MarmotKit counted, are exact at once.
+     */
+    @Test
+    fun theFirstPageIsBoundedAndSaysSo() {
+        val active = rows(*Array(150) { "red" }).active
+        val archived = rows(*Array(80) { "red" }).active
+        val count = { rows: LoadedFolderRows ->
+            evaluated.clear()
+            request(OWNER, "page", mapOf("red" to keyword(rows, "red"))).firstPageCounts().getValue("red")
+        }
+        val all = LoadedFolderRows(active, archived, null)
+        assertEquals(LoadedFolderCount(50, 0, lowerBound = true, firstPageOnly = true), count(all))
+        assertTrue("${evaluated.size} rows matched", evaluated.size <= 100)
+        assertEquals(LoadedFolderCount(80, 0), count(LoadedFolderRows(archived, emptyList(), null)))
+        val unmatched = LoadedFolderRows(emptyList(), emptyList(), null, active, archived)
+        assertEquals(LoadedFolderCount(0, 0, lowerBound = true, firstPageOnly = true), count(unmatched))
+        assertTrue("an unread filter with no match still has chats to count", unmatched.hasRows)
+        val native = keyword(all, "red").copy(native = LoadedFolderCount(230, 4))
+        assertEquals(LoadedFolderCount(230, 4), request(OWNER, "n", mapOf("red" to native)).firstPageCounts()["red"])
+    }
+
     /** A request whose title reads are recorded as [name]. */
     private fun request(
         owner: LoadedFolderOwner,

@@ -153,6 +153,16 @@ class ChatFolderChipModelTest {
         assertEquals(listOf("plain", "kept"), shown(null, setOf("plain")))
     }
 
+    /** A first page without the folder's chats proves nothing about the rest, a whole count without them does. */
+    @Test fun aFolderStaysWhileOnlyTheFirstPageIsCounted() {
+        val folder = ChatFolder("people", "People", "", order = 0, systemKind = null)
+        val shown = { count: LoadedFolderCount ->
+            chatFolderChipModels(listOf(folder), activeChatsHeld = true, ruleOf = { null }, countOf = { count })
+        }
+        assertEquals(1, shown(LoadedFolderCount(0, 0, lowerBound = true, firstPageOnly = true)).size)
+        assertTrue(shown(LoadedFolderCount(0, 0)).isEmpty())
+    }
+
     /** The unfiltered Chats folder holds every active chat, so its chip needs no count to show on the first frame. */
     @Test fun unfilteredChatsFolderShowsBeforeItsFirstCount() {
         val rules = defaultRules()

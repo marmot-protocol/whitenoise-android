@@ -19,7 +19,7 @@ internal data class LoadedFolderOwner(
     val runtimeGeneration: Int,
 )
 
-/** The most rows counted on the caller's thread: the first page of the active chats and of the archived ones. */
+/** The most rows matched, and the most counted, on the caller's thread: an account's first page of chats. */
 private const val FIRST_PAGE_ROWS = 100
 
 /** One round of folder counts to have ready: [owner]'s folders by ID, and how that account shows a chat's title. */
@@ -29,19 +29,21 @@ internal class LoadedFolderRequest(
     val displayTitle: (ChatListItem) -> String,
 ) {
     /** Whether there is any chat to count. */
-    val hasRows: Boolean get() = folders.values.any { it.rows.size > 0 }
+    val hasRows: Boolean get() = folders.values.any { it.rows.hasRows }
 
     /**
      * Counts the first page of chats on the caller's thread, so the first frame that shows them has their folder
-     * chips too instead of adding them a moment later. Empty when there are more rows than that, which only a worker
-     * counts.
+     * chips too instead of adding them a moment later. Only a worker counts the rows after that page, so until it has,
+     * these counts are lower bounds that prove no folder empty.
      */
-    fun firstPageCounts(): Map<String, LoadedFolderCount> =
-        if (folders.values.any { it.rows.size > FIRST_PAGE_ROWS }) {
-            emptyMap()
-        } else {
-            folders.mapValues { it.value.count(displayTitle) }
+    fun firstPageCounts(): Map<String, LoadedFolderCount> {
+        val pages = HashMap<LoadedFolderRows, LoadedFolderRows>()
+        return folders.mapValues { (_, input) ->
+            val page = pages.getOrPut(input.rows) { input.rows.firstPage(FIRST_PAGE_ROWS) }
+            val count = input.copy(rows = page).count(displayTitle)
+            if (page === input.rows || input.native != null) count else count.copy(lowerBound = true, firstPageOnly = true)
         }
+    }
 }
 
 /**

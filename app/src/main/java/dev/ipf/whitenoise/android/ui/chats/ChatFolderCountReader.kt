@@ -52,7 +52,7 @@ internal class ChatFolderCountReader(
  * where inputs that change during a round fold into one more round with the newest ones. Every surface of
  * [controller]'s list shares its counts, so reopening one shows them on its first frame. Rows the unread filter
  * narrowed are counted apart, and never reach a surface that counts every row. Only the first page of an account's
- * chats is counted here, until the first round over it ends, so the list's first frame already has its chips.
+ * chats is counted here, until the first round over them ends, so the list's first frame already has its chips.
  */
 @Composable
 internal fun rememberChatFolderCounts(

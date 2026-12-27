@@ -73,7 +73,7 @@ class ChatFolderCountThreadingTest {
     @After
     fun tearDown() = controller.onCleared()
 
-    /** A Settings count over loaded rows never walks them on the main thread. */
+    /** A Settings count over loaded rows never walks them past the first page on the main thread. */
     @Test
     fun settingsCountsNeverWalkRowsOnMain() {
         val folder = peopleFolder()
@@ -82,10 +82,10 @@ class ChatFolderCountThreadingTest {
         var items: List<ChatFolderManageItem> = emptyList()
         composeRule.setContent { items = settingsItems() }
         awaitOnScreen { items.singleOrNull { it.id == folder }?.chatCount == rows.size }
-        assertEquals("rows walked on the main thread", 0, rows.mainWalks.get())
+        assertEquals("rows read past the first page on the main thread", 0, rows.mainReadsPastAPage.get())
     }
 
-    /** A folder chip over loaded rows never walks them on the main thread. */
+    /** A folder chip over loaded rows never walks them past the first page on the main thread. */
     @Test
     fun chipsNeverWalkRowsOnMain() {
         val folder = peopleFolder()
@@ -94,7 +94,7 @@ class ChatFolderCountThreadingTest {
         var chips: List<ChatFolderChipModel> = emptyList()
         composeRule.setContent { chips = chipModels() }
         awaitOnScreen { chips.singleOrNull { it.folderId == folder }?.trailingCount == 1 }
-        assertEquals("rows walked on the main thread", 0, rows.mainWalks.get())
+        assertEquals("rows read past the first page on the main thread", 0, rows.mainReadsPastAPage.get())
     }
 
     /** The first frame with an account's first page of chats has their chips, and later rows are left to the worker. */
@@ -114,6 +114,55 @@ class ChatFolderCountThreadingTest {
         val later = MainWalkList(listOf(chat("g1", unread = true), chat("g2", unread = true)))
         composeRule.runOnIdle { controller.items = later }
         awaitOnScreen { chips.singleOrNull { it.folderId == folder }?.trailingCount == 2 }
+        assertEquals("later rows walked on the main thread", 0, later.mainWalks.get())
+    }
+
+    /**
+     * With more chats than the first page and the worker held, the first frame still has the chip of every populated
+     * folder, also one whose only chat comes after that page, and so does the first frame after an account switch. A
+     * folder that the worker then finds empty leaves.
+     */
+    @Test
+    fun aLargeAccountsFirstFrameHasEveryPopulatedFolder() {
+        val folders = listOf(ACCOUNT, OTHER).associateWith { peopleFolder(it) to peopleFolder(it, STRANGER) }
+        val gate = CountDownLatch(1)
+        val rows = { MainWalkList(List(PAGE + 50) { chat("g$it", peer = SELF) } + chat("late", unread = true), gate) }
+        controller.boundAccountRef = ACCOUNT
+        controller.items = rows()
+        val seen = mutableListOf<Pair<String?, Set<String>>>()
+        composeRule.setContent { seen += appState.activeAccountRef to chipModels().map { it.folderId }.toSet() }
+        composeRule.waitForIdle()
+        assertTrue("$ACCOUNT's first frame", folders.getValue(ACCOUNT).first in seen.first().second)
+        val other = rows()
+        composeRule.runOnIdle {
+            controller.items = other
+            controller.boundAccountRef = OTHER
+            appState.replaceActiveAccountForTest(OTHER)
+        }
+        composeRule.waitForIdle()
+        val switched = seen.first { it.first == OTHER }.second
+        assertTrue("$OTHER's first frame", folders.getValue(OTHER).first in switched)
+        gate.countDown()
+        val (populated, empty) = folders.getValue(OTHER)
+        awaitOnScreen { seen.last().second.let { populated in it && empty !in it } }
+        assertEquals("rows read past the first page on the main thread", 0, other.mainReadsPastAPage.get())
+    }
+
+    /** An unread filter that leaves no chat neither lifts the bound on the counted rows nor keeps counting them here. */
+    @Test
+    fun anUnreadFilterWithNoMatchKeepsTheBound() {
+        peopleFolder()
+        val rows = MainWalkList(moreThanAPage())
+        controller.items = rows
+        composeRule.setContent { chipModels(matched = emptyList()) }
+        awaitOnScreen { rows.workerWalks.get() > 0 }
+        awaitOnScreen { rows.mainWalks.get() > 0 }
+        Thread.sleep(SETTLE_MILLIS)
+        composeRule.waitForIdle()
+        assertEquals("rows read past the first page on the main thread", 0, rows.mainReadsPastAPage.get())
+        val later = MainWalkList(moreThanAPage())
+        composeRule.runOnIdle { controller.items = later }
+        awaitOnScreen { later.workerWalks.get() > 0 }
         assertEquals("later rows walked on the main thread", 0, later.mainWalks.get())
     }
 
@@ -204,7 +253,7 @@ class ChatFolderCountThreadingTest {
         assertEquals("unchanged rows are not walked again", walks, rows.workerWalks.get())
 
         reopen { appState.replaceRuntimeForTest() }
-        assertEquals("nothing is counted for the new runtime yet", 0 to true, seen.first())
+        assertEquals("only the first page is counted for the new runtime yet", 100 to true, seen.first())
         awaitOnScreen { seen.last() == exact }
     }
 
@@ -217,23 +266,26 @@ class ChatFolderCountThreadingTest {
         return rememberChatFolderManageItems(appState, account, folders, store, 0, TITLES)
     }
 
-    /** The chat list's chips for the active account. */
+    /** The chat list's chips for the active account, with the active chats the unread filter [matched]. */
     @Composable
-    private fun chipModels(): List<ChatFolderChipModel> {
+    private fun chipModels(matched: List<ChatListItem> = controller.items): List<ChatFolderChipModel> {
         val store by appState.chatFolderPreferences.state.collectAsState()
-        val folders = rememberSearchFolderContext(appState, controller, TITLES, appState.activeAccountRef)
+        val folders = rememberSearchFolderContext(appState, controller, TITLES, appState.activeAccountRef, matched)
         return rememberChatFolderChipModels(appState, controller, folders, store, selectedFolderId = null)
     }
 
     /** The active account in the current runtime. */
     private fun owner() = LoadedFolderOwner(ACCOUNT, appState.runtimeGeneration)
 
-    /** Creates a folder of every chat with [PEER], which MarmotKit has no native query for. */
-    private fun peopleFolder(): String {
+    /** Creates a folder of every chat of [account] with [peer], which MarmotKit has no native query for. */
+    private fun peopleFolder(
+        account: String = ACCOUNT,
+        peer: String = PEER,
+    ): String {
         val store = appState.chatFolderPreferences
-        store.foldersFor(ACCOUNT)
-        val rule = ChatFolderRule(includeMemberPubkeys = setOf(PEER))
-        return checkNotNull(store.commitFolderDraft(ACCOUNT, null, "People", "", emptySet(), rule)).id
+        store.foldersFor(account)
+        val rule = ChatFolderRule(includeMemberPubkeys = setOf(peer))
+        return checkNotNull(store.commitFolderDraft(account, null, "People", "", emptySet(), rule)).id
     }
 
     /** Lets the screen recompose and the main looper run until [condition] holds. */
@@ -257,22 +309,24 @@ class ChatFolderCountThreadingTest {
         val SELF = "a".repeat(64)
         val PEER = "b".repeat(64)
         val OTHER_SELF = "c".repeat(64)
+        val STRANGER = "d".repeat(64)
         val TITLES = GroupTitleCopy("", { "" }, "Group")
 
         /** More chats than the first page of the active and archived lists together. */
-        fun moreThanAPage(): List<ChatListItem> = List(101) { chat("g$it") }
+        fun moreThanAPage(): List<ChatListItem> = List(PAGE + 1) { chat("g$it") }
 
-        /** A held group chat with [PEER] in it. */
+        /** A held group chat with [peer] in it. */
         fun chat(
             groupIdHex: String,
             unread: Boolean = false,
+            peer: String = PEER,
         ): ChatListItem =
             ChatListItem(
                 group = UiOtherFixtures.groupRecord(groupIdHex, "nostr-$groupIdHex"),
                 latest = null,
                 otherMemberAccount = null,
                 memberCount = 2,
-                memberSnapshot = GroupMemberSnapshot(listOf(SELF, PEER).map { StateRecords.groupMember(it) }),
+                memberSnapshot = GroupMemberSnapshot(listOf(SELF, peer).map { StateRecords.groupMember(it) }),
                 projection =
                     UiOtherFixtures
                         .chatListRow(groupIdHex, "Group $groupIdHex")
@@ -280,6 +334,9 @@ class ChatFolderCountThreadingTest {
             )
     }
 }
+
+/** The most chats an account's first frame may count on the main thread. */
+private const val PAGE = 100
 
 /** Publishes a new native runtime generation, as a restart does. */
 @Suppress("UNCHECKED_CAST")
@@ -298,6 +355,7 @@ private class MainWalkList(
     private val workerGate: CountDownLatch? = null,
 ) : AbstractList<ChatListItem>() {
     val mainWalks = AtomicInteger()
+    val mainReadsPastAPage = AtomicInteger()
     val workerWalks = AtomicInteger()
     override val size: Int get() = rows.size
 
@@ -305,6 +363,7 @@ private class MainWalkList(
     override fun get(index: Int): ChatListItem {
         if (Looper.getMainLooper().isCurrentThread) {
             if (index == 0) mainWalks.incrementAndGet()
+            if (index >= PAGE) mainReadsPastAPage.incrementAndGet()
         } else {
             if (index == 0) workerWalks.incrementAndGet()
             check(workerGate?.await(GATE_SECONDS, TimeUnit.SECONDS) ?: true) { "the gate never opened" }

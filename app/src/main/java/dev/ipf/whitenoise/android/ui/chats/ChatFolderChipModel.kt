@@ -103,8 +103,9 @@ internal fun rememberChatFolderChipModels(
  * Derives the visible chip row from the folder store: the user's configured order, hiding empty folders unless their
  * settings opt in to keeping them visible. The selected folder stays represented while empty so its filter remains
  * visible and explicit, and so does each of [partialFolderIds], whose loaded rows may be missing the chats it holds.
- * Each folder's chats, unread badge and pending rosters come from [countOf]. A folder it has not counted yet stays
- * out rather than showing and then leaving, except the unfiltered Chats folder, which holds every active chat.
+ * Each folder's chats, unread badge and pending rosters come from [countOf]. A folder with only its first page counted
+ * stays until the rest proves it empty. A folder not counted at all stays out rather than showing and then leaving,
+ * except the unfiltered Chats folder, which holds every active chat.
  */
 internal fun chatFolderChipModels(
     folders: List<ChatFolder>,
@@ -125,9 +126,9 @@ internal fun chatFolderChipModels(
                     ruleOf(folder.id) == ChatFolderRule(includeAll = true, includeMuted = true) &&
                     excludedOf(folder.id).isEmpty()
             val holdsChats = count?.let { it.chats > 0 } ?: (unfilteredScope && activeChatsHeld)
-            // Loaded rows that may be missing chats cannot prove a loaded-row folder empty (#6387).
-            val shownWhenEmpty =
-                folder.showWhenEmpty || folder.id in partialFolderIds || folder.id == selectedFolderId
+            // Rows that are not loaded (#6387) or not counted yet may hold the folder's chats.
+            val mayHoldMore = folder.id in partialFolderIds || count?.firstPageOnly == true
+            val shownWhenEmpty = folder.showWhenEmpty || mayHoldMore || folder.id == selectedFolderId
             if (!holdsChats && !shownWhenEmpty && !pending) {
                 null
             } else {

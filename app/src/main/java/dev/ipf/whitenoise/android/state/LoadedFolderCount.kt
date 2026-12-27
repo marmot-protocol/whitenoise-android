@@ -14,6 +14,8 @@ internal data class LoadedFolderCount(
     val lowerBound: Boolean = false,
     /** A people rule still waits for the members of a loaded chat. */
     val pending: Boolean = false,
+    /** Only the first page of the loaded chats is counted yet, so no chats here does not prove the folder empty. */
+    val firstPageOnly: Boolean = false,
 )
 
 /**
@@ -31,8 +33,8 @@ internal class LoadedFolderRows(
     /** Whether the rules match other rows than the ones counted. */
     val filtered: Boolean get() = active !== countedActive || archived !== countedArchived
 
-    /** How many rows the rules match over. */
-    val size: Int get() = active.size + archived.size
+    /** Whether there is any chat to match or to count. */
+    val hasRows: Boolean get() = listOf(active, archived, countedActive, countedArchived).any { it.isNotEmpty() }
 
     // Computed once per rows by the thread that counts them, however many folders ask.
     private val everyRow by lazy { allLoadedFolderChats(active, archived) }
@@ -53,6 +55,27 @@ internal class LoadedFolderRows(
     /** The rows whose matches of [rule] are counted. */
     fun countedSource(rule: ChatFolderRule?): List<ChatListItem> =
         if (rule?.smartFilter != null) everyCountedRow else chatFolderSource(rule, countedActive, countedArchived)
+
+    /**
+     * These rows when neither the matched nor the counted ones exceed [limit], otherwise the first [limit] of each.
+     * Archived chats take at most half of a page that the active ones could fill.
+     */
+    fun firstPage(limit: Int): LoadedFolderRows {
+        if (active.size + archived.size <= limit && countedActive.size + countedArchived.size <= limit) return this
+        val matched = firstPageOf(active, archived, limit)
+        val counted = if (filtered) firstPageOf(countedActive, countedArchived, limit) else matched
+        return LoadedFolderRows(matched.first, matched.second, accountIdHex, counted.first, counted.second)
+    }
+
+    /** At most [limit] chats of both lists together, the first ones of each. */
+    private fun firstPageOf(
+        active: List<ChatListItem>,
+        archived: List<ChatListItem>,
+        limit: Int,
+    ): Pair<List<ChatListItem>, List<ChatListItem>> {
+        val archivedPage = minOf(archived.size, maxOf(limit / 2, limit - active.size))
+        return active.take(limit - archivedPage) to archived.take(archivedPage)
+    }
 
     /** Equal for the very same row lists of the same account. */
     override fun equals(other: Any?): Boolean {
