@@ -15,6 +15,7 @@ import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -451,7 +452,7 @@ class ConversationDictationCallerAudioTest {
             }
         val capture =
             callerAudio(
-                device = FakeCaptureDevice(listOf(shortArrayOf(5, 6))),
+                device = FakeCaptureDevice(listOf(shortArrayOf(3_000, 3_000))),
                 buffer = buffer,
                 writer = writer,
             )
@@ -463,6 +464,47 @@ class ConversationDictationCallerAudioTest {
         assertTrue(failures.single() == ConversationDictationCallerAudioFailure.BufferFull)
         allowWrite.countDown()
         capture.discard {}
+    }
+
+    /** Room noise that no longer fits is left out, so the microphone is still open for the next words. */
+    @Test
+    fun roomNoiseDoesNotEndARecordingWhoseBufferIsFull() {
+        val buffer = ConversationDictationAudioChunkBuffer(sessionId = 5L, chunkBytes = 4, maxBufferedBytes = 4)
+        assertTrue(buffer.append(byteArrayOf(1, 2, 3, 4), 4, hasSpeech = true))
+        val noiseHandled = CountDownLatch(1)
+        val roomFreed = CountDownLatch(1)
+        val closed = CountDownLatch(1)
+        val levels = ArrayDeque(listOf<Short>(80, 3_000))
+        val device =
+            object : ConversationDictationAudioCaptureDevice by FakeCaptureDevice() {
+                /** Reads one noise sample, then one spoken sample once the provider freed the buffer. */
+                override fun read(
+                    target: ShortArray,
+                    waitForSamples: Boolean,
+                ): Int {
+                    if (levels.size == 1) {
+                        noiseHandled.countDown()
+                        roomFreed.awaitSignal()
+                    }
+                    val level = levels.removeFirstOrNull()
+                    if (level == null) closed.awaitSignal()
+                    target[0] = level ?: 0
+                    return if (level == null) 0 else 1
+                }
+            }
+        val capture = callerAudio(device, buffer)
+        try {
+            assertTrue(capture.start())
+            assertTrue("the noise ended the recording", noiseHandled.await(5L, TimeUnit.SECONDS))
+            buffer.acknowledge(checkNotNull(buffer.poll()).chunkId)
+            roomFreed.countDown()
+
+            await { buffer.bufferedBytes == 2 }
+        } finally {
+            roomFreed.countDown()
+            capture.discard {}
+            closed.countDown()
+        }
     }
 
     /** An overflow between generations must reach the next stream once, never the settled stream. */
@@ -480,7 +522,7 @@ class ConversationDictationCallerAudioTest {
                     waitForSamples: Boolean,
                 ): Int {
                     allowRead.awaitSignal()
-                    target[0] = 5
+                    target[0] = 3_000
                     return 1
                 }
 

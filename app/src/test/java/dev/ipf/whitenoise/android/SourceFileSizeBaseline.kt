@@ -10,7 +10,7 @@ internal val sourceFileSizeBaseline: Map<String, Int> =
     mapOf(
         "dev/ipf/whitenoise/android/MainActivity.kt" to 825,
         "dev/ipf/whitenoise/android/amber/AmberActivityCoordinator.kt" to 857,
-        "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1183,
+        "dev/ipf/whitenoise/android/audio/ConversationDictationController.kt" to 1067,
         "dev/ipf/whitenoise/android/audio/VoicePlaybackController.kt" to 788,
         "dev/ipf/whitenoise/android/audio/tts/TtsController.kt" to 1029,
         "dev/ipf/whitenoise/android/audio/tts/TtsPlaybackQueue.kt" to 1173,

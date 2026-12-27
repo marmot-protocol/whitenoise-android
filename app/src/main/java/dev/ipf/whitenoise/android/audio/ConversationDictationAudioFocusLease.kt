@@ -5,7 +5,13 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 
-/** One capture-scoped focus request; the recognizer's later transcript drain never owns media focus. */
+/**
+ * One capture-scoped focus request; the recognizer's later transcript drain never owns media focus.
+ *
+ * It exists only while a dictation records inside White Noise. Android then plays no notification sounds, unless the
+ * maker of the phone decided otherwise, and the version decides about a ringtone. A provider that records on its own
+ * screen gets no such request from here, so that provider and the phone decide what is heard.
+ */
 internal class ConversationDictationAudioFocusLease(
     private val requestFocus: (onChange: (Int) -> Unit, onSurrender: () -> Unit) -> Boolean,
     private val abandonFocus: () -> Unit,

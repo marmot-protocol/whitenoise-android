@@ -41,14 +41,15 @@ internal fun ConversationDictationController.forgetConversationAudio(
     accountRef: String,
     groupIdHex: String,
 ) {
-    parkedRecoveries.remove(ConversationDictationKey.from(accountRef, groupIdHex))?.audio?.discard()
+    discardParkedRecordings { it.belongsTo(accountRef, groupIdHex) }
     discardFollowUps("target_removed") { it.target.matchesConversation(accountRef, groupIdHex) }
 }
 
 /** An account that became unavailable loses its retained audio and waiting recordings in every chat. */
 internal fun ConversationDictationController.forgetAccountAudio(accountRef: String) {
-    parkedRecoveries.keys.filter { it.accountRef.equals(accountRef, ignoreCase = true) }.forEach { key ->
-        parkedRecoveries.remove(key)?.audio?.discard()
+    discardParkedRecordings {
+        it.failure.target.accountRef
+            .equals(accountRef, ignoreCase = true)
     }
     discardFollowUps("account_unavailable") { it.target.accountRef.equals(accountRef, ignoreCase = true) }
 }

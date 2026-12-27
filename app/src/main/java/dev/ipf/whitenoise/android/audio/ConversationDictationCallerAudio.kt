@@ -388,6 +388,21 @@ internal class ConversationDictationCallerAudio internal constructor(
             recording.get() && !discarded.get() && !captureSealed.get()
         }
 
+    /** Nothing audible may be lost unnoticed, but room noise without room for it is no reason to stop. */
+    private fun onBufferFull(
+        readHasSpeech: Boolean,
+        progress: CallerAudioProgress,
+    ) {
+        if (!readHasSpeech) {
+            progress.recordSkipped(buffer.bufferedBytes)
+            return
+        }
+        progress.stopReason = "buffer_full"
+        conversationDictationDiagnostic(
+            "event=caller_audio_backpressure bytes=${buffer.bufferedBytes} action=stop_capture",
+        )
+    }
+
     /** Appends one recorder read and seals a speech-bearing chunk at a natural sentence boundary. */
     private fun appendCapturedAudio(
         samples: ShortArray,
@@ -402,10 +417,7 @@ internal class ConversationDictationCallerAudio internal constructor(
         val readHasSpeech = peak >= CALLER_AUDIO_SPEECH_PEAK
         val readHasSpeechEvidence = peak >= MIN_SPEECH_EVIDENCE_PEAK
         if (!buffer.append(encoded, bytes, hasSpeech = readHasSpeechEvidence)) {
-            progress.stopReason = "buffer_full"
-            conversationDictationDiagnostic(
-                "event=caller_audio_backpressure bytes=${buffer.bufferedBytes} action=stop_capture",
-            )
+            onBufferFull(readHasSpeech, progress)
             return currentChunkHasSpeech
         }
 

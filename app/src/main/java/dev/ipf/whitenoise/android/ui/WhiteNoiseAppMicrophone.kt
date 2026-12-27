@@ -9,11 +9,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.ipf.whitenoise.android.audio.ConversationDictationController
 import dev.ipf.whitenoise.android.audio.ConversationDictationState
 import dev.ipf.whitenoise.android.audio.clearMicrophoneRecovery
+import dev.ipf.whitenoise.android.audio.onAppLocked
 import dev.ipf.whitenoise.android.audio.onMicrophoneHostPaused
 import dev.ipf.whitenoise.android.audio.onMicrophoneHostResumed
 import dev.ipf.whitenoise.android.audio.onMicrophoneOriginChanged
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 
+/** Tells dictation about App Lock and about the chat and window that may answer a microphone question. */
 @Suppress("FunctionNaming")
 @Composable
 internal fun ConversationDictationMicrophoneEffects(
@@ -29,6 +31,9 @@ internal fun ConversationDictationMicrophoneEffects(
     ) {
         if (appState.pendingProfileNpub != null) dictation.clearMicrophoneRecovery()
         dictation.onMicrophoneOriginChanged(appState.activeAccountRef, appState.activeConversationGroupIdHex)
+    }
+    LaunchedEffect(appState.appLock.screenVisible) {
+        if (appState.appLock.screenVisible) dictation.onAppLocked()
     }
     val microphoneLifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(dictation, microphoneLifecycle) {
