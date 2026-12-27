@@ -47,7 +47,7 @@ internal fun ConversationController.discardOptimisticSend(
         pendingMessageEditHandoff.abandon(pendingEditKey(tempId))
         optimisticEdits.remove(tempId)
     }
-    optimisticMessages.remove(optimisticKey)
+    val row = optimisticMessages.remove(optimisticKey)
     durableAcceptanceCallbacks.remove(optimisticKey)
     messageById.remove(tempId)
     readAnchoredAtSeconds.remove(tempId)
@@ -55,7 +55,10 @@ internal fun ConversationController.discardOptimisticSend(
     val discarded = retainedMediaUploads.get(optimisticKey)
     val ownedDraftAttachments = discarded != null && discarded.draftAttachmentIds.isNotEmpty()
     retainedMediaUploads.remove(optimisticKey)
-    if (discarded != null) removeWithdrawnSendCopies(tempId)
+    // The upload budget may have evicted the upload already, but its row still says that it carried attachments.
+    val rowTags = row?.record?.tags.orEmpty()
+    val carriedMedia = rowTags.any { it.values.firstOrNull() == "_media_pending" }
+    if (discarded != null || carriedMedia) removeWithdrawnSendCopies(tempId)
     activeUploadKeys.remove(optimisticKey)
     // The draft still holds what a discarded send was built from, so the shelf it was hidden from reads it again.
     if (ownedDraftAttachments) recordStoredDraftConsumption()

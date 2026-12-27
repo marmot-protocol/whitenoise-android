@@ -109,21 +109,23 @@ internal suspend fun WhiteNoiseAppState.applyRetentionSweepOutcomes(
                 }
             }
         try {
-            for (outcome in groups) {
-                if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
-                    outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
-                ) {
-                    appStateDebug {
-                        val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
-                        val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
-                        "retention sweep ${outcome.status} group=$group$kind"
+            withShareBacksRefused {
+                for (outcome in groups) {
+                    if (outcome.status != RetentionSweepStatusFfi.PRUNED &&
+                        outcome.status != RetentionSweepStatusFfi.NO_EXPIRED_MESSAGES
+                    ) {
+                        appStateDebug {
+                            val kind = outcome.failureKind?.let { " kind=$it" }.orEmpty()
+                            val group = outcome.groupIdHex.take(RETENTION_LOG_GROUP_LENGTH)
+                            "retention sweep ${outcome.status} group=$group$kind"
+                        }
                     }
-                }
-                if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
-                    handledOutcome = outcome
-                    onHandledMediaEviction?.invoke(outcome)
-                } else {
-                    evictExpiredRetentionMedia(accountRef, outcome)
+                    if (handledGroupIdHex != null && outcome.groupIdHex.equals(handledGroupIdHex, ignoreCase = true)) {
+                        handledOutcome = outcome
+                        onHandledMediaEviction?.invoke(outcome)
+                    } else {
+                        evictExpiredRetentionMedia(accountRef, outcome)
+                    }
                 }
             }
         } finally {

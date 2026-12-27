@@ -67,7 +67,7 @@ internal suspend fun WhiteNoiseAppState.purgeRemovedMessagePlayback(
         val shared =
             runCatchingCancellable { purgeMessageSharedPlaintext(appContext, removed, removedHashes) }
                 // Without the ownership index nothing says which copies are these messages', so none may come back.
-                .onFailure { SharedAttachmentLinks.forgetAll() }
+                .onFailure { SharedAttachmentLinks.closeUntilRestart() }
         attachmentHandoffs.retireMessages(accountRef, removed, removedHashes, awaitSettlement = false)
         withContext(Dispatchers.Main.immediate) {
             val source = VoicePlaybackController.state.value.source
@@ -169,6 +169,16 @@ internal suspend fun WhiteNoiseAppState.removeDeletedMessageMedia(
 internal fun CoroutineScope.launchDeletedMessageCleanup(cleanup: suspend () -> Unit) {
     DeletedMessageCleanups.begin()
     launch { cleanup() }.invokeOnCompletion { DeletedMessageCleanups.end() }
+}
+
+/** Refuses attachments shared back while [cleanup] removes the copies of expired or discarded messages. */
+internal suspend fun withShareBacksRefused(cleanup: suspend () -> Unit) {
+    DeletedMessageCleanups.begin()
+    try {
+        cleanup()
+    } finally {
+        DeletedMessageCleanups.end()
+    }
 }
 
 /** Releases any user-paused voice player so its ephemeral plaintext does not linger in the background. */

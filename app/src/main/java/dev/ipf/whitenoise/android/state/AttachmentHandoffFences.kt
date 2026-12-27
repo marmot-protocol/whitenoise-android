@@ -29,15 +29,16 @@ internal class AttachmentHandoffFences {
         groupRemovalFences.addLast(RemovedGroupHandoffFence(generation, accountRef, normalizedGroupId))
     }
 
-    /** Records a bounded coordinator-owned removal fence for [accountRef]. */
+    /** Records a bounded coordinator-owned removal fence for [accountRef] and returns its generation. */
     fun recordRemoval(
         accountRef: String,
         removedIds: Set<String>,
         removedHashes: Set<String>,
-    ) {
+    ): Long {
         val generation = removalFenceSequence.incrementAndGet()
         if (removalFences.size >= MAX_COORDINATOR_REMOVAL_FENCES) removalFences.removeFirst()
         removalFences.addLast(RemovedHandoffFence(generation, accountRef, removedIds, removedHashes))
+        return generation
     }
 
     /** Records a bounded pending-to-confirmed message rebind entry. */
@@ -206,13 +207,14 @@ internal fun selectDispatchedEvictionsLocked(
 internal fun removeTrackedHandlesLocked(
     trackedHandles: MutableMap<String, TrackedHandoff>,
     registry: AttachmentHandoffRegistry,
+    openedBefore: Long = Long.MAX_VALUE,
     match: (RegisteredAttachmentHandoff) -> Boolean,
 ): List<RegisteredAttachmentHandoff> {
     val removed = mutableListOf<RegisteredAttachmentHandoff>()
     val iterator = trackedHandles.entries.iterator()
     while (iterator.hasNext()) {
         val (token, tracked) = iterator.next()
-        if (match(tracked.entry)) {
+        if (tracked.removalGeneration < openedBefore && match(tracked.entry)) {
             iterator.remove()
             registry.unregister(token)
             removed += tracked.entry

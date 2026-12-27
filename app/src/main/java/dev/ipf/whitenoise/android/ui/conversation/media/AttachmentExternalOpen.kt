@@ -240,7 +240,7 @@ internal suspend fun openAttachmentExternally(
                         context = context,
                         source = completeSource,
                         mediaType = classification.mediaType,
-                        contentUri = { openAttachmentContentUri(context, it, attachmentName, attachmentMediaType) },
+                        contentUri = { openAttachmentContentUri(context, it, fileName, mediaType) },
                         selfUpdateEnabled = selfUpdateEnabled,
                         sdkInt = sdkInt,
                         canRequestPackageInstalls = canRequestPackageInstalls,

@@ -232,23 +232,16 @@ internal class AttachmentHandoffCoordinator(
         if (messageIdsHex.isEmpty() && ciphertextSha256.isEmpty()) return true
         val normalizedIds = messageIdsHex.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
         val normalizedHashes = ciphertextSha256.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+        var fence = 0L
         return retireScopeAndAwait(
-            fenceLocked = { fences.recordRemoval(accountRef, normalizedIds, normalizedHashes) },
+            fenceLocked = { fence = fences.recordRemoval(accountRef, normalizedIds, normalizedHashes) },
             matchOpen = { it.releaseIdentity().matchesMessage(accountRef, normalizedIds, normalizedHashes) },
             snapshotReleasesLocked = {
                 settlement.snapshotMatchingInFlightReleasesLocked(accountRef, normalizedIds, normalizedHashes)
             },
+            // The late sweep runs after the native releases, so it must spare a handoff opened since the removal.
             removeHandlesLocked = {
-                removeLocked { entry ->
-                    entry.accountRef == accountRef &&
-                        matchesRemovedHandoffTarget(
-                            entry.messageIdHex,
-                            entry.sourceMessageIdHex,
-                            entry.ciphertextSha256,
-                            normalizedIds,
-                            normalizedHashes,
-                        )
-                }
+                removeLocked(openedBefore = fence) { it.isRemovedFrom(accountRef, normalizedIds, normalizedHashes) }
             },
             matchesPending = { it.matchesMessage(accountRef, normalizedIds, normalizedHashes) },
             onFailure = onFailure,
@@ -543,7 +536,7 @@ internal class AttachmentHandoffCoordinator(
                     allowedRoot = allowedRoot(),
                 ),
             )
-        trackedHandles[entry.token] = TrackedHandoff(entry = entry)
+        trackedHandles[entry.token] = TrackedHandoff(entry, context.coordinatorRemovalGeneration)
         return entry
     }
 
@@ -556,8 +549,10 @@ internal class AttachmentHandoffCoordinator(
     }
 
     /** Removes and unregisters every tracked handle matching [match] while holding [stateLock]. */
-    private fun removeLocked(match: (RegisteredAttachmentHandoff) -> Boolean): List<RegisteredAttachmentHandoff> =
-        removeTrackedHandlesLocked(trackedHandles, registry, match)
+    private fun removeLocked(
+        openedBefore: Long = Long.MAX_VALUE,
+        match: (RegisteredAttachmentHandoff) -> Boolean,
+    ): List<RegisteredAttachmentHandoff> = removeTrackedHandlesLocked(trackedHandles, registry, openedBefore, match)
 
     /** Returns the current invalidation generation for [accountRef]. */
     private fun accountGeneration(accountRef: String): Long = accountGenerations[accountRef]?.get() ?: 0L

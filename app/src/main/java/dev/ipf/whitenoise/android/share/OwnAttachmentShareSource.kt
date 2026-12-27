@@ -34,7 +34,7 @@ internal fun ownAttachmentShareSource(
     return TrustedShareSource(
         name = attachment.name,
         mime = attachment.mime,
-        size = attachment.file.length(),
+        size = attachment.size,
         sha256 = null,
         open = { Files.newInputStream(attachment.file.toPath(), LinkOption.NOFOLLOW_LINKS) },
         stillAdmitted = { admittedAttachment(context, uri) != null },
@@ -46,8 +46,11 @@ private fun admittedAttachment(
     uri: Uri,
 ): HandedOutAttachment? {
     if (DeletedMessageCleanups.isPending) return null
-    val attachment = liveHandoff(context, uri) ?: liveSharedCopy(context, uri)
-    return attachment?.takeIf { Files.isRegularFile(it.file.toPath(), LinkOption.NOFOLLOW_LINKS) }
+    // A lookup that fails refuses this attachment only, so the other files shared with it still arrive.
+    val attachment = runCatching { liveHandoff(context, uri) ?: liveSharedCopy(context, uri) }.getOrNull()
+    return attachment?.takeIf {
+        Files.isRegularFile(it.file.toPath(), LinkOption.NOFOLLOW_LINKS) && it.file.length() == it.size
+    }
 }
 
 /** Resolves a live MDK handoff through the same checks its provider applies before serving it. */
@@ -64,8 +67,8 @@ private fun liveHandoff(
     val entry = (lookup as? HandoffProviderLookup.Valid)?.entry ?: return null
     // A wipe keeps its record until its handoffs have ended, so an account being removed serves nothing here either.
     if (isSharedPlaintextWipePending(context, sharedPlaintextPrefix(context, entry.accountRef))) return null
-    return HandedOutAttachment(entry.canonicalFile, entry.displayName, entry.verifiedMime)
-        .takeIf { it.file.length() == entry.byteCount }
+    return HandedOutAttachment(entry.canonicalFile, entry.displayName, entry.verifiedMime, entry.byteCount)
+        .takeIf { uri == entry.uri }
 }
 
 /** Resolves a FileProvider attachment copy, used when MDK held no body to hand off, such as a file still sending. */

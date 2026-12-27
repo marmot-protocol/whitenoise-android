@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.media
 
 import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -9,6 +10,7 @@ internal class HandedOutAttachment(
     val file: File,
     val name: String,
     val mime: String,
+    val size: Long = file.length(),
 )
 
 /**
@@ -19,6 +21,8 @@ internal class HandedOutAttachment(
 internal object SharedAttachmentLinks {
     private val links = ConcurrentHashMap<Uri, HandedOutAttachment>()
 
+    @Volatile private var closed = false
+
     fun record(
         uri: Uri,
         attachment: HandedOutAttachment,
@@ -26,13 +30,26 @@ internal object SharedAttachmentLinks {
         links[uri] = attachment
     }
 
-    fun find(uri: Uri): HandedOutAttachment? = links[uri]
+    fun find(uri: Uri): HandedOutAttachment? = if (closed) null else links[uri]
 
     /** Drops the links to an earlier copy at the path of [file], so a new copy there does not revive them. */
     fun forget(file: File) {
         links.values.removeIf { it.file.path == file.path }
     }
 
-    /** Forgets every link, as a process restart does. A removal that cannot tell which copies it owns uses this. */
-    fun forgetAll() = links.clear()
+    /**
+     * Refuses every link until the process restarts, also one an open still in flight records later. A removal that
+     * cannot read which copies it owns uses this.
+     */
+    fun closeUntilRestart() {
+        closed = true
+        links.clear()
+    }
+
+    /** Starts over without any link, as a process restart does. */
+    @VisibleForTesting
+    fun restartForTesting() {
+        links.clear()
+        closed = false
+    }
 }

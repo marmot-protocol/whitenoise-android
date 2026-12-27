@@ -10,6 +10,8 @@ import dev.ipf.marmotkit.AttachmentVerificationFfi
 import dev.ipf.whitenoise.android.media.AttachmentCachePublication
 import dev.ipf.whitenoise.android.media.HandedOutAttachment
 import dev.ipf.whitenoise.android.media.SharedAttachmentLinks
+import dev.ipf.whitenoise.android.media.exportFileName
+import dev.ipf.whitenoise.android.media.exportMime
 import dev.ipf.whitenoise.android.media.verifiedMime
 import dev.ipf.whitenoise.android.state.OwnedAttachmentHandoff
 import java.io.File
@@ -59,7 +61,9 @@ internal fun openAttachmentContentUri(
         source.handoff.uri.takeIf { source.handoff.isActive() }
     } else {
         fileProviderUri(context.applicationContext, source).also { uri ->
-            SharedAttachmentLinks.record(uri, HandedOutAttachment(source, fileName, mediaType))
+            val verification = source.documentVerification
+            val name = verification?.exportFileName ?: fileName
+            SharedAttachmentLinks.record(uri, HandedOutAttachment(source, name, verification?.exportMime ?: mediaType))
         }
     }
 
