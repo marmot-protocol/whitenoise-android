@@ -21,6 +21,7 @@ import dev.ipf.whitenoise.android.state.SendScenarioFixtures.textController
 import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
 import dev.ipf.whitenoise.android.translation.ComposerTranslationState
+import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerDraftTranslationSync
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberTranslation
@@ -151,6 +152,76 @@ class EditedTranslationReturnTest {
             }
         }
 
+    /**
+     * Editing a sent message turns Translate off and keeps the refused draft out of the composer until that edit ends.
+     * The field is then empty for a moment, which must not drop the edit that came back.
+     */
+    @Test
+    fun aRefusalWhileEditingAnotherMessageKeepsTheEditedTranslation() =
+        runTest {
+            for (original in listOf(DRAFT, "")) {
+                val state = appState()
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(original))
+                val controller =
+                    refusingController(state) {
+                        composer.beginEdit("sent-message", "Sent earlier")
+                        translation.close()
+                        composeRule.waitForIdle()
+                    }
+                try {
+                    show(controller)
+                    composeRule.runOnIdle { controller.unsavedEdits.changeTranslation(EDIT.copy(source = original)) }
+                    composeRule.waitForIdle()
+                    sendFromComposer(state, controller, original)
+                    composer.finishEdit()
+                    composeRule.waitForIdle()
+                    assertEquals("", composer.valueState.value.text)
+                    draftRevision += 1
+                    composeRule.waitForIdle()
+
+                    assertEquals(original, composer.valueState.value.text)
+                    assertEquals(EDIT.copy(source = original, open = false), controller.unsavedEdits.translation)
+                    turnTranslateOn()
+                    assertEquals(EDIT.text, translation.outgoingFor(original))
+                } finally {
+                    controller.onCleared()
+                }
+            }
+        }
+
+    /**
+     * With Translate off, a keyboard can change the text and send it before the composer drops the translation set
+     * aside for the earlier text. When that message is refused, the old translation must not pass for the new text's.
+     */
+    @Test
+    fun aTranslationSetAsideForEarlierTextIsNotReturnedForTheTextThatWasSent() =
+        runTest {
+            val changed = "$DRAFT there"
+            val setAside = EDIT.copy(open = false)
+            val state = appState()
+            state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(DRAFT))
+            val controller = refusingController(state) {}
+            try {
+                show(controller)
+                controller.unsavedEdits.changeTranslation(setAside)
+                composeRule.waitForIdle()
+                composer.updateValueFromUser(TextFieldValue(changed))
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(changed))
+                assertEquals("the composer has not reacted yet", setAside, controller.unsavedEdits.translation)
+                sendFromComposer(state, controller, original = changed, delivered = changed)
+                assertEquals(setAside, controller.unsavedEdits.translation)
+                draftRevision += 1
+                composeRule.waitForIdle()
+
+                assertEquals(changed, composer.valueState.value.text)
+                turnTranslateOn()
+                assertNull(translation.edit)
+                assertNull(translation.outgoingFor(changed))
+            } finally {
+                controller.onCleared()
+            }
+        }
+
     /** A message MDK took over is gone with its edit, also for the same words typed again or an emptied original. */
     @Test
     fun aSentMessageLeavesNoEditedTranslation() =
@@ -206,28 +277,33 @@ class EditedTranslationReturnTest {
             throw MarmotKitException.Publish("relay rejected event")
         }
 
-    /** Turns Translate on in the shown composer, past its one-time notice, and off again. */
-    private fun turnTranslateOnAndOff() {
+    /** Turns Translate on in the shown composer, past its one-time notice. */
+    private fun turnTranslateOn() =
         composeRule.runOnIdle {
             translation.toggle()
             if (translation.consenting) translation.acceptNotice()
             assertTrue(translation.active)
-            translation.toggle()
         }
+
+    /** Turns Translate on in the shown composer and off again. */
+    private fun turnTranslateOnAndOff() {
+        turnTranslateOn()
+        composeRule.runOnIdle { translation.toggle() }
         composeRule.waitForIdle()
     }
 
-    /** Sends the edited translation from the shown composer and clears that composer as the message appears. */
+    /** Sends [delivered] from the shown composer and clears that composer as the message appears. */
     private suspend fun sendFromComposer(
         state: WhiteNoiseAppState,
         controller: ConversationController,
         original: String = DRAFT,
+        delivered: String = EDIT.text,
     ) {
         val token = composer.acceptanceToken()
         state.sendConversationText(
             controller,
-            EDIT.text,
-            composerPrompt = ComposerAgentPrompt(EDIT.text, draftText = original, exactText = true),
+            delivered,
+            composerPrompt = ComposerAgentPrompt(delivered, draftText = original, exactText = true),
             onAccepted = { assertTrue(composer.clearAccepted(token)) },
         )
         whilePending.getOrThrow()
@@ -251,6 +327,7 @@ class EditedTranslationReturnTest {
         val draft = controller.appState.draftFor(ACCOUNT_REF, GROUP_ID).orEmpty()
         composer = controller.rememberConversationComposerTextState(TextFieldValue(draft), draftRevision)
         translation = checkNotNull(composer.rememberTranslation(controller.appState, ACCOUNT_REF, GROUP_ID, null))
+        ComposerDraftTranslationSync(translation, composer, dictating = false)
         if (translation.active) ComposerTranslationPreview(translation, composer.valueState.value.text)
     }
 

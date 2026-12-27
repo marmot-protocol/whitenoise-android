@@ -22,12 +22,16 @@ internal class ComposerTranslationDraft {
     /** The edit an accepted send took out of the composer before that send was settled. */
     private var sent by mutableStateOf<ComposerTranslationEdit?>(null)
 
+    /** True from a refusal until a composer opens with the draft that came back, which an open message edit delays. */
+    private var awaitsComposer = false
+
     /** The composer that shows this draft now, held weakly. One it replaced can still settle a send. */
     private var composer by mutableStateOf<WeakReference<Any>?>(null)
 
     /** Records [changed] as the person's own change. */
     fun change(changed: ComposerTranslationEdit?) {
         edit = changed
+        awaitsComposer = false
         revision += 1L
     }
 
@@ -46,9 +50,19 @@ internal class ComposerTranslationDraft {
         original: String,
     ) {
         composer = WeakReference(opened)
+        awaitsComposer = false
         val returning = returningWith(original) ?: return
         edit = returning.copy(source = original)
         sent = null
+    }
+
+    /**
+     * Forgets an edit whose Translate is off once the composer shows other text than its original. A field that the
+     * refused message emptied and that does not have its draft back yet says nothing about that draft.
+     */
+    fun dropSetAsideUnless(shown: String) {
+        if (awaitsComposer && shown.isBlank()) return
+        if (edit?.let { !it.open && it.source != shown } == true) edit = null
     }
 
     /** Whether an edit is on with the draft [original], or returns with it once a composer opens. */
@@ -73,14 +87,18 @@ internal class ComposerTranslationDraft {
 
     /**
      * Returns [refused] with its [original] as that goes back into the draft, unless the person already made another
-     * edit. It does not wait for a composer, because dictated words can join the original before one opens.
+     * edit. It does not wait for a composer, because dictated words can join the original before one opens. An edit
+     * set aside for other text than [original] keeps its own source, so it never passes for a current translation.
      */
     fun refuse(
         refused: ComposerTranslationEdit?,
         original: String,
     ) {
         val returning = sent?.takeIf { refused?.isSameAs(it) == true } ?: return
-        if (edit == null) edit = returning.copy(source = original)
+        if (edit == null) {
+            edit = if (returning.belongsTo(original)) returning.copy(source = original) else returning
+            awaitsComposer = true
+        }
         sent = null
     }
 

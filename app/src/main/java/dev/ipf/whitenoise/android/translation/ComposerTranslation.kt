@@ -187,7 +187,7 @@ internal class ComposerTranslationState(
         // Any newer text replaces the previous request, including typing back to the text already translated.
         cancelPreview()
         val chosen = target
-        if (edits.translation?.let { !it.open && it.source != text } == true) edits.translation = null
+        edits.translations.dropSetAsideUnless(text)
         val translates = active && edit == null && text.isNotBlank()
         if (!translates || chosen == null) {
             result = null
