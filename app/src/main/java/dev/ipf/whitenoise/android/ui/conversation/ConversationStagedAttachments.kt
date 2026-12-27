@@ -50,7 +50,12 @@ internal data class StagedSendAdmission(
     val canQueue: () -> Boolean = { true },
     val canClearLateDraft: () -> Boolean = { true },
     val handover: StagedSendHandover = StagedSendHandover(),
-)
+    /** The person edited this caption to go out as it is, so its ends are not trimmed. */
+    val exactCaption: Boolean = false,
+) {
+    /** What this send publishes for [caption]. */
+    fun publishedCaption(caption: String): String = if (exactCaption) caption else caption.trim()
+}
 
 /** What a conversation's staged attachments need from the screen that hosts them. */
 internal data class StagedAttachmentOwner(
@@ -167,7 +172,7 @@ internal class ConversationStagedAttachments(
     ) {
         states.sendClaim.send(
             onResult = onResult,
-            canStart = { canStartSend(caption) },
+            canStart = { canStartSend(admission.publishedCaption(caption)) },
         ) { onAccepted, onRejected ->
             // Clear synchronously: a refused send may release its claim before a snapshot observer runs.
             stagedDocument = null
@@ -212,6 +217,7 @@ internal class ConversationStagedAttachments(
         }
     }
 
+    /** Refuses more picks than one send takes, or a caption over the message limit, and says why. */
     private fun canStartSend(caption: String): Boolean {
         val withinLimit =
             !importedComposerExceedsLimit(
@@ -220,7 +226,7 @@ internal class ConversationStagedAttachments(
                 MEDIA_PICKER_MAX_ITEMS,
                 states.importedShareFiles::owns,
             )
-        val captionTooLong = exceedsOutgoingMessageLimit(caption.trim())
+        val captionTooLong = exceedsOutgoingMessageLimit(caption)
         when {
             !withinLimit -> owner.appState.present(R.string.share_import_recovered_limit)
             captionTooLong -> owner.appState.present(R.string.toast_message_too_long)
@@ -288,6 +294,7 @@ internal class ConversationStagedAttachments(
                             draftCaption = caption.draftText,
                             canQueue = { sameRoute() && caption.isCurrent() },
                             handover = handover,
+                            exactCaption = caption.exactText,
                         )
                     val shown = attempt::markShown
                     sendWithCaption(addressed, attempt::settle, onCaptionSettled, consent, admission, shown)

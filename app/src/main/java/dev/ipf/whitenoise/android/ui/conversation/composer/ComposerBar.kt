@@ -669,7 +669,7 @@ internal fun ComposerBar(
         if (!composerSendGoesOut(outgoing, sendsAttachments, attachmentSendEnabled())) return@submit
         val recipientPreview = modelCheck.recipientPreview
         if (modelCheck.refuses(outgoing) || !modelCheck.admitsTap(outgoing, textState)) return@submit
-        val prompt = modelCheck.submissionFor(outgoing, acceptanceToken.text, recipientPreview) ?: return@submit
+        val prompt = modelCheck.submissionFor(outgoing, acceptanceToken, recipientPreview) ?: return@submit
         if (sendsAttachments && onSendAttachments != null) {
             attachmentSendInFlight = true
             var dispatched = false

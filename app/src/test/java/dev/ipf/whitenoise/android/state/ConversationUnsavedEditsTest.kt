@@ -85,6 +85,19 @@ class ConversationUnsavedEditsTest {
         }
     }
 
+    /** A send accepted after the person changed the translation leaves the original and that change in place. */
+    @Test fun anAcceptedSendKeepsATranslationChangedSince() {
+        for (changedSince in listOf(true, false)) {
+            val composer = composer()
+            edits.changeTranslation(ComposerTranslationEdit(DRAFT.text, "de", "Edited"))
+            val sent = composer.acceptanceToken()
+            if (changedSince) edits.changeTranslation(ComposerTranslationEdit(DRAFT.text, "de", "Edited again"))
+            assertEquals(!changedSince, composer.clearAccepted(sent))
+            assertEquals(if (changedSince) DRAFT.text else "", composer.valueState.value.text)
+            assertEquals(if (changedSince) "Edited again" else null, edits.translation?.text)
+        }
+    }
+
     /** A returning group editor keeps its opened values, so another admin's change does not look like an edit. */
     @Test fun aReturningGroupEditorKeepsTheValuesItOpenedWith() {
         val opened = conversationTimelineTestGroup().copy(description = "Opened")

@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.endMessageEditDictation
+import dev.ipf.whitenoise.android.audio.keepQueuedWordsInDraft
 import dev.ipf.whitenoise.android.audio.lostTheChatOf
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
@@ -449,9 +450,19 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
 internal val WhiteNoiseAppState.dictatingInApp: Boolean
     get() = initializedConversationDictation()?.run { inActiveRecognitionState || followUp.capturing } == true
 
-/** The conversation's unsaved edits; when a message edit ends, a dictation meant for it ends too. */
+/**
+ * The conversation's unsaved edits. When a message edit ends, a dictation meant for it ends too. A changed translation
+ * keeps its original from being cleared by an earlier send, and keeps waiting recordings from being sent without it.
+ */
 internal fun ConversationController.dictationAwareUnsavedEdits() =
-    ConversationUnsavedEdits { messageId ->
+    ConversationUnsavedEdits(
+        onTranslationChanged = {
+            boundAccountRef?.let { account ->
+                appState.composerDraftExpansionBridge.keepDraftFromEarlierSends(account, group.groupIdHex)
+                appState.dictation.initializedController()?.keepQueuedWordsInDraft(account, group.groupIdHex)
+            }
+        },
+    ) { messageId ->
         appState.dictation
             .initializedController()
             ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)

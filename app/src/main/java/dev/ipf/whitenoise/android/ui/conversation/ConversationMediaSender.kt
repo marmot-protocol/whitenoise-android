@@ -220,7 +220,7 @@ internal class ConversationMediaSender(
             return completion.reject()
         }
         val pendingDraftClear = appState.captureDraftForSend(controller.boundAccountRef, controller.group.groupIdHex)
-        val trimmedCaption = caption.trim().takeIf { it.isNotBlank() }
+        val outgoingCaption = admission.publishedCaption(caption).takeIf { it.isNotBlank() }
         val sendDrafts = controller.beginOutgoingSend(imageSlots.map { it.id } + documentUris.map { it.toString() })
         val pickCount = imageSlots.size + documentUris.size
         if (replyTarget == null && sendsAsCollection(pickCount, unpreparedPhotos.keys)) {
@@ -229,7 +229,7 @@ internal class ConversationMediaSender(
                 CollectionSendRequest(
                     imageSlots,
                     documentUris,
-                    trimmedCaption,
+                    outgoingCaption,
                     preparedImageAttachments,
                     preparedDocumentAttachments,
                     pendingDraftClear,
@@ -265,7 +265,7 @@ internal class ConversationMediaSender(
                 val seeded =
                     seedPreparedAttachments(
                         prepared,
-                        trimmedCaption,
+                        outgoingCaption,
                         outboundVisibleStartedAtElapsedMs,
                         replyTarget,
                         replyVersion,

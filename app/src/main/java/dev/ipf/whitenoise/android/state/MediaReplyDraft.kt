@@ -90,7 +90,7 @@ internal fun MarmotInterface.stageMediaReply(
     val emptySlot = draft == null || (draft.content.isBlank() && draft.mediaAttachments.isEmpty())
     val savedContent = draft?.content?.trim().orEmpty()
     val expectedDraftCaption = draftCaption.orEmpty().trim()
-    val outgoingCaption = caption.orEmpty().trim()
+    val outgoingCaption = caption.orEmpty()
     val matchingCaption = savedContent == expectedDraftCaption
     val conflictingContent = !emptySlot && (matched == null || !matchingCaption)
     val conflictingReply = draft?.replyToMessageIdHex != null && draft.replyToMessageIdHex != target

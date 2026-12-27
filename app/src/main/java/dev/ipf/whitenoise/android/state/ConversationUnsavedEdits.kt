@@ -29,6 +29,7 @@ internal interface MessageRevisionEditor {
  * account and group, so an edit can never appear in another.
  */
 internal class ConversationUnsavedEdits(
+    private val onTranslationChanged: () -> Unit = {},
     private val onMessageEditEnded: (messageId: String) -> Unit = {},
 ) {
     private var editedMessageId by mutableStateOf<String?>(null)
@@ -51,6 +52,17 @@ internal class ConversationUnsavedEdits(
 
     /** The outgoing translation the person changed by hand, or null while Send uses the engine's own text. */
     var translation by mutableStateOf<ComposerTranslationEdit?>(null)
+
+    /** Advances with every change the person makes to the outgoing translation, so an earlier send leaves it alone. */
+    var translationRevision = 0L
+        private set
+
+    /** Shows [edit] as the outgoing translation the person asked for, or the engine's own text when it is null. */
+    fun changeTranslation(edit: ComposerTranslationEdit?) {
+        translation = edit
+        translationRevision += 1L
+        onTranslationChanged()
+    }
 
     /** Drops [sent], the translation edit a finished send delivered, unless the person changed it since. */
     fun translationSent(sent: ComposerTranslationEdit?) {

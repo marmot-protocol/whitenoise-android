@@ -42,7 +42,7 @@ internal fun ConversationDictationController.deliverTranscript(
  * Turns Send into Paste while a hand-edited translation is waiting. The dictated text belongs to the original, which
  * the edit then no longer matches, so sending either of them has to be the person's next choice.
  */
-private fun ConversationDictationController.keepForEditedTranslation(target: ConversationDictationTarget) {
+internal fun ConversationDictationController.keepForEditedTranslation(target: ConversationDictationTarget) {
     if (target.outgoingTranslation?.edited != true) return
     if (requestedDeliveryMode != ConversationDictationDeliveryMode.SendOnFinish) return
     conversationDictationDiagnostic("event=send_outcome outcome=retained reason=edited_translation")

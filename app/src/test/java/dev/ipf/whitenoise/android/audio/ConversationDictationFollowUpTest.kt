@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -234,6 +236,29 @@ class ConversationDictationFollowUpTest {
         assertFalse(fixture.controller.queueDictation("account", "bob", null))
     }
 
+    /** A translation edited after the recording was queued keeps its words in that chat's draft instead of sending. */
+    @Test
+    fun aTranslationEditedAfterQueueingKeepsTheWordsInItsOwnDraft() {
+        for (editedSince in listOf(true, false)) {
+            val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+            val controller = fixture.controller
+            fixture.drafts["bob"] = TextFieldValue("Original", TextRange(8))
+            val choice = ConversationDictationTranslationChoice("de")
+            assertTrue(controller.queueDictation("account", "bob", null, choice))
+            if (editedSince) controller.keepQueuedWordsInDraft("account", "bob")
+            controller.keepQueuedWordsInDraft("account", "carol")
+            controller.send()
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals("bob", promoted.groupIdHex)
+            controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+
+            assertEquals(if (editedSince) emptyList() else listOf("de: Original dictated"), fixture.sent)
+            if (editedSince) assertEquals("Original dictated", fixture.drafts["bob"]?.text)
+        }
+    }
+
     @Test
     fun aHeldGestureFollowsItsRecordingThroughPromotion() {
         val fixture = Fixture()
@@ -249,8 +274,13 @@ class ConversationDictationFollowUpTest {
         assertTrue(controller.captureInProgress)
     }
 
-    private class Fixture {
+    private class Fixture(
+        sendScope: CoroutineScope? = null,
+    ) {
         val platform = FakePlatform()
+
+        /** What Send handed to the chat, translated without its composer. */
+        val sent = mutableListOf<String>()
         val drafts = mutableMapOf<String, TextFieldValue>()
         val removed = mutableSetOf<String>()
         val failedDraftReads = mutableSetOf<String>()
@@ -276,6 +306,13 @@ class ConversationDictationFollowUpTest {
                 markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
                 targetAvailable = { _, group -> group !in removed },
+                targetValidationScope = sendScope,
+                sendTranscriptIfOriginUnchanged = { request ->
+                    request.beginDispatch().also { if (it) sent += request.payload }
+                },
+                detachedTranslation = { _, choice ->
+                    ConversationDictationTranslation(choice, { 1L }) { source -> "${choice.target}: $source" }
+                },
             ).apply {
                 nextSessionId = 1L
                 state = ConversationDictationState.Processing(1L, target)

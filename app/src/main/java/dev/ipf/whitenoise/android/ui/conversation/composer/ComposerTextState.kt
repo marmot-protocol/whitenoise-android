@@ -109,6 +109,7 @@ internal class ComposerTextState(
             source = this,
             contentRevision = contentRevision,
             translationEdit = unsavedEdits.translation,
+            translationRevision = unsavedEdits.translationRevision,
         )
 
     /**
@@ -149,9 +150,10 @@ internal class ComposerTextState(
         return textChanged
     }
 
-    /** Clears an accepted send only while its exact text generation still owns the field. */
+    /** Clears an accepted send only while its exact text and translation generation still owns the field. */
     fun clearAccepted(token: ComposerAcceptanceToken): Boolean {
-        if (!token.isCurrentFor(this, valueState.value.text, contentRevision)) return false
+        val translationRevision = unsavedEdits.translationRevision
+        if (!token.isCurrentFor(this, valueState.value.text, contentRevision, translationRevision)) return false
         updateValue(TextFieldValue(""))
         unsavedEdits.translationSent(token.translationEdit)
         animatedSendCollapse = false

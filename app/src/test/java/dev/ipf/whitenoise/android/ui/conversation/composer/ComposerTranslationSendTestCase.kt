@@ -47,6 +47,9 @@ abstract class ComposerTranslationSendTestCase {
     internal val context: Context = ApplicationProvider.getApplicationContext()
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     internal val sent = mutableListOf<String>()
+
+    /** Whether each entry of [sent] was marked to go out exactly as it is. */
+    internal val sentExactly = mutableListOf<Boolean>()
     internal val edits = ConversationUnsavedEdits()
     internal val draftEditor = hasSetTextAction() and !hasTestTag(TRANSLATION)
 
@@ -111,14 +114,17 @@ abstract class ComposerTranslationSendTestCase {
                         replyingTo = replyingTo,
                         messageTextCopy = MessageTextCopy.Default,
                         onCancelReply = {},
-                        onSend = { text, accepted ->
-                            sent += text
-                            accepted()
+                        onSend = { _, _ -> error("the prompt carries the send") },
+                        onSendWithPresentation = { prompt, accepted ->
+                            sent += prompt.text
+                            sentExactly += prompt.exactText
+                            accepted(null)
                         },
                         initialDraft = TextFieldValue(DRAFT),
                         hasPendingAttachments = attachments,
                         onSendAttachments = { text, done ->
                             sent += text.text
+                            sentExactly += text.exactText
                             done(true)
                         },
                         dictationController = dictationController,

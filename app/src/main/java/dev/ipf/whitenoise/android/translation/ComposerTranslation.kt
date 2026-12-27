@@ -205,7 +205,7 @@ internal class ComposerTranslationState(
         val current = edit ?: result?.let { ComposerTranslationEdit(it.source, it.target, it.text) }
         if (!active || current == null || text == current.text) return
         cancelPreview()
-        edits.translation = current.copy(text = text)
+        edits.changeTranslation(current.copy(text = text))
     }
 
     /** True while an edited translation belongs to another draft or language than [text] and the chosen one. */
@@ -216,7 +216,7 @@ internal class ComposerTranslationState(
         val current = edit ?: return
         val chosen = target ?: return
         cancelPreview()
-        edits.translation = current.copy(source = text, target = chosen)
+        edits.changeTranslation(current.copy(source = text, target = chosen))
     }
 
     /** Translates [text] again. The edit it replaces stays until the new translation arrives, so a failure keeps it. */
@@ -225,7 +225,7 @@ internal class ComposerTranslationState(
         if (!active || chosen == null) return
         cancelPreview()
         if (text.isBlank()) {
-            edits.translation = null
+            edits.changeTranslation(null)
             return
         }
         pending = true
@@ -303,7 +303,7 @@ internal class ComposerTranslationState(
             val translated = translateWithPrivacyGate(engine(), text, "", chosen)
             if (current(requestGeneration)) {
                 result = ComposerTranslationResult(text, chosen, translated)
-                edits.translation = null
+                if (edits.translation != null) edits.changeTranslation(null)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

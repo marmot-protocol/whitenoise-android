@@ -11,6 +11,8 @@ internal fun ConversationDictationController.validateAndDeliverTranscript(
     transcript: String,
 ) {
     completion.recordTranscript(transcript)
+    // Decided before the membership check, which Paste into an open draft does not need.
+    keepForEditedTranslation(target)
     if (usesLocalDraftOnlyDelivery(target)) {
         conversationDictationDiagnostic(
             "event=target_validation phase=delivery result=Available source=draft_only",

@@ -52,6 +52,7 @@ class ComposerEditedTranslationSendTest : ComposerTranslationSendTestCase() {
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
         composeRule.runOnIdle {
             assertEquals(listOf(EDITED), sent)
+            assertEquals("sent with its trailing space", listOf(true), sentExactly)
             assertNull("the next message starts without the edit", translation.edit)
         }
     }
@@ -63,7 +64,10 @@ class ComposerEditedTranslationSendTest : ComposerTranslationSendTestCase() {
         render(translation, replyingTo = timelineAppMessage(REPLY_MESSAGE_ID), attachments = true)
         editTranslation(translation, EDITED)
         composeRule.onNodeWithContentDescription(context.getString(R.string.send)).performClick()
-        composeRule.runOnIdle { assertEquals(listOf(EDITED), sent) }
+        composeRule.runOnIdle {
+            assertEquals(listOf(EDITED), sent)
+            assertEquals("sent with its trailing space", listOf(true), sentExactly)
+        }
     }
 
     /** After the original changes, neither Send sends anything until the edit is kept, even without an original. */
@@ -99,7 +103,10 @@ class ComposerEditedTranslationSendTest : ComposerTranslationSendTestCase() {
         composeRule.onNodeWithTag("composer.translation.again").performClick()
         awaitMain { translation.outgoingFor(DRAFT) == "de:Hello" }
         send.performClick()
-        composeRule.runOnIdle { assertEquals(listOf("de:Hello"), sent) }
+        composeRule.runOnIdle {
+            assertEquals(listOf("de:Hello"), sent)
+            assertEquals("the engine's own text is not exact", listOf(false), sentExactly)
+        }
     }
 
     /** Send in dictation adds the words to the original and waits, because the edit no longer matches it. */
