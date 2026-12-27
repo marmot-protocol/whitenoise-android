@@ -75,15 +75,20 @@ internal fun Modifier.conversationRouteHeaderMotion(): Modifier {
 
 /**
  * Sends [event] to the route owner and audits the result. A Settings-only event is dropped while no account owns
- * the section, because master's section writes are ignored then.
+ * the section, because master's section writes are ignored then. An event that opens a conversation also brings it
+ * on screen when the chat list fills the window, unless [reveal] is false because nobody asked to see it.
  */
-internal fun MainShellStateHolder.dispatchShellNav(event: ShellNavEvent) {
+internal fun MainShellStateHolder.dispatchShellNav(
+    event: ShellNavEvent,
+    reveal: Boolean = event.opensConversation,
+) {
     if (event !is ShellNavEvent.SectionOnly || sectionState.hasOwner) {
         // Retire a share even if the user leaves its destination before the chat list has loaded.
         val leavesTarget =
             event is ShellNavEvent.AccountSwitched && event.previous == pendingStagedShareOpen?.accountRef
         if (leavesTarget || event is ShellNavEvent.OpenSettings) pendingStagedShareOpen = null
         shellNavigator.dispatch(event)
+        if (reveal) paneStops.revealConversation()
     }
     auditShellRoute(event.eventName)
 }

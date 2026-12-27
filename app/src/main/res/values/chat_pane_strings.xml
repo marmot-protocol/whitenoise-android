@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Read by TalkBack on the handle that moves the divider in wide windows. The three below are its actions. -->
+    <string name="chat_pane_handle">Divider between the chat list and the chat</string>
+    <string name="chat_pane_show_list">Show only the chat list</string>
+    <string name="chat_pane_show_both">Show the chat list and the chat</string>
+    <string name="chat_pane_show_chat">Show only the chat</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_pane_handle">Sohbet listesi ile sohbet arasındaki ayırıcı</string>
+    <string name="chat_pane_show_list">Yalnızca sohbet listesini göster</string>
+    <string name="chat_pane_show_both">Sohbet listesini ve sohbeti göster</string>
+    <string name="chat_pane_show_chat">Yalnızca sohbeti göster</string>
+</resources>
