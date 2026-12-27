@@ -2405,7 +2405,7 @@
     <string name="support_relays_attention">Os relés do perfil precisam de atenção</string>
     <string name="support_open_relays">Abrir relés</string>
     <string name="support_relays_review">Confira a lista de relays da caixa de entrada deste perfil.</string>
-    <string name="support_receiving_relay_required">Primeiro, adicione e publique um relay de entrada.</string>
+    <string name="support_receiving_relay_required">Primeiro, adicione e publique um relay da caixa de entrada.</string>
     <string name="support_relays_loading">Verificando a configuração de relés deste perfil…</string>
     <string name="support_relays_unavailable">Não foi possível verificar os relays. Tente novamente ou abra Relays de rede.</string>
     <string name="app_self_update_remind_later">Dispensar atualização</string>

@@ -57,9 +57,18 @@ class LocalizationResourceTest {
         val spanishStrings = parseStringsResource(File(resDir, "values-es")).strings
         val spanishSupportKeys = listOf("support_relays_review", "support_receiving_relay_required")
         val spanishRelays = Regex("\\brelays?\\b", RegexOption.IGNORE_CASE)
+        val spanishRetired = Regex("recepci", RegexOption.IGNORE_CASE)
         spanishSupportKeys.forEach { key ->
             val value = spanishStrings.getValue(key)
             assertTrue("Spanish $key must use relé/relés: $value", !spanishRelays.containsMatchIn(value))
+            assertTrue(
+                "Spanish $key must avoid retired recepción wording: $value",
+                !spanishRetired.containsMatchIn(value),
+            )
+            assertTrue(
+                "Spanish $key must cite bandeja de entrada: $value",
+                value.contains("bandeja de entrada", ignoreCase = true),
+            )
         }
     }
 

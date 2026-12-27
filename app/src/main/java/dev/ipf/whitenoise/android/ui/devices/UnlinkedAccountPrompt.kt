@@ -70,6 +70,7 @@ internal fun UnlinkedAccountPromptGate(
     if (hidden || closedFor == label) return
     UnlinkedAccountPrompt(
         onRemove = {
+            if (closedFor == label) return@UnlinkedAccountPrompt
             attemptedFor = label
             onRemove(label)
         },
@@ -98,7 +99,7 @@ internal fun UnlinkedAccountPrompt(
             // Host visibility (wipeInProgress) owns hiding the prompt when removal starts so a
             // retry failure before recomposition never leaves the dialog closed without actions.
             TextButton(
-                onClick = onRemove,
+                onClick = { if (acceptsInput) onRemove() },
                 enabled = acceptsInput,
                 modifier = Modifier.testTag(UNLINKED_ACCOUNT_REMOVE_TAG),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),

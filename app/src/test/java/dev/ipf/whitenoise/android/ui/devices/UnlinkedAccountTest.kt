@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -109,6 +110,32 @@ class UnlinkedAccountTest {
         compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).assertIsDisplayed()
         compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).performClick()
         compose.onNodeWithTag(UNLINKED_ACCOUNT_PROMPT_TAG).assertDoesNotExist()
+    }
+
+    /** A retained Remove click delivered after Close and before recomposition never dispatches a wipe. */
+    @Test fun retainedRemoveAfterCloseBeforeRecompositionDoesNotWipe() {
+        var removals = 0
+        var closes = 0
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            WhiteNoiseTheme {
+                UnlinkedAccountPrompt(
+                    onRemove = { removals++ },
+                    onClose = { closes++ },
+                )
+            }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        val retainedRemoveAction =
+            compose.onNodeWithTag(UNLINKED_ACCOUNT_REMOVE_TAG).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        val closeAction =
+            compose.onNodeWithTag(UNLINKED_ACCOUNT_CLOSE_TAG).fetchSemanticsNode().config[SemanticsActions.OnClick]
+        compose.runOnUiThread {
+            closeAction.action?.invoke()
+            retainedRemoveAction.action?.invoke()
+        }
+        assertEquals(1, closes)
+        assertEquals(0, removals)
     }
 
     /** Closing one account's prompt does not hide it after another account, linked or not, was in view. */
