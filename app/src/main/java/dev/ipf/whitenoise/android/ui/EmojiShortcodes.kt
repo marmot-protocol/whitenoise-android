@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.em
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.audio.tts.speech.TextMatch
+import dev.ipf.whitenoise.android.audio.tts.speech.scanAll
 import dev.ipf.whitenoise.android.core.outsideRanges
 import dev.ipf.whitenoise.android.core.rawCodeRanges
 
@@ -232,7 +234,8 @@ internal object EmojiShortcodes {
      * entry in [content], so Compose draws their alternate text: the shortcode itself.
      * When [identityOnly] is true, shortcodes use identity-scoped inline IDs that exclude
      * message-received artwork, and colon/backtick-bearing labels are marked literal against
-     * downstream re-annotation.
+     * downstream re-annotation. Every clock time in a log, such as 10:12:33, holds a `:12:`, so one file can have
+     * thousands of matches and is scanned with one matcher, see [scanAll].
      */
     fun annotate(
         text: AnnotatedString,
@@ -245,7 +248,7 @@ internal object EmojiShortcodes {
                 text.getStringAnnotations(LITERAL_TAG, 0, text.length).any {
                     it.start <= 0 && it.end >= text.length
                 }
-        val matches = if (hasColon && !alreadyLiteral) shortcodePattern.findAll(text.text).toList() else emptyList()
+        val matches = if (hasColon && !alreadyLiteral) shortcodePattern.scanAll(text.text).toList() else emptyList()
         return if (alreadyLiteral || (matches.isEmpty() && !needsIdentityLiteral)) {
             text
         } else {
@@ -294,9 +297,10 @@ internal const val IDENTITY_EMOJI_INLINE_PREFIX = "identity-emoji:"
 /** Inline-content ID reserved for bundled and device-local artwork inside resolved profile mentions. */
 internal fun identityEmojiInlineId(shortcode: String): String = "$IDENTITY_EMOJI_INLINE_PREFIX$shortcode"
 
+/** Marks the [matches] outside code and links as inline content, under identity-scoped IDs if [identityOnly]. */
 private fun AnnotatedString.Builder.addEmojiShortcodeAnnotations(
     text: AnnotatedString,
-    matches: List<MatchResult>,
+    matches: List<TextMatch>,
     identityOnly: Boolean,
 ) {
     if (matches.isEmpty()) return
