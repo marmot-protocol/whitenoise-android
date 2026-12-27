@@ -297,6 +297,17 @@ class SettingsSearchCatalogTest {
         assertEquals("audit_delivery_status", delivery.rowKey)
         assertEquals("audit_retention", byId.getValue("DiagnosticsImprovements.retention").rowKey)
         assertEquals("select_audit_files", byId.getValue("DiagnosticsImprovements.choose_audit_files").rowKey)
+        // The AI Agents rows moved with the review action: search must land on the copy-my-key row and the
+        // guide row, under the label the screen actually shows.
+        val copyMyKey = byId.getValue("AiAgents.public_key")
+        assertEquals(R.string.ai_agents_copy_my_public_key, copyMyKey.titleRes)
+        assertEquals("search.AiAgents.7", copyMyKey.itemKey)
+        assertEquals("public_key", copyMyKey.rowKey)
+        val guide = byId.getValue("AiAgents.docs")
+        assertEquals(R.string.ai_agents_setup_guide, guide.titleRes)
+        assertEquals("search.AiAgents.10", guide.itemKey)
+        assertEquals("docs", guide.rowKey)
+
         val emojiSets = byId.getValue("CustomEmoji.emoji_sets")
         assertEquals(SettingsDetail.EmojiSets, emojiSets.destination)
         assertEquals(null, emojiSets.itemKey)

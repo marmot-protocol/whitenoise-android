@@ -377,8 +377,8 @@ private fun diagnosticsAndDeveloperSearchEntries(): List<SettingsSearchEntry> =
 
 private fun accountAndCustomizationSearchEntries(): List<SettingsSearchEntry> =
     CatalogSection("AiAgents", R.string.ai_agents, SettingsDetail.AiAgents, accountRequired = true).entries(
-        CatalogRow("public_key", R.string.copy_public_key, "5"),
-        CatalogRow("docs", R.string.ai_agents_setup_guide, "7"),
+        CatalogRow("public_key", R.string.ai_agents_copy_my_public_key, "7"),
+        CatalogRow("docs", R.string.ai_agents_setup_guide, "10"),
     ) +
         CatalogSection(
             "ChatFolders",
