@@ -268,6 +268,8 @@ class ChatFolderCountThreadingTest {
         val store = appState.chatFolderPreferences
         store.foldersFor(ACCOUNT)
         store.commitFolderDraft(ACCOUNT, null, "Title", "", emptySet(), ChatFolderRule(keyword = "zz"))
+        // First, so the gate holds the count of this folder and not of one before it.
+        store.reorderFolders(ACCOUNT, store.foldersFor(ACCOUNT).sortedByDescending { it.name == "Title" }.map { it.id })
         controller.boundAccountRef = ACCOUNT
         val unnamed =
             ChatListItem(
