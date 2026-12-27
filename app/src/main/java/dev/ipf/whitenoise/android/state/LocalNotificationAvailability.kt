@@ -55,18 +55,24 @@ internal class LocalNotificationAvailability(
 }
 
 /**
- * Posts notices held back while notifications were refused once they show again. When the app's switch flipped while
- * the app is open, only the kept connection follows it: switching off stops Keep connected and switching on resumes
- * it, with the saved choice untouched. Neither opens a delivery-mode transaction, so a Push choice in progress keeps
- * its intent. A service started in the background never acts here, so a push wake cannot stop itself (#6381).
+ * Posts notices held back while notifications were refused once they show again. While the app is open, only the kept
+ * connection follows availability changes: a switch-off stops Keep connected, and either a switch-on or (once default
+ * setup has settled) a newly allowed permission read resumes a selected Keep connected service when no delivery-mode
+ * transaction is in flight. Neither opens a delivery-mode transaction, so a Push choice in progress keeps its intent.
+ * A service started in the background never acts here, so a push wake cannot stop itself (#6381).
  */
 internal fun WhiteNoiseAppState.applyNotificationsRead(read: LocalNotificationRead) {
     if (read.allowed) retryHeldBackSignInAlerts(read.newlyAllowed)
-    if (!read.switchChanged || !appInForeground) return
-    if (!read.allowed) {
-        notificationScope.launch { notificationDelivery.pauseNotificationDeliveryReconciliation() }
-    } else if (backgroundConnectionEnabled) {
-        notificationDelivery.resumeBackgroundConnectionService()
+    if (!appInForeground) return
+    val shouldResumeLocal =
+        read.allowed &&
+            backgroundConnectionEnabled &&
+            notificationDelivery.activeDeliveryModeTransactions.get() == 0 &&
+            (read.switchChanged || (read.newlyAllowed && defaultNotificationsEnableAttempted))
+    when {
+        read.switchChanged && !read.allowed ->
+            notificationScope.launch { notificationDelivery.pauseNotificationDeliveryReconciliation() }
+        shouldResumeLocal -> notificationDelivery.resumeBackgroundConnectionService()
     }
 }
 

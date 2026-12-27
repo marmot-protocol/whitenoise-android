@@ -1135,9 +1135,10 @@ class WhiteNoiseAppState private constructor(
 
     val appSelfUpdateState: AppSelfUpdateState get() = updates.appSelfUpdateState
 
-    private var defaultNotificationsEnableAttempted by mutableStateOf(
+    internal var defaultNotificationsEnableAttempted by mutableStateOf(
         preferences.getBoolean(DEFAULT_NOTIFICATIONS_ENABLE_ATTEMPTED_KEY, false),
     )
+        private set
     private var defaultNotificationPermissionPromptInFlight by mutableStateOf(false)
     internal val notificationAskMoment = NotificationAskMoment(preferences)
 
@@ -4290,10 +4291,7 @@ class WhiteNoiseAppState private constructor(
         preferences.edit().putBoolean(DISAPPEARING_TOOLTIP_SHOWN_KEY, true).apply()
     }
 
-    /**
-     * Performs the one-time default delivery setup, falling back to the
-     * persistent connection whenever native push cannot be used or enabled.
-     */
+    /** Performs the one-time default delivery setup, falling back to persistent delivery when push cannot be used. */
     suspend fun enableDefaultNotificationsIfReady(): Boolean {
         if (defaultNotificationsEnableAttempted || activeAccountRef == null) return false
         val pushAvailable = nativePushCapability().isAvailable

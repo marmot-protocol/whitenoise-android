@@ -67,6 +67,56 @@ internal class KeepConnectedNotificationsRefusalTest : NotificationDeliveryModeT
             }
         }
 
+    /**
+     * On Android 13+, granting POST_NOTIFICATIONS from an in-app prompt while the activity stays in the foreground
+     * resumes a previously selected Keep connected service once default setup has settled, and does not start it before
+     * default setup settles.
+     */
+    @Test
+    fun inAppPermissionGrantResumesKeepConnectedInForegroundOnlyAfterSetupSettled() =
+        runBlocking {
+            val app = shadowOf(RuntimeEnvironment.getApplication())
+            BackgroundConnectionPreferences.setEnabledDurably(context, true)
+            app.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val unsettledFixture =
+                fixture(platform = RecordingNativePushFallbackPlatform(context), nativeEnabled = false)
+            try {
+                unsettledFixture.bootstrap()
+                unsettledFixture.appState.setAppInForeground(true)
+                drainStartedServices()
+                app.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+                unsettledFixture.appState.refreshLocalNotificationPermission()
+                unsettledFixture.runWithMainLooperPumping { delay(SETTLE_MS) }
+                assertEquals("unsettled default setup must not start Keep connected", 0, drainStartedServices())
+            } finally {
+                unsettledFixture.appState.setAppInForeground(false)
+                unsettledFixture.close()
+            }
+
+            val platform = RecordingNativePushFallbackPlatform(context)
+            val settledFixture = fixture(platform = platform, nativeEnabled = false)
+            try {
+                settledFixture.bootstrap()
+                settledFixture.appState.markDefaultNotificationsEnableAttempted()
+                app.denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+                settledFixture.appState.setAppInForeground(true)
+                settledFixture.runWithMainLooperPumping {
+                    withTimeout(2_000L) { while (platform.stops.get() == 0) yield() }
+                }
+                drainStartedServices()
+                app.grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+                settledFixture.appState.refreshLocalNotificationPermission()
+                settledFixture.runWithMainLooperPumping {
+                    withTimeoutOrNull(2_000L) { while (app.peekNextStartedService() == null) yield() }
+                }
+                assertTrue("in-app permission grant must resume Keep connected", drainStartedServices() > 0)
+                assertTrue(settledFixture.appState.backgroundConnectionEnabled)
+            } finally {
+                settledFixture.appState.setAppInForeground(false)
+                settledFixture.close()
+            }
+        }
+
     /** Below Android 13, switching the app's notifications off stops Keep connected until they are back on. */
     @Test
     @Config(sdk = [31])
