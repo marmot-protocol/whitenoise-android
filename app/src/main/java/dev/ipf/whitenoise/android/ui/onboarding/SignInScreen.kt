@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -65,6 +66,7 @@ internal fun SignInContent(
     onSystemBackWhileBusy: (() -> Unit)? = null,
     onUseRemoteSigner: ((RemoteSignerEntry) -> Unit)? = null,
     groupSignerOptions: Boolean = false,
+    topBarActions: @Composable RowScope.() -> Unit = {},
 ) {
     SecureSecretSurface()
     // The real onboarding owner supplies the native state; the fallback retains existing standalone callers/tests.
@@ -111,9 +113,7 @@ internal fun SignInContent(
             }
         }
     }
-    BackHandler {
-        if (busy) onSystemBackWhileBusy?.invoke() else onBack()
-    }
+    BackHandler { if (busy) onSystemBackWhileBusy?.invoke() else onBack() }
     val grouped = groupSignerOptions && onUseRemoteSigner != null
     val amberLabel = amberSignInLabel(loggingInWithAmber, amberSignInStage)
     val inset = if (grouped) WhiteNoiseSpacing.CompactScreenMargin else 0.dp
@@ -122,6 +122,7 @@ internal fun SignInContent(
             contentHorizontalPadding = if (grouped) 0.dp else WhiteNoiseSpacing.CompactScreenMargin,
             title = stringResource(R.string.sign_in),
             onBack = { if (!busy) onBack() },
+            topBarActions = topBarActions,
             actions = {
                 if (amberSignerAvailable && !grouped) {
                     WhiteNoiseOutlinedButton(

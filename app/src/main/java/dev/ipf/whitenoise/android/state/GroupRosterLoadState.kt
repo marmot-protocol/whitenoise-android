@@ -170,7 +170,7 @@ internal fun GroupDetailsFfi.keepingLeaveOf(
 ): GroupDetailsFfi {
     val sameLeave =
         when (group.selfMembership) {
-            SelfMembershipFfi.LEFT -> known.leaveBlocked
+            SelfMembershipFfi.LEFT -> true // A resumed leave also reads as LEFT while the roster still lists us.
             SelfMembershipFfi.MEMBER -> known.leaveRequestPending && !known.leaveBlocked && !known.hasLeft
             else -> false
         }

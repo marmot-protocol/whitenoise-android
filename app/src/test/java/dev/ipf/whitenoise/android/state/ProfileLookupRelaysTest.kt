@@ -8,6 +8,7 @@ import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.marmotkit.RelayListFfi
 import dev.ipf.marmotkit.UserProfileMetadataFfi
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardKind
 import dev.ipf.whitenoise.android.ui.conversation.nostr.NostrEventCardModel
@@ -19,6 +20,7 @@ import dev.ipf.whitenoise.android.ui.profile.profilePortTestState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +30,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Which relays a profile refresh asks, against an engine that fails a lookup the way MarmotKit does. */
 @RunWith(RobolectricTestRunner::class)
 class ProfileLookupRelaysTest {
+    @get:Rule
+    val directNetworkPolicyRule = DirectNetworkPolicyRule()
+
     private val lookups = CopyOnWriteArrayList<List<String>>()
 
     /** An ordinary list is asked whole, bootstrap relays first and each relay once, in a single lookup. */

@@ -1,5 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation.nostr
 
+import dev.ipf.whitenoise.android.core.AppProxyDns
+import dev.ipf.whitenoise.android.core.AppProxySocketFactory
 import okhttp3.Dns
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
@@ -59,7 +61,8 @@ class NostrEventMediaTransportTest {
         assertEquals(Proxy.NO_PROXY, nostrMediaHttpClient.proxy)
         assertFalse(nostrMediaHttpClient.followRedirects)
         assertFalse(nostrMediaHttpClient.followSslRedirects)
-        assertTrue(nostrMediaHttpClient.dns is PublicMediaDns)
+        assertTrue(nostrMediaHttpClient.dns is AppProxyDns)
+        assertTrue(nostrMediaHttpClient.socketFactory is AppProxySocketFactory)
         assertEquals(0, nostrMediaHttpClient.callTimeoutMillis)
         assertEquals(30_000, nostrMediaHttpClient.readTimeoutMillis)
     }
