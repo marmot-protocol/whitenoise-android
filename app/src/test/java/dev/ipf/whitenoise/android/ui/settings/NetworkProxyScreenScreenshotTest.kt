@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -53,6 +54,7 @@ import dev.ipf.whitenoise.android.ui.common.STARTUP_RESET_NETWORK_POLICY_TEST_TA
 import dev.ipf.whitenoise.android.ui.common.STARTUP_RETRY_TEST_TAG
 import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.onboarding.OnboardingContent
 import dev.ipf.whitenoise.android.ui.onboarding.OnboardingRoute
 import dev.ipf.whitenoise.android.ui.onboarding.WelcomeScreen
 import dev.ipf.whitenoise.android.ui.onboarding.assertWelcomeActionsAtBottom
@@ -571,7 +573,11 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("network_proxy.restart_button").assertIsDisplayed()
     }
+}
 
+/** Behavioral Compose regression tests for Network & proxy form recovery, save sync, and top-bar fit. */
+@Config(qualifiers = "en-w360dp-h780dp-mdpi")
+class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
     /** Verifies saving credentials clears both fields while keeping the saved-and-active confirmation visible. */
     @Test fun savingCredentialsClearsBothFieldsAndKeepsSavedConfirmation() {
         val direct = NetworkStatusFfi(NetworkModeFfi.OFF, null, false, false)
@@ -682,48 +688,83 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
         composeRule.onNodeWithTag("network_proxy.save_button").assertIsNotEnabled()
     }
 
-    private class StaticNetworkPolicyGateway(
-        private var installed: NetworkStatusFfi?,
-        private var saved: NetworkStatusFfi?,
-        private val orbotInstalled: Boolean,
-        private val saveOutcome: NetworkPolicySaveFfi = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
-    ) : NetworkPolicyGateway {
-        var failSavedRead: Boolean = false
-        var lastSavedPolicy: NetworkPolicyFfi? = null
-
-        override suspend fun installedStatus(): NetworkStatusFfi? = installed
-
-        override suspend fun loadSavedPolicy(): NetworkStatusFfi? {
-            if (failSavedRead) error("saved policy unreadable")
-            return saved
+    /** Verifies Sign in keeps its title clear of the icon-only Network & proxy action at 200% font scale. */
+    @Test fun signInTopBarActionDoesNotOverlapTitleAt200PercentFontScale() {
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true, fontScale = 2f) {
+                OnboardingContent(
+                    creatingIdentity = false,
+                    signingInBusy = false,
+                    onIdentityChange = {},
+                    onCreateIdentity = {},
+                    onImportIdentity = {},
+                    signingInState = mutableStateOf(true),
+                    onOpenNetworkProxy = {},
+                )
+            }
         }
-
-        override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
-            lastSavedPolicy = policy
-            val status =
-                if (policy.mode == NetworkModeFfi.OFF) {
-                    NetworkStatusFfi(NetworkModeFfi.OFF, null, authenticated = false, torEgress = false)
-                } else {
-                    NetworkStatusFfi(
-                        mode = NetworkModeFfi.REQUIRED,
-                        proxyEndpoint = policy.proxyEndpoint,
-                        authenticated = policy.username.isNotEmpty() && policy.password.isNotEmpty(),
-                        torEgress = policy.torEgress,
-                    )
-                }
-            saved = status
-            if (saveOutcome == NetworkPolicySaveFfi.INSTALLED) installed = status
-            return saveOutcome
-        }
-
-        override suspend fun checkPolicy(policy: NetworkPolicyFfi) = NetworkCheckOutcomeFfi.TOR
-
-        override suspend fun isOrbotInstalled(): Boolean = orbotInstalled
-
-        override fun openOrbot(): Boolean = true
-
-        override fun openOrbotDownload(): Boolean = true
-
-        override suspend fun restartProcess(): Boolean = true
+        composeRule.waitForIdle()
+        val titleBounds =
+            composeRule
+                .onAllNodesWithText("Sign in")
+                .fetchSemanticsNodes()
+                .minBy { it.boundsInRoot.top }
+                .boundsInRoot
+        val proxyBounds =
+            composeRule
+                .onNodeWithTag("onboarding.sign_in.network_proxy")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        assertEquals(
+            "Expected Sign in title ($titleBounds) not to overlap proxy action ($proxyBounds)",
+            true,
+            titleBounds.right <= proxyBounds.left,
+        )
     }
+}
+
+private class StaticNetworkPolicyGateway(
+    private var installed: NetworkStatusFfi?,
+    private var saved: NetworkStatusFfi?,
+    private val orbotInstalled: Boolean,
+    private val saveOutcome: NetworkPolicySaveFfi = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+) : NetworkPolicyGateway {
+    var failSavedRead: Boolean = false
+    var lastSavedPolicy: NetworkPolicyFfi? = null
+
+    override suspend fun installedStatus(): NetworkStatusFfi? = installed
+
+    override suspend fun loadSavedPolicy(): NetworkStatusFfi? {
+        if (failSavedRead) error("saved policy unreadable")
+        return saved
+    }
+
+    override suspend fun savePolicy(policy: NetworkPolicyFfi): NetworkPolicySaveFfi {
+        lastSavedPolicy = policy
+        val status =
+            if (policy.mode == NetworkModeFfi.OFF) {
+                NetworkStatusFfi(NetworkModeFfi.OFF, null, authenticated = false, torEgress = false)
+            } else {
+                NetworkStatusFfi(
+                    mode = NetworkModeFfi.REQUIRED,
+                    proxyEndpoint = policy.proxyEndpoint,
+                    authenticated = policy.username.isNotEmpty() && policy.password.isNotEmpty(),
+                    torEgress = policy.torEgress,
+                )
+            }
+        saved = status
+        if (saveOutcome == NetworkPolicySaveFfi.INSTALLED) installed = status
+        return saveOutcome
+    }
+
+    override suspend fun checkPolicy(policy: NetworkPolicyFfi) = NetworkCheckOutcomeFfi.TOR
+
+    override suspend fun isOrbotInstalled(): Boolean = orbotInstalled
+
+    override fun openOrbot(): Boolean = true
+
+    override fun openOrbotDownload(): Boolean = true
+
+    override suspend fun restartProcess(): Boolean = true
 }

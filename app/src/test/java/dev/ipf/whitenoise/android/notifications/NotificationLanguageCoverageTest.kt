@@ -12,6 +12,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.WhiteNoiseApplication
 import dev.ipf.whitenoise.android.appMainKotlinFiles
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.audio.LEGACY_DICTATION_CHANNEL_ID
 import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
 import dev.ipf.whitenoise.android.audio.tts.TtsPlaybackForegroundService
 import dev.ipf.whitenoise.android.state.DOWNLOAD_CHANNEL_ID
@@ -210,7 +211,7 @@ class NotificationLanguageCoverageTest {
             setOf(
                 "AttachmentUserInitiatedDownloadService.kt",
                 "BackgroundConnectionNotification.kt",
-                "ConversationDictationForegroundService.kt",
+                "ConversationDictationChannel.kt",
                 "ConversationForegroundRecord.kt",
                 "NotificationChannels.kt",
                 "TtsPlaybackForegroundService.kt",
@@ -235,6 +236,7 @@ class NotificationLanguageCoverageTest {
             BackgroundConnectionNotification.CHANNEL_ID to R.string.notification_channel_background_connection,
             TtsPlaybackForegroundService.CHANNEL_ID to R.string.notification_channel_read_aloud,
             VoiceNoteForegroundService.CHANNEL_ID to R.string.voice_row_recording,
+            LEGACY_DICTATION_CHANNEL_ID to R.string.notification_channel_dictation,
             LEGACY_DOWNLOAD_CHANNEL_ID to R.string.media_downloading,
         ).forEach { (id, name) ->
             manager.createNotificationChannel(
@@ -268,6 +270,7 @@ class NotificationLanguageCoverageTest {
         assertEquals(GERMAN_MENTIONS_DEFAULT, names[NotificationChannelSpec.MENTIONS.id])
         assertEquals("Hintergrundverbindung", names[BackgroundConnectionNotification.CHANNEL_ID])
         assertEquals("Diktat", names[ConversationDictationForegroundService.CHANNEL_ID])
+        assertEquals("Diktat", names[LEGACY_DICTATION_CHANNEL_ID])
         assertEquals("Vorlesen", names[TtsPlaybackForegroundService.CHANNEL_ID])
         assertEquals(app.getString(R.string.voice_row_recording), names[VoiceNoteForegroundService.CHANNEL_ID])
         assertEquals("Wird heruntergeladen", names[DOWNLOAD_CHANNEL_ID])

@@ -519,7 +519,7 @@
     <string name="forward_failed_publish_timeout">L’envoi n’est pas terminé et peut encore aboutir. Réessayer le vérifie sans l’envoyer deux fois.</string>
     <string name="forward_failed_publish">Impossible d’envoyer les messages</string>
     <string name="forward_payload_too_large">Ces pièces jointes sont trop volumineuses pour être transférées ensemble</string>
-    <string name="forward_failed_expired">La pièce jointe a expiré avant de pouvoir être transférée</string>
+    <string name="forward_failed_expired">Le message a expiré avant de pouvoir être transféré</string>
     <string name="forward_failed_session_changed">Le compte a changé. Fermez et réessayez.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · %2$d/%3$d message envoyé</item>
@@ -2591,7 +2591,7 @@
     <string name="toast_couldnt_export_audit_logs">Impossible de préparer les journaux de diagnostic pour l’exportation</string>
     <string name="toast_no_audit_logs_to_export">Aucun journal de diagnostic à exporter</string>
     <string name="dictation_pause_other_audio_title">Mettre les autres contenus audio en pause</string>
-    <string name="dictation_pause_other_audio_subtitle">Met en pause musique et podcasts pendant la dictée, puis les reprend. La voix et les notes vocales de White Noise sont toujours mises en pause.</string>
+    <string name="dictation_pause_other_audio_subtitle">S\'applique à la dictée dans White Noise. Met en pause musique et podcasts, puis les reprend. Les notifications restent généralement silencieuses et, sur certains téléphones, les appels aussi. Si désactivé, seules la voix et les notes vocales de White Noise se mettent en pause.</string>
     <string name="dictation_audio_focus_unavailable">Impossible de mettre les autres contenus audio en pause. Réessayez ou désactivez cette option dans les paramètres de dictée.</string>
     <string name="checking_invitation">Vérification de l’invitation…</string>
     <string name="couldnt_check_invitation">Impossible de vérifier l’invitation</string>

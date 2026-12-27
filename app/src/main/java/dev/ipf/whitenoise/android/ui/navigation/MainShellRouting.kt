@@ -187,7 +187,7 @@ internal class ProfileGroupForegroundState {
     var launchOrigin by mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
         private set
 
-    /** The unanswered invitation the page was started from, which keeps holding that member's picture (#6279). */
+    /** The chat the page was started from, which holds that member's picture while the user is not in it (#6279). */
     var invite by mutableStateOf<ProfileInviteContext?>(null)
         private set
 

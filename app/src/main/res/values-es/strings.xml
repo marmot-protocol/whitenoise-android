@@ -519,7 +519,7 @@
     <string name="forward_failed_publish_timeout">El envío no ha terminado y aún puede completarse. Reintentar lo comprueba sin enviarlo dos veces.</string>
     <string name="forward_failed_publish">No se pudieron enviar los mensajes</string>
     <string name="forward_payload_too_large">Estos archivos adjuntos son demasiado grandes para reenviarlos juntos</string>
-    <string name="forward_failed_expired">El archivo adjunto caducó antes de poder reenviarlo</string>
+    <string name="forward_failed_expired">El mensaje caducó antes de poder reenviarlo</string>
     <string name="forward_failed_session_changed">La cuenta cambió. Cierra y vuelve a intentarlo.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · Enviado %2$d de %3$d mensaje</item>
@@ -2591,7 +2591,7 @@
     <string name="toast_couldnt_export_audit_logs">No se pudieron preparar los registros de diagnóstico para exportarlos</string>
     <string name="toast_no_audit_logs_to_export">No hay registros de diagnóstico para exportar</string>
     <string name="dictation_pause_other_audio_title">Pausar otro audio</string>
-    <string name="dictation_pause_other_audio_subtitle">Pausa música y podcasts al dictar y los reanuda después. La voz y las notas de voz de White Noise siempre se pausan.</string>
+    <string name="dictation_pause_other_audio_subtitle">Se aplica al dictar dentro de White Noise. Pausa música y podcasts y luego los reanuda. Las notificaciones normalmente no suenan y, en algunos teléfonos, las llamadas tampoco. Desactivado, solo se pausan la voz y las notas de voz de White Noise.</string>
     <string name="dictation_audio_focus_unavailable">No se pudo pausar otro audio. Inténtalo de nuevo o desactiva esta opción en los ajustes de dictado.</string>
     <string name="checking_invitation">Comprobando invitación…</string>
     <string name="couldnt_check_invitation">No se pudo comprobar la invitación</string>

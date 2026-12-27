@@ -517,7 +517,7 @@
     <string name="forward_failed_publish_timeout">Gönderme henüz bitmedi ve yine de tamamlanabilir. Yeniden denemek, iki kez göndermeden durumu kontrol eder.</string>
     <string name="forward_failed_publish">Mesajlar gönderilemedi</string>
     <string name="forward_payload_too_large">Bu ekler birlikte iletilemeyecek kadar büyük</string>
-    <string name="forward_failed_expired">Ek iletilemeden önce süresi doldu</string>
+    <string name="forward_failed_expired">Mesajın süresi iletilemeden önce doldu</string>
     <string name="forward_failed_session_changed">Hesap değişti. Kapatıp tekrar deneyin.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · %3$d mesajın %2$d tanesi gönderildi</item>
@@ -2583,7 +2583,7 @@
     <string name="toast_couldnt_export_audit_logs">Tanılama günlükleri dışa aktarmaya hazırlanamadı</string>
     <string name="toast_no_audit_logs_to_export">Dışa aktarılacak tanılama günlüğü yok</string>
     <string name="dictation_pause_other_audio_title">Diğer sesleri duraklat</string>
-    <string name="dictation_pause_other_audio_subtitle">Dikte ederken müzik ve podcast’leri duraklatır, sonra devam ettirir. White Noise sesli okuması ve sesli mesajlar her zaman duraklar.</string>
+    <string name="dictation_pause_other_audio_subtitle">White Noise içinde dikte ederken geçerlidir. Müzik ve podcast’leri duraklatır, sonra devam ettirir. Bildirimler genellikle sessiz kalır, bazı telefonlarda aramalar da. Kapalıyken yalnızca White Noise sesli okuması ve sesli mesajlar duraklar.</string>
     <string name="dictation_audio_focus_unavailable">Diğer sesler duraklatılamadı. Tekrar deneyin veya Dikte ayarlarında bu seçeneği kapatın.</string>
     <string name="checking_invitation">Davet kontrol ediliyor…</string>
     <string name="couldnt_check_invitation">Davet kontrol edilemedi</string>

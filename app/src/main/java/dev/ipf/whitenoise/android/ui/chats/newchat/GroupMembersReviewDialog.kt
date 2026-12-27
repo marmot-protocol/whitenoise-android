@@ -50,7 +50,10 @@ import dev.ipf.whitenoise.android.ui.icons.Icons
 import dev.ipf.whitenoise.android.ui.icons.automirrored.filled.ArrowForward
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSizes
 
-/** Frozen destination identity for reviewing a group action; [colorSeed] gives its initials its chat row's color. */
+/**
+ * Frozen destination identity for reviewing a group action; [colorSeed] gives its initials its chat row's color, and a
+ * download of [pictureUrl] asks that chat's own [permission].
+ */
 internal data class MemberReviewGroup(
     val id: String,
     val name: String,
@@ -58,6 +61,7 @@ internal data class MemberReviewGroup(
     val image: ImageBitmap? = null,
     val groupAnimation: dev.ipf.whitenoise.android.ui.common.GroupAvatarAnimation? = null,
     val colorSeed: String,
+    val permission: dev.ipf.whitenoise.android.core.PicturePermission? = null,
 )
 
 /** Initial Admin choices for one invited person, keyed by destination. */

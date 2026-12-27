@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -129,14 +130,13 @@ internal fun OnboardingContent(
             onUseRemoteSigner = onUseRemoteSigner,
             groupSignerOptions = true,
             topBarActions = {
-                if (onOpenNetworkProxy != null) {
-                    OnboardingNetworkProxyAction(
-                        enabled = !busy,
-                        labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
-                        onClick = onOpenNetworkProxy,
-                        tag = "onboarding.sign_in.network_proxy",
-                    )
-                }
+                OnboardingNetworkProxyAction(
+                    enabled = !busy,
+                    labelRes = networkProxyLabelRes ?: R.string.network_proxy_title,
+                    onClick = onOpenNetworkProxy,
+                    tag = "onboarding.sign_in.network_proxy",
+                    iconOnly = true,
+                )
             },
         )
     } else {
@@ -465,21 +465,37 @@ private fun WelcomeNetworkProxyBar(
 internal fun OnboardingNetworkProxyAction(
     enabled: Boolean,
     @StringRes labelRes: Int,
-    onClick: () -> Unit,
+    onClick: (() -> Unit)?,
     tag: String,
+    iconOnly: Boolean = false,
 ) {
-    TextButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.testTag(tag),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_dns),
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(stringResource(labelRes))
+    if (onClick == null) return
+    if (iconOnly) {
+        IconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag(tag),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_dns),
+                contentDescription = stringResource(labelRes),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    } else {
+        TextButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.testTag(tag),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_dns),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(stringResource(labelRes))
+        }
     }
 }
 

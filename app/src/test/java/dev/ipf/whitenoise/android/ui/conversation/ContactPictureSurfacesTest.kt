@@ -35,9 +35,11 @@ import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MarmotWindowTestFakes
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
+import dev.ipf.whitenoise.android.state.attachChatListKnowing
 import dev.ipf.whitenoise.android.state.cacheKey
 import dev.ipf.whitenoise.android.state.preWarmNotificationAvatars
 import dev.ipf.whitenoise.android.ui.chats.ChatRow
+import dev.ipf.whitenoise.android.ui.chats.awaitPictureWork
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SECOND_MEMBER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_HEX
 import dev.ipf.whitenoise.android.ui.conversation.ZeroFetchGuardFixtures.SENDER_PICTURE_URL
@@ -74,14 +76,19 @@ class ContactPictureSurfacesTest {
     private val fetchedAvatarUrls = CopyOnWriteArrayList<String>()
     private val trackedControllers = mutableListOf<ConversationController>()
     private lateinit var fixture: MediaDownloadIntegrationFixture
+    private lateinit var chats: ChatsController
 
-    /** Loads the contact's profile, then answers every picture download with [PUBLISHED_COLOR] and records it. */
+    /**
+     * Loads the contact's profile and a chat list that knows the chat, then answers every picture download with
+     * [PUBLISHED_COLOR] and records it.
+     */
     @Before
     fun setUp() {
         clearLoaders()
         fixture = ZeroFetchGuardFixtures.newFixture()
         runBlocking { fixture.state.warmProfilePresentationsBlocking(listOf(SENDER_HEX)) }
         clearLoaders()
+        chats = fixture.state.attachChatListKnowing(group(pending = false, name = ""))
         AvatarImageLoader.attachProfileImageFetcher { url, _ ->
             fetchedAvatarUrls += url
             solidPng(PUBLISHED_COLOR)
@@ -92,6 +99,7 @@ class ContactPictureSurfacesTest {
     @After
     fun tearDown() {
         trackedControllers.forEach { runCatching { it.onCleared() } }
+        chats.onCleared()
         fixture.close()
         clearLoaders()
         AvatarImageLoader.resetProfileImageFetcherForTests()
@@ -150,22 +158,15 @@ class ContactPictureSurfacesTest {
     /** Warming a direct chat for its next notification downloads a held picture's address, never a stored one's. */
     @Test
     fun warmingADirectChatSkipsAStoredPicture() {
-        val state = fixture.state
-        val account = requireNotNull(state.activeAccountRef)
-        val controller = ChatsController(state, account, memberSnapshotLoader = { _, _ -> emptyList() })
-        try {
-            val stored = asset(AvatarAvailabilityFfi.READY, "stored-picture", AvatarAcquisitionStateFfi.IDLE)
-            controller.preWarmNotificationAvatars(directRow(stored).withLatestMessage())
-            settle()
-            assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
+        val stored = asset(AvatarAvailabilityFfi.READY, "stored-picture", AvatarAcquisitionStateFfi.IDLE)
+        chats.preWarmNotificationAvatars(directRow(stored).withLatestMessage())
+        settle()
+        assertEquals(emptyList<String>(), fetchedAvatarUrls.toList())
 
-            val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
-            controller.preWarmNotificationAvatars(directRow(held).withLatestMessage())
-            composeRule.waitUntil(WAIT_MS) { fetchedAvatarUrls.isNotEmpty() }
-            assertEquals(listOf(SENDER_PICTURE_URL), fetchedAvatarUrls.toList())
-        } finally {
-            controller.onCleared()
-        }
+        val held = asset(AvatarAvailabilityFfi.MISSING, null, AvatarAcquisitionStateFfi.HELD_FOR_POLICY)
+        chats.preWarmNotificationAvatars(directRow(held).withLatestMessage())
+        composeRule.waitUntil(WAIT_MS) { fetchedAvatarUrls.isNotEmpty() }
+        assertEquals(listOf(SENDER_PICTURE_URL), fetchedAvatarUrls.toList())
     }
 
     /** The production chat row, chat header and group sender picture for one contact; no [team] leaves the last out. */
@@ -305,15 +306,8 @@ class ContactPictureSurfacesTest {
         return pixels.any { it == color }
     }
 
-    /** Lets composition and any picture load it started finish. */
-    private fun settle() {
-        repeat(5) {
-            composeRule.waitForIdle()
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(30L)
-        }
-        composeRule.waitForIdle()
-    }
+    /** Waits until every request that the screen can lead to was made or turned down. */
+    private fun settle() = composeRule.awaitPictureWork()
 
     /** Drops every decoded picture held by the process. */
     private fun clearLoaders() {

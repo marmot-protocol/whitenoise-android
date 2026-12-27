@@ -68,6 +68,17 @@ internal fun optimisticAcceptedInvite(group: AppGroupRecordFfi): AppGroupRecordF
         pendingConfirmation = false,
     )
 
+/**
+ * An accepted decline as MDK records it: the user has left, and the chat moves to Archived. Showing it as left at once
+ * keeps the inviter's picture from loading before MDK's own update arrives (#6279).
+ */
+internal fun declinedInvite(group: AppGroupRecordFfi): AppGroupRecordFfi =
+    group.copy(
+        archived = true,
+        pendingConfirmation = false,
+        selfMembership = SelfMembershipFfi.LEFT,
+    )
+
 /** Roll back only if no newer authoritative group projection replaced our optimistic value. */
 internal fun rollbackOptimisticAcceptedInvite(
     current: AppGroupRecordFfi,

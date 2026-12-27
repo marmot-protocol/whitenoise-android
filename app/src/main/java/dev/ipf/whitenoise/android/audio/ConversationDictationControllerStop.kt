@@ -3,11 +3,20 @@ package dev.ipf.whitenoise.android.audio
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.audio.ConversationDictationController.Companion.PROCESSING_TIMEOUT_MILLIS
 
-/** Preserves origin validation while the user explicitly chooses what to do with recovered text. */
+/**
+ * Preserves origin validation while the user explicitly chooses what to do with recovered text. Text whose chat is
+ * gone has no destination left, so it stays exactly as it is shown.
+ */
 internal fun ConversationDictationController.deliverRetainedTranscript(
     failed: ConversationDictationState.Failed,
     mode: ConversationDictationDeliveryMode,
 ) {
+    if (draftTargetRemoved) {
+        conversationDictationDiagnostic(
+            "event=completion_action action=${mode.name} source=explicit accepted=false reason=target_removed",
+        )
+        return
+    }
     if (mode == ConversationDictationDeliveryMode.SendOnFinish) completion.dispatch.resetBlockedNotice()
     recoveryTimeoutHandle?.cancel()
     recoveryTimeoutHandle = null
@@ -115,17 +124,21 @@ internal fun ConversationDictationController.stopWithDeliveryMode(
     stopActiveGenerationCapture(sessionId, target, generationId, captureGeneration)
 }
 
-/** Moves the session to processing and arms the processing deadline for this generation. */
+/**
+ * Moves the session to processing and arms the processing deadline for this generation. While the microphone keeps
+ * recording, a provider may still be working through a minute of audio, so it then gets the limit of a full buffer.
+ */
 internal fun ConversationDictationController.enterGenerationProcessing(
     sessionId: Long,
     target: ConversationDictationTarget,
     generationId: Long,
 ) {
     state = ConversationDictationState.Processing(sessionId, target)
+    val recordsMeanwhile = !finishRequested && generation.callerAudioEndpointingActive
     armGenerationTimeout(
         sessionId,
         generationId,
-        PROCESSING_TIMEOUT_MILLIS,
+        if (recordsMeanwhile) CALLER_AUDIO_DRAIN_TIMEOUT_MILLIS else PROCESSING_TIMEOUT_MILLIS,
         ConversationDictationRecognitionDeadlines.GenerationPhase.Processing,
     ) {
         expireRecognition(sessionId, target)

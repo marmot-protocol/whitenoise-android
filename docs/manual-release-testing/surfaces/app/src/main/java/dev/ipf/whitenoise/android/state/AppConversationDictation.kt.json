@@ -189,6 +189,15 @@
         ]
       },
       {
+        "surface": "Blocked dictation send notice delegation",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
+        "anchor": "host.presentDictationSendBlocked(appContext, cause, chatGone)",
+        "test_ids": [
+          "DIC-002",
+          "DIC-034"
+        ]
+      },
+      {
         "surface": "Automatic voice transcripts wait for dictation",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/AppConversationDictation.kt",
         "anchor": "val WhiteNoiseAppState.dictatingInApp",

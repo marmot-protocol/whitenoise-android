@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationForegroundService
+import dev.ipf.whitenoise.android.audio.LEGACY_DICTATION_CHANNEL_ID
 import dev.ipf.whitenoise.android.audio.VoiceNoteForegroundService
 import dev.ipf.whitenoise.android.audio.tts.TtsPlaybackForegroundService
 import dev.ipf.whitenoise.android.state.DOWNLOAD_CHANNEL_ID
@@ -73,6 +74,12 @@ private val featureChannels =
         ),
         FeatureChannel(
             ConversationDictationForegroundService.CHANNEL_ID,
+            R.string.notification_channel_dictation,
+            R.string.notification_channel_dictation_description,
+        ),
+        // Kept until the next dictation replaces it.
+        FeatureChannel(
+            LEGACY_DICTATION_CHANNEL_ID,
             R.string.notification_channel_dictation,
             R.string.notification_channel_dictation_description,
         ),

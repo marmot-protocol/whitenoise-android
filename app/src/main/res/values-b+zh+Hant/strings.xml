@@ -503,7 +503,7 @@
     <string name="forward_failed_publish_timeout">傳送尚未完成，仍可能成功。重試會檢查傳送狀態，不會重複傳送。</string>
     <string name="forward_failed_publish">無法傳送訊息</string>
     <string name="forward_payload_too_large">這些附件合計過大，無法轉發</string>
-    <string name="forward_failed_expired">附件在轉發前已過期</string>
+    <string name="forward_failed_expired">訊息在轉發前已過期</string>
     <string name="forward_failed_session_changed">帳號已變更。請關閉後重試。</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="other">%1$s · 已傳送 %2$d / %3$d 則訊息</item>
@@ -2525,7 +2525,7 @@
     <string name="toast_couldnt_export_audit_logs">無法準備要匯出的診斷日誌</string>
     <string name="toast_no_audit_logs_to_export">沒有可匯出的診斷日誌</string>
     <string name="dictation_pause_other_audio_title">暫停其他音訊</string>
-    <string name="dictation_pause_other_audio_subtitle">聽寫時暫停音樂和播客，結束後恢復。White Noise 朗讀和語音訊息一律會暫停。</string>
+    <string name="dictation_pause_other_audio_subtitle">在 White Noise 內聽寫時生效。暫停音樂和播客，結束後恢復。通知通常會保持靜音，部分手機上的來電也會靜音。關閉此設定後，只會暫停 White Noise 朗讀和語音訊息。</string>
     <string name="dictation_audio_focus_unavailable">無法暫停其他音訊。請重試，或在聽寫設定中關閉「暫停其他音訊」。</string>
     <string name="checking_invitation">正在檢查邀請…</string>
     <string name="couldnt_check_invitation">無法檢查邀請</string>

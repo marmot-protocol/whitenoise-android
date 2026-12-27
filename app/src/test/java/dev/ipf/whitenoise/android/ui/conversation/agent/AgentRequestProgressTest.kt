@@ -9,6 +9,7 @@ import dev.ipf.whitenoise.android.core.agent.AgentRequest
 import dev.ipf.whitenoise.android.state.AGENT_REPLY_TIMEOUT_MILLIS
 import dev.ipf.whitenoise.android.state.AgentModelChange
 import dev.ipf.whitenoise.android.state.AgentModelChangeStatus
+import dev.ipf.whitenoise.android.state.AgentModelSession
 import dev.ipf.whitenoise.android.state.AgentNativeRequestHistory
 import dev.ipf.whitenoise.android.state.AgentRequestAdmission
 import dev.ipf.whitenoise.android.state.AgentRequestProgress
@@ -569,6 +570,39 @@ class AgentRequestProgressTest {
         assertTrue(failed)
         assertFalse(progress.reject(setOf(request.messageIdHex)))
         assertEquals(AgentRequestStatus.Idle, progress.status(target.rowId))
+    }
+
+    /** Adopting the current session model preserves its published display label alongside the wire model id. */
+    @Test
+    fun useCurrentModelCarriesPublishedModelLabel() {
+        val progress = AgentRequestProgress { 0L }
+        val agent = "aa".repeat(32)
+        val change =
+            AgentModelChange(
+                target = AgentRequestTarget("row-1", agent, isSession = true),
+                session = "sess-1",
+                value = "gpt-6.2-sol",
+                token = "tok-1",
+                expiresAt = 10_000L,
+                displayValue = "Sol 6.2",
+            )
+        progress.beginModelChange(change)
+        progress.observeModelSession(change, null, now = 0L)
+        val unconfirmed = requireNotNull(progress.modelChange(agent))
+        val reported =
+            AgentModelSession(
+                rowId = "row-1",
+                session = "sess-1",
+                model = "gpt-6.2-astra",
+                foldsPromptsIntoActiveTurn = false,
+                activeTurnRowId = null,
+                version = 2L,
+                modelLabel = "Astra 6.2",
+            )
+        progress.useCurrentModel(unconfirmed, reported)
+        val updated = requireNotNull(progress.modelChange(agent))
+        assertEquals("gpt-6.2-astra", updated.value)
+        assertEquals("Astra 6.2", updated.displayValue)
     }
 
     /** A native approval and the viewer’s answer, with a controllable send time. */

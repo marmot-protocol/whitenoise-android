@@ -509,6 +509,7 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "parseMarkdown",
                 "sendTextWithClientToken",
                 "markTimelineMessageRead",
+                "chatListRow",
                 "groupDetails",
                 "localSendStatus",
                 "sendPreparedMediaWithClientToken",
@@ -542,9 +543,8 @@ class MarmotTransferDispatcherIsolationCoverageTest {
                 "state/GroupLocalRemoval.kt" to listOf("marmotTransfer { catchUpAccounts() }"),
                 "state/AppReviewDemoNative.kt" to
                     listOf("appState.marmotTransfer(MarmotTraceSection.CATCH_UP) { catchUpAccounts() }"),
-                "state/AppStateNotificationContent.kt" to listOf("marmotTransfer {"),
-                "ui/common/GroupAvatar.kt" to
-                    listOf("appState.marmotTransfer { downloadGroupBlossomImage(", "appState.marmotTransfer {"),
+                "state/GroupPictureDownload.kt" to
+                    listOf("marmotTransfer {", "if (mayStart()) downloadGroupBlossomImage("),
                 "state/ViewerGroupImageCommit.kt" to
                     listOf("appState.marmotTransfer { downloadGroupBlossomImage("),
                 "state/AppProfileSignUp.kt" to listOf("appState.marmotTransfer { uploadProfileImage("),

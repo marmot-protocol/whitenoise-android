@@ -10,7 +10,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
-/** Tracks active OkHttp calls so [Call.cancel] aborts any in-flight policy lease wait or Tor DNS socket. */
+/**
+ * Tracks active OkHttp HTTP calls so [Call.cancel] aborts any in-flight policy lease wait or Tor DNS socket.
+ *
+ * OkHttp 5 replaces [EventListener] with [EventListener.NONE] on `newWebSocket`, so WebSocket Tor DNS lookups
+ * rely on the bounded 10-second socket deadline rather than [EventListener.canceled].
+ */
 internal class OkHttpTorDnsCancelTracker : EventListener.Factory {
     private val activeCalls = ConcurrentHashMap<Call, ActiveCallDnsAbort>()
     private val threadCall = ThreadLocal<Call?>()

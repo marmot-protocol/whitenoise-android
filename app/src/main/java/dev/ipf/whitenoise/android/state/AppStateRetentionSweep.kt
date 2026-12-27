@@ -8,9 +8,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val RETENTION_LOG_GROUP_LENGTH = 8
+private const val MILLIS_PER_SECOND = 1_000L
 
 /**
  * Sweeps closed conversations across signed-in accounts (#745) when a deadline falls due.
@@ -41,13 +43,18 @@ suspend fun WhiteNoiseAppState.sweepExpiredDisappearingMessages() {
  * One account's background sweep, run to completion once it is admitted. MDK reports a committed prune only once, so
  * a cancellation between that commit and its report (a schedule cancelled by an unlink, say) would discard the only
  * list of what to evict and leave the pruned messages' decrypted copies on disk. The caller still checks for
- * cancellation between accounts.
+ * cancellation between accounts. Once the sweep's outcomes are applied, even after a failed sweep, the same admitted
+ * work clears the account's saved forward if a source deadline has passed (#6383), since the pruned rows may leave no
+ * deadline to run another sweep.
  */
 internal suspend fun WhiteNoiseAppState.runAdmittedRetentionSweep(
     accountRef: String,
     nowMillis: Long,
 ) {
-    withContext(NonCancellable) { runRetentionSweep(accountRef, nowMillis) }
+    withContext(NonCancellable) {
+        runRetentionSweep(accountRef, nowMillis)
+        retireExpiredPendingForward(accountRef, nowMillis)
+    }
 }
 
 /**
@@ -79,6 +86,33 @@ internal suspend fun WhiteNoiseAppState.runRetentionSweep(
     if (report.groups.any { it.status == RetentionSweepStatusFfi.FAILED }) retentionWakes.pruneFailed(accountRef)
     retentionWakes.invalidate()
     return applyRetentionSweepOutcomes(accountRef, report.groups, handledGroupIdHex, onHandledMediaEviction)
+}
+
+/**
+ * Clears [accountRef]'s saved forward once a saved source deadline passes, and logs a failure for the next sweep. It
+ * waits on the forward store, so each sweep calls it only after applying its own outcomes, which a busy store then
+ * cannot hold back (#6383).
+ */
+internal suspend fun WhiteNoiseAppState.retireExpiredPendingForward(
+    accountRef: String,
+    nowMillis: Long,
+) {
+    val nowSeconds = (nowMillis.coerceAtLeast(0L) / MILLIS_PER_SECOND).toULong()
+    runCatchingCancellable { forwardRequestPersistence.removeExpired(accountRef, nowSeconds) }.onFailure {
+        appStateDebug(it) { "expired forward cleanup failed acct=${accountRef.take(RETENTION_LOG_GROUP_LENGTH)}" }
+    }
+}
+
+/**
+ * Clears [accountRef]'s saved forward past its source deadline on the app's own scope (#6383). An open chat's sweep
+ * calls it once its visible cleanup is done, so the chat can publish its timeline, or close, without waiting on the
+ * forward store, and the cleanup still runs after the chat is gone.
+ */
+internal fun WhiteNoiseAppState.launchExpiredForwardRetirement(
+    accountRef: String,
+    nowMillis: Long,
+) {
+    mutationsScope.launch { retireExpiredPendingForward(accountRef, nowMillis) }
 }
 
 /**

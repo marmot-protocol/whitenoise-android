@@ -650,7 +650,7 @@
     <string name="forward_failed_publish_timeout">Sending hasn’t finished and may still go through. Retry checks it without sending it twice.</string>
     <string name="forward_failed_publish">Couldn\'t send messages</string>
     <string name="forward_payload_too_large">These attachments are too large to forward together</string>
-    <string name="forward_failed_expired">The attachment expired before it could be forwarded</string>
+    <string name="forward_failed_expired">The message expired before it could be forwarded</string>
     <string name="forward_failed_session_changed">Account changed. Close and try again.</string>
     <plurals name="forward_failed_after_partial">
         <item quantity="one">%1$s · Sent %2$d of %3$d message</item>
@@ -1842,7 +1842,7 @@
     <string name="dictation_continue">Continue</string>
     <string name="dictation_settings_title">Dictation</string>
     <string name="dictation_pause_other_audio_title">Pause other audio</string>
-    <string name="dictation_pause_other_audio_subtitle">Pauses music and podcasts while you dictate, resuming after. White Noise speech and voice messages always pause.</string>
+    <string name="dictation_pause_other_audio_subtitle">Applies when you dictate inside White Noise. Pauses music and podcasts, then resumes them. Notifications usually stay silent, and on some phones calls do too. When off, only White Noise speech and voice messages pause.</string>
     <string name="dictation_transcribe_voice_messages_title">Transcribe voice messages automatically</string>
     <string name="dictation_transcribe_voice_messages_subtitle">Shows transcripts for downloaded voice messages as you view the conversation. Needs Offline Speech to Text.</string>
     <string name="dictation_settings_explainer">Your device’s speech service processes audio and may send it to its provider. Recovered text stays in the draft.</string>
