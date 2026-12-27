@@ -230,6 +230,7 @@ internal class NetworkPolicyController(
         val needsRestart =
             result == NetworkPolicySaveFfi.SAVED_FOR_RESTART ||
                 isNetworkRestartRequired(live, saved, gateway.isRestartPending())
+        initialCustomEndpoint = resolveInitialCustomEndpoint(uiState.selectedOption, saved)
         uiState =
             uiState.copy(
                 saving = false,

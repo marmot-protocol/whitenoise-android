@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -105,7 +106,7 @@ internal fun OnboardingScreen(
     val keyField = signInField.key
     var inFlightAction by remember { mutableStateOf(OnboardingAction.Idle) }
     var remoteSigner by remember { mutableStateOf<RemoteSignerEntry?>(null) }
-    var networkProxyOpen by remember { mutableStateOf(false) }
+    var networkProxyOpen by rememberSaveable { mutableStateOf(false) }
     val signingInState = remember { mutableStateOf(onBackFromSignIn != null) }
     var importErrorRes by remember { mutableStateOf<Int?>(null) }
     var recoveryConsentVisible by remember { mutableStateOf(false) }

@@ -53,17 +53,16 @@ internal object AppUpdateAdmission {
     }
 }
 
-private const val UPDATE_PREFS_NAME = "app_updates"
 private const val KEY_NETWORK_ROUTE_CHOSEN = "network_route_chosen"
 
-/** Records that the user explicitly saved a network routing choice, making automatic update checks eligible. */
+/** Persists synchronously that the user saved a network route, making automatic update checks eligible. */
 internal fun recordNetworkRouteChosen(context: Context) {
     context
         .applicationContext
-        .getSharedPreferences(UPDATE_PREFS_NAME, Context.MODE_PRIVATE)
+        .getSharedPreferences(AppUpdateRepository.PREFERENCES_NAME, Context.MODE_PRIVATE)
         .edit()
         .putBoolean(KEY_NETWORK_ROUTE_CHOSEN, true)
-        .apply()
+        .commit()
 }
 
 /** Returns true once the install has at least one local account or an explicitly saved network route. */
@@ -73,7 +72,7 @@ internal fun isInstallEligibleForAutomaticUpdates(context: Context): Boolean {
     if (hasAccount) return true
     return context
         .applicationContext
-        .getSharedPreferences(UPDATE_PREFS_NAME, Context.MODE_PRIVATE)
+        .getSharedPreferences(AppUpdateRepository.PREFERENCES_NAME, Context.MODE_PRIVATE)
         .getBoolean(KEY_NETWORK_ROUTE_CHOSEN, false)
 }
 

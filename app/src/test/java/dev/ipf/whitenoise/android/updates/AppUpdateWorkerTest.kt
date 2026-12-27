@@ -265,7 +265,7 @@ class AppUpdateWorkerTest {
             marmotRoot.deleteRecursively()
             marmotRoot.mkdirs()
             appContext
-                .getSharedPreferences("app_updates", Context.MODE_PRIVATE)
+                .getSharedPreferences(AppUpdateRepository.PREFERENCES_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .clear()
                 .commit()

@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -647,6 +648,38 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
 
         assertEquals(NetworkModeFfi.OFF, gateway.lastSavedPolicy?.mode)
         composeRule.onNodeWithTag("network_proxy.restart_callout").assertIsDisplayed()
+    }
+
+    /** Verifies saving an edited custom endpoint keeps the new address in the field and disables Save. */
+    @Test fun savingEditedCustomEndpointKeepsNewAddressAndDisablesSave() {
+        val initial = NetworkStatusFfi(NetworkModeFfi.REQUIRED, "10.0.0.2:1080", false, false)
+        val gateway =
+            StaticNetworkPolicyGateway(
+                installed = initial,
+                saved = initial,
+                orbotInstalled = false,
+                saveOutcome = NetworkPolicySaveFfi.SAVED_FOR_RESTART,
+            )
+        val controller = NetworkPolicyController(gateway = gateway)
+        composeRule.setContent {
+            ShotsTheme(darkTheme = true, amoled = true) {
+                NetworkProxyScreenContent(controller = controller, onBack = {})
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("network_proxy.endpoint_field").performScrollTo().performTextClearance()
+        composeRule.onNodeWithTag("network_proxy.endpoint_field").performTextInput("10.0.0.9:1080")
+        composeRule.onNodeWithTag("network_proxy.username_field").performScrollTo().performTextInput("alice")
+        composeRule.onNodeWithTag("network_proxy.password_field").performScrollTo().performTextInput("secret")
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("10.0.0.9:1080", gateway.lastSavedPolicy?.proxyEndpoint)
+        composeRule
+            .onNodeWithTag("network_proxy.endpoint_field")
+            .performScrollTo()
+            .assertTextEquals("Proxy address", "Numeric IP and port, such as 127.0.0.1:1080", "10.0.0.9:1080")
+        composeRule.onNodeWithTag("network_proxy.save_button").assertIsNotEnabled()
     }
 
     private class StaticNetworkPolicyGateway(
