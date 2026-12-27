@@ -87,17 +87,96 @@ class ShellPaneExitContractTest {
         askingForTheHiddenChatShowsItsMessages { ShellNavEvent.OpenConversation(it) }
     }
 
-    /** A notification of the hidden chat shows its messages too. */
+    /** A notification of the hidden chat shows its messages too, with one change of the route. */
     @Test fun aNotificationOfAChatHiddenOnItsRelaysShowsItsMessages() {
-        askingForTheHiddenChatShowsItsMessages { ShellNavEvent.CommitNotificationRoute(it) }
+        withRelaysBehindTheList { _, holder ->
+            composeRule.runOnIdle {
+                val before = holder.shellNavigator.revision
+                holder.dispatchShellNav(ShellNavEvent.CommitNotificationRoute(holder.openChat()))
+                assertEquals("route changes", 1, holder.shellNavigator.revision - before)
+            }
+        }
+    }
+
+    /** The support chat asked for while its Chat Info shows beside Settings keeps Chat Info open. */
+    @Test fun jumpingToAVisibleChatKeepsItsChatInfo() {
+        withOpenChat { _, holder ->
+            openChatInfo()
+            composeRule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.OpenSettings(null)) }
+            shell.settle()
+            // A message focused before is part of the open context that the support chat passes on.
+            val focused = holder.openChat().copy(open = ConversationOpenContext(focusMessageId = "ab".repeat(32)))
+            composeRule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.OpenConversation(focused)) }
+            composeRule.runOnIdle { holder.dispatchShellNav(ShellNavEvent.JumpToConversation(holder.openChat())) }
+            shell.settle()
+            composeRule.onNodeWithTag(CHAT_INFO_ROW).assertExists()
+        }
+    }
+
+    /** A jump to a message of the visible chat shows it in place of Chat Info. */
+    @Test fun jumpingToAMessageOfAVisibleChatClosesItsChatInfo() {
+        withOpenChat { _, holder ->
+            openChatInfo()
+            val focus = ConversationOpenContext(focusMessageId = "ab".repeat(32), focusMessageRequestId = 1L)
+            val jump = ShellNavEvent.JumpToConversation(holder.openChat().copy(open = focus))
+            composeRule.runOnIdle { holder.dispatchShellNav(jump) }
+            shell.awaitCondition { !composed(hasTestTag(CHAT_INFO_ROW)) }
+        }
+    }
+
+    /** Back from a hidden chat that was opened again leaves it, not to the Group Info an earlier jump came from. */
+    @Test fun backFromAReopenedChatForgetsAnEarlierReturnToGroupInfo() {
+        withOpenChat { fixture, holder ->
+            val surface = requireNotNull(holder.paneStops.openSurface)
+            val reopenings =
+                listOf<() -> Unit>(
+                    { holder.dispatchShellNav(ShellNavEvent.OpenConversation(holder.openChat())) },
+                    { holder.revealHiddenConversation() },
+                )
+            reopenings.forEach { reopen ->
+                composeRule.runOnIdle { surface.returnToGroupDetailsOnBack.value = true }
+                choose(holder, ChatPaneStop.ListOnly)
+                composeRule.runOnIdle(reopen)
+                shell.settle()
+                assertEquals("a return is still pending", false, surface.returnToGroupDetailsOnBack.value)
+            }
+            Espresso.pressBack()
+            shell.awaitCondition { holder.selectedChat.value == null }
+            shell.settle()
+            assertEquals(CHATS_ROOT, holder.shellNavigator.stack)
+            composeRule.onNodeWithTag("chat.row.${fixture.target.groupIdHex}").assertIsDisplayed()
+        }
+    }
+
+    /** A jump from Group Info to a member's message still returns there, also when the list hid the chat. */
+    @Test fun aRosterJumpIntoAHiddenChatStillReturnsToGroupInfo() {
+        withOpenChat { _, holder ->
+            openChatInfo()
+            val surface = requireNotNull(holder.paneStops.openSurface)
+            choose(holder, ChatPaneStop.ListOnly)
+            val snap = mutableStateOf<ChatListReturnHeadSnapState>(ChatListReturnHeadSnapState.Unarmed)
+            val open = holder.profileOpenGroupAction(surface, snap, {}, {})
+            composeRule.runOnIdle { open(requireNotNull(holder.openChat().item), false, "ab".repeat(32)) }
+            shell.settle()
+            assertTrue("Back returns to Group Info", surface.returnToGroupDetailsOnBack.value)
+        }
     }
 
     /** Asks for the hidden chat with [event] as its route does, and asserts its transcript shows. */
     private fun askingForTheHiddenChatShowsItsMessages(event: (ShellRoute.Conversation) -> ShellNavEvent) {
         withRelaysBehindTheList { _, holder ->
-            val open = requireNotNull(conversationRoot(holder.shellNavigator.stack))
-            composeRule.runOnIdle { holder.dispatchShellNav(event(open.copy(open = ConversationOpenContext()))) }
+            val target = holder.openChat().copy(open = ConversationOpenContext())
+            composeRule.runOnIdle { holder.dispatchShellNav(event(target)) }
         }
+    }
+
+    /** The route of the open chat. */
+    private fun MainShellStateHolder.openChat() = requireNotNull(conversationRoot(shellNavigator.stack))
+
+    /** Opens the chat's own info page from its header. */
+    private fun openChatInfo() {
+        composeRule.onNode(conversationHeader()).performClick()
+        shell.awaitCondition { composed(hasTestTag(CHAT_INFO_ROW)) }
     }
 
     /** Opens Settings beside the chat, covers it with the chat, runs [leave] and asserts the whole list is back. */
@@ -118,9 +197,8 @@ class ShellPaneExitContractTest {
     /** Leaves the open chat on its relays screen behind the list, runs [open] and asserts its transcript shows. */
     private fun withRelaysBehindTheList(open: (ReturnFixture, MainShellStateHolder) -> Unit) {
         withOpenChat { fixture, holder ->
-            composeRule.onNode(conversationHeader()).performClick()
-            shell.awaitCondition { composed(hasTestTag("chat_info.group_management")) }
-            composeRule.onNodeWithTag("chat_info.group_management").performScrollTo().performClick()
+            openChatInfo()
+            composeRule.onNodeWithTag(CHAT_INFO_ROW).performScrollTo().performClick()
             composeRule.onNodeWithTag("chat_info.relays").performScrollTo().performClick()
             val relays = ShellRoute.ChatDetailsScreen(ChatDetailsDestination.Relays)
             shell.awaitCondition { holder.shellNavigator.stack.last() == relays }
@@ -191,6 +269,7 @@ class ShellPaneExitContractTest {
     private fun inList() = hasAnyAncestor(hasTestTag(TWO_PANE_LIST_TAG))
 
     private companion object {
+        const val CHAT_INFO_ROW = "chat_info.group_management"
         const val MESSAGE = "pane exit message"
         const val SHARED_TEXT = "shared to the hidden chat"
         const val REQUEST_ID = "pane-exit-share"
