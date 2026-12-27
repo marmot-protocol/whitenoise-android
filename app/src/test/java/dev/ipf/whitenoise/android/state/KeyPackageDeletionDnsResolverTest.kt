@@ -4,6 +4,7 @@ import android.net.DnsResolver
 import android.os.CancellationSignal
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -17,6 +18,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +30,9 @@ import java.net.InetAddress
 @Config(sdk = [30, 36])
 @OptIn(ExperimentalCoroutinesApi::class)
 class KeyPackageDeletionDnsResolverTest {
+    @get:Rule
+    val directNetworkPolicy = DirectNetworkPolicyRule()
+
     /** Real adapter aggregation must retain an unsafe answer from either family so deletion cannot dispatch. */
     @Test
     fun unsafeAddressInEitherFamilyBlocksDeletion() =

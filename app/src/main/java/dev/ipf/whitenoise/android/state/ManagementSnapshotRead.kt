@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.state
 
 import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.state.MemberRead.REFRESH
 
 internal enum class ManagementSnapshotRead {
     APPLIED,
@@ -10,7 +11,7 @@ internal enum class ManagementSnapshotRead {
 }
 
 /** Distinguishes a superseded successful read from a failed read or a changed owner. */
-internal suspend fun ConversationController.readManagementSnapshot(): ManagementSnapshotRead {
+internal suspend fun ConversationController.readManagementSnapshot(read: MemberRead = REFRESH): ManagementSnapshotRead {
     val account = conversationAccountRef ?: return ManagementSnapshotRead.UNAVAILABLE
     val requestToken = managementStateLifetime.advance()
     val authorityEpoch = mutationPresentation.groupAuthorityEpoch
@@ -38,7 +39,7 @@ internal suspend fun ConversationController.readManagementSnapshot(): Management
                     ManagementSnapshotRead.UNAVAILABLE
                 superseded || !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ->
                     ManagementSnapshotRead.SUPERSEDED
-                applyManagementSnapshot(account, refreshed.details, refreshed.managementState) ->
+                applyManagementSnapshot(account, refreshed.details, refreshed.managementState, read) ->
                     ManagementSnapshotRead.APPLIED
                 else -> ManagementSnapshotRead.UNAVAILABLE
             }
@@ -87,3 +88,19 @@ private fun ConversationController.ownsManagementRead(
         !isAccountTeardownRequested() &&
         appState.runtimeGeneration == runtimeGeneration &&
         matchesConversation(account, groupId)
+
+/**
+ * Retry only superseded membership reads, never the cancellation. Chat Info can take the token without
+ * proving membership even after MDK accepts the cancellation. Stop once another read settles the leave
+ * or the roster read limit is reached, so repeated interruptions return control to the user.
+ */
+internal suspend fun ConversationController.readAfterCancellation(
+    account: String,
+    groupId: String,
+) {
+    repeat(MAX_ROSTER_AUTHORITY_READS) { attempt ->
+        if (attempt > 0) kotlinx.coroutines.yield()
+        if (!ownsBlockedLeaveAction(account, groupId) || blockedLeave == BlockedLeave.NONE) return
+        if (readManagementSnapshot(MemberRead.AFTER_CANCEL) != ManagementSnapshotRead.SUPERSEDED) return
+    }
+}

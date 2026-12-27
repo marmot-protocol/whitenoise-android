@@ -5,12 +5,14 @@ import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.RelayEndpointClassificationFfi
 import dev.ipf.marmotkit.RelayEndpointPolicyFfi
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.DirectNetworkPolicyRule
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,6 +22,9 @@ import java.net.InetAddress
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class KeyPackageDeletionRelayTest {
+    @get:Rule
+    val directNetworkPolicy = DirectNetworkPolicyRule()
+
     /** #2412: a resolved sender name rewrites a posted invite card once, never after it left the tray. */
     @Test
     fun externalOnlyPublicSourceReachesDeletionBoundary() =
