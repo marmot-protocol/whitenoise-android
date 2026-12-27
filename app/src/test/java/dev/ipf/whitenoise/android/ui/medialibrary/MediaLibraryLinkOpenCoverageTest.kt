@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -321,7 +322,7 @@ class MediaLibraryLinkOpenCoverageTest {
         }
     }
 
-    /** A chat with a known attachment opens Details without reading history; Shared then looks for links. */
+    /** A chat with a known attachment reads history for links only while Shared is open. */
     @Test fun detailsReadNoHistoryWhileAnAttachmentAlreadyOffersShared() {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
         val controller = ConversationController(fixture.state, group, startOnConstruction = false)
@@ -345,6 +346,13 @@ class MediaLibraryLinkOpenCoverageTest {
                 composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue("Shared looks for links", reads.get() > 0)
+
+            settleReads()
+            val readsInShared = reads.get()
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
+            settleReads()
+            assertEquals("Details after Shared", readsInShared, reads.get())
         } finally {
             controller.onCleared()
         }

@@ -6,6 +6,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -25,7 +26,8 @@ internal fun Modifier.pointerInputWhile(
         coroutineScope {
             var detector: Job? = null
             snapshotFlow(accepts).collect { accepted ->
-                detector?.cancel()
+                // Joined, so a cancelled gesture has cleaned up before the next one can start.
+                detector?.cancelAndJoin()
                 // Undispatched, so the detector already waits when the press that started this block arrives.
                 detector = if (accepted) launch(start = CoroutineStart.UNDISPATCHED) { detect() } else null
             }

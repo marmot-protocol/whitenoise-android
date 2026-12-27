@@ -118,17 +118,19 @@ class PublishedEmojiWorkerDomainTest {
                 )
             val images = EmojiSetImages(set, AssetSource(), ACCOUNT_REF).apply { request() }
             images.loadCover()
+            assertTrue(images.cover is EmojiSetImage.Ready)
+            assertOneSharedWorker(expected = 1)
             codes.forEach { code ->
                 images.load(code)
                 assertTrue(code, images[code] is EmojiSetImage.Ready)
             }
-            assertOneSharedWorker()
+            assertOneSharedWorker(expected = EMOJI_COUNT + 1)
         }
 
     /** The codec saw every image, and each request named the account's public worker. */
-    private fun assertOneSharedWorker() {
+    private fun assertOneSharedWorker(expected: Int = EMOJI_COUNT) {
         val seen = requests.toList()
-        assertTrue("the codec saw every emoji", seen.map { it.second }.toSet().size >= EMOJI_COUNT)
+        assertTrue("the codec saw every image", seen.map { it.second }.toSet().size >= expected)
         assertEquals(setOf(MediaTrustDomain.publicProfiles(ACCOUNT_REF)), seen.map { it.first }.toSet())
     }
 

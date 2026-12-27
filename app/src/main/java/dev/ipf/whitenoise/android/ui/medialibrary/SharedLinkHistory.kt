@@ -3,7 +3,6 @@ package dev.ipf.whitenoise.android.ui.medialibrary
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -64,7 +63,8 @@ internal data class SharedHistoryLink(
  * Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit.
  *
  * A chat without links makes the probe read all of its messages, so Details starts it only when [attachments] is
- * known to be empty: any attachment category already offers Shared. Opening Shared ([openCategory]) always starts it.
+ * known to be empty: any attachment category already offers Shared. Otherwise links are read only while Shared is open
+ * ([openCategory]).
  */
 @Composable
 internal fun rememberSharedMediaTiles(
@@ -83,10 +83,7 @@ internal fun rememberSharedMediaTiles(
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
             val needsLinks = openCategory != null || attachments?.isEmpty() == true
-            // Once started it stays, so returning from Shared keeps the rows and their change observer.
-            var probing by remember { mutableStateOf(false) }
-            if (needsLinks) SideEffect { probing = true }
-            if (probing || needsLinks) {
+            if (needsLinks) {
                 var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
                 val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
                 links to status.copy(onOpen = { openedLinks = true })

@@ -1005,6 +1005,7 @@ internal fun ChatsScreen(
     val chatListInteractionsEnabled = !headReorderInProgress && !rowPlacement.inProgress
     val latestInteractionsEnabled = rememberUpdatedState(chatListInteractionsEnabled)
     val acceptsRowInput = remember { { latestInteractionsEnabled.value } }
+    actionMenuOwner.CancelledHoldEffect(acceptsRowInput)
     val archivedUnreadCount =
         remember(controller.archivedItems) {
             controller.archivedItems.count { it.hasUnread }
