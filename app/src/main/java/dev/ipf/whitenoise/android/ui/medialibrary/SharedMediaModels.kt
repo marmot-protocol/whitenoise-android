@@ -60,6 +60,10 @@ internal data class SharedMediaTiles(
     val isLoading: Boolean = false,
     val linkStatus: SharedLinkStatus? = null,
 ) {
+    /** Whether the loaded messages hold a photo, video, voice note or document. */
+    val hasAttachments: Boolean
+        get() = visuals.isNotEmpty() || voice.isNotEmpty() || files.isNotEmpty()
+
     val isEmpty: Boolean
         get() =
             images.isEmpty() &&

@@ -32,7 +32,9 @@ import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
+import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
+import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.MediaInventory
@@ -49,6 +51,7 @@ import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,7 +65,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.ZoneId
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -85,10 +87,8 @@ class MediaLibraryLinkOpenCoverageTest {
     }
 
     private fun showTab(vararg urls: String) {
-        // MediaInventory caches URLs by message id and timestamps for the whole JVM, so ids must be unique per mount.
-        val run = UUID.randomUUID()
-        val messages = urls.mapIndexed { index, url -> linkMessage("link-$run-$index", url, index.toULong() + 1uL) }
-        val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 100uL)
+        val messages = urls.mapIndexed { index, url -> linkMessage("link-$index", url, index.toULong() + 1uL) }
+        val tiles = linkTiles(messages)
         composeRule.setUiOtherContent {
             UrlLibraryTab(
                 tiles = tiles,
@@ -192,7 +192,7 @@ class MediaLibraryLinkOpenCoverageTest {
         val removed = linkMessage("removed", "https://example.com/removed", 1uL)
         val kept = linkMessage("kept", "https://example.net/kept", 2uL)
         val newer = linkMessage("newer", "https://example.com/removed", 3uL)
-        val initial = buildVisibleSharedMediaTiles(listOf(removed, kept), null, emptySet(), emptySet(), 100uL)
+        val initial = linkTiles(listOf(removed, kept))
         var tiles by mutableStateOf(initial)
         composeRule.setUiOtherContent {
             UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
@@ -200,11 +200,11 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
         composeRule.runOnIdle {
-            tiles = buildVisibleSharedMediaTiles(listOf(removed, kept, newer), null, emptySet(), emptySet(), 100uL)
+            tiles = linkTiles(listOf(removed, kept, newer))
         }
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
         composeRule.runOnIdle {
-            tiles = buildVisibleSharedMediaTiles(listOf(kept, newer), null, emptySet(), emptySet(), 100uL)
+            tiles = linkTiles(listOf(kept, newer))
         }
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         composeRule.onNodeWithText("example.com").assertIsDisplayed()
@@ -326,6 +326,7 @@ class MediaLibraryLinkOpenCoverageTest {
     @Test fun detailsReadNoHistoryWhileAnAttachmentAlreadyOffersShared() {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
         val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        controller.timeline = listOf(loadedPhoto())
         val reads = AtomicInteger()
         fixture.onTimelineMessages = {
             reads.incrementAndGet()
@@ -334,8 +335,9 @@ class MediaLibraryLinkOpenCoverageTest {
         var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
         try {
             composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            awaitShared()
             settleReads()
-            assertEquals("Details waits for the native categories", 0, reads.get())
+            assertEquals("Details with a loaded photo, before the native categories", 0, reads.get())
             composeRule.runOnIdle { categories = setOf(AttachmentCategoryFfi.IMAGE) }
             settleReads()
             composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
@@ -359,6 +361,43 @@ class MediaLibraryLinkOpenCoverageTest {
             controller.onCleared()
         }
     }
+
+    /** Pages of custom emoji can delay the native categories; a recent link offers Shared without them. */
+    @Test fun recentLinkOffersSharedBeforeTheAttachmentCategoriesAreKnown() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val reads = AtomicInteger()
+        fixture.onTimelineMessages = {
+            reads.incrementAndGet()
+            recentLinkPage(group.groupIdHex)
+        }
+        var categories by mutableStateOf<Set<AttachmentCategoryFfi>?>(null)
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            awaitShared()
+            settleReads()
+            assertEquals("the probe stops at the first page with a link", 1, reads.get())
+            composeRule.runOnIdle { categories = emptySet() }
+            settleReads()
+            composeRule.onNodeWithText("Shared in chat").assertIsDisplayed()
+            assertEquals("the finished scan keeps the same probe", 1, reads.get())
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** A loaded message with one photo. */
+    private fun loadedPhoto(): TimelineMessage {
+        val message = projectedTimelineMessage(timelineAppMessage("loaded-photo", 40uL))
+        val media = MessageAttachments.acceptedOutcomes(listOf(MediaDownloadIntegrationFixture.reference(1)))
+        return message.copy(projected = requireNotNull(message.projected).copy(media = media))
+    }
+
+    /** Waits until Details offers its Shared row. */
+    private fun awaitShared() =
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
+        }
 
     /** Lets a history read that composition started reach the fixture. */
     private fun settleReads() {
@@ -422,11 +461,22 @@ class MediaLibraryLinkOpenCoverageTest {
         assertTrue("rememberLibraryLinkOpener(tiles.urls)" in tab)
     }
 
+    /** The Links tab's rows for [messages], oldest first, read as chat history the way the app reads them. */
+    private fun linkTiles(messages: List<TimelineMessageRecordFfi>): SharedMediaTiles {
+        val page = TimelinePageFfi(messages, hasMoreBefore = false, hasMoreAfter = false)
+        val links = runBlocking { readSharedLinkHistory(MediaDownloadIntegrationFixture.GROUP, emptySet()) { page } }
+        val urls = links.map { it.entry }
+        return buildVisibleSharedMediaTiles(emptyList(), null, emptySet(), emptySet(), 100uL).copy(
+            urls = urls,
+            urlSections = groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt },
+        )
+    }
+
     private fun linkMessage(
         id: String,
         url: String,
         recordedAt: ULong,
-    ): TimelineMessage {
+    ): TimelineMessageRecordFfi {
         val body =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -446,6 +496,6 @@ class MediaLibraryLinkOpenCoverageTest {
                     ),
                 blankLinesBefore = ByteArray(0),
             )
-        return projectedTimelineMessage(timelineAppMessage(id, recordedAt).copy(contentTokens = body))
+        return record(MediaDownloadIntegrationFixture.GROUP, id, recordedAt).copy(contentTokens = body)
     }
 }

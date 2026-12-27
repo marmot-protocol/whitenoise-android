@@ -43,7 +43,6 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IndexedAttachment
 import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.core.MessageProjector
-import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.media.MediaReferenceSupport
 import dev.ipf.whitenoise.android.media.attachmentLabel
 import dev.ipf.whitenoise.android.state.ConversationController
@@ -185,7 +184,7 @@ internal fun buildVisibleSharedMediaTiles(
 // background dispatcher. Projected rows carry authoritative typed media;
 // optimistic/compatibility records alone fall back to MarmotKit tag parsing.
 
-/** Builds newest-first visual, voice, file, and link rows while preserving authored attachment order. */
+/** Builds newest-first visual, voice and file rows while preserving authored attachment order. */
 private fun buildTiles(
     messages: List<TimelineMessage>,
     myAccountId: String?,
@@ -218,26 +217,21 @@ private fun buildTiles(
         }
     }
     // Messages are newest first for grids/lists while each album retains its authored attachment slots.
-    // URLs are sorted newest-first to match the lists; the inventory keeps
-    // them in timeline order (oldest first).
-    val urls = openableLibraryUrls(MediaInventory.urls(messages.map { it.record })).asReversed()
-    // Bare image-URL links aren't rendered in any grid/list yet, so they don't
-    // count toward `hasOther` — otherwise a links-only conversation would show
-    // the "View shared media" entry into a library with every tab empty.
+    // Links come from the chat's history instead (rememberSharedMediaTiles), so none are collected here.
     return SharedMediaTiles(
         visuals = visuals,
         images = images,
         videos = videos,
         voice = voice,
         files = files,
-        urls = urls,
+        urls = emptyList(),
         visualSections = groupIntoMonthSections(visuals, zone) { it.recordedAt },
         imageSections = groupIntoMonthSections(images, zone) { it.recordedAt },
         videoSections = groupIntoMonthSections(videos, zone) { it.recordedAt },
         voiceSections = groupIntoMonthSections(voice, zone) { it.recordedAt },
         fileSections = groupIntoMonthSections(files, zone) { it.recordedAt },
-        urlSections = groupIntoMonthSections(urls.withIndex().toList(), zone) { it.value.recordedAt },
-        hasOther = voice.isNotEmpty() || files.isNotEmpty() || urls.isNotEmpty(),
+        urlSections = emptyList(),
+        hasOther = voice.isNotEmpty() || files.isNotEmpty(),
     )
 }
 

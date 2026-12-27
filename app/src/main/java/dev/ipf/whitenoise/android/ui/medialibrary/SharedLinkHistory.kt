@@ -62,9 +62,10 @@ internal data class SharedHistoryLink(
 /**
  * Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit.
  *
- * A chat without links makes the probe read all of its messages, so Details starts it only when [attachments] is
- * known to be empty: any attachment category already offers Shared. Otherwise links are read only while Shared is open
- * ([openCategory]).
+ * A chat without links makes the probe read all of its messages, so Details starts it only while no attachment offers
+ * Shared: [attachments] is empty, or still unknown with nothing in the loaded messages. Reading [attachments] can take
+ * many pages of custom emoji, and a recent link must not wait for that. Otherwise links are read only while Shared is
+ * open ([openCategory]).
  */
 @Composable
 internal fun rememberSharedMediaTiles(
@@ -77,12 +78,17 @@ internal fun rememberSharedMediaTiles(
     val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     if (account == null || !lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
-        return loaded.copy(urls = emptyList(), urlSections = emptyList())
+        return loaded
     }
     val group = controller.group.groupIdHex
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
-            val needsLinks = openCategory != null || attachments?.isEmpty() == true
+            // Only the first build of the loaded messages holds the search back; later ones must not restart it.
+            var loadedOnce by remember { mutableStateOf(false) }
+            if (!loaded.isLoading) loadedOnce = true
+            val attachmentsOfferShared =
+                if (attachments == null) !loadedOnce || loaded.hasAttachments else attachments.isNotEmpty()
+            val needsLinks = openCategory != null || !attachmentsOfferShared
             if (needsLinks) {
                 var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
                 val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
