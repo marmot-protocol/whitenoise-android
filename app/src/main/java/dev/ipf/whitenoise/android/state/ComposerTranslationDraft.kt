@@ -31,6 +31,15 @@ internal class ComposerTranslationDraft {
         revision += 1L
     }
 
+    /**
+     * Records whether the person has Translate on. That also holds for the edit of a message still being sent, so one
+     * that is refused comes back set aside when Translate was turned off meanwhile.
+     */
+    fun setOpen(open: Boolean) {
+        edit = edit?.copy(open = open)
+        sent = sent?.copy(open = open)
+    }
+
     /** Makes [opened] the composer of this draft. When it opens with the [original] of a sent edit, both return. */
     fun open(
         opened: Any,

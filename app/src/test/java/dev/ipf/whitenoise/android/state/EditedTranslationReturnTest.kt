@@ -3,9 +3,13 @@ package dev.ipf.whitenoise.android.state
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.input.TextFieldValue
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.state.SendScenarioFixtures.ACCOUNT_REF
@@ -15,8 +19,11 @@ import dev.ipf.whitenoise.android.state.SendScenarioFixtures.appState
 import dev.ipf.whitenoise.android.state.SendScenarioFixtures.sentSummary
 import dev.ipf.whitenoise.android.state.SendScenarioFixtures.textController
 import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
+import dev.ipf.whitenoise.android.translation.ComposerTranslationPreview
+import dev.ipf.whitenoise.android.translation.ComposerTranslationState
 import dev.ipf.whitenoise.android.ui.conversation.composer.ComposerTextState
 import dev.ipf.whitenoise.android.ui.conversation.composer.rememberConversationComposerTextState
+import dev.ipf.whitenoise.android.ui.conversation.composer.rememberTranslation
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -34,9 +41,13 @@ class EditedTranslationReturnTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    /** Advances as the app does when a stored draft is ready to show again. */
+    /** Counts the times the chat was opened. */
     private var shown by mutableStateOf(0)
+
+    /** Advances as the app does when a stored draft is ready to show again in the open chat. */
+    private var draftRevision by mutableStateOf(0)
     private lateinit var composer: ComposerTextState
+    private lateinit var translation: ComposerTranslationState
 
     /** A refused message returns with its edit. A newer edit, made while it was sent, is not replaced. */
     @Test
@@ -47,10 +58,9 @@ class EditedTranslationReturnTest {
                 val state = appState()
                 state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(DRAFT))
                 controller =
-                    textController(state) { _, _, _, _ ->
+                    refusingController(state) {
                         assertNull("the accepted message left the composer", controller.unsavedEdits.translation)
                         newer?.let(controller.unsavedEdits::changeTranslation)
-                        throw MarmotKitException.Publish("relay rejected event")
                     }
                 try {
                     show(controller)
@@ -79,12 +89,11 @@ class EditedTranslationReturnTest {
             for ((typed, newer) in listOf("" to null, "" to newerEdit, "Bye" to null)) {
                 val state = appState()
                 controller =
-                    textController(state) { _, _, _, _ ->
+                    refusingController(state) {
                         show(controller)
                         assertNull("a pending message stays out of the composer", controller.unsavedEdits.translation)
                         newer?.let(controller.unsavedEdits::changeTranslation)
                         if (typed.isNotEmpty()) state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(typed))
-                        throw MarmotKitException.Publish("relay rejected event")
                     }
                 try {
                     show(controller)
@@ -94,6 +103,48 @@ class EditedTranslationReturnTest {
 
                     assertEquals(typed, composer.valueState.value.text)
                     assertEquals(newer ?: kept.takeIf { typed.isEmpty() }, controller.unsavedEdits.translation)
+                } finally {
+                    controller.onCleared()
+                }
+            }
+        }
+
+    /**
+     * A chat opened again while its message is still being sent starts with Translate off. The refusal shows the edit
+     * there, unless the person turned Translate off themselves, which only sets it aside.
+     */
+    @Test
+    fun aChatReopenedWhileSendingShowsTheEditOnceTheMessageIsRefused() =
+        runTest {
+            lateinit var controller: ConversationController
+            for ((original, turnedOff) in listOf(DRAFT to false, "" to false, DRAFT to true, "" to true)) {
+                val state = appState()
+                state.setDraft(ACCOUNT_REF, GROUP_ID, TextFieldValue(original))
+                controller =
+                    refusingController(state) {
+                        show(controller)
+                        composeRule.onNodeWithTag(TRANSLATION_TAG).assertDoesNotExist()
+                        if (turnedOff) turnTranslateOnAndOff()
+                    }
+                try {
+                    show(controller)
+                    composeRule.runOnIdle {
+                        controller.unsavedEdits.changeTranslation(EDIT.copy(source = original))
+                    }
+                    composeRule.onNodeWithTag(TRANSLATION_TAG).assertExists()
+                    sendFromComposer(state, controller, original)
+                    draftRevision += 1
+                    composeRule.waitForIdle()
+
+                    assertEquals(original, composer.valueState.value.text)
+                    assertEquals(EDIT.copy(source = original, open = !turnedOff), controller.unsavedEdits.translation)
+                    assertEquals(!turnedOff, translation.active)
+                    if (turnedOff) {
+                        composeRule.onNodeWithTag(TRANSLATION_TAG).assertDoesNotExist()
+                    } else {
+                        composeRule.onNode(hasTestTag(TRANSLATION_TAG) and hasText(EDIT.text)).assertExists()
+                        assertEquals(EDIT.text, translation.outgoingFor(original))
+                    }
                 } finally {
                     controller.onCleared()
                 }
@@ -142,6 +193,30 @@ class EditedTranslationReturnTest {
         other.onCleared()
     }
 
+    /**
+     * A controller whose sends are refused after [whileSending] ran. A send reports whatever is thrown there as its
+     * own failure, so [sendFromComposer] rethrows it to the test.
+     */
+    private fun refusingController(
+        state: WhiteNoiseAppState,
+        whileSending: () -> Unit,
+    ): ConversationController =
+        textController(state) { _, _, _, _ ->
+            whilePending = runCatching(whileSending)
+            throw MarmotKitException.Publish("relay rejected event")
+        }
+
+    /** Turns Translate on in the shown composer, past its one-time notice, and off again. */
+    private fun turnTranslateOnAndOff() {
+        composeRule.runOnIdle {
+            translation.toggle()
+            if (translation.consenting) translation.acceptNotice()
+            assertTrue(translation.active)
+            translation.toggle()
+        }
+        composeRule.waitForIdle()
+    }
+
     /** Sends the edited translation from the shown composer and clears that composer as the message appears. */
     private suspend fun sendFromComposer(
         state: WhiteNoiseAppState,
@@ -155,28 +230,33 @@ class EditedTranslationReturnTest {
             composerPrompt = ComposerAgentPrompt(EDIT.text, draftText = original, exactText = true),
             onAccepted = { assertTrue(composer.clearAccepted(token)) },
         )
+        whilePending.getOrThrow()
     }
 
-    /** Shows a new composer over the stored draft of [controller]'s chat. */
+    /** Shows a new composer over the stored draft of [controller]'s chat, as opening that chat does. */
     private fun show(controller: ConversationController) {
-        if (shown == 0) composeRule.setContent { shownController?.let { Compose(it) } }
+        if (shown == 0) composeRule.setContent { shownController?.let { key(shown) { Compose(it) } } }
         shownController = controller
         shown += 1
         composeRule.waitForIdle()
     }
 
+    private var whilePending = Result.success(Unit)
     private var shownController by mutableStateOf<ConversationController?>(null)
 
-    /** The production composer owner over the draft as it is stored now. */
+    /** The production composer and translation owners over the draft as it is stored now. */
     @Composable
     @Suppress("FunctionNaming")
     private fun Compose(controller: ConversationController) {
         val draft = controller.appState.draftFor(ACCOUNT_REF, GROUP_ID).orEmpty()
-        composer = controller.rememberConversationComposerTextState(TextFieldValue(draft), shown)
+        composer = controller.rememberConversationComposerTextState(TextFieldValue(draft), draftRevision)
+        translation = checkNotNull(composer.rememberTranslation(controller.appState, ACCOUNT_REF, GROUP_ID, null))
+        if (translation.active) ComposerTranslationPreview(translation, composer.valueState.value.text)
     }
 
     private companion object {
         const val DRAFT = "Hello"
+        const val TRANSLATION_TAG = "composer.translation.text"
         val EDIT = ComposerTranslationEdit(DRAFT, "de", "Moin")
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -154,7 +155,7 @@ internal class ComposerTranslationState(
         if (!active) return
         active = false
         if (userInitiated) {
-            edits.translation = edits.translation?.copy(open = false)
+            edits.translations.setOpen(false)
             onChoiceInvalidated()
         }
         invalidate()
@@ -266,14 +267,18 @@ internal class ComposerTranslationState(
         )
     }
 
+    /** Turns translate mode on for an edit that came back after this state was created, such as a refused send's. */
+    fun showReturnedEdit() {
+        if (!active && edits.translation?.open == true) open()
+    }
+
     /** Turns translate mode on and asks the composer for its current text. */
     private fun open() {
-        val setAside = edits.translation?.copy(open = true)
+        edits.translations.setOpen(true)
         target =
             savedTarget
-                ?: setAside?.target
+                ?: edits.translation?.target
                 ?: suggestedTarget()?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
-        edits.translation = setAside
         active = true
         invalidate()
     }
@@ -361,6 +366,8 @@ internal fun rememberComposerTranslation(
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
+    val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
+    LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
     TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
     return state
 }
