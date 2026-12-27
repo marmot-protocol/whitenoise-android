@@ -28,19 +28,25 @@ internal class LoadedBodySearch {
         return (known ?: prepare(messageIdHex, plaintext)).matches(needle)
     }
 
-    /** The web links in [document], the parsed body of [messageIdHex], collected once while its body is kept. */
+    /**
+     * The web links in [document], the parsed body of [messageIdHex], in lowercase for comparison. They are collected
+     * once while its body is kept.
+     */
     fun webLinks(
         messageIdHex: String,
         document: MarkdownDocumentFfi,
-    ): List<String> = bodies[messageIdHex]?.webLinks(document) ?: discoverableWebLinks(document)
+    ): List<String> = bodies[messageIdHex]?.webLinks(document) ?: lowercaseWebLinks(document)
 
     /** Forgets every body outside [searchableIds], so paged-out, hidden, deleted and expired text is not kept. */
     fun retain(searchableIds: Set<String>) {
         bodies.keys.retainAll(searchableIds)
     }
 
-    /** Forgets every body, once nothing is being searched for. */
-    fun clear() = bodies.clear()
+    /** Forgets every body and the last needle, once no word is being searched for. */
+    fun clear() {
+        bodies.clear()
+        needle = FoldedNeedle("")
+    }
 
     /** Whether text of [messageIdHex] is still held, for tests. */
     fun holds(messageIdHex: String): Boolean = messageIdHex in bodies
@@ -80,7 +86,7 @@ private class FoldedBody(
     /** The links in [document], collected again only when the body was parsed again. */
     fun webLinks(document: MarkdownDocumentFfi): List<String> {
         if (linkSource !== document) {
-            links = discoverableWebLinks(document)
+            links = lowercaseWebLinks(document)
             linkSource = document
         }
         return links
@@ -94,6 +100,9 @@ private class FoldedBody(
             else -> needle.firstWord == needle.folded || singleSpaced.contains(needle.folded)
         }
 }
+
+/** The web links in [body] as search compares them, so a typed letter does not lowercase each one again. */
+private fun lowercaseWebLinks(body: MarkdownDocumentFfi) = discoverableWebLinks(body).map { it.lowercase(Locale.ROOT) }
 
 /** Maps each letter to the form in which String comparison that ignores case finds two letters equal. */
 private fun foldLetters(text: String): String {

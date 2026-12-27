@@ -55,6 +55,19 @@ class LoadedBodySearchTest {
         assertEquals(listOf("https://example.com/b"), search.webLinks("id", linkedBody("https://example.com/b")))
     }
 
+    /** Links are kept in lowercase, so a typed letter compares them as they are. */
+    @Test
+    fun linksAreKeptInLowercase() {
+        val parsed = linkedBody("https://example.com/Some-Page")
+        assertEquals(listOf("https://example.com/some-page"), search.webLinks("id", parsed))
+
+        search.matches("id", "a link", "absent")
+        val kept = search.webLinks("id", parsed)
+
+        assertEquals(listOf("https://example.com/some-page"), kept)
+        assertSame(kept, search.webLinks("id", parsed))
+    }
+
     /** The answer equals the uncached comparison over every substring of awkward bodies, in every letter case. */
     @Test
     fun answersLikeTheUncachedComparison() {

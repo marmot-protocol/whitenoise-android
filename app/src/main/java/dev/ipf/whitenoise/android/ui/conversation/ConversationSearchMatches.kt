@@ -165,7 +165,7 @@ private fun rememberConversationHistoryScan(
 /**
  * Apply the same body, filename and content filters to the loaded rows, using their displayed edits. Nothing
  * is searched without a [query]. [loadedBodies] keeps only rows that search can still find, so it drops the text of a
- * deleted or expired message, and all text once the search is cleared.
+ * deleted or expired message, and all text once the word is cleared, even while a filter still finds rows.
  */
 internal fun loadedWindowSearchMatches(
     controller: ConversationController,
@@ -179,6 +179,7 @@ internal fun loadedWindowSearchMatches(
         return emptyList()
     }
     val ciNeedle = MessageSearch.normalize(query)
+    if (ciNeedle.isEmpty()) loadedBodies.clear()
     val nowMillis = System.currentTimeMillis()
     val records = renderedTimeline.map { conversationSearchRecord(controller, it, nowMillis, loadedBodies) }
     loadedBodies.retain(records.filterNot { it.deleted }.mapTo(HashSet(records.size)) { it.messageIdHex })

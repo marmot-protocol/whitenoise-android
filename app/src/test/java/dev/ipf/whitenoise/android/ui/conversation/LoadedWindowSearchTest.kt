@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import dev.ipf.whitenoise.android.core.LoadedBodySearch
+import dev.ipf.whitenoise.android.core.MessageSearchConstraints
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.hexId
@@ -53,6 +54,19 @@ class LoadedWindowSearchTest {
             assertFalse(bodies.holds(hexId(2)))
         }
 
+    /** With a sender filter on, clearing the word still finds that sender's messages but holds none of their text. */
+    @Test
+    fun clearingTheWordUnderAFilterForgetsEveryMessage() =
+        searching { controller ->
+            val fromSender = MessageSearchConstraints(senderIds = setOf("sender-1"))
+
+            val stillFound = found(controller, controller.timeline, query = "", constraints = fromSender)
+
+            assertEquals(listOf(hexId(1), hexId(2)), stillFound)
+            assertFalse(bodies.holds(hexId(1)))
+            assertFalse(bodies.holds(hexId(2)))
+        }
+
     /** Opens a chat whose two messages have both been found. */
     private fun searching(check: (ConversationController) -> Unit) =
         runBlocking {
@@ -77,7 +91,8 @@ class LoadedWindowSearchTest {
         controller: ConversationController,
         timeline: List<TimelineMessage>,
         query: String? = "note",
+        constraints: MessageSearchConstraints? = null,
     ): List<String> =
-        loadedWindowSearchMatches(controller, timeline, query, searchConstraints = null, loadedBodies = bodies)
+        loadedWindowSearchMatches(controller, timeline, query, constraints, loadedBodies = bodies)
             .map { it.messageIdHex }
 }
