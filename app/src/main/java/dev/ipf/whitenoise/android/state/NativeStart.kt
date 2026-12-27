@@ -18,6 +18,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** Lifetime of the chats that startup could show before native start returned. */
+internal enum class EarlyStartupChats {
+    None,
+    Cached,
+    CachesCleared,
+}
 
 /**
  * The one `Marmot.start()` of the current runtime. It opens every account's worker, so it takes longer with each
@@ -31,9 +41,16 @@ internal class NativeStart {
     @Volatile
     var openedStoredChats = false
 
-    /** Whether chats opened before start may have left data in memory. A failed start keeps it for the next attempt. */
+    /** Keeps the early chat handoff alive until the ended account leaves, even after its caches have been cleared. */
     @Volatile
-    var chatsMayBeInMemory = false
+    var earlyChats = EarlyStartupChats.None
+
+    /** Includes the loading handoff after the ended account's cached chats have been released. */
+    val hasEarlyChats: Boolean
+        get() = earlyChats != EarlyStartupChats.None
+
+    /** Keeps startup and a picker projection from repeatedly superseding each other's inventory reads. */
+    val inventoryRefresh = Mutex()
 
     @Volatile
     var beganAtElapsedMs = 0L
@@ -64,6 +81,19 @@ internal class NativeStart {
     /** Waits for the launched start and returns its result, or success when none is pending. */
     suspend fun result(): Result<Unit> = pending?.await() ?: Result.success(Unit)
 
+    /** Lets a screen claim its first list before start returns, without preloading rows for a background launch. */
+    suspend fun hasScreenBeforeCompletion(prefetch: StartupChatListPrefetchSlot): Boolean {
+        val start = pending ?: return false
+        while (!start.isCompleted) {
+            val screen = prefetch.awaitingScreen() ?: return !start.isCompleted
+            select<Unit> {
+                start.onAwait { }
+                screen.onAwait { }
+            }
+        }
+        return false
+    }
+
     /** Forgets the launched start once its result has been handled. */
     fun finish() {
         pending = null
@@ -81,7 +111,7 @@ internal val WhiteNoiseAppState.runtimeStarted: Boolean
 internal val WhiteNoiseAppState.endedStartupChatsHidden: Boolean
     get() =
         (phase == AppPhase.Bootstrapping || phase is AppPhase.Failed) &&
-            nativeStart.chatsMayBeInMemory &&
+            nativeStart.hasEarlyChats &&
             !nativeStart.openedStoredChats &&
             endedStartupAccount() != null
 
@@ -193,9 +223,12 @@ internal suspend fun WhiteNoiseAppState.loadStartupAccounts(
             runCatchingCancellable { refresh() }
                 .onFailure { appStateDebug(it) { "stored account read during native start failed" } }
                 .getOrNull()
-        if (stored != null && storedChatsMayOpen(stored)) {
+        if (stored != null &&
+            storedChatsMayOpen(stored) &&
+            nativeStart.hasScreenBeforeCompletion(accountSwitchHandoff.startupPrefetch)
+        ) {
             nativeStart.openedStoredChats = true
-            nativeStart.chatsMayBeInMemory = true
+            nativeStart.earlyChats = EarlyStartupChats.Cached
             return stored
         }
         finishNativeStart()
@@ -247,9 +280,8 @@ internal suspend fun WhiteNoiseAppState.openStartupAccount(
 }
 
 /**
- * Clears what the chats of [shown], opened before native start returned, left in memory when startup ends without
- * an open account: on the saved-profile entry, or in another account's setup, which does not select that account.
- * Opening another account clears it as every switch does.
+ * Completes the handoff from [shown] when startup opens the saved-profile entry or another account's setup.
+ * Those paths leave no account selected, so retire any remaining early chat caches before exposing them.
  */
 internal fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
     val active = activeAccountRef
@@ -257,10 +289,17 @@ internal fun WhiteNoiseAppState.clearChatsLeftByStartup(shown: String) {
     if (!left) return
     // While it stayed selected, "Later" in the other account's setup would open the ended account again.
     clearActiveAccountForPendingSetup(shown)
-    if (!nativeStart.chatsMayBeInMemory) return
-    nativeStart.chatsMayBeInMemory = false
+    if (!nativeStart.hasEarlyChats) return
     // Another account's setup opens over the current phase, and Ready would keep the closed chats' screen state.
     if (active != null) leaveStartupChats()
+    clearEarlyStartupChatCaches(shown)
+    nativeStart.earlyChats = EarlyStartupChats.None
+}
+
+/** Releases the ended account's memory while its selection still anchors the startup handoff. */
+private fun WhiteNoiseAppState.clearEarlyStartupChatCaches(shown: String) {
+    if (nativeStart.earlyChats != EarlyStartupChats.Cached) return
+    nativeStart.earlyChats = EarlyStartupChats.CachesCleared
     attachmentHandoffs.retireAccountsExcept(null)
     clearGiphyPictures()
     clearInMemoryMediaCaches(endedAccount = shown)
@@ -301,6 +340,7 @@ internal suspend fun WhiteNoiseAppState.leaveAccountEndedByNativeStart(afterOpen
     }
     val ended = endedStartupAccount() ?: return false
     if (accountSetup.controller == null) {
+        clearEarlyStartupChatCaches(ended)
         openStartupAccount(afterOpen)
     } else {
         clearChatsLeftByStartup(ended)
@@ -317,9 +357,10 @@ internal suspend fun WhiteNoiseAppState.replaceStoredStartupAccounts() {
 }
 
 /** A newer refresh discards a pending read. Only an accepted one is authoritative for account transitions. */
-internal suspend fun WhiteNoiseAppState.refreshUntilAccountSnapshotAccepted() {
-    do {
-        val before = accountListLifetime.capture()
-        refreshAccountSnapshot()
-    } while (accountListLifetime.capture() != before + 1)
-}
+internal suspend fun WhiteNoiseAppState.refreshUntilAccountSnapshotAccepted() =
+    nativeStart.inventoryRefresh.withLock {
+        do {
+            val before = accountListLifetime.capture()
+            refreshAccountSnapshot()
+        } while (accountListLifetime.capture() != before + 1)
+    }

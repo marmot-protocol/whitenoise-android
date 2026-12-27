@@ -37,8 +37,8 @@ internal class SignUpIdentityCoordinator {
             pending?.account ?: create().also { pending = PendingSignUpIdentity(it, owner) }
         }
 
-    /** True once native creation succeeded and until reconciliation completes. */
-    fun hasPendingReceipt(): Boolean = pending != null
+    /** Whether a native receipt still awaits reconciliation for the given form runtime. */
+    fun hasPendingReceipt(owner: SignUpOwner): Boolean = pending?.owner?.sameRuntimeAs(owner) == true
 
     /** Reconciles the retained receipt and clears it only after the caller confirms durable handling. */
     suspend fun reconcile(

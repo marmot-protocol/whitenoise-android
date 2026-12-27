@@ -57,7 +57,7 @@ internal class SignUpController(
     private val currentOwner: () -> SignUpOwner,
     private val ownerAvailable: () -> Boolean,
     private val create: suspend (SignUpOwner, UserProfileMetadataFfi) -> AccountSummaryFfi,
-    private val hasPendingIdentityReceipt: () -> Boolean,
+    private val hasPendingIdentityReceipt: (SignUpOwner) -> Boolean,
     private val qualify: suspend (AccountSummaryFfi) -> Unit,
     private val accept: suspend (AccountSummaryFfi, SignUpOwner) -> Boolean,
     private val finish: (AccountSummaryFfi, SignUpOwner, SignUpProfileDraft) -> Boolean,
@@ -107,7 +107,7 @@ internal class SignUpController(
 
     /** Back before accepted creation discards only the local draft and never issues a native command. */
     fun discardUnsubmitted(): Boolean {
-        if (stage.busy || hasPendingIdentityReceipt() || acceptedIdentity != null) return false
+        if (stage.busy || acceptedIdentity != null || hasPendingIdentityReceipt(owner ?: openingOwner)) return false
         discarded = true
         draft = null
         owner = null

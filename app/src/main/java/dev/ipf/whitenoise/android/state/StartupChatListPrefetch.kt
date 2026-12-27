@@ -5,6 +5,7 @@ import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import dev.ipf.whitenoise.android.notifications.NotificationTarget
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -44,27 +45,62 @@ internal class StartupChatListRows(
 
 /** Holds at most one [StartupChatListPrefetch]; replacing or clearing it cancels the previous read. */
 internal class StartupChatListPrefetchSlot {
+    private class SkippedPrefetch(
+        val runtime: MarmotInterface,
+        val ready: CompletableDeferred<Unit> = CompletableDeferred(),
+    )
+
+    private class ReplacedPrefetch(
+        val prefetch: StartupChatListPrefetch?,
+        val skipped: SkippedPrefetch?,
+    ) {
+        fun release() {
+            prefetch?.cancel()
+            skipped?.ready?.complete(Unit)
+        }
+    }
+
     private var prefetch: StartupChatListPrefetch? = null
-    private var skipped: MarmotInterface? = null
+    private var skipped: SkippedPrefetch? = null
 
     /** Stores [next], cancelling any read it replaces. */
-    @Synchronized
     fun replace(next: StartupChatListPrefetch?) {
-        prefetch?.cancel()
+        synchronized(this) { replaceLocked(next) }.release()
+    }
+
+    /** Starts a new runtime's read, or resumes the skipped read when [runtime] is null and a screen is waiting. */
+    fun startWhenNeeded(
+        runtime: MarmotInterface?,
+        hasScreen: () -> Boolean,
+        start: (MarmotInterface) -> StartupChatListPrefetch?,
+    ) {
+        val previous =
+            synchronized(this) {
+                val current = runtime ?: skipped?.runtime ?: return
+                if (hasScreen()) {
+                    replaceLocked(start(current))
+                } else {
+                    if (runtime == null) return
+                    replaceLocked(null, SkippedPrefetch(current))
+                }
+            }
+        previous.release()
+    }
+
+    /** Publishes the new slot before cancellation or wakeup can resume startup inline. */
+    private fun replaceLocked(
+        next: StartupChatListPrefetch?,
+        waiting: SkippedPrefetch? = null,
+    ): ReplacedPrefetch {
+        val previous = ReplacedPrefetch(prefetch, skipped)
         prefetch = next
-        skipped = null
+        skipped = waiting
+        return previous
     }
 
-    /** Records that [runtime] started without this read, because no screen existed. */
+    /** Lets early activation await the screen that needs the first list, if the start skipped that list. */
     @Synchronized
-    fun skip(runtime: MarmotInterface) {
-        replace(null)
-        skipped = runtime
-    }
-
-    /** Removes and returns the runtime whose read was skipped, while startup can still use the rows. */
-    @Synchronized
-    fun takeSkipped(): MarmotInterface? = skipped.also { skipped = null }
+    fun awaitingScreen(): Deferred<Unit>? = skipped?.ready
 
     /** Removes and returns the stored read. */
     @Synchronized
@@ -121,27 +157,31 @@ internal class StartupNotificationRowPrefetchSlot {
 
 /**
  * Starts either the targeted cold-start notification row read or the remembered account's full
- * chat-list read for [runtime] before `start()`, replacing any earlier prefetch. A start without a
- * screen reads neither, see [onChatListScreenExpected].
+ * chat-list read before `start()`, replacing any earlier prefetch. Background startup skips the list
+ * until a screen arrives. The screen omits [runtime] to resume only a read the slot still owns.
  */
-internal fun WhiteNoiseAppState.beginStartupChatListPrefetch(runtime: MarmotInterface) {
+internal fun WhiteNoiseAppState.beginStartupChatListPrefetch(runtime: MarmotInterface? = null) {
     val coldNotificationTarget =
         notificationOpenPriority.peekEligibleColdStartMessageTarget(
             appLockRequired = appLock.required,
             appLockScreenVisible = appLock.screenVisible,
             appLockEvaluationPending = appLock.evaluationPending,
         )
-    if (coldNotificationTarget != null) {
-        accountSwitchHandoff.startupPrefetch.replace(null)
-        accountSwitchHandoff.startupNotificationRowPrefetch.replace(
-            launchStartupNotificationRowPrefetch(runtime, coldNotificationTarget),
-        )
-    } else {
-        accountSwitchHandoff.startupNotificationRowPrefetch.replace(null)
-        if (accountSwitchHandoff.firstList.hasScreen()) {
-            accountSwitchHandoff.startupPrefetch.replace(launchStartupChatListPrefetch(runtime))
+    val handoff = accountSwitchHandoff
+    if (runtime != null && coldNotificationTarget == null) {
+        handoff.startupNotificationRowPrefetch.replace(null)
+    }
+    handoff.startupPrefetch.startWhenNeeded(
+        runtime,
+        hasScreen = { coldNotificationTarget != null || handoff.firstList.hasScreen() },
+    ) { current ->
+        if (coldNotificationTarget == null) {
+            launchStartupChatListPrefetch(current)
         } else {
-            accountSwitchHandoff.startupPrefetch.skip(runtime)
+            handoff.startupNotificationRowPrefetch.replace(
+                launchStartupNotificationRowPrefetch(current, coldNotificationTarget),
+            )
+            null
         }
     }
 }

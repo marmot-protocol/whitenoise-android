@@ -250,10 +250,12 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
             },
         ) { fixture, bootstrap ->
             awaitPhase(fixture, AppPhase.Ready)
+            val memory = memoryOfTheOpenChats(fixture)
             fixture.allowRuntimeStart()
             try {
                 awaitMeanwhile("the successor's chat read is held") { reading.count == 0L }
                 assertEquals(AppPhase.Bootstrapping, fixture.appState.phase)
+                assertFalse("the ended account's cached chats are released", SELF in memory)
             } finally {
                 resume.countDown()
             }
@@ -795,6 +797,7 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
                 assertNotSame(fixture.marmot, fixture.appState.marmotOrNull())
                 assertTrue("Retry found the committed identity", fixture.appState.accounts.any { it.label == OTHER })
                 fixture.onMain { first.submit(SignUpProfileDraft("Stale", "")) }
+                dismissNewProfileForm(fixture)
                 assertEquals(listOf(OTHER), created)
 
                 val second = submitProfileForm(fixture, "Second")
@@ -807,6 +810,19 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
                 assertTrue(fixture.appState.accounts.any { it.label == OTHER })
             }
         }
+
+    /** Back on a new form only discards the draft while the old receipt awaits reconciliation. */
+    private suspend fun dismissNewProfileForm(fixture: NotificationBootstrapTestFixture) {
+        fixture.onMain {
+            val labels = fixture.appState.accounts.map { it.label }
+            fixture.appState.beginProfileSignUp()
+            val form = checkNotNull(fixture.appState.profileSignUpForPresentation)
+            form.stageDraft(SignUpProfileDraft("Unsubmitted", ""))
+            assertTrue("Back closes a fresh form", fixture.appState.dismissProfileSignUp())
+            assertNull(fixture.appState.profileSignUpForPresentation)
+            assertEquals(labels, fixture.appState.accounts.map { it.label })
+        }
+    }
 
     /** Keeps old-runtime closure waiting on native creation until start has failed. */
     private suspend fun holdCommittedReceiptAcrossStartFailure(

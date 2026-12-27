@@ -214,6 +214,21 @@ class StartupChatListPrefetchTest {
             }
         }
 
+    /** A waiter resumed inline observes the updated slot with no monitor held. */
+    @Test
+    fun replacingASkippedReadPublishesBeforeWakingItsWaiter() {
+        fixture { }.use { fixture ->
+            val slot = fixture.appState.accountSwitchHandoff.startupPrefetch
+            slot.startWhenNeeded(fixture.marmot, hasScreen = { false }) { error("No screen needs a read") }
+            var releasedBeforeWakeup = false
+            checkNotNull(slot.awaitingScreen()).invokeOnCompletion {
+                releasedBeforeWakeup = slot.awaitingScreen() == null && !Thread.holdsLock(slot)
+            }
+            slot.startWhenNeeded(runtime = null, hasScreen = { true }) { null }
+            assertTrue(releasedBeforeWakeup)
+        }
+    }
+
     /** Opening the app while a background start is still running reads the rows then, once, for its first frame. */
     @Test
     fun screenOpenedDuringABackgroundStartReadsTheRowsOnce() =
@@ -224,11 +239,13 @@ class StartupChatListPrefetchTest {
                 firstList.hasScreen = { false }
                 val bootstrap = async { fixture.bootstrap() }
                 try {
-                    withTimeout(5_000) { while (fixture.runtimeStartCalls.get() == 0) yield() }
+                    awaitMainLooper { fixture.runtimeStartCalls.get() == 1 }
                     assertEquals(emptyList<String>(), reads.toList())
                     firstList.hasScreen = { true }
                     fixture.appState.onChatListScreenExpected(true)
-                    withTimeout(5_000) { while (reads.isEmpty()) yield() }
+                    awaitMainLooper { fixture.appState.phase == AppPhase.Ready && reads.isNotEmpty() }
+                    assertFalse(bootstrap.isCompleted)
+                    assertEquals(listOf("self"), reads.toList())
                 } finally {
                     fixture.allowRuntimeStart()
                 }

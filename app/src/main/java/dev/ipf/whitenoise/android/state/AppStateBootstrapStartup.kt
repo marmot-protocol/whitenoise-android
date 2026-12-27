@@ -265,16 +265,17 @@ private class StartupAccountPublication(
     var rejectedSelection: Long? = null
         private set
 
+    /** Publication can use a validated inventory, or the stored inventory until native start returns. */
     override fun ready(): Boolean = refreshed || !appState.nativeStart.needsPostStartInventory()
 
+    /** Checks whether this projection still belongs to the same eligible account after native start. */
     override suspend fun prepare(generation: Long): Boolean {
         if (ready()) return true
-        appState.finishNativeStart()
         if (ownsStartupInventory) {
+            appState.finishNativeStart()
             appState.replaceStoredStartupAccounts()
-        } else {
-            // Startup still owns hiding the previously displayed profile if native ended it.
-            appState.refreshUntilAccountSnapshotAccepted()
+        } else if (!refreshPickerInventory()) {
+            return false
         }
         refreshed = true
         val stillEligible =
@@ -287,6 +288,17 @@ private class StartupAccountPublication(
             }
         if (!stillEligible) rejectedSelection = generation
         return stillEligible
+    }
+
+    /**
+     * Reads the picker inventory after native success.
+     * Startup owns failure and retirement of the displayed account.
+     */
+    private suspend fun refreshPickerInventory(): Boolean {
+        val runtime = appState.marmotOrNull() ?: return false
+        if (appState.nativeStart.result().isFailure || appState.marmotOrNull() !== runtime) return false
+        appState.refreshUntilAccountSnapshotAccepted()
+        return appState.marmotOrNull() === runtime
     }
 }
 

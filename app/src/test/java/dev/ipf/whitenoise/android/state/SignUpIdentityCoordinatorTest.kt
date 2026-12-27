@@ -24,14 +24,14 @@ class SignUpIdentityCoordinatorTest {
             val resumed = coordinator.createOrReuse(replacementOwner, reconcileRetired) { account(++creations) }
             assertEquals(first, resumed)
             assertEquals(1, creations)
-            assertTrue(coordinator.hasPendingReceipt())
+            assertTrue(coordinator.hasPendingReceipt(replacementOwner))
             val activated =
                 coordinator.reconcile(resumed) { retainedOwner ->
                     assertEquals(originalOwner, retainedOwner)
                     SignUpIdentityReconciliation(receiptHandled = true, activated = false)
                 }
             assertFalse(activated)
-            assertFalse(coordinator.hasPendingReceipt())
+            assertFalse(coordinator.hasPendingReceipt(replacementOwner))
             coordinator.createOrReuse(replacementOwner, reconcileRetired) { account(++creations) }
             assertEquals(2, creations)
         }

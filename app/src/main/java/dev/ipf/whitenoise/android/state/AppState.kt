@@ -2547,7 +2547,7 @@ class WhiteNoiseAppState private constructor(
         val startupRuntime = marmotRuntime
         val startupEpoch = runtimeGeneration
         val startupSelection = accountSession.handoff.capture()
-        val left = activeAccountRef.takeIf { phase == AppPhase.Ready || nativeStart.chatsMayBeInMemory }
+        val left = activeAccountRef.takeIf { phase == AppPhase.Ready || nativeStart.hasEarlyChats }
         if (left == null) completeStartupAfterNativeStart()
         withAccountLifetime {
             if (marmotRuntime !== startupRuntime ||

@@ -2,6 +2,9 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.whitenoise.android.ui.account.ProfileSwitcherSelection
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,10 +21,12 @@ import java.util.concurrent.atomic.AtomicInteger
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeStartTestBase() {
+    /** A local projection must not open the profile that native start just unlinked. */
     @Test
     fun aPickerTargetUnlinkedByNativeStartNeverPublishes() {
         val readingRows = CountDownLatch(1)
         val releaseRows = CountDownLatch(1)
+        val rowsReleased = CountDownLatch(1)
         val inventoryReads = AtomicInteger()
         val releaseInventory = CountDownLatch(1)
         val activated = AtomicInteger()
@@ -35,6 +40,7 @@ internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeSta
                 if (account == OTHER) {
                     readingRows.countDown()
                     releaseRows.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                    rowsReleased.countDown()
                 }
             },
             onAccountsAfterStart = {
@@ -51,9 +57,7 @@ internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeSta
                     fixture.allowRuntimeStart()
                     awaitMeanwhile("startup is reading the new inventory") { inventoryReads.get() >= 1 }
                     releaseRows.countDown()
-                    awaitMeanwhile("the picker reaches publication while the inventory is held") {
-                        inventoryReads.get() >= 2 || activated.get() != 0
-                    }
+                    awaitMeanwhile("the picker rows return before the inventory") { rowsReleased.count == 0L }
                     assertEquals("no target was published using the stored list", 0, activated.get())
                     assertEquals(OTHER, picker.pendingLabel)
                     assertEquals(SELF, fixture.appState.activeAccountRef)
@@ -73,6 +77,79 @@ internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeSta
         }
     }
 
+    /** The picker waits its turn before requesting a fresh inventory, so the two reads can both settle. */
+    @Test
+    fun postStartInventoryReadersDoNotSupersedeEachOther() {
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onAccountsAfterStart = {
+                reading.countDown()
+                release.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            },
+        ) { fixture, bootstrap ->
+            fixture.runOnMainLooperPumping {
+                awaitPhase(fixture, AppPhase.Ready)
+                fixture.allowRuntimeStart()
+                coroutineScope {
+                    try {
+                        awaitMeanwhile("startup holds the first inventory read") { reading.count == 0L }
+                        val appState = fixture.appState
+                        val generation = appState.accountListLifetime.capture()
+                        // Undispatched runs the caller up to its first suspension on Main.
+                        val pickerRead =
+                            async(start = CoroutineStart.UNDISPATCHED) {
+                                appState.refreshUntilAccountSnapshotAccepted()
+                            }
+                        assertEquals(
+                            "a queued reader does not invalidate the first one",
+                            generation,
+                            appState.accountListLifetime.capture(),
+                        )
+                        release.countDown()
+                        pickerRead.await()
+                    } finally {
+                        release.countDown()
+                    }
+                }
+                bootstrap.await()
+                assertEquals(AppPhase.Ready, fixture.appState.phase)
+            }
+        }
+    }
+
+    /** A picker waiting on failed native start leaves the runtime and diagnostic for bootstrap to handle. */
+    @Test
+    fun failedNativeStartRemainsBootstrapsFailureDuringPickerPublication() {
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { error("synthetic start failure") },
+        ) { fixture, bootstrap ->
+            fixture.runOnMainLooperPumping {
+                awaitPhase(fixture, AppPhase.Ready)
+                val appState = fixture.appState
+                val preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
+                val publication = checkNotNull(appState.interactiveStartupPublication(OTHER, preloadPolicy))
+                appState.withAccountLifetime {
+                    fixture.allowRuntimeStart()
+                    awaitMeanwhile("native start returns a failure") { appState.nativeStart.hasReturned() }
+                    coroutineScope {
+                        val generation = appState.accountSwitchHandoff.capture()
+                        val decision = async(start = CoroutineStart.UNDISPATCHED) { publication.prepare(generation) }
+                        assertTrue("the picker declines without waiting to close the runtime", decision.isCompleted)
+                        assertFalse(decision.await())
+                    }
+                }
+                bootstrap.await()
+                val error = (appState.phase as AppPhase.Failed).error
+                assertTrue("bootstrap reports the native start stage", "stage=RUNTIME_START" in error.report)
+                assertEquals(SELF, appState.activeAccountRef)
+            }
+        }
+    }
+
+    /** A wipe for the ended profile waits for the admitted picker choice to publish. */
     @Test
     fun automaticUnlinkWipePreservesTheAdmittedPickerChoice() {
         val releaseRows = CountDownLatch(1)
