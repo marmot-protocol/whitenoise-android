@@ -12,6 +12,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
+import android.os.SystemClock
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -24,7 +25,7 @@ internal class IsolatedAutomaticAvTransport(
     private val context: Context,
     private val instanceName: String = "automatic_av",
     private val processWitnessFactory: () -> KernelProcessWitness = ::KernelProcessWitness,
-    private val refusalClock: () -> Long = android.os.SystemClock::elapsedRealtime,
+    private val refusalClock: () -> Long = SystemClock::elapsedRealtime,
 ) : MediaDecodeTransport,
     java.io.Closeable {
     private val lane = AutomaticAvLane()
@@ -426,7 +427,7 @@ internal class IsolatedAutomaticAvTransport(
         if (selected == null || closed) return null
         var output: T? = null
         lane.takeTurns(request, wanted) {
-            val ticket = Operation(selected, android.os.SystemClock.elapsedRealtime() + deadlineMs)
+            val ticket = Operation(selected, SystemClock.elapsedRealtime() + deadlineMs)
             try {
                 val gone = synchronized(bindingLock) { worker?.safeToCopy?.count == 0L } && parentResources.available()
                 val retired = !(afterRetirement || gone) || (current(ticket) && awaitRetirement(ticket))
@@ -461,16 +462,17 @@ internal class IsolatedAutomaticAvTransport(
     }
 
     /** Return the current ticket execution budget; an obsolete account cannot regain time by waiting. */
-    internal fun remaining(ticket: Operation): Long {
-        val timeLeft = ticket.deadline - android.os.SystemClock.elapsedRealtime()
-        return timeLeft.coerceAtLeast(0L)
-    }
+    internal fun remaining(op: Operation): Long = (op.deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
 
     /** Wait only within the current ticket deadline and stop when account invalidation revokes the request. */
     private fun await(
         latch: CountDownLatch,
         ticket: Operation,
-    ): Boolean = latch.await(remaining(ticket), TimeUnit.MILLISECONDS)
+        startup: Boolean = false,
+    ): Boolean =
+        latch.await(remaining(ticket), TimeUnit.MILLISECONDS).also { ready ->
+            if (startup && !ready) ticket.startupTimedOut = true
+        }
 
     /** Preserve source-specific refusal tracking for the single-input callers. */
     internal fun exchange(
@@ -502,13 +504,8 @@ internal class IsolatedAutomaticAvTransport(
             if (!connect(selected, ticket)) return null
             val target = admittedTarget(selected, ticket, dispatch = false) ?: return null
             identify(selected, target)
-            if (!await(selected.identityReady, ticket) ||
-                !selected.identityAccepted ||
-                !current(ticket)
-            ) {
-                return null
-            }
-
+            if (!await(selected.identityReady, ticket, startup = true)) return null
+            if (!selected.identityAccepted || !current(ticket)) return null
             // Only the calibrated READY permits selected-descriptor admission.
             if (admittedTarget(selected, ticket) == null) return null
             target.send(
@@ -594,7 +591,9 @@ internal class IsolatedAutomaticAvTransport(
         synchronized(bindingLock) {
             val matching = current(ticket) && worker === selected
             val usable = selected.linked && !selected.retiring && parentResources.healthy()
-            if (!matching || !usable || remaining(ticket) == 0L) {
+            if (!matching || !usable) return@synchronized null
+            if (remaining(ticket) == 0L) {
+                ticket.startupTimedOut = true
                 null
             } else {
                 // Descriptor admission linearizes before a concurrent reset.
@@ -704,7 +703,7 @@ internal class IsolatedAutomaticAvTransport(
                 selected.bound
             }
         disposeAutomatic(selected)
-        if (!bound || !await(selected.reply.connected, ticket)) return false
+        if (!bound || !await(selected.reply.connected, ticket, startup = true)) return false
         return synchronized(bindingLock) {
             val matching = current(ticket) && worker === selected
             val usable = selected.linked && !selected.retiring
@@ -739,6 +738,7 @@ internal class IsolatedAutomaticAvTransport(
         var deadline: Long,
         var workerRefused: Boolean = false,
         var firstReplied: Boolean = false,
+        var startupTimedOut: Boolean = false,
     )
 
     private inner class Worker(
