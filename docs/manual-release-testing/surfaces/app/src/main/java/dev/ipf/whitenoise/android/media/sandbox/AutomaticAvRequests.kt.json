@@ -4,7 +4,7 @@
   "categories": {
     "source_coverage": [
       {
-        "surface": "Visible video posters and voice lengths retry once after a slow worker start",
+        "surface": "Visible posters and voice lengths for downloaded messages retry once if the worker times out before receiving the file",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/media/sandbox/AutomaticAvRequests.kt",
         "anchor": "internal class AutomaticAvRequests",
         "test_ids": [

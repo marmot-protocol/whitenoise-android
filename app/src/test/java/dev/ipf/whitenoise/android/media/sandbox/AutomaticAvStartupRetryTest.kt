@@ -22,13 +22,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 @Config(application = android.app.Application::class, shadows = [BorrowedDescriptorStatShadow::class])
 internal class AutomaticAvStartupRetryTest : AutomaticMediaBindingTestBase() {
     private var slowStarts = 1
+    private var publishTimeout = CountDownLatch(0)
     private val context =
         BindingFixture(
             ApplicationProvider.getApplicationContext(),
             connect = false,
             reply = false,
             beforeBind = {
-                if (slowStarts-- > 0) ShadowSystemClock.advanceBy(Duration.ofMillis(MediaDecodePolicy.DEADLINE_MS))
+                if (slowStarts-- > 0) {
+                    publishTimeout.await()
+                    ShadowSystemClock.advanceBy(Duration.ofMillis(MediaDecodePolicy.DEADLINE_MS))
+                }
             },
         )
     private val transport = IsolatedAutomaticAvTransport(context, processWitnessFactory = context::processWitness)
@@ -158,9 +162,23 @@ internal class AutomaticAvStartupRetryTest : AutomaticMediaBindingTestBase() {
         assertEquals(1000L, (voice.result.get() as MediaProbe).durationMs)
     }
 
-    /** Queue both callers before admission so the first timeout belongs to a shared worker. */
+    /** Both visible files return to their original callers after a missed shared start. */
     @Test
-    fun bothFilesOfALatePairGetOneIndependentTurn() {
+    fun bothFilesOfALatePairGetOneIndependentTurn() = exercisePair()
+
+    /** The follower waits on a real latch. Keep the leader in bind beyond the original wait, inside the grace. */
+    @Test
+    fun followerReceivesTimeoutAfterItsOriginalDeadline() {
+        publishTimeout = CountDownLatch(1)
+        exercisePair { follower ->
+            awaitTimedWait(follower.thread)
+            follower.thread.join(MediaDecodePolicy.DEADLINE_MS + MediaDecodePolicy.RETRY_RESERVE_MS / 4)
+            assertTrue("Follower abandoned the shared result before publication", follower.thread.isAlive)
+        }
+    }
+
+    /** Queue both wanted rows before admission and release the shared bind only after [beforeTimeout]. */
+    private fun exercisePair(beforeTimeout: (AutomaticCall) -> Unit = {}) {
         val held = CountDownLatch(1)
         val release = CountDownLatch(1)
         calls +=
@@ -174,6 +192,11 @@ internal class AutomaticAvStartupRetryTest : AutomaticMediaBindingTestBase() {
         val leader = row(poster = true).also { awaitQueued(it) }
         val follower = row(poster = true).also { awaitQueued(it) }
         release.countDown()
+        try {
+            beforeTimeout(follower)
+        } finally {
+            publishTimeout.countDown()
+        }
         retireLateConnection()
         answer()
         answer()
