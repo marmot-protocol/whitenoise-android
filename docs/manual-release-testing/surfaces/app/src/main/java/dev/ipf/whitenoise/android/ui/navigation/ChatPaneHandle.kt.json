@@ -1,0 +1,57 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ChatPaneHandleMark",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+        "anchor": "fun ChatPaneHandleMark(",
+        "test_ids": [
+          "AXY-028"
+        ]
+      },
+      {
+        "surface": "ChatPaneHandleTouchArea",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+        "anchor": "fun ChatPaneHandleTouchArea(",
+        "test_ids": [
+          "AXY-028"
+        ]
+      },
+      {
+        "surface": "Chat pane divider label",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+        "anchor": "R.string.chat_pane_handle",
+        "test_ids": [
+          "AXY-028"
+        ]
+      },
+      {
+        "surface": "Show only the chat list action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+        "anchor": "R.string.chat_pane_show_list",
+        "test_ids": [
+          "AXY-028"
+        ]
+      },
+      {
+        "surface": "Show the chat list and the chat action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+        "anchor": "R.string.chat_pane_show_both",
+        "test_ids": [
+          "AXY-028"
+        ]
+      },
+      {
+        "surface": "Show only the chat action",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/navigation/ChatPaneHandle.kt",
+        "anchor": "R.string.chat_pane_show_chat",
+        "test_ids": [
+          "AXY-028"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

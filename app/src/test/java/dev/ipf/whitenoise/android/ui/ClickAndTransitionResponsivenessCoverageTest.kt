@@ -305,7 +305,8 @@ class ClickAndTransitionResponsivenessCoverageTest {
                 suppressMotion = false,
                 replacingConversation = false,
                 source = source,
-                hostBounds = host,
+                // A settled route must not even look: reading it would recompose the pane on every divider move.
+                hostBounds = { error("a settled route read its host bounds") },
             ),
         )
         assertTrue(
@@ -315,7 +316,7 @@ class ClickAndTransitionResponsivenessCoverageTest {
                 suppressMotion = false,
                 replacingConversation = false,
                 source = source,
-                hostBounds = host,
+                hostBounds = { host },
             ),
         )
     }

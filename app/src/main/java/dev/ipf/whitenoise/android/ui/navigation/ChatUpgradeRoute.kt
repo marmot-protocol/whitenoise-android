@@ -62,7 +62,8 @@ private suspend fun MainShellStateHolder.refreshSelectedChatUpgrade(
                 ?.takeIf { it.groupIdHex.equals(previousId, ignoreCase = true) }
                 ?.let { currentContext.copy(notificationTarget = it.copy(groupIdHex = record.groupIdHex)) }
                 ?: currentContext
-        dispatchShellNav(ShellNavEvent.OpenConversation(conversationRoute(item, reboundContext)))
+        // The replacement happens in the background, so a chat hidden behind the list stays hidden.
+        dispatchShellNav(ShellNavEvent.OpenConversation(conversationRoute(item, reboundContext)), reveal = false)
     } else if (record.reinitialized && controller.group == before && before != record) {
         controller.applyGroupState(record)
     }
