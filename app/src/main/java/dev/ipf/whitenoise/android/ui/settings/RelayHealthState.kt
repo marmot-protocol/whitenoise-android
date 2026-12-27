@@ -79,6 +79,8 @@ internal class AccountRelayHealthState(
 ) {
     var health by mutableStateOf<AccountRelayHealthFfi?>(null)
         private set
+    var initialReadSettled by mutableStateOf(false)
+        private set
     private var requested by mutableStateOf(false)
     var checkFailed by mutableStateOf(false)
         private set
@@ -110,6 +112,7 @@ internal class AccountRelayHealthState(
         val started = ++answer
         try {
             runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
+            if (answer == started) initialReadSettled = true
         } finally {
             if (activeRefresh === gate) activeRefresh = null
             gate.complete(Unit)
@@ -135,6 +138,7 @@ internal class AccountRelayHealthState(
                 .onSuccess {
                     answer++
                     health = it
+                    initialReadSettled = true
                 }.onFailure { refresh(forceNew = true) }
         }
 

@@ -3,11 +3,7 @@ name: presentation-setup-relays
 ---
 - runFlow: ../fixtures/emulator-interruption.yaml
 - assertVisible: Account setup
-- tapOn:
-    id: setup-step-RELAYS
-- assertVisible: Read and write relays
-- back
-- assertVisible: Account setup
+- assertVisible: Profile relays
 - back
 - assertVisible:
     id: presentation.complete

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="relay_health_dismiss">Ausblenden</string>
+    <string name="relay_health_dismiss_named">Ausblenden: %1$s</string>
     <string name="explanation_relays_health_dismiss">Blendet diese Warnung vorerst aus. Sie erscheint von selbst wieder, wenn sie schlimmer wird oder sich ihre Relays ändern.</string>
     <string name="explanation_relays_health_show_dismissed">Zeigt die ausgeblendeten Relay-Warnungen wieder an.</string>
     <string name="relay_check_history">Letzte Prüfungen</string>
@@ -21,6 +22,11 @@
     <plurals name="relay_health_show_dismissed">
         <item quantity="one">%1$d ausgeblendete Warnung anzeigen</item>
         <item quantity="other">%1$d ausgeblendete Warnungen anzeigen</item>
+    </plurals>
+    <string name="relay_health_fewer_warnings">Weniger Warnungen anzeigen</string>
+    <plurals name="relay_health_more_warnings">
+        <item quantity="one">%1$d weitere Warnung anzeigen</item>
+        <item quantity="other">%1$d weitere Warnungen anzeigen</item>
     </plurals>
     <plurals name="relay_check_failed_in_a_row">
         <item quantity="one">%1$d fehlgeschlagene Prüfung seit %2$s</item>

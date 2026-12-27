@@ -143,7 +143,7 @@
     {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/PrivateKeyReminder.kt",
       "calls": {
-        "fadingVerticalScroll": 1
+        "fadingVerticalScroll": 3
       },
       "family": "chats",
       "policy": "Keep the reminder actions reachable in a short window while reserving space for chat rows.",

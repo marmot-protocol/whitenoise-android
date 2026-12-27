@@ -4,6 +4,134 @@
   "categories": {
     "source_coverage": [
       {
+        "surface": "Native finding evidence: R.string.setup_check_account_lookup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_account_lookup",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_generic",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_generic",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_newer_changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_newer_changes",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_publish_changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_publish_changes",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_publish_keys",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_publish_keys",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_publish_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_publish_profile",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_published_keys",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_published_keys",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_published_list",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_published_list",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_published_profile",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_published_profile",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_relay",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_relay",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_relay_lookup",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_relay_lookup",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_save_changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_save_changes",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_check_validate_changes",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_check_validate_changes",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_finding_summary_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_finding_summary_failed",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_finding_summary_incomplete",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_finding_summary_incomplete",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
+        "surface": "Native finding evidence: R.string.setup_finding_summary_succeeded",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
+        "anchor": "R.string.setup_finding_summary_succeeded",
+        "test_ids": [
+          "ONB-017"
+        ]
+      },
+      {
         "surface": "Native finding evidence: R.string.setup_finding_context_approval",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/setup/AccountSetupFindingLabels.kt",
         "anchor": "R.string.setup_finding_context_approval",

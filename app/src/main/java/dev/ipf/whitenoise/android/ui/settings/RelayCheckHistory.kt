@@ -17,7 +17,7 @@ internal const val RELAY_CHECKS_TAG = "relay.details.checks"
 
 /**
  * The flag a relay row carries while MDK warns, and the person has not dismissed, that the relay has not answered
- * its checks for a long time. An inbox warning reads as failed inbox checks, a Where I post one as failed
+ * its checks for a long time. An inbox warning reads as failed inbox checks, a profile-relay one as failed
  * reachability checks. Null when no such warning names [url].
  */
 @StringRes

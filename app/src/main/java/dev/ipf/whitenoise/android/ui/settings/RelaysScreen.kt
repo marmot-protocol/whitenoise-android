@@ -158,11 +158,10 @@ internal fun RelaysScreen(
         onBack = onBack,
         onOpenRelay = onOpenRelay,
         onAdd = { adding = true },
-        onRefresh = {
-            runRefresh { account?.let { appState.refreshAccountRelayLists(it) } }
-        },
+        onRefresh = { runRefresh { account?.let { appState.refreshAccountRelayLists(it) } } },
         onRestore = { restoreDialog = true },
         health = relayHealth?.view(healthScope, appState.mutationsScope, repair),
+        revealReady = isRelaysSearchRevealReady(lists, relayHealth),
     )
     repair?.let { flow ->
         RelayRepairFlow(flow, busy, ownerKey = account to feedbackRuntime) { proposal, finish ->
@@ -314,13 +313,17 @@ internal fun RelaysContent(
     destination: SettingsDetail = SettingsDetail.Relays,
     health: RelayHealthView? = null,
     review: List<RelayListChange>? = null,
+    revealReady: Boolean = state.lists != null,
 ) {
     val lists = state.lists
     val relays = lists?.let(::accountRelays).orEmpty()
     val defaultsInUse = lists != null && lists.usesDefaultRelays()
     val busy = state.busy || state.refresh == RelayListRefresh.Running
     SettingsScaffold(title = stringResource(R.string.relays), onBack = onBack) {
-        SettingsList(state = rememberRelaysListState(health?.health, review, lists)) {
+        SettingsList(
+            state = rememberRelaysListState(health?.health, review, lists),
+            revealReady = revealReady,
+        ) {
             health?.let { relayHealthSection(it, busy, listsLoaded = lists != null) }
             review.orEmpty().forEach { change ->
                 item(key = "relay.review.${change.kind.name}") { RelayListChangeCallout(change) }
@@ -337,13 +340,6 @@ internal fun RelaysContent(
                     )
                 }
             }
-            item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
-            item(key = "search.Relays.3") {
-                SettingsGroup(modifier = Modifier.testTag("relay.publication.group")) {
-                    relayPublicationRows(state, onRefresh)
-                }
-            }
-            item(key = "search.Relays.4") { SettingsExplainer(stringResource(relayListsHelpRes(lists))) }
             accountRelaysHeading(relays.size.takeIf { lists != null }, health, busy)
             item(key = "search.Relays.6") {
                 SettingsGroup(
@@ -381,6 +377,8 @@ internal fun RelaysContent(
                 }
             }
             accountRelaysFooter()
+            item(key = "search.Relays.2") { SettingsSection(stringResource(R.string.relay_lists_section)) }
+            relayListsContent(state, lists, onRefresh)
             if (review == null) {
                 relayRestoreSection(lists != null && !busy, defaultsInUse, onRestore)
             }

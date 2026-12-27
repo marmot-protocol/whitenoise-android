@@ -29,8 +29,10 @@ internal fun LazyListScope.accountRelaysHeading(
     }
     health?.let { view ->
         val (accountWide, delivery) = view.health.activeWarnings.partition { it.isAccountWide }
-        relayWarningCallouts(accountWide, view, busy)
-        if (delivery.isEmpty() && accountWide.isNotEmpty()) relayRepairAction(view, enabled = !busy && count != null)
+        if (accountWide.isNotEmpty()) {
+            relayWarningCallouts(accountWide, view, busy, groupKey = "relay-warnings.account")
+            if (delivery.isEmpty()) relayRepairAction(view, enabled = !busy && count != null)
+        }
     }
 }
 
