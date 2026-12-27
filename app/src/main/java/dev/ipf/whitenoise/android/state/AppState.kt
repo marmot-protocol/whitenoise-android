@@ -359,7 +359,7 @@ class WhiteNoiseAppState private constructor(
     internal val swipePreferences = SwipePreferences(preferences)
     internal val privateKeyReminders = PrivateKeyReminders(preferences)
     internal val conversationDictationPreferences by lazy { ConversationDictationPreferences(appContext) }
-    internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts()
+    internal val receivedVoiceTranscripts = ReceivedVoiceTranscripts { dictatingInApp }
     internal val microphoneCaptureCoordinator = MicrophoneCaptureCoordinator()
     internal val voiceNotesLazy = lazy { createVoiceNoteSessionOwner() }
     internal val voiceNotes get() = voiceNotesLazy.value
@@ -415,7 +415,7 @@ class WhiteNoiseAppState private constructor(
 
                     override fun presentMessageTooLong() = present(R.string.toast_message_too_long)
 
-                    override fun presentDictationSendBlocked(cause: AppText?) = transientNotices.publishDictationSendBlocked(cause)
+                    override val notices: TransientNotices get() = transientNotices
                 },
         )
     internal val conversationDictation: ConversationDictationController

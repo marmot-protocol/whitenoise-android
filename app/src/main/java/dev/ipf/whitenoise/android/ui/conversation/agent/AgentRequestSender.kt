@@ -69,6 +69,7 @@ internal class AgentRequestSender(
     private val agent: String,
     private val session: String? = null,
     private val answersUnaddressed: Boolean = false,
+    private val modelOptionLabels: Map<String, String> = emptyMap(),
     private val start: (AgentRequest, String, (AgentRequestAdmission?) -> Unit) -> Unit,
 ) {
     val status: AgentRequestStatus get() = progress.status(rowId)
@@ -89,9 +90,10 @@ internal class AgentRequestSender(
             session?.let { sessionId ->
                 val change = (request as? AgentRequest.Set)?.takeIf { it.setting == AGENT_MODEL_SETTING_ID }
                 change?.let { selected ->
+                    val displayValue = modelOptionLabels[selected.value] ?: selected.value
                     AgentRequestTarget(rowId, agent, isSession = true).also { target ->
                         progress.beginModelChange(
-                            AgentModelChange(target, sessionId, selected.value, token),
+                            AgentModelChange(target, sessionId, selected.value, token, displayValue = displayValue),
                             answersUnaddressed,
                         )
                     }
@@ -126,9 +128,16 @@ internal fun rememberAgentRequestSender(
     progress: AgentRequestProgress = LocalAgentRequestProgress.current,
 ): AgentRequestSender {
     val target = AgentRequestTarget(item.rowId, item.agentPubkeyHex, isSession = item.body is AgentItemBody.Session)
-    val session = item.session.takeIf { target.isSession }
-    val answersUnaddressed = (item.body as? AgentItemBody.Session)?.answersUnaddressed == true
-    return remember(progress, controller, target, item.session, item.turn, answersUnaddressed) {
+    val sessionBody = item.body as? AgentItemBody.Session
+    val session = item.session.takeIf { target.isSession && item.state.isOpen }
+    val answersUnaddressed = sessionBody?.answersUnaddressed == true
+    val modelLabels =
+        sessionBody
+            ?.settings
+            ?.firstOrNull { it.id == AGENT_MODEL_SETTING_ID }
+            ?.optionLabels
+            .orEmpty()
+    return remember(progress, controller, target, item.session, session, item.turn, answersUnaddressed, modelLabels) {
         AgentRequestSender(
             progress = progress,
             rowId = item.rowId,
@@ -145,6 +154,7 @@ internal fun rememberAgentRequestSender(
             },
             session = session,
             answersUnaddressed = answersUnaddressed,
+            modelOptionLabels = modelLabels,
         )
     }
 }

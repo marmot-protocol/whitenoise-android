@@ -22,6 +22,7 @@
     <string name="dictation_result_send_description">僅當聊天和草稿未變時才傳送</string>
     <string name="dictation_send_safety_note">若傳送被阻擋，辨識的文字會回到草稿。重新傳送前請檢查。</string>
     <string name="dictation_send_blocked">未傳送</string>
+    <string name="dictation_not_sent_text">你的聽寫內容在聽寫時所在的聊天中。開啟 White Noise 即可檢查並傳送。</string>
     <string name="dictation_retry_send">重試傳送</string>
     <string name="dictation_recovery_title">語音輸入需要處理</string>
     <string name="dictation_recovery_text">開啟 White Noise 復原聽寫。保留的音訊是暫時的，Android 停止應用程式後可能遺失。</string>
@@ -32,6 +33,9 @@
     <string name="dictation_finishing_microphone">正在關閉麥克風…</string>
     <string name="dictation_audio_state_unavailable">無法檢查保留的音訊。請保留並重試。</string>
     <string name="dictation_original_conversation">請在原對話中完成聽寫。</string>
+    <string name="dictation_unsaved_title">聽寫內容未儲存</string>
+    <string name="dictation_unsaved_text">你無法再在該聊天中發言。如果仍需要這段文字，請複製它。</string>
+    <string name="dictation_unsaved_show">顯示文字</string>
     <string name="dictation_waiting_for_unlock">聽寫已暫存。解鎖應用程式後即可貼上。</string>
     <string name="dictation_provider_missing">安裝 Offline Speech to Text，即可在此裝置上聽寫。</string>
     <string name="dictation_provider_setup_needed">請先開啟一次 Offline Speech to Text 完成設定，然後重試。</string>

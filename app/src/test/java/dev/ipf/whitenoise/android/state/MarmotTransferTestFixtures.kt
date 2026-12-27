@@ -57,6 +57,7 @@ internal object MarmotTransferTestFixtures {
             "parseMarkdown",
             "markTimelineMessageRead",
             "recordHostTiming",
+            "chatListRow",
             "groupDetails",
             "emojiSets",
             "emojiSet",
@@ -197,6 +198,7 @@ internal object MarmotTransferTestFixtures {
                 MarkdownDocumentFfi(truncated = false, blocks = emptyList(), blankLinesBefore = ByteArray(0))
             "markTimelineMessageRead" -> null
             "recordHostTiming" -> ProductRecordResultFfi.IGNORED_DISABLED
+            "chatListRow" -> stateBChatRow()
             "groupDetails" -> fixtureGroupDetails()
             "emojiSets", "stickerPacks" -> emptyList<Any>()
             "emojiSet" -> fixtureEmojiSet()

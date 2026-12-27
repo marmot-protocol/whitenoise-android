@@ -11,6 +11,8 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import dev.ipf.whitenoise.android.BuildConfig
+import dev.ipf.whitenoise.android.core.AppNetworkPolicy
+import dev.ipf.whitenoise.android.core.MarmotClient
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetworkInfo
+import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -209,6 +212,7 @@ class AppUpdateWorkerTest {
     @Test
     fun automaticNetworkPolicyIsSharedByWorkerAndLifecycle() =
         runTest {
+            File(File(appContext.filesDir, MarmotClient.ROOT_DIRECTORY), "accounts/test-account").mkdirs()
             val manager = appContext.getSystemService(ConnectivityManager::class.java)
             val shadow = shadowOf(manager)
             var fetches = 0
@@ -250,6 +254,62 @@ class AppUpdateWorkerTest {
             )
             assertEquals(Result.success(), worker.doWork())
             assertEquals(1, fetches)
+        }
+
+    /** Fresh install with bootstrapped empty Marmot dir and no route choice defers worker and lifecycle fetches. */
+    @Suppress("DEPRECATION")
+    @Test
+    fun freshInstallAfterBootstrapWithoutAccountOrRouteChoiceDefersWorkerAndLifecycle() =
+        runTest {
+            val marmotRoot = File(appContext.filesDir, MarmotClient.ROOT_DIRECTORY)
+            marmotRoot.deleteRecursively()
+            marmotRoot.mkdirs()
+            appContext
+                .getSharedPreferences(AppUpdateRepository.PREFERENCES_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit()
+            AppNetworkPolicy.restartPending = false
+            val manager = appContext.getSystemService(ConnectivityManager::class.java)
+            shadowOf(manager).setActiveNetworkInfo(
+                ShadowNetworkInfo.newInstance(
+                    NetworkInfo.DetailedState.CONNECTED,
+                    ConnectivityManager.TYPE_WIFI,
+                    0,
+                    true,
+                    true,
+                ),
+            )
+            var fetches = 0
+            val repository =
+                AppUpdateRepository(
+                    appContext,
+                    fetchLatestRelease = { _, _ ->
+                        fetches++
+                        null
+                    },
+                    selfUpdateEnabled = true,
+                    ioDispatcher = Dispatchers.Unconfined,
+                )
+            val worker = buildWorker(repository)
+            try {
+                assertEquals(Result.success(), worker.doWork())
+                assertEquals(null, repository.refreshAutomatically())
+                assertEquals(0, fetches)
+
+                recordNetworkRouteChosen(appContext)
+                AppNetworkPolicy.restartPending = true
+                assertEquals(Result.success(), worker.doWork())
+                assertEquals(null, repository.refreshAutomatically())
+                assertEquals(0, fetches)
+
+                AppNetworkPolicy.restartPending = false
+                assertEquals(Result.success(), worker.doWork())
+                assertEquals(1, fetches)
+            } finally {
+                AppNetworkPolicy.restartPending = false
+                marmotRoot.deleteRecursively()
+            }
         }
 
     /** Existing worker outcome tests run as a self-updating, network-eligible fixture in either flavor. */

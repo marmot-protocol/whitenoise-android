@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -87,7 +88,8 @@ class UsageDiagnosticsPromptDismissTest {
             composeRule.waitUntil(timeoutMillis = TIMEOUT_MS) { idleAnd { state.auditLogSettings?.enabled == true } }
             assertTrue(
                 "the onboarding logs toggle must not open the upload confirmation",
-                composeRule.onAllNodesWithText(AUDIT_CONFIRMATION_TITLE).fetchSemanticsNodes().isEmpty(),
+                composeRule.onAllNodesWithText(AUDIT_CONFIRMATION_ACTION).fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithTag("audit.consent.disclosure").fetchSemanticsNodes().isEmpty(),
             )
         }
 
@@ -330,7 +332,7 @@ class UsageDiagnosticsPromptDismissTest {
         const val CLOSE = "Close"
         const val TIMEOUT_MS = 5_000L
         const val RETRY = "Retry"
-        const val AUDIT_CONFIRMATION_TITLE = "Share group diagnostic logs with White Noise?"
+        const val AUDIT_CONFIRMATION_ACTION = "Enable automatic sharing"
 
         /** Wall-clock bound for waits that a saturated full-suite run can stretch well past [TIMEOUT_MS]. */
         const val LOADED_SUITE_TIMEOUT_MS = 30_000L

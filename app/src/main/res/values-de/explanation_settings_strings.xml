@@ -19,7 +19,7 @@
     <string name="explanation_developer_key_packages">Zeigt die für dieses Konto veröffentlichten Schlüsselpakete, mit denen andere dich in Gruppen einladen können, und lässt dich sie verwalten.</string>
     <string name="explanation_developer_quarantined_groups">Listet Gruppen auf, die nicht sicher geladen werden konnten, und lässt dich die Wiederherstellung erneut versuchen. Es wird nichts gelöscht.</string>
     <string name="explanation_quarantine_refresh">Lädt die Liste der Quarantänegruppen neu. Die Wiederherstellung wird dabei nicht erneut versucht.</string>
-    <string name="explanation_quarantine_retry">Wiederholt die Validierung dieser Gruppe durch die gemeinsame Engine. Verlauf wird nicht gelöscht, Prüfungen werden nicht umgangen und die Gruppe wird nicht neu betreten.</string>
+    <string name="explanation_quarantine_retry">Prüft diese Gruppe erneut. Es werden keine Nachrichten gelöscht, keine Sicherheitsprüfungen übersprungen und kein erneuter Beitritt ausgelöst.</string>
     <string name="explanation_notifications_push">Nutzt Google Firebase Cloud Messaging, um White Noise kurz zu wecken; die App prüft dann sicher auf Nachrichten. Lokale Benachrichtigungen halten stattdessen eine Verbindung offen.</string>
     <string name="explanation_notifications_local">Hält bei aktivierten Benachrichtigungen eine dauerhafte Verbindung offen und erstellt sie auf diesem Gerät, statt Push zu nutzen.</string>
     <string name="explanation_diagnostics_usage">Teilt die Nutzung von Funktionen und die App-Leistung für alle Profile auf diesem Gerät, mit einer temporären Sitzungs-ID und einer zurücksetzbaren Installations-ID. Konto- oder Gruppen-IDs sind nie enthalten.</string>

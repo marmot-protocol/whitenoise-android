@@ -7,8 +7,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import dev.ipf.whitenoise.android.ui.common.LocalSystemAnimationsEnabled
@@ -47,11 +50,11 @@ class OnboardingSavedAccountRecoveryMotionTest {
     }
 
     private fun open() {
-        rule.onNodeWithText("Reset setup for Marmot User").performClick()
+        rule.onNodeWithTag(ONBOARDING_SAVED_ACCOUNT_TAG).performClick()
         rule.mainClock.advanceTimeBy(400)
     }
 
-    private fun confirm() = rule.onNodeWithText("Reset setup").performClick()
+    private fun confirm() = rule.onNode(hasText("Reset setup") and hasAnyAncestor(isDialog())).performClick()
 
     @Test fun recoveryWaitsForExitAndUsesCurrentCallbackExactlyOnce() {
         show()
@@ -98,7 +101,7 @@ class OnboardingSavedAccountRecoveryMotionTest {
     @Test fun captureNativeRecoveryForwardAndConfirmedReverse() {
         org.junit.Assume.assumeTrue(System.getenv("ANIMATION_CAPTURE_FRAMES") == "1")
         show()
-        capture("forward") { rule.onNodeWithText("Reset setup for Marmot User").performClick() }
+        capture("forward") { rule.onNodeWithTag(ONBOARDING_SAVED_ACCOUNT_TAG).performClick() }
         capture("reverse") { confirm() }
         rule.runOnIdle { assertEquals(listOf("account"), recovered) }
     }

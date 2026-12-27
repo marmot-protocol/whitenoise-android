@@ -121,7 +121,7 @@ internal fun ChatListItemAvatar(
 ) {
     val avatarAccount = chatListItemAvatarAccount(item)
     val eligibility = appState.chatListAvatarFetchEligibility(item, accountRef)
-    val pendingInvite = eligibility.pendingInvite
+    val picturesWithheld = eligibility.picturesWithheld
     val blockRemoteFetch = !eligibility.allowConversationRemoteFetch
     val fallbackPictureUrl =
         avatarAccount?.let {
@@ -144,15 +144,16 @@ internal fun ChatListItemAvatar(
         // member's photo; only direct chats borrow the peer's picture.
         // Only the account the projector names (the peer of an unnamed pair, an inviter)
         // lends its picture; MDK's selected avatar for a named group is ignored, as the
-        // conversation header does. Pending/unresolved invites and blocked DMs never fetch remotely.
+        // conversation header does. Pending/unresolved invites, left chats and blocked DMs never
+        // fetch remotely.
         accountRef = accountRef,
         fallbackPictureUrl = fallbackPictureUrl,
         openedPeerPicture =
             if (blockRemoteFetch) null else appState.openedPeerPicture(item, accountRef, fallbackPictureUrl),
-        firstFrameAvatar = item.firstFrameAvatar.takeUnless { pendingInvite },
-        durableAvatar = item.selectedAvatarAsset.takeUnless { pendingInvite },
+        firstFrameAvatar = item.firstFrameAvatar.takeUnless { picturesWithheld },
+        durableAvatar = item.selectedAvatarAsset.takeUnless { picturesWithheld },
         durableAvatarIsPersonPicture =
-            !pendingInvite && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
+            !picturesWithheld && item.selectedPresentation?.avatarSource?.isPeerSourced() == true,
         retainCompatibility = true,
         followedAccount = followedAccount,
         profileOwner = avatarAccount,

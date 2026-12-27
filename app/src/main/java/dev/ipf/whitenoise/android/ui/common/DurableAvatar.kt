@@ -19,6 +19,9 @@ import dev.ipf.marmotkit.AvatarAssetFfi
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.AvatarLoadRecovery
 import dev.ipf.whitenoise.android.core.ChatRowAvatarPixels
+import dev.ipf.whitenoise.android.core.PicturePermission
+import dev.ipf.whitenoise.android.core.forOwner
+import dev.ipf.whitenoise.android.core.loadWhenAllowed
 import dev.ipf.whitenoise.android.media.DisplayAvatarKey
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cacheKey
@@ -42,6 +45,7 @@ import kotlinx.coroutines.launch
  * The decode runs in [domain]'s worker, or the domain the chat list names for this asset when null.
  * A surface no larger than a chat row may name its own [rowCopyEdgePx]: a resident row-sized copy of at least that
  * edge then draws until the full pixels it still loads arrive, so an evicted picture never starts as the fallback.
+ * MDK is asked to acquire [pictureOwner]'s picture only while [permission] still allows it (#6279).
  */
 @Composable
 @Suppress("LongParameterList") // Presentation and cache ownership are explicit at this boundary.
@@ -54,6 +58,8 @@ internal fun rememberDurableAvatar(
     displayKey: DisplayAvatarKey? = null,
     acquireMissing: Boolean = true,
     rowCopyEdgePx: Int? = null,
+    permission: PicturePermission? = LocalPicturePermission.current,
+    pictureOwner: String? = null,
 ): ImageBitmap? {
     val ownedAsset = asset?.copy()
     val lifetime = AvatarImageLoader.currentCacheLifetime()
@@ -74,12 +80,13 @@ internal fun rememberDurableAvatar(
             cacheKey,
             ownedAsset?.availability,
             acquireMissing,
+            permission,
         ) {
             val initial = prepared ?: cacheKey?.let { AvatarImageLoader.cachedImage(it) ?: seededImage }
             val missing = ownedAsset.missingForAcquisition(acquireMissing, initial)
             if (missing != null && LocalAvatarLoadsAllowed.current) {
                 LaunchedEffect(missing.target, missing.acquisition) {
-                    appState.requestAvatars(listOf(missing.target), accountRef)
+                    appState.acquireWhenAllowed(missing, accountRef, permission?.forOwner(pictureOwner))
                 }
             }
             key(ownedAsset?.target, ownedAsset?.acquisition) {
@@ -88,14 +95,17 @@ internal fun rememberDurableAvatar(
                     enabled = ownedAsset != null,
                     awaitCached = cacheKey?.let { candidate -> { AvatarImageLoader.awaitCached(candidate, lifetime) } },
                 ) {
-                    appState.durableAvatar(
-                        ownedAsset,
-                        accountRef,
-                        acquireMissing = acquireMissing,
-                        domain = domain,
-                        abandonable = true,
-                        displayKey = displayKey,
-                    )
+                    loadWhenAllowed(permission?.forOwner(pictureOwner)) {
+                        appState.durableAvatar(
+                            ownedAsset,
+                            accountRef,
+                            acquireMissing = acquireMissing,
+                            mayRequest = it,
+                            domain = domain,
+                            abandonable = true,
+                            displayKey = displayKey,
+                        )
+                    }
                 }.value
             }
         }
@@ -112,6 +122,18 @@ internal fun rememberDurableAvatar(
         pins?.recordCompleted(ownedAsset, exact?.takeUnless(ChatRowAvatarPixels::isRowCopy))
     }
     return shown
+}
+
+/** Asks MDK to download [asset], or waits until [permission] allows that (#6279). */
+private suspend fun WhiteNoiseAppState.acquireWhenAllowed(
+    asset: AvatarAssetFfi,
+    accountRef: String?,
+    permission: (() -> Boolean)?,
+) {
+    loadWhenAllowed(permission) {
+        requestAvatars(listOf(asset.target), accountRef, mayRequest = it)
+        null
+    }
 }
 
 /** Returns this asset when [acquireMissing] is true, cached pixels exist, and MDK still needs to acquire it. */

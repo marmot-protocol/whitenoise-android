@@ -297,6 +297,10 @@
           "represented_by": "DevicePrivacy.diagnostics"
         },
         {
+          "declaration": "\"network_proxy\"",
+          "represented_by": "DevicePrivacy.network_proxy"
+        },
+        {
           "declaration": "\"incognito_keyboard\"",
           "represented_by": "DevicePrivacy.incognito_keyboard"
         },
@@ -1046,6 +1050,9 @@
     },
     "DevicePrivacy": {
       "catalog_id": "home.PrivacySecurity"
+    },
+    "NetworkProxy": {
+      "catalog_id": "DevicePrivacy.network_proxy"
     },
     "DiagnosticsImprovements": {
       "catalog_id": "DevicePrivacy.diagnostics"

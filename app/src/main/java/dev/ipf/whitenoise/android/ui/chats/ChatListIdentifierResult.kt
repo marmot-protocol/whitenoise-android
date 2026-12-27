@@ -25,8 +25,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.LookedUpPictures
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.WhiteNoiseListItemDefaults
+import dev.ipf.whitenoise.android.ui.common.WithPicturePermission
 import dev.ipf.whitenoise.android.ui.search.GlobalPersonRow
 
 /**
@@ -83,15 +85,17 @@ internal fun ChatListIdentifierResult(
                 )
             } else {
                 val accountIdHex = resolution.accountIdHex
-                GlobalPersonRow(
-                    npub = resolution.npub,
-                    displayName =
-                        appState.contactNicknameFor(accountRef, accountIdHex)
-                            ?: appState.networkDisplayNameOrNull(accountIdHex),
-                    pictureUrl = appState.contactAvatarSource(accountIdHex, accountRef),
-                    followedAccount = accountIdHex,
-                    onOpen = onOpenProfile,
-                )
+                WithPicturePermission(LookedUpPictures) {
+                    GlobalPersonRow(
+                        npub = resolution.npub,
+                        displayName =
+                            appState.contactNicknameFor(accountRef, accountIdHex)
+                                ?: appState.networkDisplayNameOrNull(accountIdHex),
+                        pictureUrl = appState.contactAvatarSource(accountIdHex, accountRef),
+                        followedAccount = accountIdHex,
+                        onOpen = onOpenProfile,
+                    )
+                }
             }
         }
         is IdentifierResolution.Failed -> FailedIdentifier(resolution, lookup::lookUp)

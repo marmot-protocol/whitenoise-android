@@ -64,7 +64,7 @@ import dev.ipf.whitenoise.android.ui.common.LoadingScreen
 import dev.ipf.whitenoise.android.ui.common.LocalExplanationHost
 import dev.ipf.whitenoise.android.ui.common.LocalTopNoticeHost
 import dev.ipf.whitenoise.android.ui.common.RootToastSnackbarEffect
-import dev.ipf.whitenoise.android.ui.common.StartupFailureScreen
+import dev.ipf.whitenoise.android.ui.common.StartupFailureRoute
 import dev.ipf.whitenoise.android.ui.common.StartupLoadingScreen
 import dev.ipf.whitenoise.android.ui.common.StartupLocalProjectionScreen
 import dev.ipf.whitenoise.android.ui.common.TopNoticeHost
@@ -449,9 +449,6 @@ internal fun WhiteNoiseApp(
     dictationProviderActivityLaunchEffect(dictation, dictationProviderActivityRequestId) {
         dictationProviderActivityLauncher.launch(it)
     }
-    LaunchedEffect(appState.appLock.screenVisible) {
-        if (appState.appLock.screenVisible) dictation.cancel()
-    }
     val explanationHost = rememberExplanationHostState()
     // Privacy hardening (#405): when "Force incognito keyboard" is on, wrap the
     // whole app UI so every descendant text field requests incognito mode from
@@ -660,18 +657,18 @@ internal fun WhiteNoiseApp(
                                         WarmResumeRenderedSurface.Error,
                                     ) {
                                         WarmResumeUsefulSurface {
-                                            StartupFailureScreen(
+                                            StartupFailureRoute(
                                                 title = stringResource(R.string.white_noise_couldnt_start),
+                                                appState = appState,
                                                 error = phase.error,
+                                                retryScope = scope,
                                                 onShareDiagnostics =
                                                     if (StartupDiagnostics.enabled) {
                                                         {
                                                             scope.launch {
                                                                 shareStartupDiagnostics(context) {
-                                                                    val resumed =
-                                                                        lifecycleOwner.lifecycle.currentState
-                                                                            .isAtLeast(Lifecycle.State.RESUMED)
-                                                                    resumed &&
+                                                                    lifecycleOwner.lifecycle.currentState
+                                                                        .isAtLeast(Lifecycle.State.RESUMED) &&
                                                                         appState.phase == phase &&
                                                                         !appState.appLock.screenVisible
                                                                 }
@@ -680,7 +677,6 @@ internal fun WhiteNoiseApp(
                                                     } else {
                                                         null
                                                     },
-                                                onRetry = { scope.launch { appState.retryBootstrap() } },
                                             )
                                         }
                                     }

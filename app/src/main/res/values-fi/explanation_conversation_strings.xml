@@ -18,6 +18,7 @@
     <string name="explanation_conversation_dictation_recovery_speech">Avaa Androidin puheentunnistusasetukset, joissa voit valita tai asentaa tunnistuspalvelun.</string>
     <string name="explanation_conversation_dictation_recovery_retry">Aloittaa kuuntelun uudelleen. Aiemmin tunnistettua tekstiä ei lisätä.</string>
     <string name="explanation_conversation_dictation_recovery_retry_retained">Yrittää tätä sanelua uudelleen jo nauhoitetulla tai tunnistetulla sisällöllä. Kuuntelua ei aloiteta uudelleen.</string>
+    <string name="explanation_conversation_dictation_recovery_show">Näyttää tunnistetun tekstin, jotta voit kopioida sen ennen hylkäämistä.</string>
 
     <!-- Voice message explanations, shown when a recording or review control is held. -->
     <string name="explanation_conversation_voice_discard">Poistaa tämän nauhoituksen lähettämättä sitä. Tätä ei voi kumota.</string>

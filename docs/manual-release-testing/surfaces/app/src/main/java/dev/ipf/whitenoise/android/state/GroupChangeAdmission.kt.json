@@ -1,6 +1,17 @@
 {
   "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeAdmission.kt",
   "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
-  "categories": {},
+  "categories": {
+    "source_coverage": [
+      {
+        "surface": "Wait on the Group still syncing prompt stays quiet when an account switch follows at once",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/GroupChangeAdmission.kt",
+        "anchor": "shown?.waitChosen == true",
+        "test_ids": [
+          "GRP-070"
+        ]
+      }
+    ]
+  },
   "discovery_exceptions": []
 }

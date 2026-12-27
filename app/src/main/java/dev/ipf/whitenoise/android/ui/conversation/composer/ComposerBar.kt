@@ -99,7 +99,6 @@ import dev.ipf.whitenoise.android.ui.conversation.rememberConversationMotionEnab
 import dev.ipf.whitenoise.android.ui.conversation.replies.ReplyPreviewCard
 import dev.ipf.whitenoise.android.ui.conversation.resolveAutomaticComposerCeiling
 import dev.ipf.whitenoise.android.ui.navigation.composerFabContent
-import dev.ipf.whitenoise.android.ui.navigation.floatingDictationAnchor
 import dev.ipf.whitenoise.android.ui.rememberInstalledEmojiPicker
 import dev.ipf.whitenoise.android.ui.settings.settingsCardMorph
 import dev.ipf.whitenoise.android.ui.theme.isAmoledSurfaceTheme
@@ -1111,18 +1110,12 @@ internal fun ComposerBar(
                     onDismissOtherInput = closeOtherInput,
                     onCommandInserted = { keyboardController?.show() },
                 )
-                val showDictationRecovery =
-                    dictationOwnedByComposer && dictationController?.recoveryHandedToComposer == true
-                if (showDictationRecovery) {
-                    Box(Modifier.floatingDictationAnchor().composerFabContent()) {
-                        ConversationDictationRecoveryStatus(
-                            checkNotNull(dictationController).composerAccess(
-                                checkNotNull(dictationAccountRef),
-                                checkNotNull(dictationGroupIdHex),
-                            ),
-                        )
-                    }
-                }
+                ComposerDictationRecovery(
+                    dictationController,
+                    dictationAccountRef,
+                    dictationGroupIdHex,
+                    recordingVoice = voicePhase != VoiceComposerPhase.Idle,
+                )
                 val draftBlank by remember(textState) {
                     derivedStateOf(structuralEqualityPolicy()) {
                         textState.valueState.value.text
@@ -1139,18 +1132,7 @@ internal fun ComposerBar(
                         dictationOwnedByComposer &&
                         dictationController?.completionControlsRequired == true
                 val activeDictationController = dictationController?.takeIf { dictationActiveInComposer }
-                val canAcquireVoice: () -> Boolean = {
-                    val controller = dictationController
-                    controller == null ||
-                        (
-                            !controller.completionControlsRequired &&
-                                !controller.ownsMicrophone &&
-                                dictationAccountRef != null &&
-                                dictationGroupIdHex != null &&
-                                controller.composerAccess(dictationAccountRef, dictationGroupIdHex).phase ==
-                                dev.ipf.whitenoise.android.audio.ConversationDictationComposerPhase.Ready
-                        )
-                }
+                val canAcquireVoice = { dictationController.voiceNoteOpen(dictationAccountRef, dictationGroupIdHex) }
                 val showMicButton =
                     ((draftBlank && !hasPendingAttachments) || isRecordingVoice) &&
                         editingMessageId == null &&

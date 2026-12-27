@@ -46,13 +46,14 @@ internal fun encryptedGroupAvatarDomain(key: String): dev.ipf.whitenoise.android
     }
 }
 
+/** The cache key of [group]'s encrypted image, or null when it has none or the chat withholds its pictures. */
 internal fun encryptedGroupAvatarCacheKey(
     accountRef: String?,
     group: AppGroupRecordFfi,
 ): String? {
     val hash =
         group.imageHashHex
-            ?.takeIf { !group.pendingConfirmation && group.avatarUrl.isNullOrBlank() }
+            ?.takeIf { !group.withholdsPictures && group.avatarUrl.isNullOrBlank() }
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
     return if (accountRef != null && hash != null) {
@@ -92,7 +93,7 @@ internal object GroupAvatarImageLoader {
                 if (!trimmingMemory) AvatarCacheChanges.published()
             },
         )
-    private val inFlight = mutableMapOf<String, CompletableDeferred<ImageBitmap?>>()
+    private val inFlight = mutableMapOf<String, GroupAvatarFlight>()
     private val cacheLifetime = StalenessGuard()
     private val requestLifetime = StalenessGuard()
 
@@ -121,19 +122,21 @@ internal object GroupAvatarImageLoader {
 
     /**
      * Loads one group avatar and publishes it only within the current cache lifetime. The decoding worker
-     * serves only the group's conversation, named by the key. [allowRemoteFetch] is re-checked after
-     * acquiring the download permit immediately before [fetchBytes] and again before decoding. Returning
-     * `null` from [fetchBytes] treats the fetch as unavailable without recording any failure cooldown.
+     * serves only the group's conversation, named by the key. Everyone who waits for this image is asked again with
+     * their own [allowRemoteFetch] after the download permit and before decoding, and one who may have it is enough
+     * (#6279). A null one may have it at any time. [fetchBytes] can wait for a slot of its own, so it asks `mayStart`
+     * right before the image's host is contacted. Returning `null` from it treats the fetch as unavailable without
+     * recording any failure cooldown.
      */
     suspend fun load(
         key: String,
-        allowRemoteFetch: () -> Boolean,
-        fetchBytes: suspend () -> ByteArray?,
+        allowRemoteFetch: (() -> Boolean)?,
+        fetchBytes: suspend (mayStart: () -> Boolean) -> ByteArray?,
     ): ImageBitmap? {
         peek(key)?.let { return it }
         val domain = encryptedGroupAvatarDomain(key)
         val request =
-            if (!allowRemoteFetch()) {
+            if (allowRemoteFetch?.invoke() == false) {
                 CompletedGroupAvatarRequest(null)
             } else {
                 synchronized(lock) {
@@ -144,11 +147,11 @@ internal object GroupAvatarImageLoader {
                     AvatarCacheDiagnostics.lookup(AvatarCacheKind.GROUP, false)
                     inFlight[key]?.let {
                         AvatarCacheDiagnostics.deduplicated(AvatarCacheKind.GROUP)
-                        return@synchronized PendingGroupAvatarRequest(it)
+                        return@synchronized PendingGroupAvatarRequest(it, allowRemoteFetch)
                     }
 
-                    val deferred = CompletableDeferred<ImageBitmap?>()
-                    inFlight[key] = deferred
+                    val flight = GroupAvatarFlight()
+                    inFlight[key] = flight
                     val launchedGeneration = cacheLifetime.capture()
                     val launchedRequest = requestLifetime.capture()
                     scope.launch {
@@ -160,7 +163,7 @@ internal object GroupAvatarImageLoader {
                                         loadPermits = loadPermits,
                                         domain = domain,
                                         isCurrent = { isCurrentGeneration(launchedGeneration, launchedRequest) },
-                                        allowRemoteFetch = allowRemoteFetch,
+                                        mayStart = { !flight.callers.allRefuse(lock) { inFlight.remove(key, flight) } },
                                         fetchBytes = fetchBytes,
                                     )
                                 }.getOrNull()
@@ -172,12 +175,12 @@ internal object GroupAvatarImageLoader {
                                     cache.put(key, loaded)
                                     AvatarCacheChanges.published()
                                 }
-                                inFlight.remove(key, deferred)
-                                deferred.complete(if (current) loaded?.image else null)
+                                inFlight.remove(key, flight)
+                                flight.result.complete(if (current) loaded?.image else null)
                             }
                         }
                     }
-                    PendingGroupAvatarRequest(deferred)
+                    PendingGroupAvatarRequest(flight, allowRemoteFetch)
                 }
             }
         return request.await()
@@ -187,10 +190,13 @@ internal object GroupAvatarImageLoader {
     suspend fun load(
         key: String,
         fetchBytes: suspend () -> ByteArray,
-    ): ImageBitmap? = load(key, allowRemoteFetch = { true }, fetchBytes = fetchBytes)
+    ): ImageBitmap? = load(key, allowRemoteFetch = null) { fetchBytes() }
 
-    /** Whether [key] currently has a load registered in flight, for deterministic concurrency tests. */
-    internal fun isInFlightForTest(key: String): Boolean = synchronized(lock) { inFlight.containsKey(key) }
+    /** Whether [key], or any image when it is null, has a load in flight, for deterministic concurrency tests. */
+    internal fun isInFlightForTest(key: String? = null): Boolean =
+        synchronized(lock) {
+            if (key == null) inFlight.isNotEmpty() else inFlight.containsKey(key)
+        }
 
     /** Rejects work retired by either an account clear or a connectivity recovery. */
     private fun isCurrentGeneration(
@@ -209,7 +215,7 @@ internal object GroupAvatarImageLoader {
     /** Invalidates queued work before making a new request discoverable under the same image key. */
     private fun retireRequestsLocked() {
         requestLifetime.advance()
-        inFlight.values.forEach { it.complete(null) }
+        inFlight.values.forEach { it.result.complete(null) }
         inFlight.clear()
     }
 
@@ -242,21 +248,21 @@ private data class CachedGroupAvatar(
     val animation: ByteArray?,
 )
 
-/** Acquires the single group-avatar permit, re-checks lock/generation, fetches bytes, and decodes. */
+/** Acquires the single group-avatar permit, re-checks callers/generation, fetches bytes, and decodes. */
 private suspend fun fetchAndDecodeGroupAvatar(
     loadPermits: Semaphore,
     domain: dev.ipf.whitenoise.android.media.MediaTrustDomain,
     isCurrent: () -> Boolean,
-    allowRemoteFetch: () -> Boolean,
-    fetchBytes: suspend () -> ByteArray?,
+    mayStart: () -> Boolean,
+    fetchBytes: suspend (mayStart: () -> Boolean) -> ByteArray?,
 ): CachedGroupAvatar? =
     loadPermits.withPermit {
-        if (!isCurrent() || !allowRemoteFetch()) {
+        if (!isCurrent() || !mayStart()) {
             return@withPermit null
         }
         AvatarCacheDiagnostics.fetch(AvatarCacheKind.GROUP)
-        val bytes = fetchBytes()
-        val usable = bytes?.takeIf { isCurrent() && allowRemoteFetch() && isGroupAvatarPayloadAccepted(it) }
+        val bytes = fetchBytes(mayStart)
+        val usable = bytes?.takeIf { isCurrent() && mayStart() && isGroupAvatarPayloadAccepted(it) }
         if (usable == null) {
             null
         } else {
@@ -270,6 +276,12 @@ private suspend fun fetchAndDecodeGroupAvatar(
         }
     }
 
+/** One shared download of a group's image, and everyone who asked for it. */
+private class GroupAvatarFlight {
+    val result = CompletableDeferred<ImageBitmap?>()
+    val callers = PictureFlightCallers()
+}
+
 private sealed interface GroupAvatarRequest {
     suspend fun await(): ImageBitmap?
 }
@@ -280,8 +292,15 @@ private class CompletedGroupAvatarRequest(
     override suspend fun await(): ImageBitmap? = image
 }
 
+/** Created under the loader's lock, so [flight] always asks this caller too. */
 private class PendingGroupAvatarRequest(
-    private val result: CompletableDeferred<ImageBitmap?>,
+    private val flight: GroupAvatarFlight,
+    allowRemoteFetch: (() -> Boolean)?,
 ) : GroupAvatarRequest {
-    override suspend fun await(): ImageBitmap? = result.await()
+    init {
+        flight.callers.add(allowRemoteFetch)
+    }
+
+    /** Waits for the shared image. */
+    override suspend fun await(): ImageBitmap? = flight.result.await()
 }

@@ -450,12 +450,19 @@ internal class MediaDownloadIntegrationFixture(
                     if (automatic) {
                         automaticDemands.incrementAndGet()
                         val denied = enforceNativePermission && !nativeImagesAllowed
-                        if (denied || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
+                        // MDK saves a size refusal and answers every later automatic request with it.
+                        val tooLarge = nativePolicyBlockReasons[key] == PolicyBlockReasonFfi.SIZE_LIMIT
+                        if (denied || tooLarge || automaticPolicyBlocks.getAndUpdate { maxOf(0, it - 1) } > 0) {
                             onAutomaticPolicyBlock()
-                            val blocked = if (denied) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
+                            val blocked =
+                                if (denied || tooLarge) AttachmentTransferStateFfi.POLICY_BLOCKED else automaticRefusal
                             val reason =
                                 if (blocked == AttachmentTransferStateFfi.POLICY_BLOCKED) {
-                                    if (denied) PolicyBlockReasonFfi.NETWORK_OR_CATEGORY else automaticPolicyBlockReason
+                                    when {
+                                        tooLarge -> PolicyBlockReasonFfi.SIZE_LIMIT
+                                        denied -> PolicyBlockReasonFfi.NETWORK_OR_CATEGORY
+                                        else -> automaticPolicyBlockReason
+                                    }
                                 } else {
                                     null
                                 }

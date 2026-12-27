@@ -24,9 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
@@ -451,7 +449,15 @@ internal fun ForwardMessageSheet(
         if (restoredRequest == null) openPickers.add(requestId)
         onDispose { if (restoredRequest == null) openPickers.remove(requestId) }
     }
-    var pickerTitles by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val pickerMirror =
+        rememberForwardSheetSelectionMirror(
+            appState,
+            requestId,
+            sourceAccountRef,
+            originGroupIdHex,
+            payloads,
+            restoredRequest != null,
+        )
     val submitCoordinator =
         rememberForwardSheetSubmitCoordinator(
             appState = appState,
@@ -478,23 +484,13 @@ internal fun ForwardMessageSheet(
             sourceAccountRef = sourceAccountRef,
             onDismiss = submitCoordinator::onPickerDismiss,
             onForward = { destinationAccountRef, targetGroupIds ->
-                submitCoordinator.onForward(destinationAccountRef, targetGroupIds, pickerTitles)
+                submitCoordinator.onForward(destinationAccountRef, targetGroupIds, pickerMirror.titles)
             },
             initialDestinationAccountRef = restoredRequest?.destinationAccountRef,
             initialSelectedGroupIds = restoredRequest?.selectedGroupIds.orEmpty(),
             onPickerStateChanged = { destinationAccountRef, selectedGroupIds, titles ->
-                pickerTitles = titles
                 submitCoordinator.onPickerSelectionChanged(destinationAccountRef, selectedGroupIds, originGroupIdHex)
-                persistForwardSheetState(
-                    appState,
-                    requestId,
-                    sourceAccountRef,
-                    originGroupIdHex,
-                    payloads,
-                    destinationAccountRef,
-                    selectedGroupIds,
-                    restoredRequest != null,
-                )
+                pickerMirror.record(destinationAccountRef, selectedGroupIds, titles)
             },
         )
     }

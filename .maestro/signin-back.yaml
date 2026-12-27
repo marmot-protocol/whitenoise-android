@@ -17,7 +17,7 @@ name: signin-back
 - assertVisible: "Sign in"
 - tapOn: "Sign in"
 - assertVisible: "Private key"
-- assertNotVisible: "Sign in with Amber"
+- assertNotVisible: "Sign in with signer app"
 - tapOn: "Private key"
 - inputText: "cancel-me"
 - hideKeyboard

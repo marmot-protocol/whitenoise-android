@@ -70,14 +70,6 @@
         ]
       },
       {
-        "surface": "Remaining PCM draft-only explicit retry",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "internal fun retryComposerAudio(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
         "surface": "Recovery service expiry preserves unresolved data",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
         "anchor": "internal var recoveryProtectionExpired = false",
@@ -86,52 +78,11 @@
         ]
       },
       {
-        "surface": "Confirmed recovery discard and stale receipt fence",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "internal fun discardComposerAudio(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "Keep closed audio in its origin chat and release active dictation ownership",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "internal fun keepComposerAudioForLater(",
-        "test_ids": [
-          "DIC-002",
-          "DIC-009"
-        ]
-      },
-      {
-        "surface": "Resume only the current displayed parked audio receipt",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "internal fun canRetryComposerAudio(",
-        "test_ids": [
-          "DIC-002"
-        ]
-      },
-      {
-        "surface": "Failed recognition settles saved text or ends an empty attempt without replaying an uncertain send",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "internal fun finishFailedToDraft(",
-        "test_ids": [
-          "DIC-009"
-        ]
-      },
-      {
         "surface": "Involuntary dictation focus interruption preserves original draft and bounded remaining audio without automatic send",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
         "anchor": "fun interruptForAudioFocusLoss()",
         "test_ids": [
           "DIC-002"
-        ]
-      },
-      {
-        "surface": "Audio focus loss after an explicit Send or Paste continues the chosen completion",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/audio/ConversationDictationController.kt",
-        "anchor": "event=audio_focus_lost_after_finish",
-        "test_ids": [
-          "DIC-012"
         ]
       }
     ]

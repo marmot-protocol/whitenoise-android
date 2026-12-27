@@ -127,15 +127,17 @@ class AgentStopTargetCoverageTest {
                 ),
             )
             assertNull("a closed session", stop("closed"))
-            assertNull("a closed session's settings", setModel("closed-model"))
+            assertNull("a closed session's own action", ownAction("closed-own"))
+            assertEquals("a closed current session's settings", "accepted", setModel("closed-model"))
             assertEquals("one search after the replacement left", 2 * older, timeline.olderPages())
         }
 
-    /** New session acts on the current session item whatever its state, and on no other; settings need it open. */
+    /** New session and settings act on the current session item whatever its state; own actions need it open. */
     @Test
-    fun newSessionIsAcceptedForTheCurrentSessionWhateverItsState() =
+    fun newSessionAndSettingsAreAcceptedForTheCurrentSessionWhateverItsState() =
         withOpenChat {
             assertEquals("accepted", newSession("open"))
+            assertEquals("accepted", ownAction("open-own"))
             val item = requireNotNull(session.agentItem)
             val done = item.copy(state = AgentItemStateFfi.DONE)
             val closed = listOf(done, item.copy(state = AgentItemStateFfi.CANCELLED), done.copy(session = null))
@@ -149,11 +151,13 @@ class AgentStopTargetCoverageTest {
                     ),
                 )
                 assertEquals("accepted", newSession("closed-$index"))
-                assertNull("a closed session's settings", setModel("closed-model-$index"))
+                assertEquals("accepted", setModel("closed-model-$index"))
+                assertNull("a closed session's own action", ownAction("closed-own-$index"))
             }
 
             timeline.put(agent.session("s2", 9_901), index = 9_901)
             assertNull("the session was replaced", newSession("replaced"))
+            assertNull("a replaced session's settings", setModel("replaced-model"))
         }
 
     /** A turn or session that MDK has stored refuses the controls of the one it replaced before it is announced. */
@@ -198,7 +202,13 @@ class AgentStopTargetCoverageTest {
 
             timeline.put(session.finished())
             assertEquals("s2" to false, shownSession())
-            assertNull("no running session", setModel("all-finished"))
+            assertNull("non-current finished session", setModel("all-finished"))
+            assertEquals(
+                "current finished session accepts settings",
+                "accepted",
+                setModel("current-finished", replacement),
+            )
+            assertNull("current finished session refuses own action", ownAction("current-finished-own", replacement))
         }
 
     /**
@@ -410,6 +420,12 @@ class AgentStopTargetCoverageTest {
 
         /** Presses the session's New session and returns the sent request, or null when it was refused. */
         suspend fun newSession(token: String): String? = send(session, AgentRequest.NewSession("New session"), token)
+
+        /** Invokes an own action on [target] and returns the sent request, or null when it was refused. */
+        suspend fun ownAction(
+            token: String,
+            target: TimelineMessageRecordFfi = session,
+        ): String? = send(target, AgentRequest.Own("compact", "Compact"), token)
 
         /** Sends [request] for the item shown from [row]. */
         private suspend fun send(
