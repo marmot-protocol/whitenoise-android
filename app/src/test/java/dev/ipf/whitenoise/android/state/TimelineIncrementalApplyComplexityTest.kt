@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -293,6 +294,50 @@ class TimelineIncrementalApplyComplexityTest {
                 assertFalse(controller.readAnchoredAtSeconds.containsKey(retryTempId))
                 assertFalse(controller.retentionAtSendByMessageId.containsKey(retryTempId))
                 assertEquals(45uL, controller.retentionAtSendByMessageId[retryConfirmedRecord.messageIdHex])
+            }
+        }
+
+    /**
+     * A window that changes no row, like the one after a read mark, publishes nothing at any size, so the anchors and
+     * the first unread row behind the divider stay put. The rest of the commit still runs.
+     */
+    @Test
+    fun unchangedWindowPublishesNothingAtAnySize() =
+        runBlocking {
+            for (size in listOf(50, 200, MAX_RETAINED_TIMELINE_ROWS)) {
+                val rows = (1..size).map { i -> hydratedRecord(hexId(i), i.toULong(), "m$i") }
+                withSeededController(rows) { controller ->
+                    val shown = controller.timeline
+                    val anchors = controller.publishedTimelineAnchorKeys
+                    val flags = controller.publishedTimelineScanFlags
+                    val firstUnread = controller.firstUnreadTimelineIndex(3)
+                    var commits = 0
+
+                    repeat(2) {
+                        controller.applyTimelinePage(
+                            TimelinePageFfi(rows, hasMoreBefore = true, hasMoreAfter = false),
+                            replaceWindow = false,
+                            updatePagination = true,
+                            onCommitted = { commits += 1 },
+                        )
+                    }
+
+                    assertSame("publications at $size", flags, controller.publishedTimelineScanFlags)
+                    assertSame(shown, controller.timeline)
+                    assertSame(anchors, controller.publishedTimelineAnchorKeys)
+                    assertEquals(firstUnread, controller.firstUnreadTimelineIndex(3))
+                    assertEquals(2, commits)
+                    assertTrue(controller.hasMoreBefore)
+
+                    val changed = rows.dropLast(1) + hydratedRecord(hexId(size), size.toULong(), "changed")
+                    controller.applyTimelinePage(
+                        TimelinePageFfi(changed, hasMoreBefore = true, hasMoreAfter = false),
+                        replaceWindow = false,
+                        updatePagination = true,
+                    )
+                    val newest = controller.timeline.last()
+                    assertEquals("changed", newest.record.plaintext)
+                }
             }
         }
 

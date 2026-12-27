@@ -6,14 +6,14 @@ import dev.ipf.whitenoise.android.core.MessageProjector
 internal val ConversationController.publishedTimelineMatchesIndexRevision: Boolean
     get() = publishedTimelineIndexRevision == timelineIndexRevision.value
 
-/** Captures the published base only when an extending window can update rows without moving them. */
+/** Captures the published base only when an extending window moves no row, whether or not it updates some. */
 internal fun ConversationController.captureRowReplacementBase(
     prepared: PreparedWindowApply,
     commitPlan: WindowApplyCommitPlan,
     fastExtend: Boolean,
 ): UniqueTimelineList? {
-    val updatesOnly = commitPlan.departedIds.isEmpty() && prepared.changedAuthoritativeOrder.isEmpty()
-    val eligible = fastExtend && updatesOnly && commitPlan.projectIds.isNotEmpty()
+    val movesNoRow = commitPlan.departedIds.isEmpty() && prepared.changedAuthoritativeOrder.isEmpty()
+    val eligible = fastExtend && movesNoRow
     return if (eligible && publishedTimelineMatchesIndexRevision && hasReplaceablePublishedMembership()) {
         timeline as? UniqueTimelineList
     } else {
@@ -21,19 +21,23 @@ internal fun ConversationController.captureRowReplacementBase(
     }
 }
 
-/** Replaces changed authoritative rows while retaining the published order, anchor keys, and lineage. */
+/**
+ * Replaces changed authoritative rows while retaining the published order, anchor keys, and lineage. A window that
+ * changes no row, like the one after a read mark or a draft, keeps the publication it would only repeat.
+ */
 internal fun ConversationController.tryPublishWindowRowReplacements(
     updatedRowIds: Set<String>,
     base: UniqueTimelineList?,
 ): Boolean {
-    val next =
-        base
-            ?.takeIf { candidate ->
-                val cleanPublication = timeline === candidate && hasReplaceablePublishedMembership()
-                cleanPublication &&
-                    appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
-            }?.let { replaceWindowRows(it, updatedRowIds) }
-            ?: return false
+    val current =
+        base?.takeIf { candidate ->
+            val cleanPublication = timeline === candidate && hasReplaceablePublishedMembership()
+            // Reading the list also starts its recovery when it cannot be read, so an unchanged window reads it too.
+            cleanPublication &&
+                appState.hiddenMessageIdsInGroupOrNull(conversationAccountRef, group.groupIdHex)?.isEmpty() == true
+        } ?: return false
+    if (updatedRowIds.isEmpty()) return publicationIsCurrent()
+    val next = replaceWindowRows(current, updatedRowIds) ?: return false
 
     publishTimelineSnapshot(
         nextTimeline = next,
@@ -45,6 +49,10 @@ internal fun ConversationController.tryPublishWindowRowReplacements(
     loggedTimelineOrderingInversionPairs = emptySet()
     return true
 }
+
+/** Whether publishing again would show the same rows and leave no earlier withholding of them to clear. */
+private fun ConversationController.publicationIsCurrent(): Boolean =
+    publishedTimelineMatchesIndexRevision && !appState.isTimelineWithheld(conversationAccountRef, group.groupIdHex)
 
 /** Builds the new list only when every updated row still occupies its original slot. */
 private fun ConversationController.replaceWindowRows(

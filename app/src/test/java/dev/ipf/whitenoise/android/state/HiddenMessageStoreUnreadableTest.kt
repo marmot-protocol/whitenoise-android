@@ -142,6 +142,46 @@ class HiddenMessageStoreUnreadableTest {
             }
         }
 
+    /** A window that changes no row still notices an unreadable list, starts its recovery and applies the result. */
+    @Test
+    fun unchangedWindowStillStartsRecoveryOfAnUnreadableList() =
+        runBlocking {
+            val page = TimelinePageFfi(listOf(visible, hidden), hasMoreBefore = false, hasMoreAfter = false)
+            withSeededController(page.messages) { controller ->
+                controller.appState.attachConversationController(controller)
+                assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
+                // A fresh ciphertext the decrypted cache has never seen, so the next read must reach the locked key.
+                store.seal(ACCOUNT, groupId, setOf(hidden.messageIdHex))
+                store.locked.set(true)
+
+                controller.applyTimelinePage(page, replaceWindow = false, updatePagination = true)
+                assertTrue(controller.isWithheld)
+
+                store.locked.set(false)
+                advanceUntil("the list applies") { controller.timelineIds() == listOf(visible.messageIdHex) }
+                assertFalse(controller.isWithheld)
+            }
+        }
+
+    /** Once the list opens and hides nothing here, a window that changes no row still ends the withholding. */
+    @Test
+    fun unchangedWindowEndsWithholdingOnceTheListOpens() =
+        runBlocking {
+            val page = TimelinePageFfi(listOf(visible, hidden), hasMoreBefore = false, hasMoreAfter = false)
+            withSeededController(page.messages) { controller ->
+                store.seal(ACCOUNT, hexId(9), setOf(hidden.messageIdHex))
+                store.locked.set(true)
+                controller.applyTimelinePage(page, replaceWindow = false, updatePagination = true)
+                assertTrue(controller.isWithheld)
+
+                store.locked.set(false)
+                controller.applyTimelinePage(page, replaceWindow = false, updatePagination = true)
+
+                assertFalse(controller.isWithheld)
+                assertEquals(listOf(visible.messageIdHex, hidden.messageIdHex), controller.timelineIds())
+            }
+        }
+
     /** With nothing stored, a locked Keystore is never consulted, so the chat opens at once. */
     @Test
     fun emptyStoreOpensTimelineWithoutKeystore() =
