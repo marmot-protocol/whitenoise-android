@@ -416,6 +416,29 @@ class AccountSetupFindingContentTest {
         composeRule.onNodeWithText("Publishing relay changes: failed").assertDoesNotExist()
     }
 
+    /** Mixed checkpoints keep colliding bare and `wss://` endpoints distinct on decision and direct-removal rows. */
+    @Test fun mixedCheckpointDistinguishesCollidingBareAndSecureRelayAddresses() {
+        val bare = "relay.example"
+        val secure = "wss://relay.example"
+        val snapshot =
+            setupSnapshot(
+                OnboardingStepFfi.RELAYS,
+                listOf(OnboardingActionFfi.EDIT_RELAYS, OnboardingActionFfi.RETRY),
+            )
+        snapshot.steps.first { it.step == OnboardingStepFfi.RELAYS }.findings =
+            listOf(
+                setupFinding(
+                    OnboardingIssueFfi.RETIRED_RELAY,
+                    bare,
+                    actions = listOf(OnboardingActionFfi.EDIT_RELAYS),
+                ),
+                setupFinding(OnboardingIssueFfi.TIMED_OUT, secure),
+            )
+        show(AccountSetupState(snapshot = snapshot))
+        composeRule.onNodeWithText(bare).assertExists()
+        composeRule.onNodeWithText(secure).assertExists()
+    }
+
     /** Mounts the production screen without expanding details or submitting any native action. */
     private fun show(state: AccountSetupState) {
         composeRule.setUiOtherContent {

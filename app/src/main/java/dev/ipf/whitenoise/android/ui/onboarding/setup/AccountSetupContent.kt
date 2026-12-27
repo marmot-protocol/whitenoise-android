@@ -296,8 +296,9 @@ private fun SetupDirectRelayRemoval(state: AccountSetupState) {
     val step = state.currentStep
     val endpoint = state.directRemovalEndpoint()
     if (state.snapshot == null || step == null || endpoint == null) return
+    val displayLabels = setupRelayDisplayLabels(step.findings.mapNotNull { it.endpoint })
     Text(
-        setupRelayDisplayName(endpoint),
+        displayLabels[endpoint] ?: setupRelayDisplayName(endpoint),
         style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
     )
     if (setupDecisionHeadingTitleRes(state) != R.string.setup_relay_retired_title) {
@@ -361,12 +362,14 @@ private fun SetupDecisionContent(state: AccountSetupState) {
         snapshot.proposal?.takeIf { it.step == step.step }?.let { proposal ->
             if (OnboardingActionFfi.APPROVE_REPAIR !in step.actions) {
                 val publicationExplained = state.stepGuidance()?.problem == R.string.setup_problem_publication_failed
+                val displayLabels = setupRelayDisplayLabels(step.findings.mapNotNull { it.endpoint })
                 step.findings.distinct().forEach { finding ->
                     val summarized = publicationExplained && finding.issue == OnboardingIssueFfi.PUBLICATION_FAILED
                     SetupFindingContent(
                         finding,
                         showTitle = !summarized && !snapshot.deviceNoticeCovers(step.step, finding),
                         step = step.step,
+                        displayLabels = displayLabels,
                     )
                 }
             }
@@ -390,6 +393,7 @@ private fun SetupStepFindings(
         setupDecisionHeadingTitleRes(state) == R.string.setup_relay_retired_title &&
             step.hasSingleRetiredEndpointOnly()
     if (focusedTimeout) SetupRelayTimeoutHosts(step.findings)
+    val displayLabels = setupRelayDisplayLabels(step.findings.mapNotNull { it.endpoint })
     step.findings
         .distinct()
         .filterNot { finding ->
@@ -406,6 +410,7 @@ private fun SetupStepFindings(
                 finding,
                 showTitle = !repeatedRetiredTitle && !snapshot.deviceNoticeCovers(step.step, finding),
                 step = step.step,
+                displayLabels = displayLabels,
             )
         }
 }

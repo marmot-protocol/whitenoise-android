@@ -148,6 +148,61 @@ class RelaysReturnPositionTest {
             assertTrue(healthState.initialReadSettled)
         }
 
+    /** A cancelled initial health read (such as backgrounding) does not mark [AccountRelayHealthState] settled. */
+    @Test fun cancelledInitialHealthReadDoesNotSettleRevealEarly() =
+        runBlocking {
+            val firstGate = CompletableDeferred<Unit>()
+            var calls = 0
+            val healthState =
+                AccountRelayHealthState(
+                    account = "alice",
+                    read = {
+                        if (++calls == 1) firstGate.await()
+                        WARNING_VIEW.health
+                    },
+                    inboxCheck = { WARNING_VIEW.health },
+                )
+            val cancelledRead = async { healthState.refresh(forceNew = true) }
+            yield()
+            cancelledRead.cancel()
+            runCatching { cancelledRead.await() }
+            assertFalse(healthState.initialReadSettled)
+            healthState.refresh(forceNew = true)
+            assertTrue(healthState.initialReadSettled)
+        }
+
+    /** Retrying a failed initial load while a revealed row is highlighted clears the highlight cleanly. */
+    @Test fun retryingFailedInitialLoadDuringHighlightClearsHighlightState() {
+        val target = settingsSearchCatalog().single { it.id == "Relays.receiving" }
+        val refreshState = mutableStateOf(RelayListRefresh.Failed)
+        val consumed = mutableStateOf(false)
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalSettingsSearchTarget provides target,
+                LocalSettingsSearchRevealConsumed provides consumed.value,
+                LocalSettingsSearchOnReveal provides { consumed.value = true },
+            ) {
+                WhiteNoiseTheme(darkTheme = false) {
+                    RelaysContent(
+                        state = RelaysUiState(lists = null, refresh = refreshState.value),
+                        onBack = {},
+                        onOpenRelay = {},
+                        onAdd = {},
+                        onRefresh = {},
+                        onRestore = {},
+                        health = null,
+                        revealReady = isRelaysSearchRevealReady(null, refreshState.value, null),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(consumed.value)
+        composeRule.runOnIdle { refreshState.value = RelayListRefresh.Running }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasStateDescription("Inbox relays. Setting highlighted.")).assertDoesNotExist()
+    }
+
     /** Verifies staggered lists-then-health settlement keeps [expectedText] visible for [targetId]. */
     private fun assertStaggeredReveal(
         targetId: String,

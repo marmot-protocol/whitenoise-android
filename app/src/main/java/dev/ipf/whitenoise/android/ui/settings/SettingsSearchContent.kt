@@ -237,12 +237,15 @@ internal fun SettingsSearchRowReveal(
     LaunchedEffect(selected, target?.id, revealReady) {
         if (selected && !consumed && revealReady) {
             highlighted = true
-            androidx.compose.runtime.withFrameNanos { }
-            androidx.compose.runtime.withFrameNanos { }
-            requester.bringIntoView()
-            onReveal()
-            delay(SETTINGS_SEARCH_HIGHLIGHT_MILLIS)
-            highlighted = false
+            try {
+                androidx.compose.runtime.withFrameNanos { }
+                androidx.compose.runtime.withFrameNanos { }
+                requester.bringIntoView()
+                onReveal()
+                delay(SETTINGS_SEARCH_HIGHLIGHT_MILLIS)
+            } finally {
+                highlighted = false
+            }
         }
     }
     Box(

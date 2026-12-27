@@ -123,8 +123,13 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
     @Config(qualifiers = "en-w360dp-h320dp-mdpi")
     fun privateKeyReminderLeavesRoomForChatsInAShortWindow() {
         var saveRequests = 0
+        val context = ApplicationProvider.getApplicationContext<Context>()
         mount(dark = false, amoled = false, rtl = true, fontScale = 2f, recordSignUp = true) { saveRequests++ }
         rule.onNodeWithTag("chat.row.$PIN_0").assertIsDisplayed()
+        rule
+            .onNodeWithText(context.getString(R.string.private_key_reminder_save))
+            .performScrollTo()
+            .assertIsDisplayed()
         rule.onNodeWithTag(PRIVATE_KEY_REMINDER_SAVE_TAG).performScrollTo().performClick()
         rule.runOnIdle { assertEquals(1, saveRequests) }
         rule.onNodeWithTag(PRIVATE_KEY_REMINDER_NOT_NOW_TAG).performScrollTo().performClick()
@@ -141,6 +146,10 @@ class ChatListInvitePinnedSectionScreenshotTest : ShotsRobolectricTest() {
         rule.onNodeWithTag("chat.row.$PIN_0").assertIsDisplayed()
         rule
             .onNodeWithText(context.getString(R.string.private_key_reminder_body))
+            .performScrollTo()
+            .assertIsDisplayed()
+        rule
+            .onNodeWithText(context.getString(R.string.private_key_reminder_save))
             .performScrollTo()
             .assertIsDisplayed()
         rule.onNodeWithTag(PRIVATE_KEY_REMINDER_SAVE_TAG).performScrollTo().performClick()

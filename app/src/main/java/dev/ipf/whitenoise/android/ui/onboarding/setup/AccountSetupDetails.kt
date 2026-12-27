@@ -248,6 +248,7 @@ internal fun SetupFindingContent(
     showTitle: Boolean = true,
     step: OnboardingStepFfi? = null,
     showFullEndpoint: Boolean = false,
+    displayLabels: Map<String, String> = emptyMap(),
 ) {
     if (!showTitle && finding.endpoint.isNullOrBlank() && !finding.hasDiagnosticEvidence()) return
     Row(
@@ -258,7 +259,7 @@ internal fun SetupFindingContent(
         Column(verticalArrangement = Arrangement.spacedBy(Dimens.spaceXs)) {
             finding.endpoint?.takeIf { it.isNotBlank() }?.let {
                 Text(
-                    if (showFullEndpoint) it else setupRelayDisplayName(it),
+                    if (showFullEndpoint) it else displayLabels[it] ?: setupRelayDisplayName(it),
                     style =
                         MaterialTheme.typography.bodyMedium.copy(
                             textDirection = TextDirection.Ltr,

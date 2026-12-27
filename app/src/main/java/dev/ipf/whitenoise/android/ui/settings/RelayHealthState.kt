@@ -112,8 +112,8 @@ internal class AccountRelayHealthState(
         val started = ++answer
         try {
             runCatchingCancellable { read() }.onSuccess { if (answer == started) health = it }
-        } finally {
             if (answer == started) initialReadSettled = true
+        } finally {
             if (activeRefresh === gate) activeRefresh = null
             gate.complete(Unit)
         }
