@@ -369,6 +369,32 @@ class RelayHealthTest {
             assertTrue(ok.settled)
         }
 
+    /** A superseded read that finishes while a newer read is still in flight does not mark health settled early. */
+    @Test fun supersededReadFinishingFirstDoesNotSettleHealthEarly() =
+        runTest {
+            val first = CompletableDeferred<AccountRelayHealthFfi>()
+            val second = CompletableDeferred<AccountRelayHealthFfi>()
+            var calls = 0
+            val read = suspend { if (calls++ == 0) first.await() else second.await() }
+            val state = AccountRelayHealthState(ACCOUNT, read = read, inboxCheck = { health() })
+            val job1 = launch { state.refresh(forceNew = false) }
+            runCurrent()
+            val job2 = launch { state.refresh(forceNew = true) }
+            runCurrent()
+            assertFalse(state.settled)
+
+            first.complete(health())
+            job1.join()
+            assertEquals(null, state.health)
+            assertFalse(state.settled)
+
+            val fresh = health(rows = listOf(healthRow(state = RelayHealthStateFfi.HEALTHY)))
+            second.complete(fresh)
+            job2.join()
+            assertSame(fresh, state.health)
+            assertTrue(state.settled)
+        }
+
     private companion object {
         const val ACCOUNT = "account"
         const val CHECKED_AT = 1_764_500_000uL

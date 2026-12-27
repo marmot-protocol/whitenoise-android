@@ -115,7 +115,7 @@ internal class AccountRelayHealthState(
         try {
             runCatchingCancellable { read() }
                 .onSuccess { if (answer == started) health = it }
-                .also { initialReadSettled = true }
+                .also { if (answer == started) initialReadSettled = true }
         } finally {
             if (activeRefresh === gate) activeRefresh = null
             gate.complete(Unit)
