@@ -79,8 +79,8 @@ internal suspend fun WhiteNoiseAppState.announceDeviceUnlinked(
             )
         }
     }
-    if (active && next != null) {
-        // An explicit choice can land before the fallback needs to choose from the surviving profiles.
+    if (active && next != null && copies.isCurrent(accountRef, copy)) {
+        // A current unlink can let an explicit choice land before choosing a fallback.
         accountSwitchHandoff.awaitPendingLanding()
         val selection = accountSwitchHandoff.captureForAccount(accountRef)
         val current = { activeAccountRef == accountRef && copies.isCurrent(accountRef, copy) }

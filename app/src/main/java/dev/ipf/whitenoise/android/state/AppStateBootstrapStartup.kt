@@ -244,25 +244,45 @@ private suspend fun WhiteNoiseAppState.finishStartupActivation(
     }
 }
 
+/** Gives every interactive local-row switch during stored startup the same post-start publication check. */
+internal fun WhiteNoiseAppState.interactiveStartupPublication(
+    label: String,
+    preloadPolicy: AccountSwitchPreloadPolicy,
+): AccountSessionPublication? {
+    val interactive = preloadPolicy == AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
+    if (!interactive || !nativeStart.openedStoredChats) return null
+    val target = accounts.firstOrNull { it.label == label } ?: return null
+    return StartupAccountPublication(this, target, ownsStartupInventory = false)
+}
+
 /** Refreshes inventory after native start and keeps a prepared projection only for the same eligible account. */
 private class StartupAccountPublication(
     private val appState: WhiteNoiseAppState,
     private val account: AccountSummaryFfi,
+    private val ownsStartupInventory: Boolean = true,
 ) : AccountSessionPublication {
+    private var refreshed = false
     var rejectedSelection: Long? = null
         private set
 
-    override fun ready(): Boolean = !appState.nativeStart.needsPostStartInventory()
+    override fun ready(): Boolean = refreshed || !appState.nativeStart.needsPostStartInventory()
 
     override suspend fun prepare(generation: Long): Boolean {
         if (ready()) return true
         appState.finishNativeStart()
-        appState.replaceStoredStartupAccounts()
+        if (ownsStartupInventory) {
+            appState.replaceStoredStartupAccounts()
+        } else {
+            // Startup still owns hiding the previously displayed profile if native ended it.
+            appState.refreshUntilAccountSnapshotAccepted()
+        }
+        refreshed = true
         val stillEligible =
             appState.accounts.any {
                 it.label == account.label &&
                     it.accountIdHex == account.accountIdHex &&
                     !it.signedOut &&
+                    !it.unlinked &&
                     appState.accountSetup.eligible(it)
             }
         if (!stillEligible) rejectedSelection = generation

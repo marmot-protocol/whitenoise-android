@@ -40,7 +40,7 @@ internal class ProfileSwitcherSelection {
         return currentRequest &&
             !appState.profileSwitcherBlocked() &&
             appState.accounts.any {
-                it.label == label && it.accountIdHex.equals(accountIdHex, ignoreCase = true)
+                it.label == label && !it.unlinked && it.accountIdHex.equals(accountIdHex, ignoreCase = true)
             }
     }
 
