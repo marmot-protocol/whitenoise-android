@@ -6,6 +6,7 @@ import dev.ipf.whitenoise.android.BuildConfig
 internal enum class ManagementSnapshotRead {
     APPLIED,
     SUPERSEDED,
+    LIST_CHANGED,
     UNAVAILABLE,
 }
 
@@ -13,8 +14,8 @@ internal enum class ManagementSnapshotRead {
  * Rejects a read when [stillOwned] no longer holds. A newer roster observed by [listing] supersedes the answer
  * before either the conversation or the chat list can apply it.
  */
-internal suspend fun ConversationController.readManagementSnapshot(
-    stillOwned: () -> Boolean = { true },
+private suspend fun ConversationController.readManagementSnapshot(
+    stillOwned: () -> Boolean,
     listing: ListedGroupRead? = null,
 ): ManagementSnapshotRead {
     val account = conversationAccountRef ?: return ManagementSnapshotRead.UNAVAILABLE
@@ -45,7 +46,7 @@ internal suspend fun ConversationController.readManagementSnapshot(
             when {
                 superseded || !ownsCurrentMemberRead(rosterGeneration, runtimeGeneration) ->
                     ManagementSnapshotRead.SUPERSEDED
-                listing?.accepts() == false -> ManagementSnapshotRead.SUPERSEDED
+                listing?.accepts() == false -> ManagementSnapshotRead.LIST_CHANGED
                 applyManagementSnapshot(account, refreshed.details, refreshed.managementState) ->
                     ManagementSnapshotRead.APPLIED
                 else -> ManagementSnapshotRead.UNAVAILABLE
@@ -65,7 +66,17 @@ internal const val MAX_ROSTER_AUTHORITY_READS = 5
  * member change. Someone else's snapshot is never taken for this caller's. Returns false when a read fails, the change
  * is no longer wanted, or [MAX_ROSTER_AUTHORITY_READS] reads were all overtaken. Called inside the group commit lock.
  */
-internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: () -> Boolean = { true }): Boolean {
+internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: () -> Boolean = { true }): Boolean =
+    refreshListedSnapshot(forMutation = true, stillWanted = stillWanted)
+
+/**
+ * Both callers retry a read overtaken by the chat list. Chat Info must yield to a newer conversation
+ * refresh or edit, while a mutation needs a fresh read of its own before using the permissions.
+ */
+internal suspend fun ConversationController.refreshListedSnapshot(
+    forMutation: Boolean,
+    stillWanted: () -> Boolean = { true },
+): Boolean {
     val visit = appState.accountSwitchHandoff.capture()
     val chats = conversationAccountRef?.let(appState.attachedChatList::forAccount)
     val stillOwned = {
@@ -73,12 +84,12 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
             appState.accountSwitchHandoff.isCurrent(visit) &&
             chats === conversationAccountRef?.let(appState.attachedChatList::forAccount)
     }
-    var epoch = mutationPresentation.groupAuthorityEpoch
-    var read = ManagementSnapshotRead.SUPERSEDED
+    var epoch: Long
     var reads = 0
-    while (read == ManagementSnapshotRead.SUPERSEDED && reads < MAX_ROSTER_AUTHORITY_READS && stillOwned()) {
+    var read: ManagementSnapshotRead
+    if (!stillOwned()) return false
+    do {
         epoch = mutationPresentation.groupAuthorityEpoch
-        // Each retry observes the latest list state, but must still belong to the original visit.
         read =
             if (chats == null) {
                 readManagementSnapshot(stillOwned)
@@ -86,11 +97,15 @@ internal suspend fun ConversationController.refreshRosterAuthority(stillWanted: 
                 ListedGroupRead(chats, group.groupIdHex).use { readManagementSnapshot(stillOwned, it) }
             }
         reads += 1
-    }
+    } while (read.needsRetry(forMutation) && reads < MAX_ROSTER_AUTHORITY_READS && stillOwned())
     return read == ManagementSnapshotRead.APPLIED &&
-        mutationPresentation.groupAuthorityEpoch != epoch &&
-        stillOwned()
+        stillOwned() &&
+        (!forMutation || mutationPresentation.groupAuthorityEpoch != epoch)
 }
+
+/** Only mutations must repeat a read already superseded by another conversation action. */
+private fun ManagementSnapshotRead.needsRetry(forMutation: Boolean): Boolean =
+    this == ManagementSnapshotRead.LIST_CHANGED || (forMutation && this == ManagementSnapshotRead.SUPERSEDED)
 
 /** Allows a fresh read only while the same controller, account and group still own the result. */
 private fun ConversationController.ownsManagementRead(

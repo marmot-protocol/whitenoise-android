@@ -335,6 +335,33 @@ class GroupMemberChangeReadbackTest {
         }
     }
 
+    /** Chat Info cannot publish stale rights or overwrite newer list members while it retries. */
+    @Test
+    fun chatInfoRetriesAfterANewerListRoster() =
+        listed { native, controller, chats ->
+            val initial = controller.members
+            val rights = controller.managementState
+            val reads = native.reads
+            native.roster += DEE
+            native.admins -= "alice"
+            native.onRead = {
+                if (native.reads == reads + 1) {
+                    native.roster -= CLEO
+                    native.admins += "alice"
+                    chats.list(native)
+                } else {
+                    assertEquals(initial, controller.members)
+                    assertSame(rights, controller.managementState)
+                    assertEquals(native.roster, chats.peopleInChatList())
+                }
+            }
+            assertTrue(controller.refreshManagementState())
+            assertEquals(reads + 2, native.reads)
+            assertEquals(native.roster, controller.members.map { it.memberIdHex })
+            assertEquals(native.state().managementState, controller.managementState)
+            assertListed(native, chats, "Chat Info")
+        }
+
     /** Exhausting the retry budget must leave the conversation's last verified roster and rights intact. */
     @Test
     fun repeatedListUpdatesNeverInstallAnOvertakenRoster() =

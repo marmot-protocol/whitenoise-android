@@ -252,7 +252,7 @@ class StalenessGuardCoverageTest {
                 "ConversationController.kt:performMediaUpload" to
                     listOf("appState.trackInFlightMediaUpload", "currentCoroutineContext().ensureActive()"),
                 "ConversationControllerGroupManagement.kt:refreshManagementState" to
-                    listOf("readManagementSnapshot() == APPLIED"),
+                    listOf("refreshListedSnapshot(forMutation = false)"),
                 "ManagementSnapshotRead.kt:readManagementSnapshot" to
                     listOf("managementStateLifetime.advance", "managementStateLifetime.runIfCurrent"),
                 "ConversationControllerGroupRecovery.kt:runGroupConvergenceEventLoop" to

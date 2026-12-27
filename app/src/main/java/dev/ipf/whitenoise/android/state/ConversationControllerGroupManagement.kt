@@ -4,7 +4,6 @@ import android.util.Log
 import dev.ipf.whitenoise.android.BuildConfig
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.state.ManagementSnapshotRead.APPLIED
 
 /**
  * Set the per-group disappearing-message retention. `0` disables it; any
@@ -86,7 +85,7 @@ internal suspend fun ConversationController.cancelBlockedLeave(): Boolean =
     }
 
 /** Details and capabilities share one native frontier; later group updates supersede this read. */
-suspend fun ConversationController.refreshManagementState(): Boolean = readManagementSnapshot() == APPLIED
+suspend fun ConversationController.refreshManagementState(): Boolean = refreshListedSnapshot(forMutation = false)
 
 /** Install and require the lifecycle component in one admin commit. */
 suspend fun ConversationController.enableGroupDisbanding(): Boolean =

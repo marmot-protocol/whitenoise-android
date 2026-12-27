@@ -111,10 +111,12 @@ internal suspend fun <T> ConversationController.withRosterChangeAuthority(
     block: suspend ConversationController.() -> T,
 ): T {
     val stillWanted = { maySendRosterChange(owner) }
+    val visit = appState.accountSwitchHandoff.capture()
     return when {
         !stillWanted() -> unavailable
         !rosterAuthorityClosed && (!refresh || refreshRosterAuthority(stillWanted)) -> block()
-        rosterAuthorityClosed && stillWanted() ->
+        // A visit change retires the read, but the confirmed action still belongs to its original account.
+        (rosterAuthorityClosed || !appState.accountSwitchHandoff.isCurrent(visit)) && stillWanted() ->
             withReplacementRosterAuthority(owner, stillWanted, unavailable, block)
         else -> unavailable
     }
