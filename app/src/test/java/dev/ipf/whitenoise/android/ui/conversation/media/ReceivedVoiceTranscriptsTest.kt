@@ -1,10 +1,13 @@
 package dev.ipf.whitenoise.android.ui.conversation.media
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,6 +73,44 @@ class ReceivedVoiceTranscriptsTest {
             manual.cancelAndJoin()
             automatic.join()
             assertTrue(automaticStarted.isCompleted)
+        }
+
+    /** Dictation that starts while an automatic request is queued goes first, and a manual request passes both. */
+    @Test
+    fun queuedAutomaticRecognitionYieldsToDictationThatStartsMeanwhile() =
+        runTest {
+            val dictating = mutableStateOf(false)
+            val transcripts = ReceivedVoiceTranscripts { dictating.value }
+            val finishActive = CompletableDeferred<Unit>()
+            val order = mutableListOf<String>()
+            val active =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.withRecognition(manual = true) {
+                        order += "active"
+                        finishActive.await()
+                    }
+                }
+            val automatic =
+                launch(start = CoroutineStart.UNDISPATCHED) {
+                    transcripts.withRecognition(manual = false) { order += "automatic" }
+                }
+
+            dictating.value = true
+            Snapshot.sendApplyNotifications()
+            finishActive.complete(Unit)
+            active.join()
+            runCurrent()
+            assertEquals(listOf("active"), order)
+            transcripts.prioritizeRecognition(manual = true) {
+                transcripts.withRecognition(manual = true) { order += "manual" }
+            }
+            runCurrent()
+            assertEquals(listOf("active", "manual"), order)
+
+            dictating.value = false
+            Snapshot.sendApplyNotifications()
+            automatic.join()
+            assertEquals(listOf("active", "manual", "automatic"), order)
         }
 
     /** Asking again frees only the recordings that failed, and only while the scope still owns them. */

@@ -8,12 +8,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CompletableDeferred
 
-/** An account activation's app-owned member change queue for this group. */
+/** One account's app-owned member change queue for this group, until that account signs out or is wiped. */
 internal data class GroupRosterQueueOwner(
     val accountRef: String,
     val groupIdHex: String,
-    val runtimeGeneration: Int,
-    val activationGeneration: Long,
+    val memberChanges: Long,
 )
 
 internal data class GroupRosterChangeResult(
@@ -26,6 +25,8 @@ internal class GroupRosterChangeTurn(
     val mutations: List<OptimisticGroupRosterMutation>,
     val pendingInvite: () -> OptimisticGroupRosterMutation.Invite?,
     val handoffInvite: () -> OptimisticGroupRosterMutation.Invite?,
+    /** Takes back a handoff whose invitation did not reach native, so it can start over or be cancelled. */
+    val returnInvite: () -> Unit,
 )
 
 private const val MAX_PENDING_ROSTER_CHANGES = 32
@@ -62,7 +63,7 @@ internal class GroupRosterChangeQueue {
     val pendingByOwner: Map<GroupRosterQueueOwner, List<OptimisticGroupRosterMutation>>
         get() = lanes.mapValues { (_, lane) -> lane.projected }
 
-    /** Bounds retained local work for one account activation and group. */
+    /** Bounds retained local work for one account and group. */
     fun canAdmit(owner: GroupRosterQueueOwner): Boolean {
         val pendingCount = lanes[owner]?.tickets?.size ?: 0
         return pendingCount < MAX_PENDING_ROSTER_CHANGES
@@ -95,9 +96,12 @@ internal class GroupRosterChangeQueue {
                     }
                 }
                 val turn =
-                    GroupRosterChangeTurn(batch.map(Ticket::mutation), pendingInvite) {
-                        pendingInvite()?.also { ticket.inviteHandedOff = true }
-                    }
+                    GroupRosterChangeTurn(
+                        batch.map(Ticket::mutation),
+                        pendingInvite,
+                        handoffInvite = { pendingInvite()?.also { ticket.inviteHandedOff = true } },
+                        returnInvite = { ticket.inviteHandedOff = false },
+                    )
                 val result = execute(turn, ticket.waited || lane.authorityUncertain)
                 check(result.confirmed.size == batch.size)
                 lane.authorityUncertain = result.authorityUncertain
@@ -141,11 +145,13 @@ internal class GroupRosterChangeQueue {
         return true
     }
 
-    /** Drops queued work on session change and leaves already invoked work to report its original outcome. */
-    fun clear() {
-        val retired = lanes.values.toList()
-        lanes.clear()
-        for (lane in retired) {
+    /**
+     * Drops [accountRef]'s queued work, or every account's when it is null and the runtime ends. Already invoked work
+     * still reports its original outcome. Every lane is removed before its waiting tickets settle, so none starts.
+     */
+    fun clear(accountRef: String? = null) {
+        val owners = lanes.keys.filter { accountRef == null || it.accountRef == accountRef }
+        for (lane in owners.mapNotNull(lanes::remove)) {
             lane.tickets.filterNot { it in lane.executing }.forEach { settle(lane, it, false) }
         }
     }
@@ -207,18 +213,16 @@ internal class GroupRosterChangeQueue {
     }
 }
 
-/** Lowercase ids of the groups where this account activation is still inviting [memberIdHex]. */
+/** Lowercase ids of the groups where this account is still inviting [memberIdHex]. */
 internal fun GroupRosterChangeQueue.groupsInviting(
     accountRef: String,
-    runtimeGeneration: Int,
-    activationGeneration: Long,
+    memberChanges: Long,
     memberIdHex: String,
 ): Set<String> =
     pendingByOwner
         .filter { (owner, mutations) ->
             owner.accountRef == accountRef &&
-                owner.runtimeGeneration == runtimeGeneration &&
-                owner.activationGeneration == activationGeneration &&
+                owner.memberChanges == memberChanges &&
                 pendingGroupInviteRefs(emptyList(), mutations).any { it.equals(memberIdHex, ignoreCase = true) }
         }.keys
         .mapTo(mutableSetOf()) { it.groupIdHex.lowercase() }

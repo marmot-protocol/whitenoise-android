@@ -767,7 +767,7 @@ internal fun MainShell(
     }
 
     DisposableEffect(Unit) {
-        onDispose { appState.clearActiveConversation() }
+        onDispose { clearMainShellConversationOwnership(appState) }
     }
 
     LaunchedEffect(appState.activeAccountRef) {
@@ -1211,11 +1211,10 @@ internal fun MainShell(
             attachmentOpenNavigationGeneration = attachmentOpenDestinationGeneration
         }
     }
-    // Follow the selected controller directly so a chat-to-chat switch never hops through null. The account-stability
-    // guard is essential: during an ordinary account switch the old selection survives for one composition, but it is
-    // no longer rendered. Never rebind that stale group to the new account and dismiss the destination account's
-    // notifications. A routed early open remains stable through its pinned-account exception above.
-    ConversationNotificationOwnershipEffect(
+    // Follow the selected controller directly without hopping through null; the account-stability guard prevents
+    // rebinding a stale selection during an account switch.
+    MainShellConversationOwnershipEffect(
+        appState = appState,
         selectedChatId = selectedChat?.id,
         selectedGroupIdHex = selectedChat?.group?.groupIdHex,
         renderedChatId = controllerChatId,
@@ -1223,9 +1222,7 @@ internal fun MainShell(
         navigationAccountStable = navAccountStable,
         timelineVisible = selectedConversationTimelineVisible,
         openDismissalHeld = inboundChatLinkPending,
-    ) { accountRef, groupIdHex, dismissOpened ->
-        appState.setActiveConversationFromUi(accountRef, groupIdHex, dismissOpened)
-    }
+    )
     // Preloading, selected, and outgoing routes can briefly own different
     // controllers during a rapid Back -> open gesture. Keep each instance alive
     // for as long as any route slot references it; a single "current" effect
@@ -1374,10 +1371,8 @@ internal fun MainShell(
             }
 
             fun backOutOfConversation(content: ConversationTransitionContent) {
-                // Invalidate notification ownership before retaining
-                // the outgoing screen for its Back animation. That
-                // retained screen must never republish its account.
-                appState.clearActiveConversation()
+                // Clear notification and route ownership before retaining the outgoing screen for Back motion.
+                clearMainShellConversationOwnership(appState)
                 // Flush the hidden list before exposing it, so the first
                 // drawn return frame already has the optimistic preview
                 // in its final recency slot (#900).

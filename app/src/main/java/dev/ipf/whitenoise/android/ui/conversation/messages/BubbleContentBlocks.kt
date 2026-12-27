@@ -421,7 +421,7 @@ internal fun ColumnScope.BubbleBodyFooterAndRetry(
     onExpand: () -> Unit,
     onExpandAt: ((Rect?) -> Unit)? = null,
     statusContainerColor: Color? = null,
-    completedTranscript: String? = null,
+    completedTranscript: dev.ipf.whitenoise.android.ui.conversation.media.AudioTranscriptUi? = null,
     // Drawn at the start of a body-less footer row with the time at its end, or under a completed transcript.
     footerLeading: (@Composable () -> Unit)? = null,
 ) {

@@ -1,20 +1,24 @@
 package dev.ipf.whitenoise.android.ui.group
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.ui.settings.SettingsList
+import dev.ipf.whitenoise.android.ui.settings.SettingsSection
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseSpacing
 
 /** Marks each pending person's row on Group management. */
 internal const val GROUP_MANAGEMENT_PENDING_TAG = "group_management.pending"
 
 private const val PENDING_KEY_PREFIX = "pending:"
+private const val PENDING_SECTION_KEY = "${PENDING_KEY_PREFIX}section"
+private const val PENDING_ROW_KEY_PREFIX = "${PENDING_KEY_PREFIX}row:"
 private const val PENDING_PLANS_KEY = "${PENDING_KEY_PREFIX}plans"
 
 /** The people Members lists as pending, newest local invitation first, or none until the roster is ready. */
@@ -31,8 +35,8 @@ internal fun rememberManagementPendingInvites(inputs: GroupDetailsOverviewInputs
 }
 
 /**
- * The settings list of Group management. Each item brings the usual gap above itself, so the rows of
- * [groupManagementPendingInvites] for [pendingInvites] can touch as they do on Members.
+ * The settings list of Group management. Each item brings the usual gap above itself, while the segmented card rows
+ * of [groupManagementPendingInvites] for [pendingInvites] connect directly without an extra list gap between them.
  */
 @Composable
 internal fun GroupManagementList(
@@ -44,8 +48,8 @@ internal fun GroupManagementList(
         contentPadding = PaddingValues(bottom = WhiteNoiseSpacing.Section),
         verticalArrangement = Arrangement.Top,
         itemModifier = { key ->
-            val pending = (key as? String)?.startsWith(PENDING_KEY_PREFIX) == true
-            val touchesRowAbove = pending && firstPendingKey != null && key != firstPendingKey
+            val pendingRow = (key as? String)?.startsWith(PENDING_ROW_KEY_PREFIX) == true
+            val touchesRowAbove = pendingRow && firstPendingKey != null && key != firstPendingKey
             if (touchesRowAbove) Modifier else Modifier.padding(top = WhiteNoiseSpacing.Related)
         },
         content = content,
@@ -53,17 +57,29 @@ internal fun GroupManagementList(
 }
 
 /**
- * Adds the rows and invite plan cards Members shows for [invites], with the same copy and remove actions, or nothing
- * while the group waits on nobody. Each person is a lazy item, so a large invite composes only the rows on screen.
+ * Adds a "Pending invitations" section and segmented card rows for [invites] (matching the rest of Group management),
+ * plus any active invite plan cards, or nothing while the group waits on nobody. Each person remains a lazy item, so
+ * a large invite composes only the rows on screen.
  */
 internal fun LazyListScope.groupManagementPendingInvites(
     inputs: GroupDetailsOverviewInputs,
     invites: List<GroupPendingInvite>,
 ) {
-    // Single items, because the settings list does not count items() when it maps keys to positions.
-    invites.forEach { invite ->
-        item(key = invite.managementKey, contentType = GROUP_MANAGEMENT_PENDING_TAG) {
-            Box(Modifier.testTag(GROUP_MANAGEMENT_PENDING_TAG)) { inputs.members.pendingInvite(invite) }
+    if (invites.isNotEmpty()) {
+        item(key = PENDING_SECTION_KEY) {
+            SettingsSection(title = stringResource(R.string.group_management_pending_invitations))
+        }
+        // Single items, because the settings list does not count items() when it maps keys to positions.
+        invites.forEachIndexed { index, invite ->
+            item(key = invite.managementKey, contentType = GROUP_MANAGEMENT_PENDING_TAG) {
+                ChatInfoMemberCard(
+                    index = index,
+                    count = invites.size,
+                    modifier = Modifier.testTag(GROUP_MANAGEMENT_PENDING_TAG),
+                ) {
+                    inputs.members.pendingInvite(invite)
+                }
+            }
         }
     }
     val plans =
@@ -75,4 +91,4 @@ internal fun LazyListScope.groupManagementPendingInvites(
 
 /** The lazy key of this person's row, unique because [groupPendingInvites] lists nobody twice. */
 private val GroupPendingInvite.managementKey: String
-    get() = "$PENDING_KEY_PREFIX$queued:$memberRef"
+    get() = "$PENDING_ROW_KEY_PREFIX$queued:$memberRef"

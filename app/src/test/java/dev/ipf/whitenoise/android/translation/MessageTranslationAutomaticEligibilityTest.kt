@@ -107,7 +107,7 @@ class MessageTranslationAutomaticEligibilityTest {
                 LocalConversationTranslation provides session,
                 LocalTranslationPreferences provides preferences,
             ) {
-                rememberMessageTranslationSource(
+                rememberMessageTranslationSources(
                     messageId = ordinary.record.messageIdHex,
                     text = ordinary.record.plaintext,
                     account = "acct",
@@ -115,13 +115,13 @@ class MessageTranslationAutomaticEligibilityTest {
                     automaticEligible = automaticallyEligibleIncoming(ordinary),
                 )
                 disappearingSource =
-                    rememberMessageTranslationSource(
+                    rememberMessageTranslationSources(
                         messageId = disappearing.record.messageIdHex,
                         text = disappearing.record.plaintext,
                         account = "acct",
                         group = "group",
                         automaticEligible = automaticallyEligibleIncoming(disappearing),
-                    )
+                    ).singleOrNull()
             }
         }
         composeRule.waitForIdle()
@@ -134,6 +134,69 @@ class MessageTranslationAutomaticEligibilityTest {
         assertEquals(listOf("Bonjour", "Secret ephemere"), requestedTexts)
         assertEquals("EN:Secret ephemere", session.renditions[manualSource]?.text)
     }
+
+    /** A shown transcript is translated automatically, except for a disappearing voice note, which waits for a tap. */
+    @Test
+    fun disappearingVoiceNoteSkipsAutomaticTranslationButAllowsExplicitTap() {
+        val requested = mutableListOf<String>()
+        val ordinary = timelineMessage("ordinary", "")
+        val disappearing = timelineMessage("disappearing", "", retentionSeconds = 60uL)
+        val transcripts = mapOf(ordinary to "Bonjour", disappearing to "Secret ephemere")
+        val sources = mutableMapOf<String, List<TranslationSource>>()
+        lateinit var session: ConversationTranslationSession
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            session =
+                remember {
+                    ConversationTranslationSession(
+                        scope,
+                        { recordingEngine(requested) },
+                        { true },
+                        incomingChoice = { TranslationChoice(enabled = true, target = "en") },
+                    )
+                }
+            CompositionLocalProvider(LocalConversationTranslation provides session) {
+                transcripts.forEach { (item, transcript) ->
+                    sources[item.id] =
+                        rememberMessageTranslationSources(
+                            messageId = item.record.messageIdHex,
+                            text = item.record.plaintext,
+                            account = "acct",
+                            group = "group",
+                            automaticEligible = automaticallyEligibleIncoming(item),
+                            transcripts = mapOf("${item.id}#0#1" to transcript),
+                        )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Bonjour"), requested)
+
+        composeRule.runOnIdle { session.translateMessage(sources.getValue("disappearing")) }
+        composeRule.waitForIdle()
+        assertEquals(listOf("Bonjour", "Secret ephemere"), requested)
+        assertEquals(
+            mapOf("disappearing#0#1" to "EN:Secret ephemere"),
+            session.translatedTranscripts(sources.getValue("disappearing")),
+        )
+    }
+
+    /** A trusted local translator that records each text it receives. */
+    private fun recordingEngine(requested: MutableList<String>): TranslationEngine =
+        object : TranslationEngine {
+            override val identity = TranslationEngineIdentity("local", "verified", 1)
+            override val trust = TranslationTrust.LOCAL
+
+            /** Marks the text instead of translating it. */
+            override suspend fun translate(
+                text: String,
+                source: String,
+                target: String,
+            ): String {
+                requested += text
+                return "EN:$text"
+            }
+        }
 
     /** A returning translated row uses its existing automatic result and sends no second request. */
     @Test
@@ -182,13 +245,13 @@ class MessageTranslationAutomaticEligibilityTest {
                     item(key = "translated") {
                         val text = "Bonjour"
                         val source =
-                            rememberMessageTranslationSource(
+                            rememberMessageTranslationSources(
                                 "message",
                                 text,
                                 "acct",
                                 "group",
                                 automaticEligible = automatic,
-                            )
+                            ).singleOrNull()
                         DisposableEffect(Unit) { onDispose { disposals++ } }
                         val rendition = session.renditions[source]
                         Text(rendition?.takeIf { it.showTranslation }?.text ?: text, Modifier.height(48.dp))
