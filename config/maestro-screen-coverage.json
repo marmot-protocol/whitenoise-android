@@ -89,6 +89,9 @@
     "DevicePrivacy": [
       "settings-privacy"
     ],
+    "NetworkProxy": [
+      "settings-privacy"
+    ],
     "DiagnosticsImprovements": [
       "nested-diagnostics"
     ],

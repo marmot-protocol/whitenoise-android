@@ -32,6 +32,7 @@ internal enum class SettingsDetail {
     QuarantinedGroups,
     Notifications,
     DevicePrivacy,
+    NetworkProxy,
     DiagnosticsImprovements,
     BlockedUsers,
     AiAgents,

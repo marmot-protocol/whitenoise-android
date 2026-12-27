@@ -455,6 +455,33 @@ class GroupRosterAccountEventsTest {
         }
     }
 
+    /** After a refused teardown the roster is read again. If that read fails, the notice asks to try again. */
+    @Test
+    fun anInvitationWhoseRosterCannotBeReadAfterATeardownAsksToTryAgain() {
+        val invite = EVERY_CHANGE.getValue(R.string.toast_couldnt_add_members)
+        for (flag in listOf(null) + TEARDOWN_FLAGS) {
+            withHeldRosterRemoval(MarmotKitException.GroupCatchingUp("group"), invite) { second ->
+                openQuestion()
+                val teardown =
+                    flag?.let { appState.holdTeardownFlag(CoroutineScope(currentCoroutineContext()), it) }
+                        ?: beginTeardown()
+                awaitQuestionClosed()
+                beforeSnapshot = { error("roster unavailable") }
+                teardown.complete(Unit)
+                assertFalse(finish(second))
+                settleMain()
+                assertEquals(1, refusals.size)
+                assertEquals(0, secondAccepted)
+                assertEquals(emptyList<List<String>>(), invited.toList())
+                val tryAgain = AppText.Resource(R.string.error_try_again)
+                assertEquals(tryAgain, controller.lastMutationError?.message)
+                assertTrue("GROUP_INVITE_MEMBER" in controller.lastMutationError?.report.orEmpty())
+                assertEquals(AppText.Resource(R.string.toast_couldnt_add_members), appState.toast?.title)
+                assertEquals(tryAgain, appState.toast?.detail)
+            }
+        }
+    }
+
     /** MDK can also raise its question during a wipe that has already left the account. It is asked after a refusal. */
     @Test
     fun aQuestionDuringAWipeIsAskedAfterItOnlyIfItIsRefused() {

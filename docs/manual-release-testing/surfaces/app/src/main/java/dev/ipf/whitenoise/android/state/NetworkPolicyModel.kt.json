@@ -1,0 +1,153 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "settings_controls": [
+      {
+        "surface": "R.string.network_proxy_check_invalid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_invalid",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_check_invalid_response",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_invalid_response",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_check_not_tor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_not_tor",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_check_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_off",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_check_timeout",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_timeout",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_check_tor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_tor",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_check_unreachable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_check_unreachable",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_credentials_invalid",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_credentials_invalid",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_credentials_length",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_credentials_length",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_credentials_pair",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_credentials_pair",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_invalid_endpoint",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_invalid_endpoint",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_invalid_policy",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_invalid_policy",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_save_failed",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_save_failed",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_error_save_unavailable",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_error_save_unavailable",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_summary_off",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_summary_off",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_summary_restart",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_summary_restart",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_summary_socks5",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_summary_socks5",
+        "test_ids": [
+          "SEC-031"
+        ]
+      },
+      {
+        "surface": "R.string.network_proxy_summary_tor",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/NetworkPolicyModel.kt",
+        "anchor": "R.string.network_proxy_summary_tor",
+        "test_ids": [
+          "SEC-031"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
