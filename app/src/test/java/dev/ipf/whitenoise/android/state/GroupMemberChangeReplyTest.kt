@@ -163,13 +163,17 @@ class GroupMemberChangeReplyTest {
                         controller.removeMember(controller.person(id), onStillSending = { told += id })
                     }
                 }
+            // Waiting for first alone lets the batch replace its confirmation before we read the notice ID.
+            val confirmationRead = CompletableDeferred<Unit>()
             native.onRemove = { ids ->
-                first.await()
+                confirmationRead.await()
                 native.remove(ids, SendAcceptDispositionFfi.ACCEPTED_PENDING)
             }
             release.complete(Unit)
             assertTrue(first.await())
+            assertDone(controller, R.string.toast_member_removed)
             val before = checkNotNull(controller.appState.transientNotice).id
+            confirmationRead.complete(Unit)
             assertEquals(listOf(false, false), waiting.map { it.await() })
             assertEquals(listOf(ANA, BEN), told.toList())
             assertEquals(listOf(listOf(CLEO), listOf(ANA, BEN)), native.calls.toList())
