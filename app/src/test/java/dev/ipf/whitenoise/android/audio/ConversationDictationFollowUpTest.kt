@@ -2,6 +2,8 @@ package dev.ipf.whitenoise.android.audio
 
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -234,6 +236,53 @@ class ConversationDictationFollowUpTest {
         assertFalse(fixture.controller.queueDictation("account", "bob", null))
     }
 
+    /** A translation edited after the recording was queued keeps its words in that chat's draft instead of sending. */
+    @Test
+    fun aTranslationEditedAfterQueueingKeepsTheWordsInItsOwnDraft() {
+        for (editedSince in listOf(true, false)) {
+            val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+            val controller = fixture.controller
+            fixture.drafts["bob"] = TextFieldValue("Original", TextRange(8))
+            val choice = ConversationDictationTranslationChoice("de")
+            assertTrue(controller.queueDictation("account", "bob", null, choice))
+            if (editedSince) controller.keepQueuedWordsInDraft("account", "bob")
+            controller.keepQueuedWordsInDraft("account", "carol")
+            controller.send()
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals("bob", promoted.groupIdHex)
+            controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+
+            assertEquals(if (editedSince) emptyList() else listOf("de: Original dictated"), fixture.sent)
+            if (editedSince) assertEquals("Original dictated", fixture.drafts["bob"]?.text)
+        }
+    }
+
+    /** The same holds for a recording queued with Translate off, and for one that continues it. */
+    @Test
+    fun aTranslationTurnedOnAndEditedAfterQueueingKeepsTheWordsInItsOwnDraft() {
+        for (editedSince in listOf(true, false)) {
+            val fixture = Fixture(sendScope = CoroutineScope(Dispatchers.Unconfined))
+            val controller = fixture.controller
+            fixture.drafts["bob"] = TextFieldValue("Original", TextRange(8))
+            assertTrue(controller.queueDictation("account", "bob", null))
+            controller.send()
+            controller.noteOriginTranslationChoiceInvalidated("account", "bob")
+            if (editedSince) controller.keepQueuedWordsInDraft("account", "bob")
+            controller.complete(fixture.target)
+
+            val promoted = requireNotNull(controller.state.target)
+            assertEquals(editedSince, promoted.waitsForTranslationChoice)
+            assertEquals(editedSince, promoted.restartChoice?.edited == true)
+            fixture.draftWrites.clear()
+            controller.validateAndDeliverTranscript(requireNotNull(controller.state.sessionId), promoted, "dictated")
+
+            assertEquals(if (editedSince) emptyList() else listOf("Original dictated"), fixture.sent)
+            if (editedSince) assertEquals(listOf("bob" to "Original dictated"), fixture.draftWrites)
+        }
+    }
+
     @Test
     fun aHeldGestureFollowsItsRecordingThroughPromotion() {
         val fixture = Fixture()
@@ -249,9 +298,17 @@ class ConversationDictationFollowUpTest {
         assertTrue(controller.captureInProgress)
     }
 
-    private class Fixture {
+    private class Fixture(
+        sendScope: CoroutineScope? = null,
+    ) {
         val platform = FakePlatform()
+
+        /** What Send handed to the chat, translated without its composer. */
+        val sent = mutableListOf<String>()
         val drafts = mutableMapOf<String, TextFieldValue>()
+
+        /** Every draft the controller wrote, by chat, in order. */
+        val draftWrites = mutableListOf<Pair<String, String>>()
         val removed = mutableSetOf<String>()
         val failedDraftReads = mutableSetOf<String>()
         var draft: TextFieldValue
@@ -270,12 +327,20 @@ class ConversationDictationFollowUpTest {
                 },
                 writeDraft = { _, group, _, value ->
                     drafts[group] = value
+                    draftWrites += group to value.text
                     0L
                 },
                 providerDisclosureAccepted = { true },
                 markProviderDisclosureAccepted = {},
                 scheduleTimeout = { _, _ -> ConversationDictationTimeoutHandle {} },
                 targetAvailable = { _, group -> group !in removed },
+                targetValidationScope = sendScope,
+                sendTranscriptIfOriginUnchanged = { request ->
+                    request.beginDispatch().also { if (it) sent += request.payload }
+                },
+                detachedTranslation = { _, choice ->
+                    ConversationDictationTranslation(choice, { 1L }) { source -> "${choice.target}: $source" }
+                },
             ).apply {
                 nextSessionId = 1L
                 state = ConversationDictationState.Processing(1L, target)

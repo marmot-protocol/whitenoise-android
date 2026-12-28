@@ -43,7 +43,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.UUID
 
-/** What one Send hands to a collection operation; [caption] is already trimmed and null when blank. */
+/** What one Send hands to a collection operation; [caption] goes out as it is and is null when blank. */
 internal data class CollectionSendRequest(
     val imageSlots: List<PendingMediaSlot>,
     val documentUris: List<Uri>,

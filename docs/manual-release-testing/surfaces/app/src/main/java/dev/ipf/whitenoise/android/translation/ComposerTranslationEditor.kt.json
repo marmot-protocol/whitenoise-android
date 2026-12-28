@@ -1,0 +1,99 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+  "legacy_sha256": "355dccf5b36f7d464c28d3527e85afd135ca2b82c1bfe550f8e3716587d06bb8",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "ComposerTranslationField",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "fun ComposerTranslationField(",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "ComposerTranslationLabel",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "fun ComposerTranslationLabel(",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "ComposerTranslationEditNotice",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "fun ComposerTranslationEditNotice(",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "ComposerTranslationEditActions",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "fun ComposerTranslationEditActions(",
+        "test_ids": [
+          "CON-045"
+        ]
+      }
+    ],
+    "source_coverage": [
+      {
+        "surface": "R.string.translation_composer_will_send",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.translation_composer_will_send",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.edited",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.edited",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.translation_composer_placeholder",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.translation_composer_placeholder",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.translation_composer_outdated",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.translation_composer_outdated",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.translation_composer_keep_edit",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.translation_composer_keep_edit",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.translation_composer_translate_again",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.translation_composer_translate_again",
+        "test_ids": [
+          "CON-045"
+        ]
+      },
+      {
+        "surface": "R.string.translation_loading",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/translation/ComposerTranslationEditor.kt",
+        "anchor": "R.string.translation_loading",
+        "test_ids": [
+          "CON-045"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}

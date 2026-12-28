@@ -9,6 +9,7 @@ internal fun ConversationDictationController.deliverTranscript(
     target: ConversationDictationTarget,
     transcript: String,
 ) {
+    keepForEditedTranslation(target)
     // A pressed Paste or Send sets this, and so does the silence timer from the choice stored
     // for automatic completion. Everything else — restoration, a target captured before that
     // setting existed — pastes into the draft rather than sending on its own.

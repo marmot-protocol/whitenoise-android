@@ -377,7 +377,7 @@ class AgentModelPromptCoverageTest {
         )
         val prompt = appModuleSource("$MAIN/state/AgentModelChange.kt")
         assertEquals(
-            listOf("text", "recipientPreviewIsCurrent", "draftText"),
+            listOf("text", "recipientPreviewIsCurrent", "draftText", "exactText"),
             prompt.constructorFields("data class ComposerAgentPrompt("),
         )
         val gate = appModuleSource("$MAIN/ui/conversation/agent/ComposerAgentChrome.kt")

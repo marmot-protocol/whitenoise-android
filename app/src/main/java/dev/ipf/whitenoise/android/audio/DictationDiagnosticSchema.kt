@@ -289,6 +289,7 @@ internal object DictationDiagnosticSchema {
             "failure",
             "draft_conflict",
             "dispatch_unavailable",
+            "edited_translation",
             "write_rejected",
             "write_retries_exhausted",
             "interrupted",

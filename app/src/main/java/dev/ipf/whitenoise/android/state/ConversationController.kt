@@ -1541,7 +1541,7 @@ class ConversationController(
         draft: ComposerTextDraftAdmission? = null,
         onDurablyAccepted: () -> Unit = {},
     ) {
-        val trimmed = text.trim()
+        val trimmed = draft.publishedText(text)
         val account = textSendAccount(text, trimmed) ?: return
         if (allowEdit) {
             editingMessageId?.let { return submitComposerEdit(it, trimmed) }
@@ -1635,7 +1635,7 @@ class ConversationController(
         val seeded =
             queueAttachments(
                 attachments = attachments,
-                caption = caption,
+                caption = caption?.trim(),
                 outboundVisibleStartedAtElapsedMs = SystemClock.elapsedRealtime(),
             ) ?: return
         uploadQueued(seeded)
@@ -1658,7 +1658,7 @@ class ConversationController(
     /**
      * Validates the album, retains the bytes for retry, and publishes the optimistic row.
      * A non-null result must be passed to [uploadQueued] to drive the FFI work.
-     * [canQueue] rechecks the caller's live owner after each suspension.
+     * [canQueue] rechecks the caller's live owner after each suspension. [caption] is published as it is.
      * [beforeQueue] commits any required source retirement at the last synchronous admission point.
      */
     @Suppress(
@@ -1692,14 +1692,14 @@ class ConversationController(
             )
         val now = nowSeconds()
         val retentionSnapshot = group.disappearingMessageSecs
-        val trimmedCaption = caption?.trim()?.takeIf { it.isNotBlank() }
+        val outgoingCaption = caption?.takeIf { it.isNotBlank() }
         val trimmedDraftCaption = draftCaption?.trim()?.takeIf { it.isNotBlank() }
         val optimistic =
             try {
                 appState.measureHostPerformance(HostPerformanceOperationFfi.MEDIA_PREPARE) {
                     pendingAttachmentRecord(
                         tempId = tempId,
-                        caption = trimmedCaption,
+                        caption = outgoingCaption,
                         attachments = attachments,
                         now = now,
                         replyTarget = target,
@@ -1718,7 +1718,7 @@ class ConversationController(
             admitMediaSource(
                 account,
                 target,
-                trimmedCaption,
+                outgoingCaption,
                 attachments,
                 canQueue,
                 beforeQueue,
@@ -1727,7 +1727,7 @@ class ConversationController(
             ) ?: return null.also { outboundVisibleAttempt.cancel() }
         val retentionAtSendSeconds = rememberRetentionAtSend(tempId, retentionSnapshot)
         val optimisticOrder = nextOptimisticTimelineOrder()
-        retainedMediaUploads.put(key, source.retainedUpload(attachments, trimmedCaption, target, replyVersion))
+        retainedMediaUploads.put(key, source.retainedUpload(attachments, outgoingCaption, target, replyVersion))
         // Mark this slot as "still needed by a pending send" so the screen
         // dispose hook's `clearRetainedUploads` won't wipe bytes for slots
         // queued behind the one currently uploading.
