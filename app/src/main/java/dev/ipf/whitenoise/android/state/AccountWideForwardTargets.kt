@@ -149,7 +149,12 @@ internal class AccountWideForwardTargets(
                 id in presentedIds &&
                 canKeepRecipientChat(id, controller.locallyDeletedGroupIdsSince(membership.localDeletions))
         if (!current) return false
-        return chat.knowsCurrentRecipientPictureOwner(person, controller.memberCacheByGroup[chat.group.groupIdHex])
+        val groupIdHex = chat.group.groupIdHex
+        return chat.knowsCurrentRecipientPictureOwner(
+            person,
+            controller.memberCacheByGroup[groupIdHex],
+            mayUsePresentedPeer = groupIdHex !in controller.invalidatedPictureRosters,
+        )
     }
 
     private fun canKeepRecipientChat(
@@ -267,15 +272,17 @@ internal class AccountWideForwardTargets(
     }
 }
 
-/** A native row can name its direct peer, sender or inviter. Membership evidence needs the current roster. */
+/** A native row can name its sender or inviter, or its direct peer before any roster was invalidated. */
 private fun ChatListItem.knowsCurrentRecipientPictureOwner(
     person: String,
     roster: List<AppGroupMemberRecordFfi>?,
+    mayUsePresentedPeer: Boolean,
 ): Boolean {
     val snapshot = memberSnapshot
     val knowsMember =
         if (roster == null) {
-            projection?.conversationKind == ChatConversationKindFfi.DIRECT &&
+            mayUsePresentedPeer &&
+                projection?.conversationKind == ChatConversationKindFfi.DIRECT &&
                 selectedPresentation?.peerId.equals(person, ignoreCase = true)
         } else if (snapshot != null && snapshot.members === roster) {
             person in snapshot.foldedMemberIds

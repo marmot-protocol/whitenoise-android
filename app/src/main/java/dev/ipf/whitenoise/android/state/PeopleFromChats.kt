@@ -48,8 +48,11 @@ internal fun ChatsController.retainedRecipientPictureEvidence(
     val active = !row.archived && !row.withholdsPictures && group?.archived != true
     val roster = memberCacheByGroup[row.groupIdHex]
     val knowsPeer =
-        roster?.any { it.memberIdHex.equals(person, ignoreCase = true) }
-            ?: row.directPeer.equals(person, ignoreCase = true)
+        if (roster == null) {
+            row.groupIdHex !in invalidatedPictureRosters && row.directPeer.equals(person, ignoreCase = true)
+        } else {
+            roster.any { it.memberIdHex.equals(person, ignoreCase = true) }
+        }
     val knows =
         row.lastSender.equals(person, ignoreCase = true) ||
             group?.welcomerAccountIdHex.equals(person, ignoreCase = true) ||

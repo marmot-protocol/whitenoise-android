@@ -502,6 +502,9 @@ class ChatsController private constructor(
     // The picture loader rechecks the published authoritative roster from its I/O dispatcher.
     @Volatile internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
 
+    // Keep invalidation distinct from a cold roster even after a chat leaves the native window.
+    @Volatile internal var invalidatedPictureRosters: Set<String> = emptySet()
+
     // Pending pickers can retain their group's last roster across a stream invalidation.
     internal val memberSnapshotEvictions = mutableSetOf<(String, List<AppGroupMemberRecordFfi>) -> Unit>()
 
@@ -1541,6 +1544,7 @@ class ChatsController private constructor(
         optimisticChatListPreviewByGroup.clear()
         archiveActions.clear()
         memberCacheByGroup = emptyMap()
+        invalidatedPictureRosters = emptySet()
         presentationMembersByGroup = emptyMap()
         memberSnapshotsRevision += 1L
         removedGroupIds = emptySet()

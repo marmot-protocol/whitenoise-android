@@ -235,7 +235,7 @@ class RecipientSuggestionsAllChatsTest {
     @Test
     fun aRetainedDirectChatAllowsItsPresentedPeersPictureBeforeTheRosterArrives() {
         val roster = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
-        val state = fixture.suggestionsState(retainedRoster = roster::await)
+        val state = fixture.suggestionsState(retainedRoster = roster::await, seedRetainedRoster = false)
         val controller = fixture.controllers.single()
         val row = presentedRow(LOADED)
         val direct =
@@ -245,7 +245,6 @@ class RecipientSuggestionsAllChatsTest {
             )
         composeRule.runOnIdle {
             controller.replacePresentedChatRows(listOf(direct))
-            controller.invalidateMemberCacheForGroup(LOADED)
         }
         collect(state)
 

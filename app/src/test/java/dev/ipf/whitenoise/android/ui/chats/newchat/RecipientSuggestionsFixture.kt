@@ -50,6 +50,7 @@ internal class RecipientSuggestionsFixture {
         retainedRoster: suspend () -> List<AppGroupMemberRecordFfi> = { roster(PEER_A) },
         olderRosterById: suspend (String) -> List<AppGroupMemberRecordFfi> = { olderRoster() },
         retainedRow: ChatListRowFfi = chatRow(LOADED),
+        seedRetainedRoster: Boolean = true,
         profileRefresh: suspend (String) -> Unit = {},
         profileDisplayName: suspend (String) -> String? = { null },
         olderProfile: UserProfileMetadataFfi? = profile("Older peer"),
@@ -96,7 +97,7 @@ internal class RecipientSuggestionsFixture {
                 memberSnapshotLoader = { _, id -> if (id == LOADED) retainedRoster() else olderRosterById(id) },
             ).also(controllers::add)
         controller.applyChatListRow(retainedRow)
-        controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))
+        if (seedRetainedRoster) controller.applyLocalGroupDetails(group(LOADED), roster(PEER_A))
         state.attachChatsController(controller)
         // The list publishes after a delay on the main looper, which nothing advances here.
         controller.recompute(scheduleBackgroundEnrichment = false)

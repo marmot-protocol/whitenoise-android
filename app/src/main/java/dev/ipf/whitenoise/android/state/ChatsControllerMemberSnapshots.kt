@@ -37,6 +37,9 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
             presentationMembersByGroup +
             (groupIdHex to chatListMemberPresentation(members, activeAccountIdHex))
         memberSnapshotEvictions.forEach { it(groupIdHex, members) }
+        if (groupIdHex !in invalidatedPictureRosters) {
+            invalidatedPictureRosters = invalidatedPictureRosters + groupIdHex
+        }
         memberCacheByGroup = memberCacheByGroup - groupIdHex
     }
     memberCacheLifetime.advance()
