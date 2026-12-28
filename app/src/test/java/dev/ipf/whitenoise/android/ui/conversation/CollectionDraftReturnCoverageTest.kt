@@ -65,6 +65,24 @@ class CollectionDraftReturnCoverageTest {
             )
         }
 
+    /** A queued original returns immediately while a separately uploading PDF stays hidden. */
+    @Test
+    fun queuedDocumentReturnsBeforeTheUploadingDocumentSettles() =
+        verifyCollectionDocumentReturn(
+            documentCount = 2,
+            returnedBeforeSettlement = listOf("notes-1.pdf"),
+        ) { controller, operation, _ ->
+            controller.cancelCollection(operation.id)
+            val cancelling = requireNotNull(controller.appState.attachmentCollections.operations.value[operation.id])
+            assertEquals(CollectionItemState.CANCELLED, cancelling.items.last().state)
+            cancelling.withChunkState(
+                cancelling.chunks.first().id,
+                CollectionChunkState.CANCELLED,
+                CollectionItemState.CANCELLED,
+                cancelling.updatedAtMs,
+            )
+        }
+
     /** Cancelling a queued copy keeps its original hidden until the accepted copy settles. */
     @Test
     fun cancelledDuplicateReturnsAfterItsUploadingCopyIsAccepted() =
@@ -161,6 +179,7 @@ class CollectionDraftReturnCoverageTest {
         failed: Boolean = false,
         documentCount: Int = 1,
         repeatFirstDocument: Boolean = false,
+        returnedBeforeSettlement: List<String> = emptyList(),
         settle: suspend TestScope.(
             ConversationController,
             AttachmentCollectionOperation,
@@ -214,7 +233,10 @@ class CollectionDraftReturnCoverageTest {
                 verifyHidden()
             }?.let { finished ->
                 val stillUploading = owner.restorePersistedAttachments()
-                assertTrue(stillUploading?.documentUris.orEmpty().isEmpty())
+                val intermediate = stillUploading?.documentUris.orEmpty()
+                val intermediateNames = intermediate.map { owner.preparedDocumentAttachments()[it]?.fileName }
+                assertEquals(returnedBeforeSettlement, intermediateNames)
+                if (intermediate.isNotEmpty()) owner.updateInputs(emptyList(), intermediate, "account")
                 registry.update(operation.id) { finished.copy(cancelRequested = it.cancelRequested) }
             }
             assertEquals(otherRevision, app.nativeComposerCleanupRevision("other-account", groupId))
@@ -222,10 +244,11 @@ class CollectionDraftReturnCoverageTest {
             val returned = owner.restorePersistedAttachments()
             if (returnsDocument) {
                 val restored = requireNotNull(returned) { "settlement must refresh the mounted composer" }
+                val remaining = documents.map { it.fileName } - returnedBeforeSettlement.toSet()
                 assertReturnedDocumentsCanBeRemoved(
                     owner,
                     restored.documentUris,
-                    documents.map { it.fileName },
+                    returnedBeforeSettlement + remaining,
                     gateway,
                 )
             } else {

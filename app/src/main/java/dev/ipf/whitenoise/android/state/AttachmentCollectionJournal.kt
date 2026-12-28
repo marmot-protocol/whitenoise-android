@@ -34,6 +34,7 @@ internal class AttachmentCollectionJournal(
     private val clock: () -> Long = System::currentTimeMillis,
     private val ttlMs: Long = ATTACHMENT_COLLECTION_JOURNAL_TTL_MS,
     private val draftSources: CollectionDraftSourceFiles? = null,
+    private val unlinkMetadata: (File) -> Unit = { Files.deleteIfExists(it.toPath()) },
     private val readFileBytes: (File) -> ByteArray = File::readBytes,
 ) {
     private val root = File(noBackupDirectory, JOURNAL_DIRECTORY)
@@ -175,9 +176,9 @@ internal class AttachmentCollectionJournal(
 
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
     private fun deleteRecord(file: File): Boolean {
-        if (runCatching { Files.deleteIfExists(file.toPath()) }.isFailure) return false
+        // A failed metadata unlink must not leave a discarded upload readable after restart.
         if (file.extension == "json") draftSources?.deleteKey(file.nameWithoutExtension)
-        return true
+        return runCatching { unlinkMetadata(file) }.isSuccess
     }
 
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */

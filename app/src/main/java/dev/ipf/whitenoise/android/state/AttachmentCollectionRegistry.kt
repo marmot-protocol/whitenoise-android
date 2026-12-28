@@ -9,8 +9,9 @@ import kotlinx.coroutines.withContext
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 import java.util.concurrent.Callable
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Process-wide owner of collection sends. Operations live here rather than in a screen, so rotation,
@@ -299,12 +300,17 @@ internal class CollectionDraftReleaseJournal(
     private fun persist(write: JournalWrite): Boolean {
         val operation = write.operation
         val saved =
-            if (write.keepRecord) {
-                journal.write(operation)
-            } else {
-                journal.delete(operation.accountRef, operation.groupIdHex, operation.id)
-            }
-        if (!saved) return false
+            runCatching {
+                if (write.keepRecord) {
+                    journal.write(operation)
+                } else {
+                    journal.delete(operation.accountRef, operation.groupIdHex, operation.id)
+                }
+            }.getOrDefault(false)
+        if (!saved) {
+            scheduleRetry(write)
+            return false
+        }
         val released =
             synchronized(lock) {
                 val pending = pendingReleases[operation.id] ?: return@synchronized false
@@ -314,6 +320,26 @@ internal class CollectionDraftReleaseJournal(
             }
         if (released) onDraftOriginalsReleased(operation.accountRef, operation.groupIdHex)
         return true
+    }
+
+    /** Reattempts a blocked release without needing another composer restore to wake it. */
+    private fun scheduleRetry(write: JournalWrite) {
+        val delayMillis =
+            synchronized(lock) {
+                val pending = pendingReleases[write.operation.id] ?: return
+                if (pending.latest !== write || write.retryScheduled) return
+                write.retryScheduled = true
+                write.retryDelayMillis.also { write.retryDelayMillis = (it * 2).coerceAtMost(RELEASE_RETRY_MAX_MILLIS) }
+            }
+        JOURNAL_EFFECTS.schedule({
+            // Retry this exact write on the ordered queue. A superseding transition queues its own write.
+            val stillLatest =
+                synchronized(lock) {
+                    write.retryScheduled = false
+                    pendingReleases[write.operation.id]?.latest === write
+                }
+            if (stillLatest) persist(write)
+        }, delayMillis, TimeUnit.MILLISECONDS)
     }
 
     /** Captures releases for the ordered restore read to retry if an earlier queued write failed. */
@@ -333,11 +359,14 @@ internal class CollectionDraftReleaseJournal(
         }
     }
 
-    private data class JournalWrite(
+    private class JournalWrite(
         val operation: AttachmentCollectionOperation,
         val keepRecord: Boolean,
         val sequence: Long,
-    )
+    ) {
+        var retryDelayMillis = RELEASE_RETRY_INITIAL_MILLIS
+        var retryScheduled = false
+    }
 
     private class PendingRelease(
         var latest: JournalWrite,
@@ -444,9 +473,12 @@ internal class CollectionAdmissionFence(
     }
 }
 
+private const val RELEASE_RETRY_INITIAL_MILLIS = 1_000L
+private const val RELEASE_RETRY_MAX_MILLIS = 30_000L
+
 // One thread for every registry's journal effects, so each registry's effects run in the order it queued them.
 private val JOURNAL_EFFECTS =
-    Executors.newSingleThreadExecutor { runnable ->
+    ScheduledThreadPoolExecutor(1) { runnable ->
         Thread(runnable, "attachment-collection-journal").apply { isDaemon = true }
     }
 
@@ -488,7 +520,14 @@ internal val WhiteNoiseAppState.attachmentCollections: AttachmentCollectionRegis
                 AttachmentCollectionRegistry(
                     journal,
                     onDraftOriginalsReleased = { accountRef, groupIdHex ->
-                        owner.get()?.retainedConversationStates?.recordNativeComposerCleanup(accountRef, groupIdHex)
+                        owner.get()?.let { app ->
+                            app.launchMutation {
+                                app.retainedConversationStates.recordRetainedNativeComposerCleanup(
+                                    accountRef,
+                                    groupIdHex,
+                                )
+                            }
+                        }
                     },
                 )
             }

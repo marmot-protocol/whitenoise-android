@@ -1,12 +1,16 @@
 package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftFfi
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
+import dev.ipf.whitenoise.android.state.AttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
+import dev.ipf.whitenoise.android.state.AttachmentCollectionRegistry
 import dev.ipf.whitenoise.android.state.CollectionChunkState
+import dev.ipf.whitenoise.android.state.CollectionDraftSourceFiles
 import dev.ipf.whitenoise.android.state.CollectionItem
 import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
@@ -17,24 +21,36 @@ import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.awaitAttachmentCollectionJournal
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
+import dev.ipf.whitenoise.android.state.resumedWithout
+import dev.ipf.whitenoise.android.state.skipItems
 import dev.ipf.whitenoise.android.state.withChunkState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Collection-owned draft files stay hidden until the journal can no longer resume them. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -88,7 +104,12 @@ class CollectionDraftDurableReleaseTest {
                 )
                 assertRestartedOwnership(context, repository, operation, CollectionChunkState.FAILED)
 
+                val revision = app.nativeComposerCleanupRevision(operation.accountRef, operation.groupIdHex)
                 assertTrue(blockedWrite.delete() && unwritable.delete())
+                // No composer restore or navigation is allowed to trigger this retry.
+                awaitScheduledSkip(context, operation)
+                runCurrent()
+                assertTrue(app.nativeComposerCleanupRevision(operation.accountRef, operation.groupIdHex) > revision)
                 listOf(reopened, mounted).forEach { composer ->
                     val restored = requireNotNull(composer.restorePersistedAttachments())
                     assertEquals(
@@ -106,6 +127,96 @@ class CollectionDraftDurableReleaseTest {
                 Dispatchers.resetMain()
             }
         }
+
+    /** Cold restore cannot resume a discarded private document even if the old metadata still exists. */
+    @Test
+    fun failedDiscardUnlinkMakesTheOldPrivateDocumentUnrecoverable() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            val group = conversationTimelineTestGroup()
+            val gateway = DraftRestoreRemovalGateway(null)
+            val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
+            val sources = CollectionDraftSourceFiles(context.cacheDir)
+            val blockUnlink = AtomicBoolean(true)
+            val released = CompletableFuture<Pair<String, String>>()
+            val journal =
+                AttachmentCollectionJournal(
+                    context.noBackupFilesDir,
+                    draftSources = sources,
+                    unlinkMetadata = { metadata ->
+                        if (blockUnlink.get()) throw IOException("metadata is temporarily read-only")
+                        Files.deleteIfExists(metadata.toPath())
+                    },
+                )
+            val registry =
+                AttachmentCollectionRegistry(
+                    journal,
+                    onDraftOriginalsReleased = { account, groupId -> released.complete(account to groupId) },
+                )
+            val original = collectionWithFailedSecondDocument(group.groupIdHex, registry.now())
+            val skipped = original.skipItems(setOf(original.items[1].id), original.updatedAtMs)
+            val last = skipped.items.last()
+            val queued = last.copy(storedDraft = last.storedDraft?.copy(fileBacked = true))
+            val copy = sources.fileFor(context, skipped, skipped.items.lastIndex, ".pdf")
+            assertTrue(copy.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+            copy.writeBytes(byteArrayOf(1, 2, 3))
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy).toString()
+            val before = skipped.copy(items = skipped.items.dropLast(1) + queued.copy(uri = uri), paused = true)
+            Dispatchers.setMain(dispatcher)
+            val restarted = createDraftRestoreTestApp(context, repository)
+            try {
+                assertTrue(withContext(Dispatchers.IO) { canReadCollectionUri(context, uri) })
+                assertTrue(registry.start(before))
+                assertTrue(registry.discard(before.id))
+                awaitAttachmentCollectionJournal()
+                assertNull(registry.operations.value[before.id])
+                assertTrue("fault leaves the metadata behind", journal.contains(before))
+                assertFalse("discard must remove the operation's private copy", copy.exists())
+                assertFalse("failed unlink still fences ownership", released.isDone)
+
+                restarted.restoreCollectionOperations(
+                    before.accountRef,
+                    before.groupIdHex,
+                    readable = { canReadCollectionUri(context, it) },
+                    tokenStatus = { error("fixture has no unresolved tokens") },
+                )
+                val recovered = requireNotNull(restarted.attachmentCollections.operations.value[before.id])
+                assertEquals(setOf(queued.id), recovered.unrecoverableItemIds)
+                assertNull(recovered.resumedWithout(recovered.unrecoverableItemIds, 1, recovered.updatedAtMs).nextChunk)
+
+                blockUnlink.set(false)
+                val refreshedOwner = withContext(Dispatchers.IO) { released.get(8, TimeUnit.SECONDS) }
+                assertEquals(before.accountRef to before.groupIdHex, refreshedOwner)
+                assertFalse(journal.contains(before))
+            } finally {
+                blockUnlink.set(false)
+                copy.delete()
+                journal.delete(before.accountRef, before.groupIdHex, before.id)
+                withContext(NonCancellable) {
+                    restarted.mutationsScope.coroutineContext[Job]?.cancelAndJoin()
+                }
+                Dispatchers.resetMain()
+            }
+        }
+
+    /** Reads the journal directly, without calling the restore path that also requests a retry. */
+    private suspend fun awaitScheduledSkip(
+        context: Context,
+        operation: AttachmentCollectionOperation,
+    ) = withContext(Dispatchers.IO) {
+        val disk = AttachmentCollectionJournal(context.noBackupFilesDir)
+        withTimeout(8_000L) {
+            fun recorded() =
+                disk
+                    .read(operation.accountRef, operation.groupIdHex)
+                    .single()
+                    .chunks[1]
+                    .state
+            while (recorded() != CollectionChunkState.SKIPPED) delay(25)
+        }
+        awaitAttachmentCollectionJournal()
+    }
 
     /** A fresh app state recovers only the release present on disk and applies the same composer ownership rules. */
     private suspend fun assertRestartedOwnership(
