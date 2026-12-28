@@ -11,12 +11,14 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.ConversationTimelineTestIds
@@ -25,9 +27,11 @@ import dev.ipf.whitenoise.android.state.emptyTimelinePage
 import dev.ipf.whitenoise.android.state.openGroupEdit
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.translation.ComposerTranslationEdit
 import dev.ipf.whitenoise.android.ui.conversation.composer.COMPOSER_EDIT_CANCEL_TAG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -157,6 +161,73 @@ class ShellAppLockUnsavedTextContractTest {
     }
 
     /**
+     * A translation edited by hand is hidden by the lock and is ready to send again after unlocking, because its
+     * original came back unchanged.
+     */
+    @Test fun anEditedTranslationReturnsAfterTheLock() {
+        app.withMountedApp(messageFixture()) { fixture, holder ->
+            app.openTarget(fixture, holder)
+            app.awaitCondition { app.reads(MESSAGE_TEXT) }
+            composeRule.onNode(hasSetTextAction()).performTextReplacement(ORDINARY_DRAFT)
+            keepEditedTranslation(fixture.appState.attachedConversationControllers().single())
+            app.lock(fixture.appState)
+            assertFalse("the edit is hidden by the lock", app.reads(TYPED))
+            app.unlock(fixture.appState)
+            app.awaitCondition { app.shown(TRANSLATION_TAG) }
+            composeRule.onNode(hasTestTag(TRANSLATION_TAG) and hasText(TYPED)).assertExists()
+            composeRule.onNode(hasSetTextAction() and hasText(ORDINARY_DRAFT)).assertExists()
+            assertTrue("the edit still matches its original", app.reads("Will send"))
+        }
+    }
+
+    /** Another chat neither shows the edited translation nor opens in translate mode. */
+    @Test fun anEditedTranslationStaysOutOfAnotherChat() {
+        val scripts = List(4) { ScriptedConversationTimelineSubscription(emptyTimelinePage()) }
+        val chats = ReturnFixture(timelineScripts = scripts, distinctGroupsPerRow = true)
+        shell.withMountedShell(width = mutableStateOf(1280.dp), fixture = chats) { fixture, holder ->
+            shell.openTarget(fixture, holder)
+            keepEditedTranslation(fixture.appState.attachedConversationControllers().single())
+            shell.recreate()
+            shell.awaitCondition { app.reads(TYPED) }
+            composeRule.onNodeWithTag("chat.row.${fixture.rows.first().groupIdHex}").performClick()
+            shell.awaitCondition { holder.selectedChat.value?.id == fixture.rows.first().groupIdHex }
+            shell.settle()
+            assertFalse(app.reads(TYPED))
+            assertFalse(app.shown(TRANSLATION_TAG))
+        }
+    }
+
+    /** Leaving a chat ends its controller. Opening it again shows the original and its edited translation together. */
+    @Test fun anEditedTranslationReturnsWhenItsChatIsOpenedAgain() {
+        val scripts = List(4) { ScriptedConversationTimelineSubscription(emptyTimelinePage()) }
+        // Too narrow for the list beside the chat, so Back leaves the chat.
+        shell.withMountedShell(mutableStateOf(660.dp), ReturnFixture(timelineScripts = scripts)) { fixture, holder ->
+            shell.openTarget(fixture, holder)
+            val left = fixture.appState.attachedConversationControllers().single()
+            val draft = TextFieldValue(ORDINARY_DRAFT)
+            val account = checkNotNull(left.boundAccountRef)
+            composeRule.runOnIdle { fixture.appState.setDraft(account, fixture.target.groupIdHex, draft) }
+            keepEditedTranslation(left)
+            app.systemBack()
+            shell.awaitCondition { holder.selectedChat.value == null }
+            shell.settle()
+            shell.awaitCondition { left !in fixture.appState.attachedConversationControllers() }
+            shell.openTarget(fixture, holder)
+            shell.awaitCondition { app.shown(TRANSLATION_TAG) }
+            assertNotSame(left, fixture.appState.attachedConversationControllers().single())
+            composeRule.onNode(hasTestTag(TRANSLATION_TAG) and hasText(TYPED)).assertExists()
+            composeRule.onNode(hasSetTextAction() and hasText(ORDINARY_DRAFT)).assertExists()
+        }
+    }
+
+    /** Leaves [controller] with a translation of the ordinary draft that the person edited. */
+    private fun keepEditedTranslation(controller: ConversationController) {
+        composeRule.runOnIdle {
+            controller.unsavedEdits.translation = ComposerTranslationEdit(ORDINARY_DRAFT, "de", TYPED)
+        }
+    }
+
+    /**
      * Details that close another way, here while a sign-out holds them, take the open editor with them, so opening
      * details later does not bring an abandoned edit back.
      */
@@ -250,6 +321,7 @@ class ShellAppLockUnsavedTextContractTest {
 
     private companion object {
         const val PROFILE_EDIT_TAG = "profile.edit"
+        const val TRANSLATION_TAG = "composer.translation.text"
         const val DETAILS_TAG = "chat_info.list"
         const val GROUP_NAME = "Timeline group"
         const val MESSAGE_TEXT = "published text of the edited message"

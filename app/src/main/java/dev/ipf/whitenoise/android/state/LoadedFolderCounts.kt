@@ -88,23 +88,48 @@ internal class LoadedFolderCounts(
         return latest?.second.orEmpty()
     }
 
-    /** Keeps the newest of [requests] counted. Those that arrive during a round fold into one more round. */
-    suspend fun follow(requests: Flow<LoadedFolderRequest>) = requests.conflate().collect { update(it) }
+    /** Keeps the newest of [requests] counted. [currentRequest] reads what the caller is showing at publication. */
+    suspend fun follow(
+        requests: Flow<LoadedFolderRequest>,
+        currentRequest: () -> LoadedFolderRequest?,
+    ) = requests.conflate().collect { update(it, currentRequest) }
 
-    /** Counts [request]'s folders off the caller's thread and publishes them, unless the caller is cancelled first. */
-    suspend fun update(request: LoadedFolderRequest) {
+    /** Counts [request]'s folders off the caller's thread and publishes them for the current owner. */
+    suspend fun update(
+        request: LoadedFolderRequest,
+        currentRequest: () -> LoadedFolderRequest? = { request },
+    ) {
         round.withLock {
             val known = latest(request.owner)
             val folders =
                 withContext(dispatcher) {
                     request.folders.mapValues { (id, input) ->
                         ensureActive()
-                        known[id]?.takeIf { it.input == input }
+                        known[id]?.takeIf { it.input.sameCountInputs(input) }
                             ?: EvaluatedFolder(input, input.count(request.displayTitle))
                     }
                 }
-            published = request.owner to folders
+            val current = currentRequest()?.takeIf { it.owner == request.owner } ?: return
+            val publishable = if (current === request) folders else countsForPublication(folders, known, current)
+            published = request.owner to publishable
         }
         request.onCounted()
     }
+
+    private fun countsForPublication(
+        evaluated: Map<String, EvaluatedFolder>,
+        known: Map<String, EvaluatedFolder>,
+        current: LoadedFolderRequest,
+    ): Map<String, EvaluatedFolder> =
+        buildMap {
+            for ((id, result) in evaluated) {
+                val previous = known[id]
+                // Until a positive count is cached, a stale round must leave the current first page visible.
+                val latestInput = current.folders[id]
+                val ready =
+                    (previous?.count?.chats ?: 0) > 0 ||
+                        (latestInput != null && result.input.sameCountInputs(latestInput))
+                (if (ready) result else previous)?.let { put(id, it) }
+            }
+        }
 }

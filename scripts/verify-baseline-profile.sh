@@ -36,6 +36,10 @@ for required_entry in assets/dexopt/baseline.prof assets/dexopt/baseline.profm; 
   fi
 done
 
+# Android reads its own copy while installing, and ignores one that does not match the DEX files.
+require_command python3
+python3 "$script_dir/verify_install_profile.py" "$apk_path"
+
 # The compiled assets exist even when only library rules were merged, so a
 # variant that silently drops the app's own profile passes the check above.
 # The merged text profile shows whether the app's rules actually went in: every

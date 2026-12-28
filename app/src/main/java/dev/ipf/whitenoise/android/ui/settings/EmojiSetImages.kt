@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.EmojiSetFfi
+import dev.ipf.whitenoise.android.media.MediaTrustDomain
 import dev.ipf.whitenoise.android.state.EmojiSetsBackend
 import dev.ipf.whitenoise.android.ui.EmojiArt
 import dev.ipf.whitenoise.android.ui.decodeEmojiImage
@@ -55,11 +56,15 @@ internal fun EmojiSetsBackend.imageSource(): EmojiSetImageSource =
  * Transient images for one opened set version. An installed snapshot of exactly this version renders from local
  * storage at once. Anything else stays blank until [request], because each load shares the user's IP address with
  * the host the set author chose. Tiles load as they scroll into view, a few at a time, and nothing is stored.
+ *
+ * The cover and every emoji belong to a published set, so anyone can already fetch their bytes and they decode in
+ * [account]'s [MediaTrustDomain.PublicProfiles] worker, as stickers do.
  */
 internal class EmojiSetImages(
     val set: EmojiSetFfi,
     private val source: EmojiSetImageSource,
-    private val decode: suspend (ByteArray) -> EmojiArt? = ::decodeEmojiArt,
+    account: String,
+    private val decode: suspend (ByteArray) -> EmojiArt? = emojiArtDecoder(MediaTrustDomain.publicProfiles(account)),
 ) {
     /** True when the installed snapshot is this exact version, so its images are already on the device. */
     val local: Boolean = set.installed?.eventIdHex == set.eventIdHex
@@ -173,6 +178,7 @@ internal class EmojiSetImages(
         }
     }
 
+    /** Reads and decodes one image once one of the few slots is free. */
     @Suppress("TooGenericExceptionCaught") // Any fetch or decode failure becomes a retryable tile.
     private suspend fun fetch(read: suspend () -> ByteArray): EmojiSetImage =
         try {
@@ -191,7 +197,10 @@ internal class EmojiSetImages(
     }
 }
 
-private suspend fun decodeEmojiArt(bytes: ByteArray): EmojiArt? =
-    withContext(Dispatchers.Default) {
-        decodeEmojiImage(bytes)?.let(EmojiArt::Decoded)
+/** Decodes emoji bytes off the main thread, in the worker that serves [domain]. */
+private fun emojiArtDecoder(domain: MediaTrustDomain): suspend (ByteArray) -> EmojiArt? =
+    { bytes ->
+        withContext(Dispatchers.Default) {
+            decodeEmojiImage(bytes, domain)?.let(EmojiArt::Decoded)
+        }
     }

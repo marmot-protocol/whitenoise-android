@@ -20,6 +20,9 @@
     <string name="translation_install_open_failed">Keine App konnte Offline Translator oder die Downloadseite öffnen. Installiere einen Webbrowser und versuche es erneut.</string>
     <string name="translation_composer_toggle">Übersetzen</string>
     <string name="translation_composer_will_send">Wird gesendet</string>
+    <string name="translation_composer_outdated">Passt nicht mehr zum Original</string>
+    <string name="translation_composer_translate_again">Neu übersetzen</string>
+    <string name="translation_composer_keep_edit">Bearbeitung behalten</string>
     <string name="translation_composer_placeholder">Hier erscheint die Übersetzung</string>
     <string name="translation_composer_missing_engine">Übersetzungs-App fehlt.</string>
     <string name="translation_composer_detection_failed">Sprache nicht erkannt. Schreib etwas mehr.</string>

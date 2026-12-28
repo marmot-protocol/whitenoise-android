@@ -30,7 +30,7 @@ internal class ComposerTextState(
     initial: TextFieldValue,
     internal val answerWrites: AgentAnswerWrites = AgentAnswerWrites(),
     internal val captureAnswerDraft: (String) -> () -> Boolean = { { true } },
-    private val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
+    internal val unsavedEdits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
 ) : MessageRevisionEditor {
     private var contentRevision = 0L
     override val contentGeneration: Long get() = contentRevision
@@ -108,6 +108,8 @@ internal class ComposerTextState(
             text = valueState.value.text,
             source = this,
             contentRevision = contentRevision,
+            translationEdit = unsavedEdits.translation,
+            translationRevision = unsavedEdits.translations.revision,
         )
 
     /**
@@ -148,10 +150,12 @@ internal class ComposerTextState(
         return textChanged
     }
 
-    /** Clears an accepted send only while its exact text generation still owns the field. */
+    /** Clears an accepted send only while its exact text and translation generation still owns the field. */
     fun clearAccepted(token: ComposerAcceptanceToken): Boolean {
-        if (!token.isCurrentFor(this, valueState.value.text, contentRevision)) return false
+        val translationRevision = unsavedEdits.translations.revision
+        if (!token.isCurrentFor(this, valueState.value.text, contentRevision, translationRevision)) return false
         updateValue(TextFieldValue(""))
+        unsavedEdits.translations.accept(token.translationEdit, from = this)
         animatedSendCollapse = false
         collapseFlight = null
         collapsedBySend = true
@@ -167,7 +171,10 @@ internal fun rememberComposerTextState(
     externalRevision: Any? = 0,
 ): ComposerTextState = remember(draftKey, externalRevision) { ComposerTextState(initialDraft) }
 
-/** Bind option taps to the mounted owner, including draft writes that arrive before recomposition. */
+/**
+ * Bind option taps to the mounted owner, including draft writes that arrive before recomposition. A draft that returns
+ * after a refused send, or in a reopened chat, brings its edited translation with it.
+ */
 @Composable
 internal fun ConversationController.rememberConversationComposerTextState(
     initialDraft: TextFieldValue,
@@ -177,6 +184,7 @@ internal fun ConversationController.rememberConversationComposerTextState(
     val groupId = group.groupIdHex
     return remember(this, composerDraftOwnerKey(account, groupId), externalRevision) {
         ComposerTextState(initialDraft, agentAnswerWrites(), ::captureAnswerDraft, unsavedEdits)
+            .also { unsavedEdits.translations.open(it, initialDraft.text) }
     }
 }
 

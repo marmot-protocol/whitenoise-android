@@ -20,6 +20,9 @@
     <string name="translation_install_open_failed">Hiçbir uygulama Offline Translator’ı veya indirme sayfasını açamadı. Bir web tarayıcısı yükleyip tekrar deneyin.</string>
     <string name="translation_composer_toggle">Çevir</string>
     <string name="translation_composer_will_send">Gönderilecek</string>
+    <string name="translation_composer_outdated">Özgün metinle eşleşmiyor</string>
+    <string name="translation_composer_translate_again">Yeniden çevir</string>
+    <string name="translation_composer_keep_edit">Düzenlemeyi koru</string>
     <string name="translation_composer_placeholder">Çeviri burada görünür</string>
     <string name="translation_composer_missing_engine">Çeviri uygulaması yüklü değil.</string>
     <string name="translation_composer_detection_failed">Dil algılanamadı. Biraz daha yazın.</string>

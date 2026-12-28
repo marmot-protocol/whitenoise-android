@@ -253,6 +253,26 @@ class MediaReplyDraftMatchingTest {
         assertNull("rollback must clear staged reply target so selecting target-b succeeds", store.currentReplyTarget)
     }
 
+    /** White space at the ends of the caption is part of the draft, so only a changed one marks it transformed. */
+    @Test
+    fun onlyChangedWhitespaceAtTheEndsMarksTheDraftTransformed() {
+        for ((caption, transformed) in listOf(" same caption\n" to false, "same caption" to true)) {
+            val doc =
+                PendingAttachment(
+                    "clean".encodeToByteArray(),
+                    "text/plain",
+                    "note.txt",
+                    nativeDraftAttachmentId = "document-1",
+                )
+            val store = StatefulReplyDraftBoundary(" same caption\n", listOf("document-1" to doc))
+            store.currentReplyTarget = "target-a"
+            val staged =
+                requireNotNull(store.engine.stageMediaReply("account", "group", "target-a", caption, listOf(doc)))
+            assertEquals(caption, store.currentContent)
+            assertEquals(transformed, staged.transformedPreviousDraft)
+        }
+    }
+
     /** Reconciled rollback restores carried targets on clean/duplicate drafts while keeping independent targets. */
     @Test
     fun reconciledRollbackPreservesUntouchedOriginalsAndIndependentReplyTargets() {
@@ -404,7 +424,6 @@ class MediaReplyDraftMatchingTest {
         var currentContent: String = initialContent
             private set
         var currentReplyTarget: String? = null
-            private set
         var currentAttachments: List<MessageDraftAttachmentFfi> =
             initialAttachments.map { (id, pick) ->
                 MessageDraftAttachmentFfi(

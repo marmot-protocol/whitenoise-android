@@ -126,9 +126,30 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
             }
         }
 
+    /** With an edited translation, Send keeps the words in the open draft even while membership cannot be checked. */
+    @Test
+    fun anEditedTranslationNeedsNoMembershipCheckToKeepTheWords() =
+        runTest {
+            val case = BackgroundCase(this, ConversationDictationTargetValidation.Indeterminate, edited = true)
+            case.f.controller.send()
+            case.recognize("dictated")
+            advanceUntilIdle()
+
+            assertTrue(case.sent.isEmpty())
+            assertEquals(
+                "dictated",
+                case.f.drafts
+                    .getValue(key())
+                    .text,
+            )
+            assertTrue(case.f.controller.state is ConversationDictationState.Idle)
+        }
+
     /** One translated dictation whose real composer state stays mounted while the app is in front or not. */
     private inner class BackgroundCase(
         scope: TestScope,
+        membership: ConversationDictationTargetValidation = ConversationDictationTargetValidation.Available,
+        edited: Boolean = false,
         private val detachedAnswer: CompletableDeferred<String>? = null,
     ) {
         val composerAnswer = CompletableDeferred<String>()
@@ -139,7 +160,7 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
         val f =
             fixture(
                 draft = TextFieldValue(""),
-                targetValidator = { _, _ -> ConversationDictationTargetValidation.Available },
+                targetValidator = { _, _ -> membership },
                 targetValidationScope = scope,
                 sendTranscriptIfOriginUnchanged = { request ->
                     request.beginDispatch().also { if (it) sent += request.payload }
@@ -158,7 +179,7 @@ class ConversationDictationBackgroundSendCoverageTest : ConversationDictationCon
                 ConversationDictationTranslationBinding(ConversationDictationKey.from(ACCOUNT, GROUP)) {
                     composer.dictationTranslation { resumed }
                 }
-            val choice = checkNotNull(composer.dictationTranslation { true }).choice
+            val choice = checkNotNull(composer.dictationTranslation { true }).choice.copy(edited = edited)
             assertTrue(f.controller.requestStart(ACCOUNT, GROUP, TextFieldValue(""), outgoingTranslation = choice))
         }
 

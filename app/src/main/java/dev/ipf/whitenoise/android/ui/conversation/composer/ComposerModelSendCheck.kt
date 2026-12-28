@@ -89,6 +89,15 @@ internal fun ComposerModelSendHolder.submissionFor(
         .submissionFor(outgoing, draftText)
         ?.copy(recipientPreviewIsCurrent = recipientPreview?.isCurrent)
 
+/** The prompt for [outgoing] sent from the draft [token] captured, marked when [outgoing] is its edited translation. */
+internal fun ComposerModelSendHolder.submissionFor(
+    outgoing: String,
+    token: ComposerAcceptanceToken,
+    recipientPreview: ComposerAgentRecipientPreview?,
+): ComposerAgentPrompt? =
+    submissionFor(outgoing, token.text, recipientPreview)
+        ?.copy(exactText = token.translationEdit?.takeIf { it.open }?.text == outgoing)
+
 /** Keeps the live model-send check readable at submit time while isolating keystroke reads from [ComposerBar]. */
 internal class ComposerModelSendHolder {
     private var seeded = false

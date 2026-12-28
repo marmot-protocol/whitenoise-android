@@ -23,6 +23,7 @@ import dev.ipf.whitenoise.android.audio.MicrophoneCaptureCoordinator
 import dev.ipf.whitenoise.android.audio.OFFLINE_SPEECH_TO_TEXT_PACKAGE
 import dev.ipf.whitenoise.android.audio.dictationProviderRecoveryGuidance
 import dev.ipf.whitenoise.android.audio.endMessageEditDictation
+import dev.ipf.whitenoise.android.audio.keepQueuedWordsInDraft
 import dev.ipf.whitenoise.android.audio.lostTheChatOf
 import dev.ipf.whitenoise.android.audio.noteMountedOriginDetaching
 import dev.ipf.whitenoise.android.audio.speechProviderInstallation
@@ -214,7 +215,8 @@ internal class AppConversationDictation(
         )
     }
 
-    private fun conversationDictationDraftSnapshot(
+    /** The draft of one chat as dictation reads it before it pastes or sends. */
+    internal fun conversationDictationDraftSnapshot(
         accountRef: String,
         groupIdHex: String,
     ): ConversationDictationDraftSnapshot {
@@ -227,11 +229,22 @@ internal class AppConversationDictation(
             val before = host.draftWriter.generation(accountRef, groupIdHex)
             val value = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
             val after = host.draftWriter.generation(accountRef, groupIdHex)
-            if (before == after) return ConversationDictationDraftSnapshot(value, after.value)
+            if (before == after) return snapshot(accountRef, groupIdHex, value, after.value)
         }
         val latest = host.draftWriter.generation(accountRef, groupIdHex)
         val value = host.draftStore.getDraft(accountRef, groupIdHex)?.textFieldValue ?: TextFieldValue("")
-        return ConversationDictationDraftSnapshot(value, latest.value)
+        return snapshot(accountRef, groupIdHex, value, latest.value)
+    }
+
+    /** The draft [value] at [revision], and whether an edited translation waits with it. */
+    private fun snapshot(
+        accountRef: String,
+        groupIdHex: String,
+        value: TextFieldValue,
+        revision: Long,
+    ): ConversationDictationDraftSnapshot {
+        val translation = host.composerDraftExpansionBridge.translations.of(accountRef, groupIdHex)
+        return ConversationDictationDraftSnapshot(value, revision, translation.waitsWith(value.text))
     }
 
     private fun writeCompletedDictationDraft(
@@ -290,7 +303,10 @@ internal class AppConversationDictation(
         }
     }
 
-    /** Verifies draft revision, reply origin, and reserves the captured draft before any send checks run. */
+    /**
+     * Verifies the draft revision, the reply origin and that no edited translation returned, then reserves the captured
+     * draft before any send checks run.
+     */
     private fun canBeginDictationDispatch(request: ConversationDictationSendRequest): Boolean {
         val current = conversationDictationDraftSnapshot(request.accountRef, request.groupIdHex)
         val initialReply =
@@ -310,7 +326,8 @@ internal class AppConversationDictation(
                 is ConversationDictationReplyTargetResolution.Mounted ->
                     !initialReply.controller.agentAnswerWrites().inProgress
             }
-        return draftMatches && replyOriginAvailable && request.reserveDispatch()
+        val admitted = draftMatches && replyOriginAvailable && !current.editedTranslationWaits
+        return admitted && request.reserveDispatch()
     }
 
     private suspend fun sendDetachedDictationChecked(request: ConversationDictationSendRequest): Boolean =
@@ -449,9 +466,32 @@ private fun dictationProviderUnavailableResource(context: Context): Int {
 internal val WhiteNoiseAppState.dictatingInApp: Boolean
     get() = initializedConversationDictation()?.run { inActiveRecognitionState || followUp.capturing } == true
 
-/** The conversation's unsaved edits; when a message edit ends, a dictation meant for it ends too. */
+/** Advances the stale-send fence without a text change, so a send already under way leaves this draft alone. */
+private fun WhiteNoiseAppState.keepDraftFromEarlierSends(
+    accountRef: String,
+    groupIdHex: String,
+) {
+    val draft = draftStore.getDraft(accountRef, groupIdHex) ?: return
+    composerDraftExpansionBridge.setDraft(accountRef, groupIdHex, draft.textFieldValue, textChanged = true)
+}
+
+/**
+ * The conversation's unsaved edits. When a message edit ends, a dictation meant for it ends too. A changed translation
+ * keeps its original from being cleared by an earlier send, and keeps waiting recordings from being sent without it.
+ */
 internal fun ConversationController.dictationAwareUnsavedEdits() =
-    ConversationUnsavedEdits { messageId ->
+    ConversationUnsavedEdits(
+        translations = {
+            val drafts = appState.composerDraftExpansionBridge.translations
+            boundAccountRef?.let { drafts.of(it, group.groupIdHex) } ?: ComposerTranslationDraft()
+        },
+        onTranslationChanged = {
+            boundAccountRef?.let { account ->
+                appState.keepDraftFromEarlierSends(account, group.groupIdHex)
+                appState.dictation.initializedController()?.keepQueuedWordsInDraft(account, group.groupIdHex)
+            }
+        },
+    ) { messageId ->
         appState.dictation
             .initializedController()
             ?.endMessageEditDictation(boundAccountRef, group.groupIdHex, messageId)

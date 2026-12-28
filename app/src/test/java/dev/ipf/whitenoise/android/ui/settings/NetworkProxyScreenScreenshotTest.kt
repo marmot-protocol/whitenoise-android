@@ -4,13 +4,13 @@ import android.Manifest
 import android.app.Activity
 import android.app.Application
 import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -490,7 +490,7 @@ class NetworkProxyScreenScreenshotTest : ShotsComposeV2Test() {
             )
         var hostActivity: Activity? = null
         composeRule.setContent {
-            hostActivity = LocalContext.current as? Activity
+            hostActivity = LocalActivity.current
             ShotsTheme(darkTheme = true, amoled = true) {
                 NetworkProxyScreenContent(controller = controller, onBack = {})
             }
@@ -737,7 +737,7 @@ class NetworkProxyScreenBehaviorTest : ShotsComposeV2Test() {
                     onIdentityChange = {},
                     onCreateIdentity = {},
                     onImportIdentity = {},
-                    signingInState = mutableStateOf(true),
+                    signingInState = remember { mutableStateOf(true) },
                     onOpenNetworkProxy = {},
                 )
             }

@@ -233,11 +233,15 @@ private fun AgentItemStateFfi.isOpen(): Boolean = this == AgentItemStateFfi.RUNN
 
 internal const val AGENT_MODEL_TIMEOUT_MILLIS = 45_000L
 
-/** Carries an explicit Send through UI consent and authoritative model admission. */
+/**
+ * Carries an explicit Send through UI consent and authoritative model admission. [exactText] is true for a translation
+ * the person edited, which goes out with the spaces and line breaks they left at its ends.
+ */
 internal data class ComposerAgentPrompt(
     val text: String,
     val recipientPreviewIsCurrent: (() -> Boolean)? = null,
     val draftText: String = text,
+    val exactText: Boolean = false,
 ) {
     /** Checks that the recipient preview the Send was checked against still describes the route. */
     fun isCurrent(): Boolean = recipientPreviewIsCurrent?.invoke() != false

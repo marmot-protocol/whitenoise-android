@@ -33,19 +33,32 @@ internal class LoadedFolderRows(
     /** Whether the rules match other rows than the ones counted. */
     val filtered: Boolean get() = active !== countedActive || archived !== countedArchived
 
-    /** Whether chats were added to match or to count since the [earlier] rows. */
-    fun grewSince(earlier: LoadedFolderRows): Boolean =
-        active.size + archived.size > earlier.active.size + earlier.archived.size ||
-            countedActive.size + countedArchived.size > earlier.countedActive.size + earlier.countedArchived.size
+    /** Whether chats were added to the windows [rule] matches or counts since the [earlier] rows. */
+    fun grewSince(
+        earlier: LoadedFolderRows,
+        rule: ChatFolderRule?,
+    ): Boolean =
+        if (rule?.smartFilter != null) {
+            // Read the sizes without materializing the combined rows on the calling thread.
+            active.size + archived.size > earlier.active.size + earlier.archived.size ||
+                countedActive.size + countedArchived.size > earlier.countedActive.size + earlier.countedArchived.size
+        } else {
+            source(rule).size > earlier.source(rule).size || countedSource(rule).size > earlier.countedSource(rule).size
+        }
 
     // Computed once per rows by the thread that counts them, however many folders ask.
     private val everyRow by lazy { allLoadedFolderChats(active, archived) }
     private val everyCountedRow by lazy {
         if (filtered) allLoadedFolderChats(countedActive, countedArchived) else everyRow
     }
-    val mutedIds: Set<String> by lazy {
-        (active + archived).filter { it.engineMuted() }.mapTo(HashSet()) { it.group.groupIdHex }
-    }
+    private val mutedActive by lazy { active.mutedFolderIds() }
+    private val mutedArchived by lazy { archived.mutedFolderIds() }
+
+    /** Whether a row in the legacy [rule]'s source is muted. */
+    fun isMuted(
+        rule: ChatFolderRule?,
+        groupIdHex: String,
+    ): Boolean = groupIdHex in if (rule?.archivedOnly == true) mutedArchived else mutedActive
 
     /** The rows [rule] is matched over, as [chatFolderSource] selects them. */
     fun source(rule: ChatFolderRule?): List<ChatListItem> =
@@ -57,6 +70,19 @@ internal class LoadedFolderRows(
     /** The rows whose matches of [rule] are counted. */
     fun countedSource(rule: ChatFolderRule?): List<ChatListItem> =
         if (rule?.smartFilter != null) everyCountedRow else chatFolderSource(rule, countedActive, countedArchived)
+
+    /** Whether [rule] matches and counts the same lists in [other], without walking their rows. */
+    fun sameCountSources(
+        other: LoadedFolderRows,
+        rule: ChatFolderRule?,
+    ): Boolean =
+        if (rule?.smartFilter != null) {
+            this == other
+        } else {
+            accountIdHex == other.accountIdHex &&
+                source(rule) === other.source(rule) &&
+                countedSource(rule) === other.countedSource(rule)
+        }
 
     /**
      * These rows when neither the matched nor the counted ones exceed [limit], otherwise the first [limit] of each.
@@ -105,6 +131,12 @@ internal class LoadedFolderRows(
             .fold(accountIdHex.hashCode()) { hash, rows -> hash * 31 + System.identityHashCode(rows) }
 }
 
+/** IDs of muted rows in one side of the archive split. */
+private fun List<ChatListItem>.mutedFolderIds(): Set<String> =
+    mapNotNullTo(HashSet()) { row ->
+        row.group.groupIdHex.takeIf { row.engineMuted() }
+    }
+
 /** What a title rule's matches depend on besides the rows: the title copy and the names' revision. */
 internal data class LoadedFolderTitles(
     val copy: GroupTitleCopy,
@@ -128,6 +160,12 @@ internal data class LoadedFolderInput(
     /** MarmotKit's exact count, which needs no evaluation. */
     val native: LoadedFolderCount? = null,
 ) {
+    /** Whether [other] counts the same sources and uses the same inputs to decide what belongs. */
+    fun sameCountInputs(other: LoadedFolderInput): Boolean {
+        if (this == other) return true
+        return rows.sameCountSources(other.rows, rule) && copy(rows = other.rows) == other
+    }
+
     /**
      * Whether the folder still asks for the same chats as in the [earlier] input: its rule, the chats added or left
      * out by hand, and what the account knows. Other names are not compared, since they arrive one by one on a start
@@ -151,7 +189,7 @@ internal fun LoadedFolderInput.count(displayTitle: (ChatListItem) -> String): Lo
             excludedChatIds = excludedChatIds,
             rule = rule,
             activeAccountIdHex = rows.accountIdHex,
-            isMuted = { groupIdHex -> groupIdHex in rows.mutedIds },
+            isMuted = { groupIdHex -> rows.isMuted(rule, groupIdHex) },
             displayTitle = displayTitle,
             accountFacts = accountFacts,
         )

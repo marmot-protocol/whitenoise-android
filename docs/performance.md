@@ -1377,7 +1377,7 @@ with the normal dev build in place—never uninstall first:
 ./gradlew :app:installDevZapstoreDebug
 ```
 
-Build a release-like APK and verify both compiled profile assets:
+Build a release-like APK and verify its compiled profile assets:
 
 ```bash
 ./gradlew :app:assembleDevZapstoreBenchmarkRelease
@@ -1388,7 +1388,7 @@ bash scripts/verify-baseline-profile.sh \
 Pass the merged text profile as a second argument to also require every rule
 identity of the committed Baseline Profile in it, which the compiled assets alone
 cannot show (CI does this for
-`devZapstoreBenchmarkRelease`). Both arguments must come from the same assemble:
+`devZapstoreBenchmarkRelease` and the shipping R8 APKs). Both arguments must come from the same assemble:
 running only the merge task leaves an older APK beside a newer text profile, and
 the check would vouch for an APK it did not inspect.
 
@@ -1450,6 +1450,48 @@ python3 scripts/baseline_profile_drift.py \
 Compare matching release-like runs of `StartupBenchmark` and
 `ConversationScrollBenchmark` with and without the update, and report neutral or
 adverse results as well.
+
+### Compile at install
+
+Release and `benchmarkRelease` APKs carry the compiled profile twice:
+
+- `assets/dexopt/baseline.prof` (plus `.profm`): AndroidX ProfileInstaller
+  applies it after the app starts. Android compiles the app later in a
+  background job.
+- `assets/art-profile/baseline.prof`: the Android installer reads it and
+  compiles the app during installation. Only a direct install on the emulator
+  was measured. Installs from Zapstore and the in-app updater should benefit
+  too, but they have not been measured.
+
+Android 15's ART installer code reads `assets/art-profile/baseline.prof`, and
+newer ART code checks for Android 15 or later. Android 14's ART source has no
+code that reads this path, so older versions rely on the first file. On an
+Android 15 emulator (Google APIs image), the install state was `speed-profile`
+with the second file and `verify` without it. We have not measured this on
+GrapheneOS, which leaves `dalvik.vm.usejitprofiles` unset (see the device limits
+above). Do not assume a gain there.
+
+`gradle/install-profile.gradle` adds the second file. It copies the Android 12+
+profile that the Android Gradle plugin writes from the final DEX files. The Play
+bundle omits it because Google Play delivers its own profile.
+`nonMinifiedRelease` omits it because profile collection must start uncompiled.
+
+Android ignores the file without an error if the format is wrong or DEX
+checksums do not match. `scripts/verify-baseline-profile.sh` fails on a missing
+file, wrong format, damaged or incomplete profile data, or checksum mismatch.
+It reads every class and method record, so data that Android cannot use also
+fails. The records must also match `assets/dexopt/baseline.prof`, which the build
+writes from the same rules, so a profile that lost some of them fails too. A
+record missing from both files passes that comparison. The check therefore also
+requires `MainActivity` and one of its hot methods, so an APK that carries only
+library rules fails. Pass the merged text profile to check every committed rule.
+CI runs it on the shipping R8 APKs. `scripts/release.sh` runs it on every
+release APK it selects for staging and production. The other APKs from the same
+build contain the same DEX files and assets.
+
+`./gradlew check` also runs release unit tests, which now need the compiled
+profile, so a clean `check` runs the R8 optimizer. `just lint` and `just test`
+avoid that.
 
 ## Compose compiler reports
 
