@@ -141,11 +141,11 @@ class ChatsControllerHiddenProjectionTest {
     @Test
     fun alikeChatsKeepOneOrderInTheLauncher() {
         withController(testAppState()) { controller ->
-            listOf("twin-b", "twin-a").forEach { id -> addChat(controller, id, sortAt = 9uL, name = "Twins") }
-            addChat(controller, "twin-0", sortAt = 9uL, name = "Twins") { it.copy(archived = true) }
+            listOf("twin-b", "twin-a").forEach { id -> addChat(controller, id, sortAt = 0uL, name = "Twins") }
+            addChat(controller, "twin-0", sortAt = 0uL, name = "Twins") { it.copy(archived = true) }
             controller.recompute()
             val reused = controller.launcherTargets()
-            assertEquals(listOf("twin-0", "twin-a", "twin-b", GROUP), reused.map { it.group.groupIdHex })
+            assertEquals(listOf(GROUP, "twin-0", "twin-a", "twin-b"), reused.map { it.group.groupIdHex })
             assertEquals(controller.forwardTargets(), reused)
         }
     }
