@@ -105,6 +105,11 @@ write("text-methods", profile(shipped, methods=b"methods"), shipped)
 write("class-dex-unknown", profile(shipped, classes=CLASSES + class_record(2, 0)), shipped)
 write("class-out-of-range", profile(shipped, classes=class_record(0, 1, 2)), shipped)
 write("class-twice", profile(shipped, classes=class_record(0, 1, 0)), shipped)
+# Each record counts from 0 again, so a split record names other classes or methods than the whole one.
+write("class-record-split", profile(shipped, classes=class_record(0, 0) + class_record(0, 2) + class_record(1, 1)),
+    shipped)
+write("method-record-split", profile(shipped,
+    methods=method_record(0, 5, 1) + method_record(0, 5, 3) + method_record(1, 4, 3)), shipped)
 write("no-class-listed", profile(shipped, classes=class_record(0)), shipped)
 write("method-dex-unknown", profile(shipped, methods=METHODS + method_record(2, 4, 0)), shipped)
 write("method-out-of-range", profile(shipped, methods=method_record(0, 5, 1, 4)), shipped)
@@ -217,6 +222,8 @@ expect_bad_install_profile methods-section-twice "section 3 is there twice"
 expect_bad_install_profile dex-listed-twice "classes.dex is listed twice"
 expect_bad_install_profile dex-section-tail "unexpected data at its end"
 expect_bad_install_profile class-twice "a class is listed twice"
+expect_bad_install_profile class-record-split "DEX file 0 has two class records"
+expect_bad_install_profile method-record-split "DEX file 0 has two method records"
 expect_bad_install_profile no-class-listed "lists no classes of classes.dex"
 expect_bad_install_profile method-dex-unknown "a method record names DEX file 2 of 2"
 expect_bad_install_profile method-out-of-range "method 5 is not in its DEX file"

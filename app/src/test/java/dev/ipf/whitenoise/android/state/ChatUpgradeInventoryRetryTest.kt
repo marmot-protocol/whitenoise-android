@@ -7,6 +7,9 @@ import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
+import dev.ipf.whitenoise.android.notifications.NotificationProfile
+import dev.ipf.whitenoise.android.notifications.NotificationProfileChat
+import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
@@ -128,6 +131,88 @@ class ChatUpgradeInventoryRetryTest {
             }
         }
 
+    /**
+     * A recorded move resumes from memory, and so does the profile that allows the old chat. Saving that profile is
+     * the first step that needs a key, so its failure alone must keep the retry, however long the key is away.
+     */
+    @Test
+    fun aNotificationProfileThatCouldNotBeSavedIsMovedOnceTheKeyIsBack() =
+        runTest {
+            val profile =
+                NotificationProfile(
+                    id = "work",
+                    name = "Work",
+                    allowedChats = setOf(NotificationProfileChat(ACCOUNT, old)),
+                    allowMentions = false,
+                    schedule = null,
+                    createdAtMs = 1L,
+                )
+            assertMoveFinishesAfterOutage(
+                install = NotificationProfilePreferences::installKeyProvider,
+                prepare = { app -> assertTrue(app.notificationProfiles.save(profile)) },
+                chat = { app ->
+                    app.notificationProfiles.state.value.profiles
+                        .single { it.id == profile.id }
+                        .allowedChats
+                        .single()
+                        .groupIdHex
+                },
+            )
+        }
+
+    /** Folders are read from memory as well, and their failure ends the move before any later step runs. */
+    @Test
+    fun aFolderThatCouldNotBeSavedIsMovedOnceTheKeyIsBack() =
+        runTest {
+            var folder = ""
+            assertMoveFinishesAfterOutage(
+                install = ChatFolderSecureStore::installKeyProvider,
+                prepare = { app ->
+                    folder = checkNotNull(app.chatFolderPreferences.createFolder(ACCOUNT, "Private")).id
+                    app.chatFolderPreferences.setChatInFolder(ACCOUNT, folder, old, true)
+                },
+                chat = { app -> app.chatFolderPreferences.membershipFor(ACCOUNT, folder).single() },
+            )
+        }
+
+    /** Records the move, makes the key of one more store unavailable for longer than the limited retries last. */
+    private suspend fun assertMoveFinishesAfterOutage(
+        install: (SecureStoreKeyProvider?) -> Unit,
+        prepare: suspend (WhiteNoiseAppState) -> Unit,
+        chat: (WhiteNoiseAppState) -> String,
+    ) {
+        val provider = FailableKeyProvider()
+        ChatUpgradeResources.installKeyProvider(provider)
+        install(provider)
+        val app = appState()
+        prepare(app)
+        assertEquals(head, app.conversationAlertPreferences.resources.begin(ACCOUNT, old, head) { true })
+        val chats = attachedChats(app)
+        try {
+            val attempts = AtomicInteger()
+            chats.upgrades.discoveryRetryDelayMillis = {
+                attempts.incrementAndGet()
+                1L
+            }
+            provider.available = false
+            chats.restoreChatUpgrades(emptyMap())
+            assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+            awaitOnMainLooper { attempts.get() > 9 }
+            assertEquals(old, chat(app))
+
+            provider.available = true
+            // The chat moves before the entry is saved as done, so wait for both.
+            awaitOnMainLooper { chat(app) == head }
+            awaitOnMainLooper { old !in app.conversationAlertPreferences.resources.pending(ACCOUNT) }
+            awaitOnMainLooper { !chats.upgrades.hasScheduledDiscoveryRetry() }
+        } finally {
+            provider.available = true
+            app.attachChatsController(null)
+            chats.onCleared()
+            installLocalStoreTestKeys()
+        }
+    }
+
     /** Once the key is back, the first retry cannot read the old chat. The next one must still finish the move. */
     @Test
     fun aFailedReadDuringARetryKeepsTheRetry() =
@@ -189,6 +274,39 @@ class ChatUpgradeInventoryRetryTest {
             } finally {
                 app.attachChatsController(null)
                 chats.onCleared()
+            }
+        }
+
+    /** Reads can fail for longer than the limited retries last, but a move that was not saved must not be given up. */
+    @Test
+    fun readsThatKeepFailingDoNotEndTheRetryOfAnUnsavedMove() =
+        runTest {
+            val provider = FailableKeyProvider()
+            ChatUpgradeResources.installKeyProvider(provider)
+            val app = appState()
+            app.saveAutoRead(ACCOUNT, old, true)
+            app.conversationAlertPreferences.resources.remember(ACCOUNT, listOf(old)) { true }
+            val chats = attachedChats(app)
+            chats.upgrades.discoveryRetryDelayMillis = { 1L }
+            try {
+                provider.available = false
+                chats.restoreChatUpgrades(emptyMap())
+                assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+
+                provider.available = true
+                val failedReads = AtomicInteger()
+                val answer = chats.upgrades.read
+                chats.upgrades.read = { account, id ->
+                    if (failedReads.getAndIncrement() < 20) throw MarmotKitException.GroupHydrationPending(id)
+                    answer(account, id)
+                }
+                awaitOnMainLooper { app.autoReadAt(ACCOUNT, head) == true }
+                awaitOnMainLooper { !chats.upgrades.hasScheduledDiscoveryRetry() }
+            } finally {
+                provider.available = true
+                app.attachChatsController(null)
+                chats.onCleared()
+                installLocalStoreTestKeys()
             }
         }
 

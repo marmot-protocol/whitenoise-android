@@ -31,11 +31,15 @@ internal suspend fun ChatFolderPreferences.moveChatFolders(
 
 /** A transient key or disk failure must leave the upgrade pending, unlike an empty account. */
 private fun ChatFolderPreferences.loadAccountForMigration(account: String): ChatFolderAccountState =
-    state.value[account] ?: checkNotNull(readAccountFromDisk(account)) { "Folder store unavailable" }
+    state.value[account]
+        ?: readAccountFromDisk(account)
+        ?: throw ChatUpgradeUnsavedException(message = "Folder store unavailable")
 
 /** The latest UI snapshot includes edits enqueued while the migration waited to run. */
 internal fun ChatFolderPreferences.commitMigratedFolders(edits: Map<String, String?>) {
-    check(secureStore.commitSnapshotMigrationLocked(edits, emptySet()))
+    if (!secureStore.commitSnapshotMigrationLocked(edits, emptySet())) {
+        throw ChatUpgradeUnsavedException(message = "Folder move not saved")
+    }
     activeWarms.forEach { it.supersededKeys += edits.keys }
 }
 

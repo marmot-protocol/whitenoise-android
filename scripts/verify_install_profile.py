@@ -93,27 +93,34 @@ def check_indexes(diffs, limit, what):
         raise ProfileError(f"{what} {index} is not in its DEX file, which has {limit}")
 
 
+def check_record_dex(dex, seen, dexes, what):
+    """Raise unless dex is one of dexes and has no earlier record. The build writes one record per DEX file."""
+    if dex >= len(dexes):
+        raise ProfileError(f"a {what} record names DEX file {dex} of {len(dexes)}")
+    if dex in seen:
+        raise ProfileError(f"DEX file {dex} has two {what} records")
+    seen.add(dex)
+
+
 def read_classes(data, dexes):
     """Read every class record as Android does; return the index steps of the classes per DEX file."""
-    position, classes = 0, [()] * len(dexes)
+    position, seen, classes = 0, set(), [()] * len(dexes)
     while position < len(data):
         dex, count = struct.unpack_from("<2H", data, position)
         diffs = struct.unpack_from(f"<{count}H", data, position + 4)
         position += 4 + 2 * count
-        if dex >= len(dexes):
-            raise ProfileError(f"a class record names DEX file {dex} of {len(dexes)}")
+        check_record_dex(dex, seen, dexes, "class")
         check_indexes(diffs, dexes[dex][1], "class")
-        classes[dex] += diffs
+        classes[dex] = diffs
     return classes
 
 
 def read_methods(data, dexes):
     """Read every method record as Android does; return (index steps of the hot methods, bits) per DEX file."""
-    position, records = 0, [((), 0)] * len(dexes)
+    position, seen, records = 0, set(), [((), 0)] * len(dexes)
     while position < len(data):
         dex, size, flags = struct.unpack_from("<HIH", data, position)
-        if dex >= len(dexes):
-            raise ProfileError(f"a method record names DEX file {dex} of {len(dexes)}")
+        check_record_dex(dex, seen, dexes, "method")
         if flags & ~APP_METHOD_FLAGS:
             raise ProfileError(f"the method record of DEX file {dex} has flags {flags:#x}, which apps cannot use")
         methods = dexes[dex][2]
@@ -129,7 +136,7 @@ def read_methods(data, dexes):
         if any(pairs[1::2]):
             raise ProfileError(f"the method record of DEX file {dex} has unexpected inline caches")
         check_indexes(pairs[::2], methods, "method")
-        records[dex] = (records[dex][0] + pairs[::2], method_bits(data[position + 8 : start], flags, methods))
+        records[dex] = (pairs[::2], method_bits(data[position + 8 : start], flags, methods))
         position = end
     return records
 
