@@ -58,6 +58,7 @@ internal class AppProfilePresentations(
     private fun beginHostPerformance(operation: HostPerformanceOperationFfi) = host.beginHostPerformance(operation)
 
     private val lock = Any()
+    private val presentationObservers = mutableSetOf<(String, ProfilePresentation) -> Unit>()
 
     internal val npubs =
         BoundedNpubCache(
@@ -88,6 +89,13 @@ internal class AppProfilePresentations(
     internal fun cachedDisplayName(accountIdHex: String): String? = cachedPresentation(accountIdHex)?.displayName
 
     internal fun hasCachedPresentation(accountIdHex: String): Boolean = cachedPresentation(accountIdHex) != null
+
+    /** Observes publications on Main for the lifetime of a screen that already owns local presentations. */
+    internal fun observePublications(observer: (String, ProfilePresentation) -> Unit): () -> Unit {
+        assertMainThread { "observePublications" }
+        presentationObservers.add(observer)
+        return { presentationObservers.remove(observer) }
+    }
 
     internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
 
@@ -552,6 +560,7 @@ internal class AppProfilePresentations(
             }
         }
         if (changed) {
+            presentationObservers.forEach { it(accountIdHex, presentation) }
             revisions.bump(accountIdHex)
             host.onProfilePresentationChanged(accountIdHex, presentation)
         }

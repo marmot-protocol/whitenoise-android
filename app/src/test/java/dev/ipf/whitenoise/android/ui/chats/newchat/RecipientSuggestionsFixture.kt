@@ -54,15 +54,16 @@ internal class RecipientSuggestionsFixture {
         profileDisplayName: suspend (String) -> String? = { null },
         olderProfile: UserProfileMetadataFfi? = profile("Older peer"),
         otherAccountLabel: String = OTHER_REF,
+        localProfiles: MutableMap<String, UserProfileMetadataFfi> = mutableMapOf(),
         presented: suspend () -> List<PresentedChatRowFfi> = {
             listOf(presentedRow(LOADED), olderRow(olderName, olderArchived))
         },
     ): WhiteNoiseAppState {
-        val profiles = mutableMapOf(PEER_A to profile("Retained peer"))
-        if (olderProfile != null) profiles[PEER_B] = olderProfile
+        localProfiles[PEER_A] = profile("Retained peer")
+        if (olderProfile != null) localProfiles[PEER_B] = olderProfile
         val state =
             emptyAppState(
-                profiles = profiles,
+                profiles = localProfiles,
                 profileRefresh = profileRefresh,
                 profileDisplayName = profileDisplayName,
                 accounts = listOf(testAccount(ACCOUNT_REF, ACCOUNT_HEX), testAccount(otherAccountLabel, OTHER_HEX)),

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.BlockListSnapshotFfi
@@ -26,6 +27,7 @@ import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountSwitchProfileSeed
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.applyLocalArchiveUpdate
 import dev.ipf.whitenoise.android.state.invalidateMemberCacheForGroup
@@ -55,6 +57,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -81,6 +84,109 @@ class RecipientSuggestionPresentationsTest {
             suggestions.any { it.accountIdHex == PEER_B && it.displayName == "Older peer" }
         }
         composeRule.runOnIdle { assertFalse(PEER_B in requests) }
+    }
+
+    /** A cached miss cannot hide metadata persisted before the next passive picker visit. */
+    @Test
+    fun passiveSuggestionUsesNewlyStoredProfileAfterACachedMiss() {
+        val name = "Zelda peer"
+        val url = "https://example.test/older-after-miss.png"
+        val metadata = profile(name).copy(picture = url)
+        val localProfiles = ConcurrentHashMap<String, UserProfileMetadataFfi>()
+        val requests = ConcurrentLinkedQueue<String>()
+        val state =
+            fixture.suggestionsState(
+                profileRefresh = { requests.add(it) },
+                olderProfile = null,
+                localProfiles = localProfiles,
+            )
+        composeRule.runOnUiThread { state.profiles.ensureProfileMaterialized(PEER_B) }
+        composeRule.waitUntil(WAIT_MS) { state.profiles.hasCachedPresentation(PEER_B) }
+        assertEquals(null, state.profiles.cachedUserProfile(PEER_B))
+        localProfiles[PEER_B] = metadata
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ -> Base64.getDecoder().decode(PICTURE_PNG) }
+        try {
+            val selected = mutableStateListOf<RecipientSearch.Candidate>()
+            composeRule.setUiOtherContent { ContactPickerScreen(state, "Share user", selected, {}, {}) }
+            composeRule.awaitTextDisplayed(name)
+            composeRule.waitUntil(WAIT_MS) { AvatarImageLoader.peek(url) != null }
+            val initials = composeRule.onNodeWithText("Z", useUnmergedTree = true)
+            initials.assertDoesNotExist()
+            composeRule.runOnIdle {
+                state.profiles.applyAccountSwitchProfileSeed(
+                    AccountSwitchProfileSeed(PEER_B, metadata.copy(picture = null), name, null),
+                )
+            }
+            initials.assertExists()
+            assertTrue(requests.isEmpty())
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    /** A published profile change stays visible even if the shared cache evicts it before the screen recomposes. */
+    @Test
+    fun passiveSuggestionKeepsTheRemovalAfterSharedCacheEviction() {
+        val url = "https://example.test/older-before-removal.png"
+        val state = fixture.suggestionsState(olderProfile = profile("Older peer").copy(picture = url))
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { suggestions.any { it.accountIdHex == PEER_B && it.localChatAvatarUrl == url } }
+        val updated = profile("Renamed peer")
+        composeRule.runOnIdle {
+            val seed = AccountSwitchProfileSeed(PEER_B, updated, updated.displayName, null)
+            state.profiles.applyAccountSwitchProfileSeed(seed)
+            for (id in 1..4_100) {
+                state.profiles.seedPresentationForTest(id.toString(16).padStart(64, '0'), ProfilePresentation.Empty)
+            }
+            assertEquals(null, state.profiles.cachedPresentation(PEER_B))
+        }
+        composeRule.runOnIdle {
+            val person = suggestions.single { it.accountIdHex == PEER_B }
+            assertEquals("Renamed peer", person.displayName)
+            assertEquals(null, person.localChatAvatarUrl)
+            assertEquals(null, state.localSuggestedAvatar(person))
+        }
+    }
+
+    /** New message shows the person's canonical key while their local name is still being read. */
+    @Test
+    fun newMessageShowsAnIdentityWhileTheLocalReadWaits() = assertColdIdentity(newGroup = false)
+
+    /** New group shows the same identity while its older suggestion is still being read. */
+    @Test
+    fun newGroupShowsAnIdentityWhileTheLocalReadWaits() = assertColdIdentity(newGroup = true)
+
+    private fun assertColdIdentity(newGroup: Boolean) {
+        val requests = ConcurrentLinkedQueue<String>()
+        val readStarted = AtomicBoolean(false)
+        val state =
+            fixture.suggestionsState(
+                olderProfile = null,
+                profileDisplayName = { id ->
+                    if (id == PEER_B) {
+                        readStarted.set(true)
+                        awaitCancellation()
+                    }
+                    null
+                },
+                profileRefresh = { requests.add(it) },
+            )
+        val selected = mutableStateListOf<RecipientSearch.Candidate>()
+        composeRule.setUiOtherContent {
+            if (newGroup) {
+                NewGroupRecipientPickerScreen(state, selected, {}, {})
+            } else {
+                NewMessageScreen(state, {}, {}, { _, _ -> })
+            }
+        }
+        composeRule.waitUntil(WAIT_MS) { readStarted.get() }
+        val listTag = if (newGroup) "new_group.list" else "new_message.list"
+        composeRule.onNodeWithTag(listTag).performScrollToKey(PEER_B)
+        val label = checkNotNull(canonicalNpubFromHex(PEER_B)?.shortRecipientKey())
+        composeRule.awaitTextDisplayed(label)
+        assertFalse("The passive suggestion requested a profile refresh: $requests", PEER_B in requests)
     }
 
     /** Shared cache eviction and revision changes do not restart a full visit's local profile reads. */

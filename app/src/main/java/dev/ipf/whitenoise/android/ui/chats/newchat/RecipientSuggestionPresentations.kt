@@ -17,6 +17,7 @@ import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.AccountWideForwardTargets
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.PeoplePictures
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.cachedNpub
 import dev.ipf.whitenoise.android.state.groupPresentationChatsController
@@ -62,7 +63,10 @@ internal fun rememberRecipientPresentations(
     val runtime = appState.runtimeGeneration
     val owns = appState.ownsRecipientPicker(account, runtime)
     val ids = remember(candidates) { candidates.map { it.accountIdHex } }
-    val local = remember(appState, account, runtime, owns) { mutableStateMapOf<String, RecipientLocalPresentation>() }
+    val epoch = appState.profiles.revisions.epoch
+    val local =
+        remember(appState, account, runtime, epoch, owns) { mutableStateMapOf<String, RecipientLocalPresentation>() }
+    val published = rememberRecipientProfileUpdates(appState, account, runtime, epoch, ids, owns)
     val batch = remember(local) { mutableMapOf<String, RecipientLocalPresentation>() }
     LaunchedEffect(local, ids, owns) {
         if (!owns) return@LaunchedEffect
@@ -82,9 +86,56 @@ internal fun rememberRecipientPresentations(
         local.putAll(batch)
         batch.clear()
     }
-    return remember(appState, candidates, local.toMap(), appState.profileRevisionForCompose, account, runtime, owns) {
-        if (!owns) emptyList() else candidates.map { appState.presentLocalRecipient(it, local[it.accountIdHex]) }
+    return remember(
+        appState,
+        account,
+        runtime,
+        candidates,
+        local.toMap(),
+        published,
+        appState.profileRevisionForCompose,
+        owns,
+    ) {
+        if (!owns) {
+            emptyList()
+        } else {
+            candidates.map { candidate ->
+                val id = candidate.accountIdHex
+                appState.presentLocalRecipient(candidate, local[id], published[id])
+            }
+        }
     }
+}
+
+/** Retains updates only for this visit's suggestions, even if the bounded shared cache later evicts them. */
+@Composable
+private fun rememberRecipientProfileUpdates(
+    appState: WhiteNoiseAppState,
+    account: String?,
+    runtime: Int,
+    epoch: Int,
+    ids: List<String>,
+    owns: Boolean,
+): Map<String, ProfilePresentation> {
+    val updates = remember(appState, account, runtime, epoch, owns) { mutableStateMapOf<String, ProfilePresentation>() }
+    val idSet = remember(ids) { ids.toHashSet() }
+    val currentIds = rememberUpdatedState(idSet)
+    LaunchedEffect(updates, idSet) { updates.keys.retainAll(idSet) }
+    DisposableEffect(updates, owns) {
+        val stop =
+            if (owns) {
+                appState.profiles.observePublications { id, profile ->
+                    val eligible = id in currentIds.value && profile != ProfilePresentation.Empty
+                    val stillOwned =
+                        appState.ownsRecipientPicker(account, runtime) && appState.profiles.revisions.epoch == epoch
+                    if (eligible && stillOwned) updates[id] = profile
+                }
+            } else {
+                null
+            }
+        onDispose { stop?.invoke() }
+    }
+    return updates.toMap()
 }
 
 private suspend fun WhiteNoiseAppState.readRecipientPresentation(id: String): RecipientLocalPresentation {
@@ -100,11 +151,12 @@ private suspend fun WhiteNoiseAppState.readRecipientPresentation(id: String): Re
 private fun WhiteNoiseAppState.presentLocalRecipient(
     candidate: RecipientSearch.Candidate,
     local: RecipientLocalPresentation?,
+    published: ProfilePresentation?,
 ): RecipientSearch.Candidate {
     val id = candidate.accountIdHex
-    val cached = profiles.cachedPresentation(id)
-    val publishedName = if (cached == null) local?.name else cached.displayName
-    val publishedAvatar = if (cached == null) local?.avatarUrl else cached.avatarUrl
+    val cached = published ?: profiles.cachedPresentation(id)
+    val publishedName = if (cached == null || cached == ProfilePresentation.Empty) local?.name else cached.displayName
+    val publishedAvatar = cached.avatarWithLocalFallback(local?.avatarUrl)
     val accountLabel = accounts.firstOrNull { it.accountIdHex == id }?.label
     val name =
         contactNickname(id) ?: publishedName ?: profiles.notificationDisplayNameHint(id)
@@ -165,10 +217,14 @@ internal fun WhiteNoiseAppState.suggestedPublicAvatar(
     candidate: RecipientSearch.Candidate,
     localSearchPicture: String? = null,
 ): String? {
-    val fallback = candidate.localChatAvatarUrl ?: localSearchPicture
-    val cached = profiles.cachedPresentation(candidate.accountIdHex) ?: return fallback
-    val stillUnresolved = cached.avatarUrl == null && !cached.avatarExplicitlyAbsent
-    return if (localSearchPicture != null && stillUnresolved) fallback else cached.avatarUrl
+    val cached = profiles.cachedPresentation(candidate.accountIdHex)
+    return cached.avatarWithLocalFallback(candidate.localChatAvatarUrl ?: localSearchPicture)
+}
+
+/** A completed miss can use allowed local metadata. An explicitly absent picture takes precedence. */
+private fun ProfilePresentation?.avatarWithLocalFallback(local: String?): String? {
+    val fallback = local.takeUnless { this?.avatarExplicitlyAbsent == true }
+    return this?.avatarUrl ?: fallback
 }
 
 /** Rechecks the account, block list and chat evidence when a suggestion's picture can load. */

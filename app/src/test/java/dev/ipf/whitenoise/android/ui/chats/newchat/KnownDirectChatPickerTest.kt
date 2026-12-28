@@ -2,6 +2,7 @@ package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -24,6 +25,7 @@ import dev.ipf.marmotkit.GroupLifecycleStateFfi
 import dev.ipf.marmotkit.GroupMemberDetailsFfi
 import dev.ipf.marmotkit.MarmotInterface
 import dev.ipf.marmotkit.PresentedChatRowFfi
+import dev.ipf.marmotkit.SelfMembershipFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.TestNip19
@@ -37,6 +39,8 @@ import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.chatRow
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRowOptimistically
+import dev.ipf.whitenoise.android.state.resolveExistingDirectChat
+import dev.ipf.whitenoise.android.state.resolveProvenanceDirectChat
 import dev.ipf.whitenoise.android.ui.UiOtherFixtures
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_HEX
 import dev.ipf.whitenoise.android.ui.share.ACCOUNT_REF
@@ -114,6 +118,34 @@ class KnownDirectChatPickerTest {
         assertEquals(listOf(OLDER), opened)
         assertEquals(listOf(OLDER), native.rowReads)
         assertEquals(0, native.creates.get())
+    }
+
+    /** A keyed off-window chat carries its own presentation through the picker route. */
+    @Test fun olderChatProvenanceKeepsTheKeyedPresentation() = assertOlderKeyedPresentation(indexed = false)
+
+    /** The native index route keeps the same presentation without consulting retained projections. */
+    @Test fun indexedOlderChatKeepsTheKeyedPresentation() = assertOlderKeyedPresentation(indexed = true)
+
+    private fun assertOlderKeyedPresentation(indexed: Boolean) {
+        native.indexedOlderChat = indexed
+        state()
+        val results = CopyOnWriteArrayList<NewMessageDirectChatResolution>()
+        val controller = controllers.single()
+        show {
+            LaunchedEffect(controller) {
+                results +=
+                    if (indexed) {
+                        controller.resolveExistingDirectChat(PEER_B)
+                    } else {
+                        controller.resolveProvenanceDirectChat(OLDER, PEER_B)
+                    }
+            }
+        }
+        composeRule.waitUntil(WAIT_MS) { settled { results.isNotEmpty() } }
+        val chat = checkNotNull(results.single().item)
+        assertEquals(OLDER, chat.id)
+        assertEquals(directRow(OLDER).presentation, chat.selectedPresentation)
+        assertEquals(listOf(OLDER), native.rowReads)
     }
 
     /** A failed read of the older chat keeps its ID, so Retry opens that chat instead of creating another. */
@@ -396,6 +428,8 @@ class KnownDirectChatPickerTest {
 
         @Volatile var indexStalls = false
 
+        @Volatile var indexedOlderChat = false
+
         @Volatile var rowStalls = false
 
         @Volatile var rowGate: CompletableDeferred<Unit>? = null
@@ -421,7 +455,21 @@ class KnownDirectChatPickerTest {
                 ): ExistingDirectConversationFfi? {
                     indexReads.incrementAndGet()
                     if (indexStalls) awaitCancellation()
-                    return null
+                    return if (indexedOlderChat && peerAccountId == PEER_B) {
+                        ExistingDirectConversationFfi(
+                            groupIdHex = OLDER,
+                            reusable = true,
+                            lifecycleState = GroupLifecycleStateFfi.STABLE,
+                            selfMembership = SelfMembershipFfi.MEMBER,
+                            pendingConfirmation = false,
+                            leaveRequestPending = false,
+                            disbanding = false,
+                            archived = false,
+                            activitySortAt = directRow(OLDER).row.activitySortAt,
+                        )
+                    } else {
+                        null
+                    }
                 }
 
                 /** Serves the keyed row, optionally failing, stalling or waiting first. */

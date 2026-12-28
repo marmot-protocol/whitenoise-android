@@ -1,11 +1,13 @@
 package dev.ipf.whitenoise.android.ui.chats.newchat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.LookalikeCandidate
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.state.ProfileInviteContext
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.openAccountProfileWith
@@ -41,7 +43,16 @@ internal fun RecipientPersonRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     val candidate = person.candidate
-    val key = personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)
+    val npub =
+        remember(candidate.accountIdHex, candidate.displayName, candidate.npub) {
+            if (candidate.displayName.isBlank() && candidate.npub.isBlank()) {
+                canonicalNpubFromHex(candidate.accountIdHex).orEmpty()
+            } else {
+                candidate.npub
+            }
+        }
+    val title = candidate.displayName.ifBlank { npub.shortRecipientKey().orEmpty() }
+    val key = personKeyPlacement(title, person.subtitle, npub)
     // Search can know about a follow before the first account snapshot. Keep that hint display-only:
     // it must neither hide a lookalike warning nor override a loaded list after an unfollow.
     val pendingFollow =
@@ -49,7 +60,7 @@ internal fun RecipientPersonRow(
     val pictures = picturesOf(candidate, person.suggestionPictures)
     WithPicturePermission(pictures) {
         PersonRow(
-            title = candidate.displayName,
+            title = title,
             subtitle = key.subtitle,
             avatarSeed = candidate.accountIdHex,
             avatarUrl = person.avatarUrl,

@@ -215,9 +215,8 @@ private suspend fun ChatsController.loadIndexedDirectChatItem(
     return read
         ?.getOrNull()
         ?.singleOrNull()
-        ?.row
-        ?.takeIf { it.groupIdHex.equals(groupIdHex, ignoreCase = true) }
-        ?.let { projectChatRow(it) }
+        ?.takeIf { it.row.groupIdHex.equals(groupIdHex, ignoreCase = true) }
+        ?.let { projectPresentedRow(it) }
 }
 
 /**
@@ -261,14 +260,14 @@ internal suspend fun ChatsController.resolveProvenanceDirectChat(
                 if (read == null || accountRef != account || !isActiveBindEpoch(epoch)) {
                     return@withDirectChatLookupDeadline unavailable
                 }
-                val row = read.singleOrNull()?.row?.takeIf { it.groupIdHex.equals(named, ignoreCase = true) }
+                val row = read.singleOrNull()?.takeIf { it.row.groupIdHex.equals(named, ignoreCase = true) }
                 if (row == null) {
                     return@withDirectChatLookupDeadline NewMessageDirectChatResolution(
                         item = null,
                         createRequired = true,
                     )
                 }
-                outsideWindow = projectChatRow(row)
+                outsideWindow = projectPresentedRow(row)
             }
             resolveDirectChatGroup(
                 account = account,
