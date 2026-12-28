@@ -68,6 +68,8 @@ object MentionComposer {
         caret: Int,
     ): ActiveQuery? {
         if (caret < 0 || caret > text.length) return null
+        // Without an `@` there is nothing to walk to, however long an unbroken draft is (#6461).
+        if (text.lastIndexOf('@', caret - 1) < 0) return null
         // Walk left from the caret to find the trigger `@`.
         var i = caret - 1
         while (i >= 0) {
