@@ -154,19 +154,12 @@ class CollectionDraftDurableReleaseTest {
                     journal,
                     onDraftOriginalsReleased = { account, groupId -> released.complete(account to groupId) },
                 )
-            val original = collectionWithFailedSecondDocument(group.groupIdHex, registry.now())
-            val skipped = original.skipItems(setOf(original.items[1].id), original.updatedAtMs)
-            val last = skipped.items.last()
-            val queued = last.copy(storedDraft = last.storedDraft?.copy(fileBacked = true))
-            val copy = sources.fileFor(context, skipped, skipped.items.lastIndex, ".pdf")
-            assertTrue(copy.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
-            copy.writeBytes(byteArrayOf(1, 2, 3))
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy).toString()
-            val before = skipped.copy(items = skipped.items.dropLast(1) + queued.copy(uri = uri), paused = true)
+            val (before, copy) = pausedCollectionWithPrivateDocument(context, group.groupIdHex, registry.now(), sources)
+            val queued = before.items.last()
             Dispatchers.setMain(dispatcher)
             val restarted = createDraftRestoreTestApp(context, repository)
             try {
-                assertTrue(withContext(Dispatchers.IO) { canReadCollectionUri(context, uri) })
+                assertTrue(withContext(Dispatchers.IO) { canReadCollectionUri(context, queued.uri) })
                 assertTrue(registry.start(before))
                 assertTrue(registry.discard(before.id))
                 awaitAttachmentCollectionJournal()
@@ -199,6 +192,25 @@ class CollectionDraftDurableReleaseTest {
                 Dispatchers.resetMain()
             }
         }
+
+    /** Prepares an accepted first send with one queued, operation-owned private copy. */
+    private fun pausedCollectionWithPrivateDocument(
+        context: Context,
+        groupId: String,
+        now: Long,
+        sources: CollectionDraftSourceFiles,
+    ): Pair<AttachmentCollectionOperation, File> {
+        val original = collectionWithFailedSecondDocument(groupId, now)
+        val skipped = original.skipItems(setOf(original.items[1].id), now)
+        val position = skipped.items.lastIndex
+        val copy = sources.fileFor(context, skipped, position, ".pdf")
+        assertTrue(copy.parentFile?.let { it.isDirectory || it.mkdirs() } == true)
+        copy.writeBytes(byteArrayOf(1, 2, 3))
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy).toString()
+        val last = skipped.items[position]
+        val queued = last.copy(uri = uri, storedDraft = last.storedDraft?.copy(fileBacked = true))
+        return skipped.copy(items = skipped.items.dropLast(1) + queued, paused = true) to copy
+    }
 
     /** Reads the journal directly, without calling the restore path that also requests a retry. */
     private suspend fun awaitScheduledSkip(

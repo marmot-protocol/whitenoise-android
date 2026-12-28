@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.conversation.collectionOwnedDraftIds
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
@@ -11,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** A restored shelf must not offer attachments a pending send still holds, or one pick sends twice. */
@@ -68,6 +70,8 @@ class SendOwnedDraftIdsTest {
             )
         val chunk = CollectionChunk("chunk", 0, listOf("pick"), true)
         val groupId = group.groupIdHex
+        // The mounted conversation retains this key through its controller's optimistic rows.
+        app.optimisticMessages("acct", groupId)
         val operation = AttachmentCollectionOperation("op", "acct", groupId, listOf(item), listOf(chunk), 1L, 1L)
         val registry = app.attachmentCollections
         assertTrue(registry.start(operation, registry.admissions.begin("acct", group.groupIdHex)) { true })
@@ -83,8 +87,14 @@ class SendOwnedDraftIdsTest {
         registry.update(operation.id) { it.withChunkToken(chunk.id, null, 3L) }
         assertTrue(registry.discard(operation.id))
         awaitAttachmentCollectionJournal()
-        assertTrue(app.collectionOwnedDraftIds("acct", group.groupIdHex).isEmpty())
-        assertTrue(app.nativeComposerCleanupRevision("acct", group.groupIdHex) > before)
+        assertTrue(app.collectionOwnedDraftIds("acct", groupId).isEmpty())
+        assertEquals(
+            "the journal worker must wait for Main to notify the composer",
+            before,
+            app.nativeComposerCleanupRevision("acct", groupId),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(app.nativeComposerCleanupRevision("acct", groupId) > before)
     }
 
     /**
