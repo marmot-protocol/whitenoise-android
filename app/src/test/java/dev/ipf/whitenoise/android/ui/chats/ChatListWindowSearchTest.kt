@@ -191,6 +191,7 @@ class ChatListWindowSearchTest {
     private class CountedChats(
         private val items: List<ChatListItem>,
     ) : AbstractList<ChatListItem>() {
+        @Volatile
         var walks = 0
             private set
         override val size: Int get() = items.size

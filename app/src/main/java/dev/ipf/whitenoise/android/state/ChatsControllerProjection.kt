@@ -290,10 +290,15 @@ internal fun ChatsController.eligibleForwardTargets(
  */
 internal fun ChatsController.launcherTargets(): List<ChatListItem> =
     if (presentationLifetime.isPublicationCurrent) {
-        eligibleForwardTargets(items + archivedItems, appState.runtimeMirrors.blocks)
+        // The picture a row holds for its first frame is only for the list; the launcher reads the stored one.
+        val published = (items + archivedItems).map { it.withoutListPicture() }
+        eligibleForwardTargets(published, appState.runtimeMirrors.blocks)
     } else {
         forwardTargets()
     }
+
+/** This row without its first-frame picture; the same instance when it has none. */
+private fun ChatListItem.withoutListPicture() = if (firstFrameAvatar == null) this else copy(firstFrameAvatar = null)
 
 /** Creates a synchronous projector over the current controller-owned inputs for the selected account. */
 internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatListRowProjector {
@@ -474,7 +479,7 @@ internal fun ChatsController.partitionProjectedChatListItems(
     val archived = ArrayList<ChatListItem>()
     for (item in all) {
         if (item.group.archived) {
-            archived.add(if (item.firstFrameAvatar == null) item else item.copy(firstFrameAvatar = null))
+            archived.add(item.withoutListPicture())
         } else {
             val nextAvatar = if (visible.size < warmRowsLimit) firstFrameAvatarSeed(item) else null
             visible.add(if (item.firstFrameAvatar == nextAvatar) item else item.copy(firstFrameAvatar = nextAvatar))

@@ -101,8 +101,6 @@ class AppStateSendLockCoverageTest {
         assertTrue("if (!canPublishReaction())" in reactions.functionBody("reactionTarget"))
         assertTrue("dmPeerBlocked || group.pendingConfirmation" in reactions.functionBody("canPublishReaction"))
 
-        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
-        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in chats.functionBody("forwardTargets"))
         val accountWide = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/AccountWideForwardTargets.kt")
         assertTrue(
             "controller.isForwardTargetDmPeerBlocked(it, blocks)" in accountWide.functionBody("eligibleBeyondWindow"),
@@ -133,6 +131,21 @@ class AppStateSendLockCoverageTest {
         listOf("pollCreateOpen", "stickerSheetOpen", "shareUserPickerOpen", "locationPickerOpen").forEach { flag ->
             assertTrue("if (composerGate == ComposerGate.COMPOSER && $flag)" in screen)
         }
+    }
+
+    /** The forward picker and the launcher shortcuts share the one rule that leaves out blocked people. */
+    @Test
+    fun everyForwardTargetListLeavesOutBlockedPeople() {
+        val chats = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt")
+        val picker = chats.substringAfter("fun forwardTargets(").substringBefore("\n\n")
+        assertTrue("eligibleForwardTargets(currentProjectedItems(), blocks)" in picker)
+        val projection =
+            appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatsControllerProjection.kt")
+        val rule = projection.functionBody("eligibleForwardTargets")
+        assertTrue("isForwardTargetDmPeerBlocked(item, blocks)" in rule)
+        val launcher = projection.substringAfter("fun ChatsController.launcherTargets(").substringBefore("\n\n")
+        assertTrue("eligibleForwardTargets(published, appState.runtimeMirrors.blocks)" in launcher)
+        assertTrue("forwardTargets()" in launcher.substringAfter("} else {"))
     }
 
     /** Verifies ambiguous recovery propagates cancellation and never catches generic Exception/Throwable. */

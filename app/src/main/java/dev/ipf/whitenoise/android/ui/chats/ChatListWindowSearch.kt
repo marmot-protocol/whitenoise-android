@@ -33,7 +33,7 @@ internal fun rememberWindowChatSearchSections(
     val messageCopy = rememberMessageTextCopy()
     // Titles and previews don't depend on the query, so further keys only compare with them.
     val index =
-        remember(scopedSourceList, groupTitleCopy, messageCopy, profileRev) {
+        remember(appState, scopedSourceList, groupTitleCopy, messageCopy, profileRev) {
             ChatListSearchIndex({ scopedSourceList }, appState, groupTitleCopy, messageCopy)
         }
     // Keyed on the normalized query: whitespace and case-only edits change

@@ -530,7 +530,15 @@ internal fun rememberCompleteChatSearchSections(
         ) { Any() }
     // Titles and previews don't depend on the query, so further keys only compare with them.
     val index =
-        remember(scope, titleCopy, messageCopy, profileRevision, state.chatTypeFilters, state.chatFilters) {
+        remember(
+            appState,
+            scope,
+            titleCopy,
+            messageCopy,
+            profileRevision,
+            state.chatTypeFilters,
+            state.chatFilters,
+        ) {
             scope?.let { ChatListSearchIndex({ it.scopedChats(state) }, appState, titleCopy, messageCopy) }
         }
     // The query the sections answer; while a new scope for the same query re-projects, the previous sections stay.

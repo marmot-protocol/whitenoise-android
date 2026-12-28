@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.AccountAttentionEntryFfi
 import dev.ipf.marmotkit.AccountAttentionSnapshotFfi
 import dev.ipf.marmotkit.AccountAttentionStateFfi
 import dev.ipf.marmotkit.AccountAttentionTotalFfi
+import dev.ipf.marmotkit.AppGroupRecordFfi
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -98,6 +99,39 @@ class ChatsControllerHiddenProjectionTest {
             controller.recompute()
             assertEquals("a hidden update is not published", 4uL, launcherUnread(controller))
         }
+    }
+
+    /** Reused rows follow the same rules as freshly projected ones: archived chats stay and invites are left out. */
+    @Test
+    fun reusedLauncherTargetsMatchAFreshProjection() {
+        withController(testAppState()) { controller ->
+            addChat(controller, "newest", sortAt = 9uL)
+            addChat(controller, "archived", sortAt = 5uL) { it.copy(archived = true) }
+            addChat(controller, "invite", sortAt = 7uL) { it.copy(pendingConfirmation = true) }
+            controller.recompute()
+            assertEquals(listOf("archived"), controller.archivedItems.map { it.group.groupIdHex })
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            val reused = controller.launcherTargets()
+            assertEquals(0, projections())
+            assertEquals(listOf("newest", "archived", GROUP), reused.map { it.group.groupIdHex })
+            assertEquals(controller.forwardTargets(), reused)
+        }
+    }
+
+    /** Folds one more named chat into the controller without publishing it. */
+    private fun addChat(
+        controller: ChatsController,
+        id: String,
+        sortAt: ULong,
+        change: (AppGroupRecordFfi) -> AppGroupRecordFfi = { it },
+    ) {
+        val group = change(StateRecords.groupRecord(groupIdHex = id, nostrGroupIdHex = "nostr-$id", name = id))
+        val chat = row().copy(groupIdHex = id, title = id, groupName = id, activitySortAt = sortAt)
+        controller.applyChatListRow(
+            chat.copy(archived = group.archived, pendingConfirmation = group.pendingConfirmation),
+        )
+        controller.applyLocalGroupUpdate(group)
     }
 
     /** The unread count of the only launcher target. */
