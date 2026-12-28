@@ -56,10 +56,10 @@ internal class ChatFolderCountReader(
         input: LoadedFolderInput,
     ): LoadedFolderCount? {
         val latest = counts.latest(request.owner)[folderId] ?: return request.firstPageCount(folderId)
-        if (latest.count.chats > 0 || latest.input == input) return latest.count
+        if (latest.count.chats > 0 || latest.input.sameCountInputs(input)) return latest.count
         val page = request.firstPageCount(folderId)
         val earlier = latest.input
-        val loadedMore = earlier.listLoading && input.rows.grewSince(earlier.rows)
+        val loadedMore = earlier.listLoading && input.rows.grewSince(earlier.rows, input.rule)
         val stillEmpty = page?.chats == 0 && !loadedMore && input.asksForSameChats(earlier)
         return if (stillEmpty) latest.count else page
     }
@@ -133,7 +133,7 @@ internal fun rememberChatFolderCounts(
     val narrowed = remember(shared, rows.filtered) { LoadedFolderCounts() }
     val counts = if (rows.filtered) narrowed else shared
     val current by rememberUpdatedState(request)
-    LaunchedEffect(counts, request?.owner) { counts.follow(snapshotFlow { current }.filterNotNull()) }
+    LaunchedEffect(counts, request?.owner) { counts.follow(snapshotFlow { current }.filterNotNull()) { current } }
     return remember(request, counts) { ChatFolderCountReader(request, counts) }
 }
 

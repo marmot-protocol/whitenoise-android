@@ -11,12 +11,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.state.ChatFolderPreferences
 import dev.ipf.whitenoise.android.state.ChatFolderRule
 import dev.ipf.whitenoise.android.state.ChatFolderSecureStore
 import dev.ipf.whitenoise.android.state.ChatListFrameMark
 import dev.ipf.whitenoise.android.state.ChatListItem
+import dev.ipf.whitenoise.android.state.ChatListLiveSubscriptions
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.GroupMemberSnapshot
 import dev.ipf.whitenoise.android.state.LoadedFolderOwner
@@ -120,6 +122,170 @@ class ChatFolderCountThreadingTest {
         composeRule.runOnIdle { controller.items = later }
         awaitOnScreen { chips.singleOrNull { it.folderId == folder }?.trailingCount == 2 }
         assertEquals("rows read past the first page on the main thread", 0, later.mainReadsPastAPage.get())
+    }
+
+    /** A first worker result for older rows cannot replace the current first-page counts. */
+    @Test
+    fun firstWorkerResultKeepsNewerPageCountsVisible() {
+        val folder = peopleFolder()
+        val firstGate = CountDownLatch(1)
+        val nextGate = CountDownLatch(1)
+        val first = MainWalkList(listOf(chat("g1", unread = true)), firstGate)
+        val next = MainWalkList(listOf(chat("g1", unread = true), chat("g2", unread = true)), nextGate)
+        controller.items = first
+        val seen = mutableListOf<Pair<Int, Int?>>()
+        try {
+            composeRule.setContent {
+                val count = settingsItems().single { it.id == folder }.chatCount
+                val chip = chipModels().singleOrNull { it.folderId == folder }
+                seen += count to chip?.trailingCount
+            }
+            awaitOnScreen { first.workerWalks.get() > 0 && seen.lastOrNull() == 1 to 1 }
+            composeRule.runOnIdle { controller.items = next }
+            awaitOnScreen { seen.lastOrNull() == 2 to 2 }
+            val newerPageFrame = composeRule.runOnIdle { seen.lastIndex }
+
+            firstGate.countDown()
+            awaitOnScreen { next.workerWalks.get() > 0 }
+            composeRule.runOnIdle {
+                assertTrue("older counts showed while waiting: $seen", seen.drop(newerPageFrame).all { it == 2 to 2 })
+            }
+            nextGate.countDown()
+            val counts = controller.folderMembership.loadedCounts
+            awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 2 }
+            composeRule.runOnIdle { assertEquals(2 to 2, seen.last()) }
+        } finally {
+            firstGate.countDown()
+            nextGate.countDown()
+        }
+    }
+
+    /** An archive-only update leaves the first full People count ready to show on both surfaces. */
+    @Test
+    fun archiveUpdateKeepsTheFirstFullPeopleCount() {
+        val folder = peopleFolder()
+        val windows = runBlocking { lifetimeWindows().windows }
+        controller.stagedChatListFrame = ChatListFrameMark(windows, revision = 1L)
+        controller.recompute()
+        assertFalse("the list is complete", controller.heldRowsMayMissChats())
+        val strangers = List(PAGE + 1) { chat("s$it", peer = STRANGER) }
+        val archived = chat("archive", peer = STRANGER).let { it.copy(group = it.group.copy(archived = true)) }
+        controller.publishItemsForTest(strangers, listOf(archived))
+        val counts = controller.folderMembership.loadedCounts
+        var shown: Pair<Int, Int?> = 0 to null
+        val firstGate = CountDownLatch(1)
+        val nextGate = CountDownLatch(1)
+        val filled = MainWalkList(strangers + chat("late", unread = true), firstGate)
+        val newArchive =
+            MainWalkList(
+                listOf(archived.copy(projection = archived.projection?.copy(hasUnread = true, unreadCount = 1uL))),
+                nextGate,
+            )
+        try {
+            composeRule.setContent {
+                val count = settingsItems().single { it.id == folder }.chatCount
+                val chip = chipModels().singleOrNull { it.folderId == folder }
+                shown = count to chip?.trailingCount
+            }
+            awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 0 && shown == 0 to null }
+            composeRule.runOnIdle { controller.items = filled }
+            awaitOnScreen { filled.workerWalks.get() > 0 }
+            composeRule.runOnIdle { controller.publishItemsForTest(filled, newArchive) }
+            composeRule.waitForIdle()
+
+            firstGate.countDown()
+            awaitOnScreen { newArchive.workerWalks.get() > 0 }
+            composeRule.runOnIdle {
+                assertEquals("first full People count while the next round is held", 1 to 1, shown)
+            }
+        } finally {
+            firstGate.countDown()
+            nextGate.countDown()
+        }
+    }
+
+    /** A message in an archived chat cannot suppress a completed active People count in Unread. */
+    @Test
+    fun unreadFilterShowsPeopleCountWhileArchiveRefreshRuns() {
+        val folder = peopleFolder()
+        controller.onCleared()
+        appState.liveSubscriptionOverrides.chatList =
+            ChatListLiveSubscriptions(
+                openChatListWindow = { _, _ -> error("unused window") },
+                openChats = { _, _ -> error("unused groups") },
+                presentedChatList = { _, _ -> emptyList() },
+            )
+        controller =
+            ChatsController(
+                appState,
+                initialAccountRef = ACCOUNT,
+                memberSnapshotLoader = { _, _ -> emptyList() },
+            )
+        appState.attachChatsController(controller)
+        val windows = runBlocking { lifetimeWindows().windows }
+        controller.stagedChatListFrame = ChatListFrameMark(windows, revision = 1L)
+        controller.recompute(scheduleBackgroundEnrichment = false)
+        assertFalse("the list is complete", controller.heldRowsMayMissChats())
+        val strangers = List(PAGE + 1) { chat("s$it", unread = true, peer = STRANGER).withRecentActivity() }
+        val archived = archivedChat("archive")
+        controller.publishItemsForTest(strangers, listOf(archived))
+        val firstGate = CountDownLatch(1)
+        val nextGate = CountDownLatch(1)
+        val filled = MainWalkList(strangers + chat("late", unread = true), firstGate)
+        val newArchive = MainWalkList(listOf(archivedChat("archive", unread = true)), nextGate)
+        var projected = false
+        var people: Int? = null
+        try {
+            composeRule.setContent {
+                val store = appState.chatFolderPreferences.state.collectAsState()
+                val unread = rememberChatListUnreadFilter(appState, controller, null, false, store, TITLES, true, null)
+                projected = unread.completeSnapshot != null && unread.activeItems !== controller.items
+                val chips = chipModels(unread.activeItems, unread.archivedItems)
+                people = chips.singleOrNull { it.folderId == folder }?.trailingCount
+            }
+            awaitOnScreen { projected }
+            awaitOnScreen { people == null }
+            composeRule.runOnIdle { controller.items = filled }
+            awaitOnScreen { filled.workerWalks.get() > 0 }
+            composeRule.runOnIdle { controller.publishItemsForTest(filled, newArchive) }
+            composeRule.waitForIdle()
+
+            firstGate.countDown()
+            awaitOnScreen { newArchive.workerWalks.get() > 0 }
+            composeRule.runOnIdle { assertEquals("People count while the archive refresh is held", 1, people) }
+        } finally {
+            firstGate.countDown()
+            nextGate.countDown()
+        }
+    }
+
+    /** Growth in the archive cannot reveal an empty active Groups chip during a later active row update. */
+    @Test
+    fun emptyGroupsChipStaysHiddenAfterArchiveGrowth() {
+        val archived = ChatFolderPreferences.SYSTEM_FOLDER_ARCHIVED_ID
+        val direct =
+            List(PAGE + 1) {
+                val row = chat("direct$it")
+                row.copy(projection = row.projection?.copy(conversationKind = ChatConversationKindFfi.DIRECT))
+            }
+        val archive = listOf(archivedChat("archive"))
+        controller.publishItemsForTest(direct, archive)
+        val counts = controller.folderMembership.loadedCounts
+        var groupsVisible = true
+        val nextGate = CountDownLatch(1)
+        val activeUpdate = MainWalkList(listOf(direct.first().withRecentActivity()) + direct.drop(1), nextGate)
+        try {
+            composeRule.setContent { groupsVisible = chipModels().any { it.folderId == GROUPS } }
+            awaitOnScreen { counts.latest(owner())[GROUPS]?.count?.chats == 0 && !groupsVisible }
+            composeRule.runOnIdle { controller.publishItemsForTest(direct, archive + archivedChat("second")) }
+            awaitOnScreen { counts.latest(owner())[archived]?.count?.chats == 2 }
+
+            composeRule.runOnIdle { controller.items = activeUpdate }
+            awaitOnScreen { activeUpdate.workerWalks.get() > 0 }
+            composeRule.runOnIdle { assertFalse("empty Groups chip while the active round is held", groupsVisible) }
+        } finally {
+            nextGate.countDown()
+        }
     }
 
     /**
@@ -477,9 +643,13 @@ class ChatFolderCountThreadingTest {
 
     /** The chat list's chips for the active account, with the active chats the unread filter [matched]. */
     @Composable
-    private fun chipModels(matched: List<ChatListItem> = controller.items): List<ChatFolderChipModel> {
+    private fun chipModels(
+        matched: List<ChatListItem> = controller.items,
+        archived: List<ChatListItem> = controller.archivedItems,
+    ): List<ChatFolderChipModel> {
         val store by appState.chatFolderPreferences.state.collectAsState()
-        val folders = rememberSearchFolderContext(appState, controller, TITLES, appState.activeAccountRef, matched)
+        val account = appState.activeAccountRef
+        val folders = rememberSearchFolderContext(appState, controller, TITLES, account, matched, archived)
         return rememberChatFolderChipModels(appState, controller, folders, store, selectedFolderId = null)
     }
 
@@ -524,6 +694,18 @@ class ChatFolderCountThreadingTest {
 
         /** More chats than the first page of the active and archived lists together. */
         fun moreThanAPage(): List<ChatListItem> = List(PAGE + 1) { chat("g$it") }
+
+        /** A retained chat in the archive window. */
+        fun archivedChat(
+            id: String,
+            unread: Boolean = false,
+        ): ChatListItem {
+            val row = chat(id, unread, STRANGER)
+            return row.copy(group = row.group.copy(archived = true))
+        }
+
+        /** Gives this row higher sort priority without moving it between windows. */
+        fun ChatListItem.withRecentActivity(): ChatListItem = copy(projection = projection?.copy(activitySortAt = 2uL))
 
         /** A held group chat with [peer] in it. */
         fun chat(
