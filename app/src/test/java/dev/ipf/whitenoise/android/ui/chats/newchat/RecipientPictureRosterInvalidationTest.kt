@@ -85,6 +85,73 @@ class RecipientPictureRosterInvalidationTest {
         }
     }
 
+    /** A membership update revokes a retained direct peer while its first roster read is held. */
+    @Test
+    fun queuedRetainedDirectPictureStopsDuringFirstRosterRead() {
+        val retained = presentedRow(LOADED)
+        val direct =
+            retained.copy(
+                row = retained.row.copy(groupName = "", conversationKind = ChatConversationKindFfi.DIRECT),
+                presentation = retained.presentation.copy(peerId = PEER_A),
+            )
+        val rosterRequested = CompletableDeferred<Unit>()
+        val roster = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
+        val state =
+            fixture.suggestionsState(
+                seedRetainedRoster = false,
+                retainedRoster = {
+                    rosterRequested.complete(Unit)
+                    roster.await()
+                },
+            )
+        val controller = fixture.controllers.single()
+        controller.replacePresentedChatRows(listOf(direct))
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { rosterRequested.isCompleted }
+
+        composeRule.runOnIdle {
+            val permission = suggestionPictures
+            assertFalse(controller.hasMemberSnapshot(LOADED))
+            assertTrue(permission.allows(PEER_A))
+            controller.foldGroupRecordForTest(group(LOADED).copy(name = ""))
+            assertFalse("a group update revokes the retained peer during the first read", permission.allows(PEER_A))
+            controller.applyLocalGroupDetails(group(LOADED).copy(name = ""), fixture.roster(PEER_A))
+            assertTrue("a fresh retained roster can authorize the same peer", permission.allows(PEER_A))
+        }
+    }
+
+    /** A membership update revokes an off-window direct peer while its first roster read is held. */
+    @Test
+    fun queuedOlderDirectPictureStopsDuringFirstRosterRead() {
+        val rosterRequested = CompletableDeferred<Unit>()
+        val roster = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
+        val older = fixture.olderRow("", archived = false)
+        val direct = older.copy(presentation = older.presentation.copy(peerId = PEER_B))
+        val state =
+            fixture.suggestionsState(
+                olderName = "",
+                olderRoster = {
+                    rosterRequested.complete(Unit)
+                    roster.await()
+                },
+                presented = { listOf(presentedRow(LOADED), direct) },
+            )
+        val controller = fixture.controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { rosterRequested.isCompleted }
+
+        composeRule.runOnIdle {
+            val permission = suggestionPictures
+            assertFalse(controller.containsGroup(OLDER))
+            assertFalse(controller.hasMemberSnapshot(OLDER))
+            assertTrue(permission.allows(PEER_B))
+            controller.foldGroupRecordForTest(group(OLDER).copy(name = ""))
+            assertFalse("a group update revokes the older peer during the first read", permission.allows(PEER_B))
+            controller.applyLocalGroupDetails(group(OLDER).copy(name = ""), fixture.roster(PEER_B))
+            assertTrue("a fresh older roster can authorize the same peer", permission.allows(PEER_B))
+        }
+    }
+
     /** Captures the same permission object the picker passes to image requests. */
     private fun collect(state: WhiteNoiseAppState) {
         composeRule.setContent {

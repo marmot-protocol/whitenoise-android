@@ -24,12 +24,15 @@ internal fun cacheAppliedGroupMembers(
 
 /** Invalidates authoritative roster state while retaining display-only continuity; false when nothing was held. */
 internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): Boolean {
+    // Queued pictures can still rely on a native peer while the first roster read waits.
+    if (groupIdHex !in invalidatedPictureRosters) {
+        invalidatedPictureRosters = invalidatedPictureRosters + groupIdHex
+    }
     val hasSnapshot =
         memberCacheByGroup.containsKey(groupIdHex) ||
             presentationMembersByGroup.containsKey(groupIdHex)
     val hasPendingFetch = memberFetches.isFetchPending(groupIdHex)
     memberFetches.forgetForInvalidation(groupIdHex)
-    // An open picker may already have missed this roster without holding a cache entry or a pending read.
     if (!hasSnapshot && !hasPendingFetch) return false
     memberCacheByGroup[groupIdHex]?.let { members ->
         val activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex
@@ -37,9 +40,6 @@ internal fun ChatsController.invalidateMemberCacheForGroup(groupIdHex: String): 
             presentationMembersByGroup +
             (groupIdHex to chatListMemberPresentation(members, activeAccountIdHex))
         memberSnapshotEvictions.forEach { it(groupIdHex, members) }
-        if (groupIdHex !in invalidatedPictureRosters) {
-            invalidatedPictureRosters = invalidatedPictureRosters + groupIdHex
-        }
         memberCacheByGroup = memberCacheByGroup - groupIdHex
     }
     memberCacheLifetime.advance()
