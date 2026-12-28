@@ -105,7 +105,7 @@ internal class LoadedFolderCounts(
                 withContext(dispatcher) {
                     request.folders.mapValues { (id, input) ->
                         ensureActive()
-                        known[id]?.takeIf { it.input == input }
+                        known[id]?.takeIf { it.input.sameCountInputs(input) }
                             ?: EvaluatedFolder(input, input.count(request.displayTitle))
                     }
                 }
@@ -125,7 +125,10 @@ internal class LoadedFolderCounts(
             for ((id, result) in evaluated) {
                 val previous = known[id]
                 // Until a positive count is cached, a stale round must leave the current first page visible.
-                val ready = result.input == current.folders[id] || (previous?.count?.chats ?: 0) > 0
+                val latestInput = current.folders[id]
+                val ready =
+                    (previous?.count?.chats ?: 0) > 0 ||
+                        (latestInput != null && result.input.sameCountInputs(latestInput))
                 (if (ready) result else previous)?.let { put(id, it) }
             }
         }

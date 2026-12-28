@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.coroutines.CoroutineContext
@@ -38,6 +39,34 @@ class LoadedFolderCountsTest {
             assertEquals("one folder walks the three rows once", List(3) { "edited" }, evaluated)
             assertEquals(mapOf("red" to 2, "blue" to 1), counts.latest(OWNER).mapValues { it.value.count.chats })
         }
+
+    /** A legacy count reads one archive window, while an advanced count reads both and honors the unread subset. */
+    @Test
+    fun countInputsFollowTheFoldersMatchingAndCountedRows() {
+        val active = rows("red").active
+        val archived = archivedRows(1)
+        val all = LoadedFolderRows(active, archived, null)
+        val activeChanged = LoadedFolderRows(rows("blue").active, archived, null)
+        val archiveChanged = LoadedFolderRows(active, archivedRows(2), null)
+        val countedActiveChanged = LoadedFolderRows(active, archived, null, countedActive = emptyList())
+        val legacy = keyword(all, "red")
+        val archivedOnly = legacy.copy(rule = ChatFolderRule(archivedOnly = true))
+        val filter =
+            """
+            {"version":1,"root":{"kind":"group","all":true,"not":false,"children":[
+              {"kind":"condition","field":"TYPE","mode":"GROUP","values":[],"not":false}
+            ]}}
+            """.trimIndent()
+        val advanced = legacy.copy(rule = ChatFolderRule(smartFilter = filter))
+
+        assertTrue(legacy.sameCountInputs(legacy.copy(rows = archiveChanged)))
+        assertFalse(legacy.sameCountInputs(legacy.copy(rows = activeChanged)))
+        assertFalse(legacy.sameCountInputs(legacy.copy(rows = countedActiveChanged)))
+        assertTrue(archivedOnly.sameCountInputs(archivedOnly.copy(rows = activeChanged)))
+        assertFalse(archivedOnly.sameCountInputs(archivedOnly.copy(rows = archiveChanged)))
+        assertFalse(advanced.sameCountInputs(advanced.copy(rows = activeChanged)))
+        assertFalse(advanced.sameCountInputs(advanced.copy(rows = archiveChanged)))
+    }
 
     /** The previous counts stay readable while a round runs, and a cancelled round publishes nothing. */
     @Test

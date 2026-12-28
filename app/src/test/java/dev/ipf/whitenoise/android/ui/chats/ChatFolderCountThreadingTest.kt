@@ -158,6 +158,50 @@ class ChatFolderCountThreadingTest {
         }
     }
 
+    /** An archive-only update leaves the first full People count ready to show on both surfaces. */
+    @Test
+    fun archiveUpdateKeepsTheFirstFullPeopleCount() {
+        val folder = peopleFolder()
+        val windows = runBlocking { lifetimeWindows().windows }
+        controller.stagedChatListFrame = ChatListFrameMark(windows, revision = 1L)
+        controller.recompute()
+        assertFalse("the list is complete", controller.heldRowsMayMissChats())
+        val strangers = List(PAGE + 1) { chat("s$it", peer = STRANGER) }
+        val archived = chat("archive", peer = STRANGER).let { it.copy(group = it.group.copy(archived = true)) }
+        controller.publishItemsForTest(strangers, listOf(archived))
+        val counts = controller.folderMembership.loadedCounts
+        var shown: Pair<Int, Int?> = 0 to null
+        val firstGate = CountDownLatch(1)
+        val nextGate = CountDownLatch(1)
+        val filled = MainWalkList(strangers + chat("late", unread = true), firstGate)
+        val newArchive =
+            MainWalkList(
+                listOf(archived.copy(projection = archived.projection?.copy(hasUnread = true, unreadCount = 1uL))),
+                nextGate,
+            )
+        try {
+            composeRule.setContent {
+                val count = settingsItems().single { it.id == folder }.chatCount
+                val chip = chipModels().singleOrNull { it.folderId == folder }
+                shown = count to chip?.trailingCount
+            }
+            awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 0 && shown == 0 to null }
+            composeRule.runOnIdle { controller.items = filled }
+            awaitOnScreen { filled.workerWalks.get() > 0 }
+            composeRule.runOnIdle { controller.publishItemsForTest(filled, newArchive) }
+            composeRule.waitForIdle()
+
+            firstGate.countDown()
+            awaitOnScreen { newArchive.workerWalks.get() > 0 }
+            composeRule.runOnIdle {
+                assertEquals("first full People count while the next round is held", 1 to 1, shown)
+            }
+        } finally {
+            firstGate.countDown()
+            nextGate.countDown()
+        }
+    }
+
     /**
      * With more chats than the first page and the worker held, the first frame still has the chip of every populated
      * folder, also one whose only chat comes after that page, and so does the first frame after an account switch. A

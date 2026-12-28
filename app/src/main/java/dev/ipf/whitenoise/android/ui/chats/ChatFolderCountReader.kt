@@ -56,7 +56,7 @@ internal class ChatFolderCountReader(
         input: LoadedFolderInput,
     ): LoadedFolderCount? {
         val latest = counts.latest(request.owner)[folderId] ?: return request.firstPageCount(folderId)
-        if (latest.count.chats > 0 || latest.input == input) return latest.count
+        if (latest.count.chats > 0 || latest.input.sameCountInputs(input)) return latest.count
         val page = request.firstPageCount(folderId)
         val earlier = latest.input
         val loadedMore = earlier.listLoading && input.rows.grewSince(earlier.rows)
