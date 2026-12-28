@@ -1665,11 +1665,11 @@ class BundleSignatureTests(unittest.TestCase):
 
 class WorkflowBoundaryTests(unittest.TestCase):
     def test_release_ci_checks_the_verified_tag_even_after_master_advances(self):
-        """A green tip cannot qualify a red tag, and a red tip cannot veto a green tag."""
+        """A green tip cannot qualify a red tag, and a four-shard tag still passes after master moves to six shards."""
         workflow = (ROOT / '.github/workflows/android-github-release.yml').read_text()
         verify = workflow.split('- name: Verify pushed tag commit', 1)[1].split('run: |\n', 1)[1].split('\n      - name:', 1)[0]
         check = workflow.split('- name: Require green Android CI for the tagged release commit', 1)[1]
-        command = check.split('run: ', 1)[1].splitlines()[0]
+        command = check.split('run: |\n', 1)[1].split('\n      - name:', 1)[0]
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
@@ -1681,25 +1681,43 @@ class WorkflowBoundaryTests(unittest.TestCase):
                 ], cwd=root, text=True).strip()
 
             git('init', '-q', '-b', 'master')
-            git('commit', '--allow-empty', '-m', 'release')
+            ci_workflow = root / '.github/workflows/android-ci.yml'
+            ci_workflow.parent.mkdir(parents=True)
+            ci_workflow.write_text("      ORG_GRADLE_PROJECT_ciTestShardCount: '4'\n")
+            git('add', '.github/workflows/android-ci.yml')
+            git('commit', '-m', 'release')
             tag = 'v2026.9.9'
             git('tag', '-a', tag, '-m', 'reviewed')
             tagged = git('rev-parse', 'HEAD')
-            git('commit', '--allow-empty', '-m', 'later')
+            ci_workflow.write_text("      ORG_GRADLE_PROJECT_ciTestShardCount: '6'\n")
+            git('add', '.github/workflows/android-ci.yml')
+            git('commit', '-m', 'later')
             tip = git('rev-parse', 'HEAD')
+            tip_tag = 'v2026.9.10'
+            git('tag', '-a', tip_tag, '-m', 'six-shard release')
             git('update-ref', 'refs/remotes/origin/master', tip)
-            output = root / 'env'
-            output.touch()
-            env = dict(os.environ, TAG_NAME=tag, GITHUB_REF=f'refs/tags/{tag}',
-                       GITHUB_SHA=git('rev-parse', tag), GITHUB_ENV=str(output))
-            subprocess.run(['bash', '-c', verify], cwd=root, env=env, check=True)
-            env.update(line.split('=', 1) for line in output.read_text().splitlines())
-            # Stand in for GitHub CI. Only one of the two commits has a passing run.
-            stub = 'python3() { [[ "$*" == "scripts/require_green_android_ci.py master $GREEN" ]]; }\n'
-            for green, expected in ((tagged, 0), (tip, 1)):
-                with self.subTest(green=green):
-                    result = subprocess.run(['bash', '-c', stub + command], cwd=root, env=dict(env, GREEN=green))
-                    self.assertEqual(result.returncode, expected)
+            # Stand in for GitHub CI. Only one (commit, shard_count) pair passes per subtest.
+            stub = 'python3() { [[ "$*" == "scripts/require_green_android_ci.py master $GREEN --unit-shards $GREEN_SHARDS" ]]; }\n'
+            for case_tag, cases in (
+                (tag, ((tagged, '4', 0), (tagged, '6', 1), (tip, '6', 1))),
+                (tip_tag, ((tip, '6', 0), (tip, '4', 1), (tagged, '4', 1))),
+            ):
+                output = root / f'env-{case_tag}'
+                output.write_text('')
+                env = dict(os.environ, TAG_NAME=case_tag, GITHUB_REF=f'refs/tags/{case_tag}',
+                           GITHUB_SHA=git('rev-parse', case_tag), GITHUB_ENV=str(output))
+                subprocess.run(['bash', '-c', verify], cwd=root, env=env, check=True)
+                env.update(line.split('=', 1) for line in output.read_text().splitlines())
+                for green, shards, expected in cases:
+                    with self.subTest(tag=case_tag, green=green, shards=shards):
+                        result = subprocess.run(
+                            ['bash', '-c', stub + command],
+                            cwd=root,
+                            env=dict(env, GREEN=green, GREEN_SHARDS=shards),
+                            capture_output=True,
+                            text=True,
+                        )
+                        self.assertEqual(result.returncode, expected, result.stderr)
 
     def test_hosted_release_leaves_live_promotion_validation_to_release_script(self):
         """Reject duplicate MDK API reads while keeping the early Stable pin check."""

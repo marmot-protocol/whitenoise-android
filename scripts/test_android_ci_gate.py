@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -866,7 +867,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertIn('python3 scripts/prepare_media_decoder.py --cache-key', compute)
         self.assertIn('^[0-9a-f]{64}$', compute)
         # Execute the real key-computation step for each phase so shipping and baseline keys cannot drift.
-        compute_script = self.run_block(compute).replace('python3 ', f'{sys.executable} ')
+        compute_script = self.run_block(compute).replace('python3 ', f'{shlex.quote(sys.executable)} ')
         expected_all = media_decoder_cache_key(list(ABIS))
         expected_x86_64 = media_decoder_cache_key(['x86_64'])
         self.assertNotEqual(expected_all, expected_x86_64)
