@@ -265,19 +265,25 @@ private class StartupAccountPublication(
     var rejectedSelection: Long? = null
         private set
 
-    /** Publication can use a validated inventory, or the stored inventory until native start returns. */
+    /** An inventory refresh is unnecessary when startup has settled it or native start is still pending. */
     override fun ready(): Boolean = refreshed || !appState.nativeStart.needsPostStartInventory()
 
-    /** Checks whether this projection still belongs to the same eligible account after native start. */
+    /** Refreshes the inventory if required, even when the projection predates native readiness. */
     override suspend fun prepare(generation: Long): Boolean {
-        if (ready()) return true
-        if (ownsStartupInventory) {
-            appState.finishNativeStart()
-            appState.replaceStoredStartupAccounts()
-        } else if (!refreshPickerInventory()) {
-            return false
+        if (!ready()) {
+            if (ownsStartupInventory) {
+                appState.finishNativeStart()
+                appState.replaceStoredStartupAccounts()
+            } else if (!refreshPickerInventory()) {
+                return false
+            }
+            refreshed = true
         }
-        refreshed = true
+        return canPublish(generation)
+    }
+
+    /** Rechecks the same identity and current setup eligibility even when no refresh is needed. */
+    override fun canPublish(generation: Long): Boolean {
         val stillEligible =
             appState.accounts.any {
                 it.label == account.label &&

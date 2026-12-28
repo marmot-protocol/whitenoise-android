@@ -15,12 +15,62 @@ import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Exercises the profile picker's publication and automatic wipe while native startup changes the account list. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeStartTestBase() {
+    /** A picker read already in flight cannot override eligibility from startup's accepted inventory. */
+    @Test
+    fun aPickerProjectionCannotOpenAProfileWithAnUnavailableSetupRead() {
+        val readingRows = CountDownLatch(1)
+        val releaseRows = CountDownLatch(1)
+        val started = AtomicBoolean()
+        val activated = AtomicInteger()
+        val picker = ProfileSwitcherSelection()
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { started.set(true) },
+            onboarding = { label ->
+                check(label != OTHER || !started.get()) { "synthetic unavailable setup read" }
+                null
+            },
+            onRows = { label ->
+                if (label == OTHER) {
+                    readingRows.countDown()
+                    check(releaseRows.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
+                }
+            },
+        ) { fixture, bootstrap ->
+            fixture.runOnMainLooperPumping {
+                val appState = fixture.appState
+                try {
+                    awaitPhase(fixture, AppPhase.Ready)
+                    picker.select(appState, OTHER) { activated.incrementAndGet() }
+                    awaitMeanwhile("the picker still holds the target rows") { readingRows.count == 0L }
+                    fixture.allowRuntimeStart()
+                    awaitMeanwhile("startup accepted its inventory before releasing the rows") {
+                        !appState.nativeStart.openedStoredChats
+                    }
+                    val target = appState.accounts.single { it.label == OTHER }
+                    assertFalse(
+                        "the accepted read excludes the picker target",
+                        appState.accountSetup.eligible(target),
+                    )
+                    assertEquals(OTHER, picker.pendingLabel)
+                } finally {
+                    releaseRows.countDown()
+                }
+                bootstrap.await()
+                awaitMeanwhile("the picker selection has settled") { picker.pendingLabel == null }
+                assertEquals("the ineligible picker target never publishes", 0, activated.get())
+                assertEquals(SELF, appState.activeAccountRef)
+            }
+        }
+    }
+
     /** A local projection must not open the profile that native start just unlinked. */
     @Test
     fun aPickerTargetUnlinkedByNativeStartNeverPublishes() {

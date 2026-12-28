@@ -21,11 +21,16 @@ internal data class AccountSessionActivationRequest(
     val publication: AccountSessionPublication? = null,
 )
 
-/** Optional validation that can suspend outside the account lifetime gate after local projection is ready. */
+/** Optional validation of a local projection before and during the final account publication. */
 internal interface AccountSessionPublication {
+    /** Refreshes any required inventory outside the account lifetime gate and validates the target. */
     suspend fun prepare(generation: Long): Boolean
 
+    /** Whether publication can proceed without doing an inventory refresh outside the gate. */
     fun ready(): Boolean
+
+    /** Whether the current inventory still allows this target to publish. */
+    fun canPublish(generation: Long): Boolean
 }
 
 /** Receipt of the exact selection that reached local-ready, retained across any later enrichment waits. */
@@ -401,6 +406,7 @@ internal class AppAccountSessionCoordinator(
             val allowed = {
                 handoff.isCurrent(generation) &&
                     request.publication?.ready() != false &&
+                    request.publication?.canPublish(generation) != false &&
                     request.shouldActivate() &&
                     activation.canPublish(request.label, prepared.runtimeGeneration)
             }
