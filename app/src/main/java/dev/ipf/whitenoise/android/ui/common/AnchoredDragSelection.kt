@@ -315,11 +315,14 @@ internal fun PointerEvent.isSecondaryMousePress(change: PointerInputChange): Boo
 private suspend fun AwaitPointerEventScope.consumeSecondaryClick(down: PointerInputChange): Boolean {
     down.consume()
     var canceled = false
+    var displacement = Offset.Zero
     var change: PointerInputChange
     do {
         val event = awaitPointerEvent(PointerEventPass.Initial)
         change = event.changes.firstOrNull { it.id == down.id } ?: return false
-        val movedTooFar = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+        // Both positions use the current row coordinates, even if the row moved since the press.
+        displacement += change.position - change.previousPosition
+        val movedTooFar = displacement.getDistance() > viewConfiguration.touchSlop
         val outside = change.isOutOfBounds(size, extendedTouchPadding)
         val interrupted = change.isConsumed || event.buttons.isPrimaryPressed
         if (interrupted || outside || movedTooFar) canceled = true

@@ -244,6 +244,36 @@ class AnchoredDragSelectionTest {
         verifyHoldAcrossRowMovement(moveFinger = true)
     }
 
+    @Test fun stationarySecondaryClickSurvivesRowMovement() {
+        val rowOffset = mutableStateOf(100.dp)
+        var secondaryClicks = 0
+        composeRule.setContent {
+            Box(Modifier.size(400.dp).testTag("stationary-window")) {
+                Box(
+                    Modifier
+                        .offset(y = rowOffset.value)
+                        .size(200.dp)
+                        .longPressOrVerticalDrag(
+                            onLongPressRelease = {},
+                            onDragStart = {},
+                            onDrag = { false },
+                            onDragEnd = {},
+                            onGestureCancel = {},
+                            onSecondaryClick = { secondaryClicks++ },
+                        ),
+                )
+            }
+        }
+        val window = composeRule.onNodeWithTag("stationary-window")
+        window.performMouseInput {
+            moveTo(Offset(width / 4f, height / 2f))
+            press(MouseButton.Secondary)
+        }
+        composeRule.runOnIdle { rowOffset.value = 40.dp }
+        window.performMouseInput { release(MouseButton.Secondary) }
+        composeRule.runOnIdle { assertEquals(1, secondaryClicks) }
+    }
+
     private fun verifyHoldAcrossRowMovement(moveFinger: Boolean) {
         val rowOffset = mutableStateOf(100.dp)
         var dragStarts = 0

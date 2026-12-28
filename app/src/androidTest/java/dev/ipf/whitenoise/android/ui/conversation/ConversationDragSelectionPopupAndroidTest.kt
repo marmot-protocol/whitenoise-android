@@ -120,7 +120,7 @@ class ConversationDragSelectionPopupAndroidTest {
                 .onNode(inOverlay and hasContentDescription("First message", substring = true))
                 .assertDoesNotExist()
             saveScreenshot("secondary-click-message-actions")
-            assertOtherMessageHasNoSecondaryMenuWhileSelectingText(target.messageIdHex)
+            assertSecondaryClickDismissesTextSelectionBeforeOpeningAnotherMenu(target.messageIdHex)
         }
 
     /** Android reports an inserted primary press through generic motion even when the pointer stays still. */
@@ -212,18 +212,24 @@ class ConversationDragSelectionPopupAndroidTest {
         }
     }
 
-    /** A secondary click in another row must not replace the active text selection with a menu. */
-    private fun assertOtherMessageHasNoSecondaryMenuWhileSelectingText(selectedMessageId: String) {
+    /** The first secondary click clears text selection and the second opens the other row's menu. */
+    private fun assertSecondaryClickDismissesTextSelectionBeforeOpeningAnotherMenu(selectedMessageId: String) {
         val more = composeRule.activity.getString(R.string.more_message_actions)
         val selectText = composeRule.activity.getString(R.string.select_text)
         composeRule.onNodeWithText(more).performScrollTo().performClick()
         composeRule.onNodeWithText(selectText).performScrollTo().performClick()
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
-        composeRule
-            .onNodeWithTag(messageBubbleRowTestTag(selectedMessageId), useUnmergedTree = true)
-            .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
-        composeRule.onNodeWithText("First message", useUnmergedTree = true).performMouseInput { rightClick() }
+        val selectedRow = composeRule.onNodeWithTag(messageBubbleRowTestTag(selectedMessageId), useUnmergedTree = true)
+        selectedRow.assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnLongClick))
+        val otherText = composeRule.onNodeWithText("First message", useUnmergedTree = true)
+        otherText.performMouseInput { rightClick() }
         composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertDoesNotExist()
+        selectedRow.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+
+        otherText.performMouseInput { rightClick() }
+        composeRule.onNodeWithTag(MESSAGE_ACTION_MENU_TEST_TAG).assertIsDisplayed()
+        val inOverlay = hasAnyAncestor(hasTestTag(FOCUSED_OVERLAY_FRAME_TEST_TAG))
+        composeRule.onNode(inOverlay and hasContentDescription("First message", substring = true)).assertIsDisplayed()
     }
 
     /** Select from retained history, then open and dismiss the real batch Forward picker. */
