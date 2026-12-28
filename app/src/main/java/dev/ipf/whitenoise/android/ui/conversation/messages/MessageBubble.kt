@@ -227,6 +227,7 @@ internal fun MessageBubble(
     ttsSentenceLayoutSink: ConversationTtsSentenceLayoutSink? = null,
     onTtsSentenceSeek: (TtsState) -> Unit = {},
     ttsRowInstance: Any? = null,
+    acceptsSecondaryClick: () -> Boolean = { true },
     parseMarkdown: suspend (String) -> MarkdownDocumentFfi = { appState.parseMarkdownOrEmpty(it) },
 ) = traceConversationUiSection(ConversationUiTrace.BUBBLE) {
     val record = item.record
@@ -1066,6 +1067,8 @@ internal fun MessageBubble(
                                 onActionMenuOpenChange(false)
                                 if (!deleted || batchSelectable) onDragSelectionCancel()
                             },
+                            onSecondaryClick = { pressState.openAnchoredMenu(onActionMenuOpenChange) },
+                            acceptsSecondaryClick = { rowMerged && acceptsSecondaryClick() },
                         ),
                     ).messageBubbleSelectionRow(
                         selectionMode = selectionMode,
@@ -1137,8 +1140,7 @@ internal fun MessageBubble(
                                     onLongClick(label = messageActionsLabel) {
                                         // Accessibility entry has no touch point;
                                         // anchor to the bubble top and seed the first word.
-                                        pressState.anchorMenuToMessage()
-                                        onActionMenuOpenChange(true)
+                                        pressState.openAnchoredMenu(onActionMenuOpenChange)
                                         true
                                     }
                                 }
@@ -1454,8 +1456,7 @@ internal fun MessageBubble(
                     ) {
                         {
                             if (!selectionMode && !textSelectionMode) {
-                                pressState.anchorMenuToMessage()
-                                onActionMenuOpenChange(true)
+                                pressState.openAnchoredMenu(onActionMenuOpenChange)
                             }
                         }
                     }
@@ -1614,8 +1615,7 @@ internal fun MessageBubble(
                             onClick = { appState.openSenderProfile(controller, record.sender) },
                             onLongClick = {
                                 if (!deleted && !selectionMode && !textSelectionMode) {
-                                    pressState.anchorMenuToMessage()
-                                    onActionMenuOpenChange(true)
+                                    pressState.openAnchoredMenu(onActionMenuOpenChange)
                                 }
                             },
                             leadingPhoto = wideBubbleSenderPhoto(controller, appState, record.sender, mine),

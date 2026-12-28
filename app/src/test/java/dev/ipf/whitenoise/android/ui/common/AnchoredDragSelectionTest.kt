@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.ui.common
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +18,13 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.MouseButton
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -128,6 +133,65 @@ class AnchoredDragSelectionTest {
         assertEquals(-4f, dragSelectionAutoScrollDelta(10f, 0f, 30f, 20f, 12f))
         assertEquals(0f, dragSelectionAutoScrollDelta(15f, 0f, 30f, 20f, 12f))
         assertEquals(4f, dragSelectionAutoScrollDelta(20f, 0f, 30f, 20f, 12f))
+    }
+
+    /** A nested clickable retains primary taps, while the message row owns a stationary secondary click. */
+    @Test fun secondaryClicksReachTheRowWhilePrimaryClicksReachTheChild() {
+        var secondaryClicks = 0
+        var primaryClicks = 0
+        var holds = 0
+        composeRule.setContent {
+            Box(
+                Modifier.longPressOrVerticalDrag(
+                    onLongPressStart = { holds++ },
+                    onLongPressRelease = {},
+                    onDragStart = {},
+                    onDrag = { false },
+                    onDragEnd = {},
+                    onGestureCancel = {},
+                    onSecondaryClick = { secondaryClicks++ },
+                ),
+            ) {
+                Box(
+                    Modifier
+                        .size(200.dp)
+                        .testTag("clickable-child")
+                        .clickable { primaryClicks++ },
+                )
+            }
+        }
+
+        val child = composeRule.onNodeWithTag("clickable-child")
+        child.performMouseInput { click() }
+        child.performMouseInput { rightClick() }
+        child.performMouseInput {
+            moveTo(center)
+            press(MouseButton.Secondary)
+            moveTo(centerRight)
+            release(MouseButton.Secondary)
+        }
+        composeRule.runOnIdle {
+            assertEquals(1, primaryClicks)
+            assertEquals(1, secondaryClicks)
+            assertEquals(0, holds)
+        }
+        listOf(MouseButton.Secondary to MouseButton.Primary, MouseButton.Primary to MouseButton.Secondary)
+            .forEach { (first, second) ->
+                child.performMouseInput {
+                    moveTo(center)
+                    press(first)
+                    press(second)
+                    release(second)
+                    release(first)
+                }
+            }
+        val previousPrimaryClicks = composeRule.runOnIdle { primaryClicks }
+        child.performMouseInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(previousPrimaryClicks + 1, primaryClicks)
+            assertEquals(1, secondaryClicks)
+            assertEquals(0, holds)
+        }
     }
 
     @Test fun completedHoldOpensActionButVerticalDragSuppressesIt() {

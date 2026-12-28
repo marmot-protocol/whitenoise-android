@@ -213,21 +213,28 @@ class MessageMultiSelectCoverageTest {
         assertTrue(
             source.contains(
                 "if (!selectionMode && !textSelectionMode) { " +
-                    "pressState.anchorMenuToMessage() " +
-                    "onActionMenuOpenChange(true)",
+                    "pressState.openAnchoredMenu(onActionMenuOpenChange)",
             ),
         )
         assertTrue(
             source.contains(
                 "if (!deleted && !selectionMode && !textSelectionMode) { " +
-                    "pressState.anchorMenuToMessage() " +
-                    "onActionMenuOpenChange(true)",
+                    "pressState.openAnchoredMenu(onActionMenuOpenChange)",
+            ),
+        )
+        assertTrue(source.contains("val rowMerged = !selectionMode && !textSelectionMode"))
+        assertTrue(
+            "The secondary click opener must use the current row and conversation selection gates",
+            source.contains(
+                "onSecondaryClick = { pressState.openAnchoredMenu(onActionMenuOpenChange) }, " +
+                    "acceptsSecondaryClick = { rowMerged && acceptsSecondaryClick() }",
             ),
         )
         assertTrue(
             pressState.contains(
-                "fun anchorMenuToMessage() { longPressWindowPosition = null selectionSeedVisibleOffset = null " +
-                    "actionMenuAnchorBounds = messageBoundsInWindow() }",
+                "fun openAnchoredMenu(onOpenChange: (Boolean) -> Unit) { longPressWindowPosition = null " +
+                    "selectionSeedVisibleOffset = null actionMenuAnchorBounds = messageBoundsInWindow() " +
+                    "onOpenChange(true) }",
             ),
         )
     }

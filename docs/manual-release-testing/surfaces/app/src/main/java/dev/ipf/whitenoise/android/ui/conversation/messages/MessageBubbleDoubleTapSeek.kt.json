@@ -1,0 +1,18 @@
+{
+  "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDoubleTapSeek.kt",
+  "legacy_sha256": "5f62f828cb318e0c94b27bbd1175819cc2f564342f6b7f8da0bc66a0983de833",
+  "categories": {
+    "composable_surfaces": [
+      {
+        "surface": "Modifier.observeMessageTextDoubleTap",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/conversation/messages/MessageBubbleDoubleTapSeek.kt",
+        "anchor": "fun Modifier.observeMessageTextDoubleTap(",
+        "test_ids": [
+          "TTS-001",
+          "AXY-029"
+        ]
+      }
+    ]
+  },
+  "discovery_exceptions": []
+}
