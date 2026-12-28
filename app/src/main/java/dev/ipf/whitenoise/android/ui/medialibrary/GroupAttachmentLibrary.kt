@@ -162,7 +162,7 @@ private fun attachmentWakeups(
     return wakeups
 }
 
-/** The attachment [categories] to offer. While they are not [known], every one stands in for a read that failed. */
+/** The attachment [categories] to offer. They are not [known] after a failed read, and may then be out of date. */
 internal data class SharedAttachments(
     val categories: Set<AttachmentCategoryFfi>,
     val known: Boolean = true,
@@ -220,7 +220,7 @@ internal fun mergeSharedCategories(
     previous: SharedAttachments?,
 ): SharedAttachments {
     if (read != null) return SharedAttachments(read)
-    return previous ?: SharedAttachments(SHARED_ATTACHMENT_CATEGORIES, known = false)
+    return SharedAttachments(previous?.categories ?: SHARED_ATTACHMENT_CATEGORIES, known = false)
 }
 
 /** A still-mounted controller must never read its former account after the active account switches. */

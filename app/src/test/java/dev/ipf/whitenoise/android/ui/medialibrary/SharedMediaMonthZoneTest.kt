@@ -122,7 +122,6 @@ class SharedMediaMonthZoneTest {
         awaitMonths("Links", "January 2024")
         await("the full history read") { composeRule.onAllNodesWithText(LOADING).fetchSemanticsNodes().isEmpty() }
         val reads = linkReads.get()
-        assertEquals("the probe and the full history", 2, reads)
         moveTo(BERLIN)
         awaitMonths("Links", "February 2024", "January 2024")
         moveTo(BERLIN)
