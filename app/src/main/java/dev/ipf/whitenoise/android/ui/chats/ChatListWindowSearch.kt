@@ -39,12 +39,9 @@ internal fun rememberWindowChatSearchSections(
     // Keyed on the normalized query: whitespace and case-only edits change
     // nothing the filter can see, so they must not re-run the O(n) pass.
     return remember(
-        scopedSourceList,
+        index,
         normalizedSearchQuery,
         effectiveFolderChatIds,
-        groupTitleCopy,
-        messageCopy,
-        profileRev,
         messageSearchConstraints,
     ) {
         val attempt =

@@ -189,13 +189,14 @@ internal fun projectChatListSearchSections(
     folderChatIds: Set<String>?,
     messageOnly: Boolean,
 ): ChatListSearchSections<ChatListItem> {
-    if (rawQuery.trim().isEmpty() && !messageOnly) {
+    if (rawQuery.trim().isEmpty()) {
         val canonicalFolderIds = folderChatIds?.mapTo(mutableSetOf(), ::canonicalChatListGroupId)
         val folderItems =
-            if (canonicalFolderIds == null) {
-                index.source
-            } else {
-                index.source.filter { canonicalChatListGroupId(it.group.groupIdHex) in canonicalFolderIds }
+            when {
+                // No chat matches a message filter without a query, so nothing needs its text.
+                messageOnly -> emptyList()
+                canonicalFolderIds == null -> index.source
+                else -> index.source.filter { canonicalChatListGroupId(it.group.groupIdHex) in canonicalFolderIds }
             }
         return ChatListSearchSections(groups = folderItems)
     }

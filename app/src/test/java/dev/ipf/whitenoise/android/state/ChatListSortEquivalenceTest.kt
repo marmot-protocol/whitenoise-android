@@ -72,7 +72,8 @@ class ChatListSortEquivalenceTest {
                 .thenByDescending { item ->
                     val tie = referenceTie(item, draftedAtById[item.id])
                     if (tie.recency == 0uL || tie in tiesWithDraft) 0uL else item.activitySequence
-                }.thenBy { chatListItemSortKey(it) },
+                }.thenBy { chatListItemSortKey(it) }
+                .thenBy { it.id },
         )
     }
 

@@ -517,17 +517,6 @@ internal fun rememberCompleteChatSearchSections(
     searchActive: Boolean,
 ): ChatListSearchSections<ChatListItem>? {
     val messageCopy = rememberMessageTextCopy()
-    val token =
-        remember(
-            scope,
-            normalizedQuery,
-            titleCopy,
-            messageCopy,
-            profileRevision,
-            messageOnly,
-            state.chatTypeFilters,
-            state.chatFilters,
-        ) { Any() }
     // Titles and previews don't depend on the query, so further keys only compare with them.
     val index =
         remember(
@@ -541,6 +530,7 @@ internal fun rememberCompleteChatSearchSections(
         ) {
             scope?.let { ChatListSearchIndex({ it.scopedChats(state) }, appState, titleCopy, messageCopy) }
         }
+    val token = remember(index, normalizedQuery, messageOnly) { Any() }
     // The query the sections answer; while a new scope for the same query re-projects, the previous sections stay.
     val query = listOf(scope?.fence, normalizedQuery, messageOnly, state.chatTypeFilters, state.chatFilters)
     val produced =

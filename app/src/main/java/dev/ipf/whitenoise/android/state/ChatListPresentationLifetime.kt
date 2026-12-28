@@ -32,6 +32,11 @@ internal class ChatListPresentationLifetime(
             }
     }
 
+    /** Records that the backing rows changed ahead of their own publication, as a new binding does while it loads. */
+    fun outdatePublication() {
+        isPublicationCurrent = false
+    }
+
     /** Returning must publish synchronously before navigation compares its head snapshot. */
     fun setVisible(value: Boolean) {
         if (cleared || visible == value) return

@@ -7,8 +7,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.core.app.ApplicationProvider
+import dev.ipf.whitenoise.android.core.ChatListSearchIndex
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
+import dev.ipf.whitenoise.android.core.MessageTextCopy
 import dev.ipf.whitenoise.android.core.localeInvariantFold
+import dev.ipf.whitenoise.android.core.projectChatListSearchSections
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.ChatsController
 import dev.ipf.whitenoise.android.state.StateRecords
@@ -32,6 +35,7 @@ class ChatListWindowSearchTest {
     private var profiles by mutableIntStateOf(0)
     private var chats by mutableStateOf(CountedChats(listOf(chat("01", "Marmot club"), chat("02", "Market day"))))
     private var filters by mutableStateOf(GlobalSearchState())
+    private var titleCopy by mutableStateOf(TITLE_COPY)
     private var shown = emptyList<String>()
     private var complete: List<String>? = null
 
@@ -62,6 +66,25 @@ class ChatListWindowSearchTest {
         composeRule.waitForIdle()
         assertEquals(listOf("02"), shown)
         assertEquals(1, chats.walks)
+    }
+
+    /** A message filter without a query leaves no chat, so nothing is prepared for it. */
+    @Test
+    fun aMessageFilterWithoutAQueryPreparesNothing() {
+        val index = ChatListSearchIndex({ chats }, appState(), TITLE_COPY, MessageTextCopy.Default)
+        val sections = projectChatListSearchSections(index, rawQuery = " ", folderChatIds = null, messageOnly = true)
+        assertEquals(emptyList<ChatListItem>(), sections.groups)
+        assertEquals(0, chats.walks)
+    }
+
+    /** Names for unnamed chats come from the app's language, so another language prepares the chats again. */
+    @Test
+    fun aNewLanguagePreparesTheChatsAgain() {
+        show()
+        type("mar", expected = listOf("01", "02"))
+        composeRule.runOnIdle { titleCopy = GroupTitleCopy("", { "" }, "Gruppe") }
+        composeRule.waitForIdle()
+        assertEquals(2, chats.walks)
     }
 
     /** The account-wide search prepares its chats once as well, and again for a new profile revision or chat filter. */
@@ -128,7 +151,7 @@ class ChatListWindowSearchTest {
                     state = filters,
                     rawQuery = query,
                     normalizedQuery = localeInvariantFold(query),
-                    titleCopy = TITLE_COPY,
+                    titleCopy = titleCopy,
                     profileRevision = profiles,
                     messageOnly = false,
                     searchActive = false,
@@ -157,7 +180,7 @@ class ChatListWindowSearchTest {
                     trimmedQuery = query,
                     normalizedSearchQuery = localeInvariantFold(query),
                     effectiveFolderChatIds = null,
-                    groupTitleCopy = TITLE_COPY,
+                    groupTitleCopy = titleCopy,
                     profileRev = profiles,
                     messageSearchConstraints = null,
                     measured = false,

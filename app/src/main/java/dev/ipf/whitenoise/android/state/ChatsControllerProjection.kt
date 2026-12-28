@@ -80,6 +80,7 @@ internal fun ChatsController.installGroupRecordSnapshot(groups: Map<String, AppG
             appState.releaseEvictedCapture(accountRef, previous[groupId], retained)
             withRetainedName(retained)
         }
+    presentationLifetime.outdatePublication()
     chatRowsByGroup.yieldToRecords(groups.keys.mapTo(HashSet(), ::chatRowKey))
     recomputeScope.launch { restoreChatUpgrades(previous) }
     groupRecordsById.values.forEach { record ->

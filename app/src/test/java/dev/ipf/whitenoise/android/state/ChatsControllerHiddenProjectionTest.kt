@@ -119,15 +119,47 @@ class ChatsControllerHiddenProjectionTest {
         }
     }
 
+    /** A new binding replaces the rows some time before it publishes; the launcher must not offer the old ones. */
+    @Test
+    fun launcherTargetsFollowRowsReplacedBeforeTheirPublication() {
+        withController(testAppState()) { controller ->
+            assertEquals(listOf(GROUP), controller.launcherTargets().map { it.group.groupIdHex })
+            controller.replacePresentedChatRows(emptyList())
+            assertEquals("the list still shows the old rows", GROUP, controller.items.single().id)
+            assertEquals(emptyList<ChatListItem>(), controller.launcherTargets())
+
+            controller.recompute()
+            controller.installGroupRecordSnapshot(emptyMap())
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            controller.launcherTargets()
+            assertEquals("new group records are projected before they are published", 1, projections())
+        }
+    }
+
+    /** Chats alike in name and time keep one order, whichever of them the list itself puts first. */
+    @Test
+    fun alikeChatsKeepOneOrderInTheLauncher() {
+        withController(testAppState()) { controller ->
+            listOf("twin-b", "twin-a").forEach { id -> addChat(controller, id, sortAt = 9uL, name = "Twins") }
+            addChat(controller, "twin-0", sortAt = 9uL, name = "Twins") { it.copy(archived = true) }
+            controller.recompute()
+            val reused = controller.launcherTargets()
+            assertEquals(listOf("twin-0", "twin-a", "twin-b", GROUP), reused.map { it.group.groupIdHex })
+            assertEquals(controller.forwardTargets(), reused)
+        }
+    }
+
     /** Folds one more named chat into the controller without publishing it. */
     private fun addChat(
         controller: ChatsController,
         id: String,
         sortAt: ULong,
+        name: String = id,
         change: (AppGroupRecordFfi) -> AppGroupRecordFfi = { it },
     ) {
-        val group = change(StateRecords.groupRecord(groupIdHex = id, nostrGroupIdHex = "nostr-$id", name = id))
-        val chat = row().copy(groupIdHex = id, title = id, groupName = id, activitySortAt = sortAt)
+        val group = change(StateRecords.groupRecord(groupIdHex = id, nostrGroupIdHex = "nostr-$id", name = name))
+        val chat = row().copy(groupIdHex = id, title = name, groupName = name, activitySortAt = sortAt)
         controller.applyChatListRow(
             chat.copy(archived = group.archived, pendingConfirmation = group.pendingConfirmation),
         )

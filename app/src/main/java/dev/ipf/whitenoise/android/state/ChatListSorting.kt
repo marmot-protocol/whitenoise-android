@@ -94,7 +94,8 @@ private fun chatListSortEntry(
 /**
  * The pinned block first, in the engine's normalized manual order, then
  * pending confirmation, then draft-aware recency, then arrival order inside a
- * same-second tie, then the stable title key. Pins lead so an incoming invite
+ * same-second tie, then the stable title key and last the group id, so the
+ * order never depends on the input's. Pins lead so an incoming invite
  * can never split the pinned section — invites head the unpinned rows, and a
  * pinned invite keeps its saved pin position. Comparisons are on primitives,
  * so nothing is boxed per comparison.
@@ -113,7 +114,8 @@ private val CHAT_LIST_SORT_ENTRY_COMPARATOR =
         if (bySequence != 0) {
             bySequence
         } else {
-            chatListItemSortKey(left.item).compareTo(chatListItemSortKey(right.item))
+            val byTitle = chatListItemSortKey(left.item).compareTo(chatListItemSortKey(right.item))
+            if (byTitle != 0) byTitle else left.item.id.compareTo(right.item.id)
         }
     }
 
