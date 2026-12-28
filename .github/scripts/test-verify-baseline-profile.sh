@@ -13,11 +13,21 @@ import struct, sys, zipfile, zlib
 
 ASSET = "assets/art-profile/baseline.prof"
 
-def dex(types, methods, tail):
+# The tables hold two names, then the name of each type, then the class of each method.
+# Type 0 has the first name and method number app_method. Every other type has the second name.
+def dex(types, methods, tail, first=b"Ldev/ipf/whitenoise/android/MainActivity;", app_method=1):
+    names = [first, b"Lexample/Library;"]
+    text = b"".join(bytes([len(name)]) + name + b"\0" for name in names)
+    at_types = 0x70 + 4 * len(names)
+    at_methods = at_types + 4 * types
+    at_text = at_methods + 8 * methods
     data = bytearray(0x70)
-    struct.pack_into("<I", data, 0x40, types)
-    struct.pack_into("<I", data, 0x58, methods)
-    return bytes(data) + tail
+    for at, value in ((0x3C, 0x70), (0x40, types), (0x44, at_types), (0x58, methods), (0x5C, at_methods)):
+        struct.pack_into("<I", data, at, value)
+    data += struct.pack("<2I", at_text, at_text + len(first) + 2)
+    data += b"".join(struct.pack("<I", min(index, 1)) for index in range(types))
+    data += b"".join(struct.pack("<2HI", index != app_method, 0, 0) for index in range(methods))
+    return bytes(data) + text + tail
 
 # A class record is a DEX file number, a count and that many index steps.
 def class_record(dex, *steps):
@@ -135,6 +145,13 @@ write("fewer-hot-methods", profile(shipped, methods=method_record(0, 5, 1) + met
 write("no-startup-flag", profile(shipped, methods=method_record(0, 5, 1, 3, flags=5) + method_record(1, 4, 3)), shipped)
 write("dex-left-out", profile({"classes.dex": shipped["classes.dex"]}, classes=class_record(0, 0, 2),
     methods=method_record(0, 5, 1, 3)), shipped)
+# Both profiles agree and are complete, but the app's own launch screen or its methods are not in them.
+for name, options in (
+    ("library-rules-only", {"first": b"Lexample/Other;"}),
+    ("app-class-without-method", {"app_method": 2}),
+):
+    other = {**shipped, "classes.dex": dex(3, 5, b"one", **options)}
+    write(name, profile(other), other, older_profile(other))
 write("older-wrong-format", good, shipped, good)
 write("older-damaged", good, shipped, older_profile(shipped)[:-1] + b"\xff")
 # Without startup methods, the smaller record matches as long as the older profile has no such bits either.
@@ -244,6 +261,8 @@ expect_bad_install_profile fewer-library-classes "the classes or methods of clas
 expect_bad_install_profile fewer-hot-methods "the classes or methods of classes.dex differ"
 expect_bad_install_profile no-startup-flag "the classes or methods of classes.dex differ"
 expect_bad_install_profile dex-left-out "the profile lacks classes2.dex"
+expect_bad_install_profile library-rules-only "it has only library rules"
+expect_bad_install_profile app-class-without-method "it has only library rules"
 expect_bad_install_profile older-wrong-format "assets/dexopt/baseline.prof has the wrong format"
 expect_bad_install_profile older-damaged "incorrect data check"
 # Library rules alone still produce the compiled assets, so only the merged

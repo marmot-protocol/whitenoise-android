@@ -10,6 +10,7 @@ import struct
 import sys
 import zipfile
 import zlib
+from itertools import accumulate
 
 ASSET = "assets/art-profile/baseline.prof"
 FORMAT = b"pro\x00015\x00"
@@ -21,6 +22,8 @@ DEX_FILES, CLASSES, METHODS = 0, 2, 3
 HOT_METHOD = 1
 BITMAP_FLAGS = (2, 4)
 APP_METHOD_FLAGS = HOT_METHOD | sum(BITMAP_FLAGS)
+# The app's launch screen. Only the app's own profile covers it, never the profile of a library.
+APP_CLASS = b"Ldev/ipf/whitenoise/android/MainActivity;"
 
 
 class ProfileError(Exception):
@@ -151,6 +154,22 @@ def method_bits(bitmap, flags, methods):
     return bits
 
 
+def covers_app_class(dex, classes, hot_methods):
+    """Whether the profile lists APP_CLASS of this DEX file and one of its methods as hot. The arguments are steps."""
+    (types,) = struct.unpack_from("<I", dex, 0x44)
+    (methods,) = struct.unpack_from("<I", dex, 0x5C)
+    (strings,) = struct.unpack_from("<I", dex, 0x3C)
+
+    def is_app_class(index):
+        (name,) = struct.unpack_from("<I", dex, types + 4 * index)
+        (start,) = struct.unpack_from("<I", dex, strings + 4 * name)
+        # The length in front of a string takes one byte as long as the string is shorter than 128 characters.
+        return dex[start + 1 : start + 2 + len(APP_CLASS)] == APP_CLASS + b"\0"
+
+    owners = (struct.unpack_from("<H", dex, methods + 8 * index)[0] for index in accumulate(hot_methods))
+    return any(map(is_app_class, accumulate(classes))) and any(map(is_app_class, set(owners)))
+
+
 def older_records(profile):
     """Return {DEX file name: (class steps, (hot method steps, bits))} from the profile for older Android versions."""
     if profile[: len(OLDER_FORMAT)] != OLDER_FORMAT:
@@ -211,6 +230,9 @@ def verify(apk_path):
                 raise ProfileError(f"the classes or methods of {name} differ from {OLDER_ASSET}")
         if older:
             raise ProfileError(f"the profile lacks {', '.join(older)}, which {OLDER_ASSET} covers")
+        # Two profiles that agree can still both lack the app's own rules and hold only those of its libraries.
+        if not any(covers_app_class(apk.read(name), *found) for name, *found in zip(dexes, classes, (hot for hot, _ in methods))):
+            raise ProfileError("the profile lacks the app's launch screen, so it has only library rules")
         return len(dexes)
 
 

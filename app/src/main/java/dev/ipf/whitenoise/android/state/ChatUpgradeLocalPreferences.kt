@@ -17,6 +17,7 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
     previousId: String,
     target: String,
 ) {
+    var firstFailure: Throwable? = null
     val steps: List<suspend () -> Unit> =
         listOf(
             { agentMessageTargetPreferences.moveGroup(account, previousId, target) },
@@ -25,8 +26,11 @@ internal suspend fun WhiteNoiseAppState.moveRemainingChatPreferences(
             { moveHiddenMessagesForGroup(account, previousId, target) },
             { notificationProfiles.moveAllowedChat(account, previousId, target) },
         )
-    val failures = steps.mapNotNull { step -> runCatchingCancellable { step() }.exceptionOrNull() }
-    failures.upgradeFailure()?.let { throw it }
+    for (step in steps) {
+        val failure = runCatchingCancellable { step() }.exceptionOrNull()
+        if (failure != null && firstFailure == null) firstFailure = failure
+    }
+    firstFailure?.let { throw it }
 }
 
 /** Enumerates groups that hold any of the remaining device-local per-chat preferences for [owner]. */

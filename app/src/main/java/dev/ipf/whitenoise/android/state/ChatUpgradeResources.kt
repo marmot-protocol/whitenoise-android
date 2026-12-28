@@ -9,20 +9,6 @@ import dev.ipf.whitenoise.android.notifications.conversationChannelShortcutId
 import dev.ipf.whitenoise.android.notifications.groupChannelShortcutIds
 import dev.ipf.whitenoise.android.notifications.pinnedGroupIds
 import dev.ipf.whitenoise.android.notifications.sha256Hex
-import java.security.GeneralSecurityException
-
-/** A store could not read or save its part of an upgrade, for example because its Keystore key is not available yet. */
-internal class ChatUpgradeUnsavedException(
-    cause: Throwable? = null,
-    message: String = "chat upgrade inventory not saved",
-) : IllegalStateException(message, cause)
-
-/** Whether an upgrade failed because a store was unavailable, so it can finish once that store works again. */
-internal val Throwable.isUnsavedUpgrade: Boolean
-    get() = this is ChatUpgradeUnsavedException || this is GeneralSecurityException
-
-/** The failure to report for several steps of one upgrade. A store that was unavailable must not be hidden. */
-internal fun List<Throwable>.upgradeFailure(): Throwable? = firstOrNull { it.isUnsavedUpgrade } ?: firstOrNull()
 
 /**
  * Reconciliation inventory for resources whose paths or platform ids are one-way hashes.
@@ -136,22 +122,13 @@ internal class ChatUpgradeResources(
         }
     }
 
-    /**
-     * Write before touching platform resources so a process death cannot orphan a channel. A failed write throws
-     * [ChatUpgradeUnsavedException]: reads can still succeed from memory then, so only this shows that a retry is due.
-     */
+    /** Write before touching platform resources so a process death cannot orphan a channel. */
     private fun save(
         account: String,
         values: Map<String, String>,
     ) {
         val prefix = sha256Hex(account) + ":"
-        val saved =
-            try {
-                store.putAllDurably(values.mapKeys { prefix + it.key })
-            } catch (error: GeneralSecurityException) {
-                throw ChatUpgradeUnsavedException(error)
-            }
-        if (!saved) throw ChatUpgradeUnsavedException()
+        check(store.putAllDurably(values.mapKeys { prefix + it.key }))
         revision++
     }
 

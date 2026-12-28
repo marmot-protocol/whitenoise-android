@@ -1388,7 +1388,7 @@ bash scripts/verify-baseline-profile.sh \
 Pass the merged text profile as a second argument to also require every rule
 identity of the committed Baseline Profile in it, which the compiled assets alone
 cannot show (CI does this for
-`devZapstoreBenchmarkRelease`). Both arguments must come from the same assemble:
+`devZapstoreBenchmarkRelease` and the shipping R8 APKs). Both arguments must come from the same assemble:
 running only the merge task leaves an older APK beside a newer text profile, and
 the check would vouch for an APK it did not inspect.
 
@@ -1482,6 +1482,8 @@ file, wrong format, damaged or incomplete profile data, or checksum mismatch.
 It reads every class and method record, so data that Android cannot use also
 fails. The records must also match `assets/dexopt/baseline.prof`, which the build
 writes from the same rules, so a profile that lost some of them fails too.
+Without the merged text profile, the check still requires `MainActivity` and one
+of its hot methods, so an APK that carries only library rules fails.
 CI runs it on the shipping R8 APKs. `scripts/release.sh` runs it on every
 release APK it selects for staging and production. The other APKs from the same
 build contain the same DEX files and assets.

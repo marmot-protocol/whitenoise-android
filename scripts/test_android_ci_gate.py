@@ -900,7 +900,7 @@ class AndroidCiGateTest(unittest.TestCase):
         step = self.named_step(self.build_contracts, 'Verify the shipping APK Baseline Profile')
         self.assertIn("        if: endsWith(matrix.phase, 'ZapstoreRelease')\n", step)
         self.assertIn('PROFILE_APK_PATH: ${{ steps.shipping_apk.outputs.path }}', step)
-        self.assertIn('run: bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH"', step)
+        self.assertIn('bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH" "$merged"', step)
         self.assertNotIn('continue-on-error', step)
         release = (WORKFLOW.parents[2] / 'scripts/release.sh').read_text()
         self.assertIn('  bash "$REPO_DIR/scripts/verify-baseline-profile.sh" "$apk"\n}\n', release)

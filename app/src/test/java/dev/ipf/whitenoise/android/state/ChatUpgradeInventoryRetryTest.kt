@@ -5,11 +5,15 @@ import android.app.NotificationManager
 import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
+import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
+import dev.ipf.whitenoise.android.notifications.NotificationConversationDescriptor
 import dev.ipf.whitenoise.android.notifications.NotificationProfile
 import dev.ipf.whitenoise.android.notifications.NotificationProfileChat
 import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
+import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
@@ -27,11 +31,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
+
+private const val ROUTING_FILE = "whitenoise.conversation_notification_routing"
 
 /** A chat upgrade that could not be saved finishes by itself in the same session. */
 @RunWith(RobolectricTestRunner::class)
@@ -39,6 +46,7 @@ import javax.crypto.spec.SecretKeySpec
 class ChatUpgradeInventoryRetryTest {
     private val old = "aa11"
     private val head = "bb22"
+    private val discover: suspend (ChatsController) -> Unit = { it.restoreChatUpgrades(emptyMap()) }
 
     /**
      * The inventory is served from memory while its key is unavailable, so discovery finds the old chat but the move
@@ -148,7 +156,7 @@ class ChatUpgradeInventoryRetryTest {
                     createdAtMs = 1L,
                 )
             assertMoveFinishesAfterOutage(
-                install = NotificationProfilePreferences::installKeyProvider,
+                outage = keyOutage(NotificationProfilePreferences::installKeyProvider),
                 prepare = { app -> assertTrue(app.notificationProfiles.save(profile)) },
                 chat = { app ->
                     app.notificationProfiles.state.value.profiles
@@ -162,28 +170,82 @@ class ChatUpgradeInventoryRetryTest {
 
     /** Folders are read from memory as well, and their failure ends the move before any later step runs. */
     @Test
-    fun aFolderThatCouldNotBeSavedIsMovedOnceTheKeyIsBack() =
+    fun aFolderThatCouldNotBeSavedIsMovedOnceTheKeyIsBack() = runTest { assertFolderMoves() }
+
+    /**
+     * A chat that is retired while its row is on screen moves through its own probe. Discovery leaves out listed chats,
+     * so a failure there must bring the chat back without another group update.
+     */
+    @Test
+    fun aRetiredChatThatIsStillListedIsMovedOnceTheKeyIsBack() =
         runTest {
-            var folder = ""
+            assertFolderMoves { chats ->
+                val successor = chats.groupRecordsById.getValue(head)
+                val retired = successor.copy(groupIdHex = old, reinitialized = true, successorGroupIdHex = head)
+                chats.groupRecordsById += old to retired
+                chats.upgrades.changed(retired, null)
+            }
+        }
+
+    /** The category choices of a chat are not encrypted, so only the file system can refuse them. */
+    @Test
+    fun aNotificationChoiceThatCouldNotBeSavedIsMovedOnceItsFileIsWritable() =
+        runTest {
+            val category = OverridableConversationNotificationCategory.MENTIONS
+            val scope = ConversationNotificationScope.USE_GLOBAL_DEFAULT
+            val chats = listOf(old, head).associateBy { checkNotNull(conversationShortcutId(ACCOUNT, it)) }
+            val vibration = ConversationVibrationPattern.SYSTEM_DEFAULT
+            val chat = NotificationConversationDescriptor(chats.keys.first(), false, null, vibration)
             assertMoveFinishesAfterOutage(
-                install = ChatFolderSecureStore::installKeyProvider,
+                outage = ::blockRoutingFile,
                 prepare = { app ->
-                    folder = checkNotNull(app.chatFolderPreferences.createFolder(ACCOUNT, "Private")).id
-                    app.chatFolderPreferences.setChatInFolder(ACCOUNT, folder, old, true)
+                    app.conversationNotificationRouting.setScope(chat, category, scope).getOrThrow()
                 },
-                chat = { app -> app.chatFolderPreferences.membershipFor(ACCOUNT, folder).single() },
+                chat = { app ->
+                    val saved = app.conversationNotificationRouting.state.value.keys
+                    chats.getValue(saved.single { it.shortcutId in chats }.shortcutId)
+                },
             )
         }
 
-    /** Records the move, makes the key of one more store unavailable for longer than the limited retries last. */
-    private suspend fun assertMoveFinishesAfterOutage(
-        install: (SecureStoreKeyProvider?) -> Unit,
-        prepare: suspend (WhiteNoiseAppState) -> Unit,
-        chat: (WhiteNoiseAppState) -> String,
-    ) {
+    /** Moves a folder's chat after a key outage, once [start] has begun the move. */
+    private suspend fun assertFolderMoves(start: suspend (ChatsController) -> Unit = discover) {
+        var folder = ""
+        assertMoveFinishesAfterOutage(
+            outage = keyOutage(ChatFolderSecureStore::installKeyProvider),
+            prepare = { app ->
+                folder = checkNotNull(app.chatFolderPreferences.createFolder(ACCOUNT, "Private")).id
+                app.chatFolderPreferences.setChatInFolder(ACCOUNT, folder, old, true)
+            },
+            chat = { app -> app.chatFolderPreferences.membershipFor(ACCOUNT, folder).single() },
+            start = start,
+        )
+    }
+
+    /** Installs one key for the inventory and one more store. The result starts and ends an outage of that key. */
+    private fun keyOutage(install: (SecureStoreKeyProvider?) -> Unit): (Boolean) -> Unit {
         val provider = FailableKeyProvider()
         ChatUpgradeResources.installKeyProvider(provider)
         install(provider)
+        return { away -> provider.available = !away }
+    }
+
+    /** Directories in place of the routing file and its backup make every save fail, as a full disk would. */
+    private fun blockRoutingFile(blocked: Boolean) {
+        val folder = File(RuntimeEnvironment.getApplication().dataDir, "shared_prefs")
+        listOf("$ROUTING_FILE.xml", "$ROUTING_FILE.xml.bak").map { File(folder, it) }.forEach { file ->
+            file.deleteRecursively()
+            if (blocked) assertTrue(File(file, "blocked").mkdirs())
+        }
+    }
+
+    /** Records the move, then keeps one more store from saving for longer than the limited retries last. */
+    private suspend fun assertMoveFinishesAfterOutage(
+        outage: (Boolean) -> Unit,
+        prepare: suspend (WhiteNoiseAppState) -> Unit,
+        chat: (WhiteNoiseAppState) -> String,
+        start: suspend (ChatsController) -> Unit = discover,
+    ) {
         val app = appState()
         prepare(app)
         assertEquals(head, app.conversationAlertPreferences.resources.begin(ACCOUNT, old, head) { true })
@@ -194,19 +256,18 @@ class ChatUpgradeInventoryRetryTest {
                 attempts.incrementAndGet()
                 1L
             }
-            provider.available = false
-            chats.restoreChatUpgrades(emptyMap())
-            assertTrue(chats.upgrades.hasScheduledDiscoveryRetry())
+            outage(true)
+            start(chats)
             awaitOnMainLooper { attempts.get() > 9 }
             assertEquals(old, chat(app))
 
-            provider.available = true
+            outage(false)
             // The chat moves before the entry is saved as done, so wait for both.
             awaitOnMainLooper { chat(app) == head }
             awaitOnMainLooper { old !in app.conversationAlertPreferences.resources.pending(ACCOUNT) }
             awaitOnMainLooper { !chats.upgrades.hasScheduledDiscoveryRetry() }
         } finally {
-            provider.available = true
+            outage(false)
             app.attachChatsController(null)
             chats.onCleared()
             installLocalStoreTestKeys()

@@ -780,7 +780,12 @@ jobs:
         if: endsWith(matrix.phase, 'ZapstoreRelease')
         env:
           PROFILE_APK_PATH: ${{ steps.shipping_apk.outputs.path }}
-        run: bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH"
+          SHIPPING_VARIANT: ${{ matrix.phase }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          merged="app/build/intermediates/merged_art_profile/$SHIPPING_VARIANT/merge${SHIPPING_VARIANT^}ArtProfile/baseline-prof.txt"
+          bash scripts/verify-baseline-profile.sh "$PROFILE_APK_PATH" "$merged"
 
       # Never continue on error: a violation or an input error fails the required check.
       - name: Enforce shipping post-R8 DEX method budget

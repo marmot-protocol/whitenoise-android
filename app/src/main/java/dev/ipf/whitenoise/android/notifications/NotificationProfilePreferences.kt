@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.annotation.VisibleForTesting
 import dev.ipf.whitenoise.android.state.AccountResidueMatch
-import dev.ipf.whitenoise.android.state.ChatUpgradeUnsavedException
 import dev.ipf.whitenoise.android.state.KeystoreSecureStore
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProvider
 import dev.ipf.whitenoise.android.state.SecureStoreKeyProviderHolder
@@ -160,9 +159,7 @@ internal class NotificationProfilePreferences(
         val newChat = normalizedChat(NotificationProfileChat(account, currentId))
         if (oldChat.groupIdHex.isEmpty() || newChat.groupIdHex.isEmpty() || oldChat == newChat) return
         synchronized(mutationLock) {
-            if (!ensureLoadedLocked()) {
-                throw ChatUpgradeUnsavedException(message = "notification profiles unavailable for chat upgrade")
-            }
+            check(ensureLoadedLocked()) { "notification profiles unavailable for chat upgrade" }
             val current = _state.value
             val updated =
                 current.copy(
@@ -176,9 +173,7 @@ internal class NotificationProfilePreferences(
                         },
                 )
             if (updated == current) return
-            if (!persistDurablyLocked(updated)) {
-                throw ChatUpgradeUnsavedException(message = "notification profile chat move not saved")
-            }
+            check(persistDurablyLocked(updated)) { "notification profile chat move not saved" }
             if (preferences.contains(STATE_KEY)) preferences.edit().remove(STATE_KEY).commit()
             _state.value = updated
         }
