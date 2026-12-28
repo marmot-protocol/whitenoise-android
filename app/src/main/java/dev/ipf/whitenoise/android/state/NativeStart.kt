@@ -37,6 +37,10 @@ internal class NativeStart {
     /** Observed by screens whose reads need a started runtime. */
     private var pending by mutableStateOf<CompletableDeferred<Result<Unit>>?>(null)
 
+    /** Lets another caller observe the failure after the first caller closed its runtime. */
+    @Volatile
+    private var retiredFailure: Throwable? = null
+
     /** Whether chats were opened on the account list from before start, which has not been read again since. */
     @Volatile
     var openedStoredChats = false
@@ -63,7 +67,10 @@ internal class NativeStart {
 
     /** Marks when this attempt began, unless it reuses a runtime whose start is still unfinished. */
     fun beginAt(elapsedMs: Long) {
-        if (isFinished()) beganAtElapsedMs = elapsedMs
+        if (isFinished()) {
+            retiredFailure = null
+            beganAtElapsedMs = elapsedMs
+        }
     }
 
     /** Records a launched start and returns the result its coroutine must complete. */
@@ -83,8 +90,11 @@ internal class NativeStart {
         pending?.await()
     }
 
-    /** Waits for the launched start and returns its result, or success when none is pending. */
-    suspend fun result(): Result<Unit> = pending?.await() ?: Result.success(Unit)
+    /** Returns the current attempt's result, including a failure whose runtime was already closed. */
+    suspend fun result(): Result<Unit> =
+        pending?.await()
+            ?: retiredFailure?.let { Result.failure(it) }
+            ?: Result.success(Unit)
 
     /** Lets a screen claim its first list before start returns, without preloading rows for a background launch. */
     suspend fun hasScreenBeforeCompletion(prefetch: StartupChatListPrefetchSlot): Boolean {
@@ -99,8 +109,9 @@ internal class NativeStart {
         return false
     }
 
-    /** Forgets the launched start once its result has been handled. */
-    fun finish() {
+    /** Retires the native call and keeps its failure until the next runtime attempt begins. */
+    fun finish(failure: Throwable? = null) {
+        retiredFailure = failure
         pending = null
     }
 }
@@ -173,6 +184,21 @@ private fun WhiteNoiseAppState.closeStartupReceiptSubscription(marmot: MarmotInt
         startupReceiptSubscription = null
         runCatching { left.second.destroy() }
     }
+}
+
+/** Finishes the current start before returning to callers that need receiver or account inventory work. */
+internal suspend fun WhiteNoiseAppState.finishNativeStartWith(complete: suspend (Throwable?) -> Unit) {
+    val result = nativeStart.result()
+    if (!nativeStart.isFinished()) {
+        result.onFailure { accountSetup.close() }
+        withAccountLifetime {
+            if (nativeStart.isFinished()) return@withAccountLifetime
+            recordingFailedRuntimeInit { complete(result.exceptionOrNull()) }
+            nativeStart.finish()
+            recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, nativeStart.beganAtElapsedMs)
+        }
+    }
+    result.getOrThrowAtStartupStage(BootstrapStage.RUNTIME_START)
 }
 
 /** Reports a failed start, or runs the steps that need a started runtime. */

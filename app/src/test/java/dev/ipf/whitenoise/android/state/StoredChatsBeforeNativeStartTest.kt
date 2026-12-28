@@ -830,7 +830,7 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
                         stored += account
                         if (label == OTHER) {
                             committed.countDown()
-                            returnReceipt.await(TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                            check(returnReceipt.await(TIMEOUT_MS, TimeUnit.MILLISECONDS))
                         }
                     }
                 }
@@ -886,8 +886,12 @@ internal class StoredChatsBeforeNativeStartTest : StoredChatsBeforeNativeStartTe
         awaitMeanwhile("creation committed while it still owns the lifetime") { committed.count == 0L }
         fixture.allowRuntimeStart()
         awaitMeanwhile("native start returned a failure") { fixture.appState.nativeStart.hasReturned() }
-        // Let the failure handler queue closure behind the held creation.
-        fixture.onMain { }
+        assertTrue(
+            "native start failed before receipt release",
+            fixture.appState.nativeStart
+                .result()
+                .isFailure,
+        )
         form
     } finally {
         fixture.allowRuntimeStart()

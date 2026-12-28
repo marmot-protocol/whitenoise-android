@@ -20,6 +20,7 @@ import dev.ipf.whitenoise.android.core.MarmotClient
 import dev.ipf.whitenoise.android.ui.onboarding.setup.setupSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -229,9 +230,10 @@ class ImportedIdentitySetupRoutingTest {
                 assertTrue(fixture.calls.contains(if (amber) "loginExternalSigner" else "login"))
                 assertNull(fixture.state.marmotOrNull())
                 assertEquals(epoch, fixture.state.runtimeGeneration)
+                val failure = result.exceptionOrNull()
                 assertTrue(
                     "the saved receipt is cancelled when its runtime disappears",
-                    result.exceptionOrNull() is CancellationException,
+                    failure is CancellationException && failure !is TimeoutCancellationException,
                 )
                 assertFalse(fixture.calls.contains("registerExternalSigner"))
                 assertEquals("existing", fixture.state.activeAccountRef)

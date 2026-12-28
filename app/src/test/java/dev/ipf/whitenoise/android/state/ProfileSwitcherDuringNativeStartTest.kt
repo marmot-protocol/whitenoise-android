@@ -7,6 +7,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -194,6 +195,46 @@ internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeSta
                 val error = (appState.phase as AppPhase.Failed).error
                 assertTrue("bootstrap reports the native start stage", "stage=RUNTIME_START" in error.report)
                 assertEquals(SELF, appState.activeAccountRef)
+            }
+        }
+    }
+
+    /** Every startup waiter must see the native failure after the first waiter retires the client. */
+    @Test
+    fun concurrentStartupFinishersKeepTheNativeFailureAfterCleanup() {
+        val injectedFailure = IllegalStateException("synthetic start failure")
+        withHeldStart(
+            listOf(account(), account(OTHER)),
+            onRuntimeStart = { throw injectedFailure },
+        ) { fixture, bootstrap ->
+            fixture.runOnMainLooperPumping {
+                awaitPhase(fixture, AppPhase.Ready)
+                val appState = fixture.appState
+                coroutineScope {
+                    val waiters =
+                        appState.withAccountLifetime {
+                            val waiters =
+                                List(2) {
+                                    async(start = CoroutineStart.UNDISPATCHED) {
+                                        runCatching { appState.finishNativeStart() }
+                                    }
+                                }
+                            assertTrue("both finishers are waiting for native start", waiters.none { it.isCompleted })
+                            fixture.allowRuntimeStart()
+                            awaitMeanwhile("native start returns its failure") { appState.nativeStart.hasReturned() }
+                            waiters
+                        }
+                    val failures = waiters.map { it.await().exceptionOrNull() }
+                    bootstrap.await()
+                    assertTrue(
+                        "both finishers retain native start attribution",
+                        failures.all { it is BootstrapStageFailure },
+                    )
+                    failures.forEach { assertSame(injectedFailure, it?.cause) }
+                    val lateFailure = runCatching { appState.finishNativeStart() }.exceptionOrNull()
+                    assertTrue("a late finisher retains native start attribution", lateFailure is BootstrapStageFailure)
+                    assertSame(injectedFailure, lateFailure?.cause)
+                }
             }
         }
     }

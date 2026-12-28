@@ -2623,18 +2623,10 @@ class WhiteNoiseAppState private constructor(
      * Waits for the native start that [startBootstrapRuntime] began, then runs the steps that need it. The wait holds
      * no account lifetime, so stored chats can open beside it. A failed start closes the open setup, then the runtime.
      */
-    internal suspend fun finishNativeStart() {
-        if (nativeStart.isFinished()) return
-        nativeStart.result().onFailure { accountSetup.close() }
-        withAccountLifetime {
-            if (nativeStart.isFinished()) return@withAccountLifetime
-            recordingFailedRuntimeInit {
-                bootstrapRuntime.finish(::completeNativeStart, ::closeFailedBootstrapRuntime)
-            }
-            nativeStart.finish()
-            recordHostPerformanceSince(HostPerformanceOperationFfi.RUNTIME_INIT, nativeStart.beganAtElapsedMs)
+    internal suspend fun finishNativeStart() =
+        finishNativeStartWith { failure ->
+            bootstrapRuntime.finish(::completeNativeStart) { runtime -> closeFailedBootstrapRuntime(runtime, failure) }
         }
-    }
 
     /** Constructs and configures the runtime in one IO hop (see [BootstrapRuntimeCoordinator]), then starts it. */
     private suspend fun openBootstrapRuntimeLocked(): AppMarmotRuntime =
@@ -2673,7 +2665,10 @@ class WhiteNoiseAppState private constructor(
             closeAfterFailure = ::closeFailedBootstrapRuntime,
         )
 
-    private suspend fun closeFailedBootstrapRuntime(runtime: AppMarmotRuntime) {
+    private suspend fun closeFailedBootstrapRuntime(
+        runtime: AppMarmotRuntime,
+        startFailure: Throwable? = null,
+    ) {
         abandonStartupChatListPrefetch()
         try {
             // Active after a successful start or a wipe restarted it. Left alive, it keeps Retry from starting MDK.
@@ -2689,7 +2684,7 @@ class WhiteNoiseAppState private constructor(
                 }
             }
         } finally {
-            nativeStart.finish()
+            nativeStart.finish(startFailure)
         }
     }
 

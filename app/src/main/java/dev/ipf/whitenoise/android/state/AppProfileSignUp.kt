@@ -89,7 +89,11 @@ internal class AppProfileSignUp(
         firstRunNickname: String? = null,
     ) = appState.withAccountLifetime {
         if (!ownsCreatingRuntime(summary)) {
-            throw kotlinx.coroutines.CancellationException("Creating runtime was replaced")
+            throw CancellationException("Creating runtime was replaced")
+        }
+        // Failure may arrive while creation still owns the lifetime. Retry will reconcile the durable receipt.
+        if (appState.nativeStart.hasReturned() && appState.nativeStart.result().isFailure) {
+            throw CancellationException("Creating runtime failed to start")
         }
         if (firstRunNickname != null) appState.firstRunChats.recordCreated(summary.label, firstRunNickname)
         appState.marmotIo { enforceAppOwnedAttachmentAcquisitionPolicy(listOf(summary.label)) }
