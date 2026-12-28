@@ -25,10 +25,12 @@ internal fun SharedLinksTestRoute(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     attachmentCategories: Set<AttachmentCategoryFfi>? = emptySet(),
+    attachmentsKnown: Boolean = true,
     onJumpToMessage: (String) -> Unit,
 ) {
     var selected by remember { mutableStateOf<SharedContentCategory?>(null) }
-    val tiles = rememberSharedMediaTiles(controller, appState, selected, attachmentCategories)
+    val attachments = attachmentCategories?.let { SharedAttachments(it, attachmentsKnown) }
+    val tiles = rememberSharedMediaTiles(controller, appState, selected, attachments)
     val category = selected
     if (category != null) {
         SharedContentDestination(

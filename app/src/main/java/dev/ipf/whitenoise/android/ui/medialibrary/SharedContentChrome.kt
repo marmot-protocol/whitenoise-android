@@ -24,6 +24,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -276,12 +277,15 @@ private fun SharedContentCategoryTabs(
         edgePadding = 16.dp,
     ) {
         categories.forEach { category ->
-            Tab(
-                selected = category == selected,
-                onClick = { onSelect(category) },
-                modifier = Modifier.testTag("shared.category.${category.name}"),
-                text = { Text(stringResource(category.titleRes)) },
-            )
+            // The Links tab can appear during a tap on the tab after it, which must then not open Links.
+            key(category) {
+                Tab(
+                    selected = category == selected,
+                    onClick = { onSelect(category) },
+                    modifier = Modifier.testTag("shared.category.${category.name}"),
+                    text = { Text(stringResource(category.titleRes)) },
+                )
+            }
         }
     }
 }

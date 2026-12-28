@@ -12,7 +12,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
-import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.MarmotEventFfi
 import dev.ipf.marmotkit.TimelineMessageChangeFfi
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
@@ -74,14 +73,15 @@ internal enum class SharedLinkReach {
 /**
  * Details looks for links only on the newest page, unless the chat has no attachments to offer Shared: a chat without
  * links would otherwise have all of its messages read on every visit. An open Shared page looks for the first link, and
- * opening Links keeps the full history for the rest of that visit. [attachments] is null until it is known.
+ * opening Links keeps the full history for the rest of that visit. [attachments] is null until they were looked up, and
+ * a lookup that failed shows no attachment.
  */
 @Composable
 internal fun rememberSharedMediaTiles(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
     openCategory: SharedContentCategory?,
-    attachments: Set<AttachmentCategoryFfi>?,
+    attachments: SharedAttachments?,
 ): SharedMediaTiles {
     val loaded by rememberSharedMediaTilesState(controller, appState)
     val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef)
@@ -93,7 +93,8 @@ internal fun rememberSharedMediaTiles(
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
             var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
-            val noAttachments = attachments?.isEmpty() == true && !loaded.hasAttachments
+            val offersAttachments = attachments == null || (attachments.known && attachments.categories.isNotEmpty())
+            val noAttachments = !offersAttachments && !loaded.hasAttachments
             val reach =
                 when {
                     openedLinks -> SharedLinkReach.FullHistory

@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -21,8 +22,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.AttachmentCategoryFfi
 import dev.ipf.marmotkit.ChatListUpdateTriggerFfi
@@ -428,6 +431,60 @@ class MediaLibraryLinkOpenCoverageTest {
             awaitShared()
             assertEquals("the search goes on to the page with a link", 1, history.olderReads.get())
         } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** A failed lookup offers every attachment tab but found no attachment, so older links are still searched for. */
+    @Test fun olderLinksAreFoundWhenTheAttachmentLookupFailed() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val history = NewestPageWithoutLinks(group.groupIdHex)
+        fixture.onTimelineMessages = history::page
+        var known by mutableStateOf(false)
+        try {
+            composeRule.setUiOtherContent {
+                SharedLinksTestRoute(controller, fixture.state, AttachmentCategoryFfi.entries.toSet(), known) {}
+            }
+            awaitShared()
+            composeRule.waitUntil(5_000) { history.olderReads.get() == 1 }
+            composeRule.runOnIdle { known = true }
+            settleReads()
+            assertEquals("a found attachment needs no older page", 1, history.olderReads.get())
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** Links can appear before Voice while a finger is on Voice. Lifting it must not open Links. */
+    @Test fun aLinksTabThatAppearsDuringATapOnVoiceIsNotOpened() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val page = NewestPageWithoutLinks(group.groupIdHex)
+        val release = CountDownLatch(1)
+        fixture.onTimelineMessages = { query ->
+            if (query.before != null) check(release.await(20, TimeUnit.SECONDS))
+            page.page(query)
+        }
+        val categories = setOf(AttachmentCategoryFfi.IMAGE, AttachmentCategoryFfi.AUDIO)
+        val links = composeRule.onNodeWithTag("shared.category.Links")
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            awaitShared()
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            val voiceTab = composeRule.onNodeWithTag("shared.category.Voice").fetchSemanticsNode()
+            val voice = voiceTab.boundsInRoot.center
+            links.assertDoesNotExist()
+            composeRule.onRoot().performTouchInput { down(voice) }
+            release.countDown()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
+            }
+            composeRule.onRoot().performTouchInput { up() }
+            composeRule.waitForIdle()
+            links.assertIsNotSelected()
+        } finally {
+            release.countDown()
             controller.onCleared()
         }
     }

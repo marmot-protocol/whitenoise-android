@@ -24,13 +24,13 @@ class MediaLibraryLifecycleTest {
 
     /** A good read replaces the categories, a failed one keeps the last answer, and a first failure offers all. */
     @Test fun failedCategoryReadsNeverHideAttachments() {
-        val documents = setOf(dev.ipf.marmotkit.AttachmentCategoryFfi.FILE)
+        val documents = SharedAttachments(setOf(dev.ipf.marmotkit.AttachmentCategoryFfi.FILE))
         val audio = setOf(dev.ipf.marmotkit.AttachmentCategoryFfi.AUDIO)
-        assertEquals(audio, mergeSharedCategories(read = audio, previous = documents))
-        assertEquals(emptySet<dev.ipf.marmotkit.AttachmentCategoryFfi>(), mergeSharedCategories(emptySet(), documents))
+        assertEquals(SharedAttachments(audio), mergeSharedCategories(read = audio, previous = documents))
+        assertEquals(SharedAttachments(emptySet()), mergeSharedCategories(emptySet(), documents))
         assertEquals(documents, mergeSharedCategories(read = null, previous = documents))
         assertEquals(
-            dev.ipf.whitenoise.android.state.SHARED_ATTACHMENT_CATEGORIES,
+            SharedAttachments(dev.ipf.whitenoise.android.state.SHARED_ATTACHMENT_CATEGORIES, known = false),
             mergeSharedCategories(read = null, previous = null),
         )
     }

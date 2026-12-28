@@ -162,6 +162,12 @@ private fun attachmentWakeups(
     return wakeups
 }
 
+/** The attachment [categories] to offer. While they are not [known], every one stands in for a read that failed. */
+internal data class SharedAttachments(
+    val categories: Set<AttachmentCategoryFfi>,
+    val known: Boolean = true,
+)
+
 /**
  * Which shared attachment categories MDK's local index holds for this chat, so Details lists only destinations with
  * content. Null until the first read lands; callers then use the loaded window alone. A read that fails before any
@@ -172,13 +178,13 @@ private fun attachmentWakeups(
 internal fun rememberSharedAttachmentCategories(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-): Set<AttachmentCategoryFfi>? {
+): SharedAttachments? {
     val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef) ?: return null
     val group = controller.group.groupIdHex
     val generation = appState.runtimeGeneration
     // A new owner starts from null, so another chat's or account's categories never show here.
     return key(account, group, generation) {
-        var categories by remember { mutableStateOf<Set<AttachmentCategoryFfi>?>(null) }
+        var categories by remember { mutableStateOf<SharedAttachments?>(null) }
         val lifecycle = LocalLifecycleOwner.current.lifecycle
         val lifecycleState by lifecycle.currentStateAsState()
         // Like the pager, scan only while the screen is started; returning rescans and keeps the last answer meanwhile.
@@ -211,8 +217,11 @@ internal fun rememberSharedAttachmentCategories(
  */
 internal fun mergeSharedCategories(
     read: Set<AttachmentCategoryFfi>?,
-    previous: Set<AttachmentCategoryFfi>?,
-): Set<AttachmentCategoryFfi> = read ?: previous ?: SHARED_ATTACHMENT_CATEGORIES
+    previous: SharedAttachments?,
+): SharedAttachments {
+    if (read != null) return SharedAttachments(read)
+    return previous ?: SharedAttachments(SHARED_ATTACHMENT_CATEGORIES, known = false)
+}
 
 /** A still-mounted controller must never read its former account after the active account switches. */
 internal fun attachmentLibraryAccount(

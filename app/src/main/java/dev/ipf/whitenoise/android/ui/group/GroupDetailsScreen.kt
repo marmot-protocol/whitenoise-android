@@ -548,7 +548,7 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 SharedContentDestination(
                     tiles = sharedMediaTiles,
-                    history = attachments,
+                    history = attachments?.categories,
                     controller = controller,
                     appState = appState,
                     selectedCategory = category,
@@ -711,7 +711,7 @@ internal fun GroupDetailsScreen(
                 mediaLibraryCategoryState = mediaLibraryCategoryState,
                 openAddMembers = openAddMembers,
                 sharedMediaTiles = sharedMediaTiles,
-                sharedAttachmentHistory = attachments,
+                sharedAttachmentHistory = attachments?.categories,
                 groupTitleCopy = groupTitleCopy,
                 folderAccountRef = folderAccountRef,
                 conversationNotifyMode = conversationNotifyMode,
