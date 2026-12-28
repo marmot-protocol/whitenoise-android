@@ -71,6 +71,7 @@ object ProfileSanitizer {
         raw: String?,
         maxLength: Int,
     ): String? {
+        if (raw != null && raw.length <= maxLength && isPlainLine(raw)) return raw
         val collapsed =
             stripUnsafeDisplayText(normalizeCompatibilityForms(raw ?: ""))
                 .filterNot { it.code in BLANK_NAME_CODE_UNITS }
@@ -136,8 +137,9 @@ object ProfileSanitizer {
     fun stripUnsafe(
         value: String,
         preserveSubdivisionFlags: Boolean = false,
-    ): String =
-        buildString(value.length) {
+    ): String {
+        if (value.all(::isPlainTextCharacter)) return value
+        return buildString(value.length) {
             var consecutiveCombiningMarks = 0
             var offset = 0
             while (offset < value.length) {
@@ -189,6 +191,23 @@ object ProfileSanitizer {
                 }
             }
         }
+    }
+}
+
+/** ASCII that [ProfileSanitizer.stripUnsafe] always keeps: printable characters, tabs and line ends. */
+private fun isPlainTextCharacter(char: Char): Boolean = char in ' '..'~' || char == '\n' || char == '\t' || char == '\r'
+
+/**
+ * Whether [value] is non-empty printable ASCII with single inner spaces only. Every step of the single-line cleaning
+ * leaves such text unchanged, and most names are exactly that.
+ */
+private fun isPlainLine(value: String): Boolean {
+    var previous = ' '
+    for (char in value) {
+        if (char !in ' '..'~' || (char == ' ' && previous == ' ')) return false
+        previous = char
+    }
+    return previous != ' '
 }
 
 private const val BLACK_FLAG_CODE_POINT = 0x1F3F4

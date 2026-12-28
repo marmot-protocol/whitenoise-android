@@ -16,8 +16,13 @@ internal class ChatListPresentationLifetime(
     private var scheduled: Job? = null
     private var cleared = false
 
+    /** Whether the published list still holds every folded update, so it needn't be projected again to be read. */
+    var isPublicationCurrent = false
+        private set
+
     /** Coalesces folded updates without taking ownership of the controller's other scope jobs. */
     fun schedule() {
+        isPublicationCurrent = false
         if (cleared || scheduled != null) return
         scheduled =
             scope.launch {
@@ -50,6 +55,7 @@ internal class ChatListPresentationLifetime(
         scheduled?.cancel()
         scheduled = null
         pending = !shown
+        isPublicationCurrent = shown
         return shown
     }
 
@@ -58,6 +64,7 @@ internal class ChatListPresentationLifetime(
         scheduled?.cancel()
         scheduled = null
         pending = false
+        isPublicationCurrent = false
     }
 
     /** Cancels only this lifetime's job; the controller separately disposes its shared scope. */

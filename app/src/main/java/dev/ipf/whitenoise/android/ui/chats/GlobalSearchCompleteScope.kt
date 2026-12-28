@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.whitenoise.android.core.ChatListSearchIndex
 import dev.ipf.whitenoise.android.core.ChatListSearchSections
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.SmartFolderAccountFacts
@@ -527,11 +528,17 @@ internal fun rememberCompleteChatSearchSections(
             state.chatTypeFilters,
             state.chatFilters,
         ) { Any() }
+    // Titles and previews don't depend on the query, so further keys only compare with them.
+    val index =
+        remember(scope, titleCopy, messageCopy, profileRevision, state.chatTypeFilters, state.chatFilters) {
+            scope?.let { ChatListSearchIndex({ it.scopedChats(state) }, appState, titleCopy, messageCopy) }
+        }
     // The query the sections answer; while a new scope for the same query re-projects, the previous sections stay.
     val query = listOf(scope?.fence, normalizedQuery, messageOnly, state.chatTypeFilters, state.chatFilters)
     val produced =
         produceState<ProjectedSections?>(null, token) {
             val complete = scope ?: return@produceState
+            val chats = index ?: return@produceState
             val sections =
                 withContext(Dispatchers.Default) {
                     val attempt =
@@ -543,11 +550,8 @@ internal fun rememberCompleteChatSearchSections(
                     var succeeded = false
                     try {
                         projectChatListSearchSections(
-                            source = complete.scopedChats(state),
+                            index = chats,
                             rawQuery = rawQuery,
-                            appState = appState,
-                            titleCopy = titleCopy,
-                            messageCopy = messageCopy,
                             folderChatIds = complete.folderChatIds,
                             messageOnly = messageOnly,
                         ).also {

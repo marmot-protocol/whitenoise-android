@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.random.Random
 
 class ProfileSanitizerTest {
     @Test
@@ -279,4 +280,32 @@ class ProfileSanitizerTest {
         }
 
     private fun tagCancel(): String = String(Character.toChars(0xE007F))
+
+    /**
+     * Plain ASCII takes a shortcut. A leading zero-width space, which cleaning removes, sends the same text the long
+     * way, so both must agree for every mix of printable, blank and control characters and around the length limit.
+     */
+    @Test
+    fun plainTextShortcutsMatchTheFullCleaning() {
+        val random = Random(SHORTCUT_SEED)
+        val alphabet = "aZ09 .-_~!  \t\n\r\u0000\u001F\u007Fé\u0301".toList()
+        val generated = List(4_000) { List(random.nextInt(0, 7)) { alphabet.random(random) }.joinToString("") }
+        val lengths =
+            listOf(79, 80, 81).flatMap { listOf("a".repeat(it), "a".repeat(it - 1) + " ", "a ".repeat(it / 2)) }
+        val named = listOf("", " ", "Alice", "Alice B", " Alice", "Alice ", "A  B", "A\tB", "A\u007FB", "~", "!")
+        for (raw in generated + lengths + named) {
+            val longWay = "\u200B$raw"
+            assertEquals(raw, ProfileSanitizer.displayName(longWay), ProfileSanitizer.displayName(raw))
+            assertEquals(raw, ProfileSanitizer.stripUnsafe(longWay), ProfileSanitizer.stripUnsafe(raw))
+            assertEquals(
+                raw,
+                ProfileSanitizer.stripUnsafeDisplayText(longWay),
+                ProfileSanitizer.stripUnsafeDisplayText(raw),
+            )
+        }
+    }
+
+    private companion object {
+        const val SHORTCUT_SEED = 6512
+    }
 }

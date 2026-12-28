@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.ui.chats
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import dev.ipf.marmotkit.HostPerformanceOperationFfi
+import dev.ipf.whitenoise.android.core.ChatListSearchIndex
 import dev.ipf.whitenoise.android.core.ChatListSearchSections
 import dev.ipf.whitenoise.android.core.GroupTitleCopy
 import dev.ipf.whitenoise.android.core.MessageSearchConstraints
@@ -30,6 +31,11 @@ internal fun rememberWindowChatSearchSections(
     measured: Boolean,
 ): ChatListSearchSections<ChatListItem> {
     val messageCopy = rememberMessageTextCopy()
+    // Titles and previews don't depend on the query, so further keys only compare with them.
+    val index =
+        remember(scopedSourceList, groupTitleCopy, messageCopy, profileRev) {
+            ChatListSearchIndex({ scopedSourceList }, appState, groupTitleCopy, messageCopy)
+        }
     // Keyed on the normalized query: whitespace and case-only edits change
     // nothing the filter can see, so they must not re-run the O(n) pass.
     return remember(
@@ -49,11 +55,8 @@ internal fun rememberWindowChatSearchSections(
             }
         try {
             projectChatListSearchSections(
-                source = scopedSourceList,
+                index = index,
                 rawQuery = trimmedQuery,
-                appState = appState,
-                titleCopy = groupTitleCopy,
-                messageCopy = messageCopy,
                 folderChatIds = effectiveFolderChatIds,
                 messageOnly = messageSearchConstraints != null,
             ).also { attempt?.success() }

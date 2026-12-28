@@ -49,6 +49,7 @@ data class RemoteGiphyMedia(
         private const val ATTRIBUTION_PREFIX = "via GIPHY"
         private const val CREATOR_SEPARATOR = " · "
         private const val HTTPS_PORT = 443
+        private const val HTTPS_PREFIX = "https:"
         private val numberedMediaHost = Regex("media\\d+\\.giphy\\.com", RegexOption.IGNORE_CASE)
         private val allowedExtensions = setOf("gif", "webp", "mp4")
 
@@ -92,6 +93,7 @@ data class RemoteGiphyMedia(
 
         /** Restricts media loads, including redirects, to approved GIPHY CDN URLs and formats. */
         fun isAllowedMediaUrl(raw: String): Boolean {
+            if (!hasHttpsPrefix(raw)) return false
             if (raw.length > MAX_MEDIA_URL_LENGTH || raw.any { it == '\r' || it == '\n' }) return false
             val uri = runCatching { URI(raw) }.getOrNull() ?: return false
             if (!hasAllowedAuthority(uri)) return false
@@ -108,10 +110,16 @@ data class RemoteGiphyMedia(
         }
 
         private fun isAllowedGiphyAuthority(raw: String): Boolean {
-            if (raw.length > MAX_MEDIA_URL_LENGTH) return false
+            if (!hasHttpsPrefix(raw) || raw.length > MAX_MEDIA_URL_LENGTH) return false
             val uri = runCatching { URI(raw) }.getOrNull() ?: return false
             return hasAllowedAuthority(uri)
         }
+
+        /**
+         * Whether [raw] can be an HTTPS URL at all. Every chat row and bubble asks this of its message text, and
+         * parsing ordinary text as a URI throws, so only text with this prefix is worth parsing.
+         */
+        private fun hasHttpsPrefix(raw: String): Boolean = raw.startsWith(HTTPS_PREFIX, ignoreCase = true)
 
         private fun hasAllowedAuthority(uri: URI): Boolean =
             uri.scheme.equals("https", ignoreCase = true) &&

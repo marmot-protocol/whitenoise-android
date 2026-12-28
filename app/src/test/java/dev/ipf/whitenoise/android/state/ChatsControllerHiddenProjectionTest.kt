@@ -72,6 +72,40 @@ class ChatsControllerHiddenProjectionTest {
         }
     }
 
+    /** Launcher shortcuts take the list that was just published, and project again only while an update waits. */
+    @Test
+    fun launcherTargetsReuseThePublishedListUntilAnUpdateWaits() {
+        withController(testAppState()) { controller ->
+            assertTrue("the seeded list is published", controller.items.isNotEmpty())
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            val published = controller.launcherTargets()
+            assertEquals("a published list needs no second projection", 0, projections())
+            assertEquals(controller.forwardTargets(), published)
+
+            controller.applyChatListRow(unreadRow(count = 3uL))
+            controller.scheduleRecompute()
+            assertEquals(3uL, launcherUnread(controller))
+
+            controller.recompute()
+            ShadowTrace.reset()
+            ShadowTrace.setEnabled(true)
+            assertEquals(3uL, launcherUnread(controller))
+            assertEquals("the new publication is reused again", 0, projections())
+
+            controller.setChatListVisible(false)
+            controller.applyChatListRow(unreadRow(count = 4uL))
+            controller.recompute()
+            assertEquals("a hidden update is not published", 4uL, launcherUnread(controller))
+        }
+    }
+
+    /** The unread count of the only launcher target. */
+    private fun launcherUnread(controller: ChatsController): ULong? {
+        val target = controller.launcherTargets().single()
+        return target.projection?.unreadCount
+    }
+
     /** Seeds one published row through the real controller, runs [block] and clears the controller. */
     private fun withController(
         appState: WhiteNoiseAppState,

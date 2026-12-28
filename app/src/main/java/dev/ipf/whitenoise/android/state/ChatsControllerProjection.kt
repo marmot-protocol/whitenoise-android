@@ -270,6 +270,31 @@ internal fun ChatsController.currentProjectedItems(activeAccountIdHex: String? =
     }
 }
 
+/** The chats in [projected] that a message can be forwarded into, recent first. */
+internal fun ChatsController.eligibleForwardTargets(
+    projected: List<ChatListItem>,
+    blocks: BlockListMirror,
+): List<ChatListItem> {
+    val accountId = projectionAccountIdHex()
+    return sortChatListItems(
+        projected.filter { item ->
+            isEligibleForwardTarget(item, accountId, isForwardTargetDmPeerBlocked(item, blocks))
+        },
+    )
+}
+
+/**
+ * [ChatsController.forwardTargets] for Direct Share and launcher pins, which refresh shortly after every list change.
+ * The list has just projected the same rows on the main thread, so they are reused unless an update is still waiting
+ * to be published. That update's own publication refreshes the launcher again.
+ */
+internal fun ChatsController.launcherTargets(): List<ChatListItem> =
+    if (presentationLifetime.isPublicationCurrent) {
+        eligibleForwardTargets(items + archivedItems, appState.runtimeMirrors.blocks)
+    } else {
+        forwardTargets()
+    }
+
 /** Creates a synchronous projector over the current controller-owned inputs for the selected account. */
 internal fun ChatsController.rowProjector(activeAccountIdHex: String?): ChatListRowProjector {
     val ownerAccountRef = accountRef
