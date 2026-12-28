@@ -24,7 +24,10 @@ internal fun WhiteNoiseAppState.moveChatDeliveryChoices(
     if (!current()) return ChatUpgradeDelivery(platformMoved = false, profileFailure = null)
     chatMutePreferences.moveNotifyMode(account, previousId, target, current)
     conversationAlertPreferences.moveAlertChoices(account, previousId, target, current)
-    conversationVibrationPreferences.moveVibrationPattern(account, previousId, target, current)
+    if (platformMoved) {
+        // Fallback still needs the old selection to find the selected Android child until its copy exists.
+        conversationVibrationPreferences.moveVibrationPattern(account, previousId, target, current)
+    }
     memberMutePreferences.moveMemberMutes(account, previousId, target, current)
     val profileFailure =
         runCatchingCancellable { notificationProfiles.moveAllowedChat(account, previousId, target, current) }

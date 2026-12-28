@@ -57,6 +57,62 @@ class ChatUpgradeNotificationPostTest {
     @Test
     fun firstPushPreservesThePredecessorsQuietChannelAfterACommitFailure() = verifyFirstPushAfterRoutingFailure()
 
+    /** A failed routing save leaves the selected predecessor channel in charge of the first receipt. */
+    @Test
+    fun blockedSelectedPredecessorCannotPostWhileRoutingSaveFails() =
+        runBlocking {
+            installLocalStoreTestKeys()
+            val application = RuntimeEnvironment.getApplication()
+            shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val routes = InMemorySharedPreferences()
+            val context =
+                application.overrideSharedPreferences("whitenoise.conversation_notification_routing") { routes }
+            val account = "account-a"
+            val old = "aa11"
+            val head = "bb22"
+            val row = StateRecords.chatListRow(groupIdHex = head, title = "Upgraded chat")
+            val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
+            val channels = FallbackChannels(context, account, old, head)
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(StateRecords.accountSummary(account, "aa")),
+                groupIdHex = head,
+                chatListRows = listOf(row),
+                emitStartupNotification = false,
+                onPresentedChatListRow = { label, id -> presented.takeIf { label == account && id == old } },
+            ).use { fixture ->
+                fixture.bootstrap()
+                channels.seedBlockedPredecessor()
+                seedRoutingPreferences(context, account, old, checkNotNull(conversationShortcutId(account, old)))
+                routes.failCommits = true
+                try {
+                    fixture.runWithMainLooperPumping {
+                        fixture.appState.processNotificationUpdateForTest(fixture.update)
+                    }
+                    assertTrue("routing save must fail before the children are copied", routes.failedCommitCalls > 0)
+                    awaitMainLooper(timeoutMillis = 4_000L) {
+                        !fixture.appState.notificationCandidateGate.retries.hasPending
+                    }
+                    assertNull(
+                        "the blocked predecessor must not leave a quiet card",
+                        fixture.activeCardNotificationOrNull(),
+                    )
+                    assertNull(channels.manager.getNotificationChannel(channels.quietAfter))
+                } finally {
+                    routes.failCommits = false
+                }
+                fixture.runWithMainLooperPumping { fixture.appState.prepareChatPreferences(account, head) }
+                assertEquals(
+                    NotificationManager.IMPORTANCE_NONE,
+                    channels.manager.getNotificationChannel(channels.quietAfter)?.importance,
+                )
+                assertEquals(
+                    ConversationVibrationPattern.LONG,
+                    fixture.appState.conversationVibrationPreferences.explicitPattern(account, head),
+                )
+            }
+        }
+
     /** An unrelated switch must not invalidate a background receipt or its account-owned transfer. */
     @Test
     fun aBackgroundReceiptSurvivesProductionAccountSwitch() =
@@ -572,6 +628,18 @@ class ChatUpgradeNotificationPostTest {
                     vibrationStore.failCommits = true
                 }
             }
+        }
+
+        /** Only the selected predecessor child is blocked. Its unselected default still permits an alert. */
+        fun seedBlockedPredecessor() {
+            seedAudibleChannel(original)
+            val blocked = ConversationNotificationChannels.conversationChannelId(parent, original, quiet)
+            manager.createNotificationChannel(
+                NotificationChannel(blocked, "Blocked pattern", NotificationManager.IMPORTANCE_NONE).apply {
+                    setConversationId(parent, original)
+                },
+            )
+            ConversationVibrationPreferences(context).setPattern(account, old, quiet)
         }
 
         /** Gives one default child a sound so a wrongly chosen child can actually alert. */
