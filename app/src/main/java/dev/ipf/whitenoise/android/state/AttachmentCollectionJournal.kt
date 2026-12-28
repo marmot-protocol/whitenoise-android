@@ -5,6 +5,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.security.MessageDigest
 
 /** The largest serialized journal record one operation may write. */
@@ -92,15 +93,13 @@ internal class AttachmentCollectionJournal(
             }.sortedBy { it.createdAtMs }
     }
 
-    /** Deletes one operation's record, after terminal success, discard or destination invalidation. */
+    /** Reports whether one operation's record is gone after terminal success, discard or invalidation. */
     @Synchronized
     fun delete(
         accountRef: String,
         groupIdHex: String,
         operationId: String,
-    ) {
-        deleteRecord(fileFor(accountRef, groupIdHex, operationId))
-    }
+    ): Boolean = deleteRecord(fileFor(accountRef, groupIdHex, operationId))
 
     /** Deletes every record of a conversation whose destination is gone. */
     @Synchronized
@@ -175,14 +174,15 @@ internal class AttachmentCollectionJournal(
     }
 
     /** Removes a metadata record and the corresponding operation's private plaintext sources. */
-    private fun deleteRecord(file: File) {
+    private fun deleteRecord(file: File): Boolean {
+        if (runCatching { Files.deleteIfExists(file.toPath()) }.isFailure) return false
         if (file.extension == "json") draftSources?.deleteKey(file.nameWithoutExtension)
-        file.delete()
+        return true
     }
 
     /** Releases every operation-owned body before removing the enclosing account or conversation metadata. */
     private fun deleteRecordsUnder(directory: File) {
-        directory.walkBottomUp().filter(File::isFile).forEach(::deleteRecord)
+        directory.walkBottomUp().filter(File::isFile).forEach { deleteRecord(it) }
         directory.deleteRecursively()
     }
 

@@ -142,8 +142,8 @@ internal suspend fun WhiteNoiseAppState.reconcileDraftSends(
 }
 
 /**
- * Original draft IDs the composer shelf must not offer: those covered by a collection or awaiting a single-send
- * acceptance lookup, and those a send of this chat still owns in this process. A reply keeps its picks on the shelf
+ * Original draft IDs the composer shelf must not offer: those covered by a collection, held until a journal release
+ * succeeds, or still owned by a send of this chat. A reply keeps its picks on the shelf
  * until acceptance, so its cleanup record hides only originals MDK accepted and Android has not yet removed. A send
  * that took photos early may have no draft row for one, so it hides that photo's pick by the pick's own id.
  */
@@ -164,7 +164,7 @@ internal fun WhiteNoiseAppState.collectionOwnedDraftIds(
                     }
                 }
             }
-        } + sendOwnedDraftIds(account, group)
+        } + attachmentCollections.draftReleaseJournal.ownedOriginals(account, group) + sendOwnedDraftIds(account, group)
 
 /** Copies stored bodies from their selected native revision before the collection accepts the composer shelf. */
 internal suspend fun WhiteNoiseAppState.copyStoredCollectionSources(

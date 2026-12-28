@@ -23,13 +23,14 @@ import java.util.concurrent.Future
  */
 internal class AttachmentCollectionRegistry(
     private val journal: AttachmentCollectionJournal,
-    private val onDraftOriginalsReleased: (accountRef: String, groupIdHex: String) -> Unit = { _, _ -> },
+    onDraftOriginalsReleased: (accountRef: String, groupIdHex: String) -> Unit = { _, _ -> },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val state = MutableStateFlow<Map<String, AttachmentCollectionOperation>>(emptyMap())
 
     // Orders each transition's state change with the queuing of its journal effect.
     private val lock = Any()
+    val draftReleaseJournal = CollectionDraftReleaseJournal(lock, journal, onDraftOriginalsReleased)
     val admissions = CollectionAdmissionFence(lock)
 
     /** Every live operation by id. */
@@ -54,7 +55,7 @@ internal class AttachmentCollectionRegistry(
                 if (!canStart() || (admission != null && !admissions.accept(admission, operation))) return false
                 val old = state.value[operation.id]
                 state.update { it + (operation.id to provisional) }
-                old to journaled { journal.write(operation) }
+                old to draftReleaseJournal.queueWrite(operation, keepRecord = true)
             }
         val written = effect.get()
         return synchronized(lock) {
@@ -80,7 +81,6 @@ internal class AttachmentCollectionRegistry(
         transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
     ): AttachmentCollectionOperation? =
         synchronized(lock) { apply(operationId, transform) }
-            ?.also { it.notifyOriginalRelease(onDraftOriginalsReleased) }
             ?.operation
 
     /**
@@ -93,7 +93,6 @@ internal class AttachmentCollectionRegistry(
         transform: (AttachmentCollectionOperation) -> AttachmentCollectionOperation,
     ): AttachmentCollectionOperation? {
         val transition = synchronized(lock) { apply(operationId, transform) } ?: return null
-        transition.notifyOriginalRelease(onDraftOriginalsReleased)
         val (next, effect) = transition
         return next.takeIf { withContext(Dispatchers.IO) { effect.get() } }
     }
@@ -106,21 +105,13 @@ internal class AttachmentCollectionRegistry(
         val before = state.value[operationId] ?: return null
         val next = transform(before)
         val remainsRegistered = next.phase != CollectionOperationPhase.FINISHED || next.needsStoredDraftCleanup
-        val effect =
-            if (!remainsRegistered) {
-                state.update { it - operationId }
-                journaled {
-                    journal.delete(next.accountRef, next.groupIdHex, next.id)
-                    true
-                }
-            } else {
-                state.update { it + (operationId to next) }
-                journaled { journal.write(next) }
-            }
-        return AppliedTransition(next, effect, releasedStoredOriginals(before, next, remainsRegistered))
+        val released = releasedStoredOriginals(before, next, remainsRegistered)
+        val effect = draftReleaseJournal.queueWrite(next, remainsRegistered, released)
+        state.update { if (remainsRegistered) it + (operationId to next) else it - operationId }
+        return AppliedTransition(next, effect, released.isNotEmpty())
     }
 
-    /** Discards a collection and reports whether releasing its draft originals refreshed the composer. */
+    /** Discards a collection and reports whether its durable result will refresh the composer. */
     fun discard(operationId: String): Boolean {
         val transition =
             synchronized(lock) {
@@ -137,20 +128,12 @@ internal class AttachmentCollectionRegistry(
                         }
                     }
                 } else {
+                    val released = releasedStoredOriginals(removed, removed, remainsRegistered = false)
+                    val effect = draftReleaseJournal.queueWrite(removed, keepRecord = false, released = released)
                     state.update { it - operationId }
-                    val effect =
-                        journaled {
-                            journal.delete(removed.accountRef, removed.groupIdHex, removed.id)
-                            true
-                        }
-                    AppliedTransition(
-                        removed,
-                        effect,
-                        releasedStoredOriginals(removed, removed, remainsRegistered = false),
-                    )
+                    AppliedTransition(removed, effect, released.isNotEmpty())
                 }
             } ?: return false
-        transition.notifyOriginalRelease(onDraftOriginalsReleased)
         return transition.releasedDraftOriginals
     }
 
@@ -161,6 +144,7 @@ internal class AttachmentCollectionRegistry(
     ) {
         synchronized(lock) {
             admissions.invalidate(accountRef, groupIdHex)
+            draftReleaseJournal.forget(accountRef, groupIdHex)
             state.update { current ->
                 current.filterValues { it.accountRef != accountRef || it.groupIdHex != groupIdHex }
             }
@@ -175,6 +159,7 @@ internal class AttachmentCollectionRegistry(
     fun forgetAccount(accountRef: String) {
         synchronized(lock) {
             admissions.invalidate(accountRef)
+            draftReleaseJournal.forget(accountRef)
             state.update { current -> current.filterValues { it.accountRef != accountRef } }
             journaled {
                 journal.deleteAccount(accountRef)
@@ -191,32 +176,34 @@ internal class AttachmentCollectionRegistry(
         accountRef: String,
         groupIdHex: String,
     ): List<AttachmentCollectionOperation> {
-        synchronized(lock) {
-            state.update { current ->
-                current.filterValues {
-                    val sameChat = it.accountRef == accountRef && it.groupIdHex == groupIdHex
-                    val deferred = it.cleanupOnly && it.paused && !it.needsStoredDraftCleanup
-                    !(sameChat && deferred)
+        val pendingRead =
+            synchronized(lock) {
+                state.update { current ->
+                    current.filterValues {
+                        val sameChat = it.accountRef == accountRef && it.groupIdHex == groupIdHex
+                        val deferred = it.cleanupOnly && it.paused && !it.needsStoredDraftCleanup
+                        !(sameChat && deferred)
+                    }
                 }
-            }
-        }
-        val records =
-            JOURNAL_EFFECTS
-                .submit(
+                val retry = draftReleaseJournal.captureRetry(accountRef, groupIdHex)
+                JOURNAL_EFFECTS.submit(
                     Callable {
-                        val liveIds = state.value.keys
-                        journal.sweepExpired(liveIds)
-                        journal.read(accountRef, groupIdHex, liveIds)
+                        retry()
+                        val protectedIds = draftReleaseJournal.protect { state.value.keys }
+                        journal.sweepExpired(protectedIds)
+                        journal.read(accountRef, groupIdHex, protectedIds)
                     },
-                ).get()
-        val live = state.value.keys
-        return records.filter { it.id !in live }
+                )
+            }
+        val records = pendingRead.get()
+        val protectedIds = draftReleaseJournal.protect { state.value.keys }
+        return records.filter { it.id !in protectedIds }
     }
 
     /** Runs the early-startup cache sweep behind any in-flight journal effects. Call from I/O. */
     fun sweepExpired() {
         journaled {
-            journal.sweepExpired(state.value.keys)
+            journal.sweepExpired(draftReleaseJournal.protect { state.value.keys })
             true
         }.get()
     }
@@ -230,7 +217,11 @@ internal class AttachmentCollectionRegistry(
             journaled {
                 journal.contains(operation) &&
                     synchronized(lock) {
-                        if (operation.id in state.value || !admissions.accept(admission, operation)) {
+                        if (
+                            operation.id in state.value ||
+                            draftReleaseJournal.holds(operation.id) ||
+                            !admissions.accept(admission, operation)
+                        ) {
                             false
                         } else {
                             state.update { it + (operation.id to operation) }
@@ -241,16 +232,123 @@ internal class AttachmentCollectionRegistry(
         return withContext(Dispatchers.IO) { effect.get() }
     }
 
-    /** One applied change and the draft and journal work that may follow it. */
+    /** One applied change and its queued journal result. */
     private data class AppliedTransition(
         val operation: AttachmentCollectionOperation,
         val journalEffect: Future<Boolean>,
         val releasedDraftOriginals: Boolean,
-    ) {
-        /** Invalidates the shelf after updating its ownership. Call outside the registry lock. */
-        fun notifyOriginalRelease(notify: (accountRef: String, groupIdHex: String) -> Unit) {
-            if (releasedDraftOriginals) notify(operation.accountRef, operation.groupIdHex)
+    )
+}
+
+/** Keeps originals owned by the last durable collection record, using the registry's lock and journal queue. */
+internal class CollectionDraftReleaseJournal(
+    private val lock: Any,
+    private val journal: AttachmentCollectionJournal,
+    private val onDraftOriginalsReleased: (accountRef: String, groupIdHex: String) -> Unit,
+) {
+    private val pendingReleases = mutableMapOf<String, PendingRelease>()
+    private var journalSequence = 0L
+
+    /** Originals still named by the last recoverable version of a collection. */
+    fun ownedOriginals(
+        accountRef: String,
+        groupIdHex: String,
+    ): Set<String> =
+        synchronized(lock) {
+            pendingReleases.values
+                .filter { it.matches(accountRef, groupIdHex) }
+                .flatMapTo(HashSet()) { it.heldThrough.keys }
         }
+
+    /** A terminal operation with an unrecorded release is still protected from journal restore and expiry. */
+    fun protect(liveIds: () -> Set<String>): Set<String> = synchronized(lock) { liveIds() + pendingReleases.keys }
+
+    /** Indicates whether an unrecorded release prevents adopting a stale record for this ID. */
+    fun holds(operationId: String): Boolean = synchronized(lock) { operationId in pendingReleases }
+
+    /** Forgets ownership when its conversation or account is deliberately removed. */
+    fun forget(
+        accountRef: String,
+        groupIdHex: String? = null,
+    ) {
+        synchronized(lock) {
+            pendingReleases.values.removeAll { pending ->
+                val operation = pending.latest.operation
+                operation.accountRef == accountRef && (groupIdHex == null || operation.groupIdHex == groupIdHex)
+            }
+        }
+    }
+
+    /** Queues one ordered write while the registry lock prevents changes to operation ownership. */
+    fun queueWrite(
+        operation: AttachmentCollectionOperation,
+        keepRecord: Boolean,
+        released: Set<String> = emptySet(),
+    ): Future<Boolean> {
+        val write = JournalWrite(operation, keepRecord, ++journalSequence)
+        val pending = pendingReleases[operation.id] ?: if (released.isEmpty()) null else PendingRelease(write)
+        if (pending != null) {
+            pending.latest = write
+            released.forEach { pending.heldThrough[it] = write.sequence }
+            pendingReleases[operation.id] = pending
+        }
+        return journaled { persist(write) }
+    }
+
+    /** A successful write acknowledges only the releases already captured when that write was queued. */
+    private fun persist(write: JournalWrite): Boolean {
+        val operation = write.operation
+        val saved =
+            if (write.keepRecord) {
+                journal.write(operation)
+            } else {
+                journal.delete(operation.accountRef, operation.groupIdHex, operation.id)
+            }
+        if (!saved) return false
+        val released =
+            synchronized(lock) {
+                val pending = pendingReleases[operation.id] ?: return@synchronized false
+                val changed = pending.heldThrough.values.removeAll { it <= write.sequence }
+                if (pending.heldThrough.isEmpty()) pendingReleases.remove(operation.id)
+                changed
+            }
+        if (released) onDraftOriginalsReleased(operation.accountRef, operation.groupIdHex)
+        return true
+    }
+
+    /** Captures releases for the ordered restore read to retry if an earlier queued write failed. */
+    fun captureRetry(
+        accountRef: String,
+        groupIdHex: String,
+    ): () -> Unit {
+        val queued =
+            synchronized(lock) {
+                pendingReleases.values.filter { it.matches(accountRef, groupIdHex) }.map { it.latest }
+            }
+        return {
+            queued.forEach { write ->
+                val retry = synchronized(lock) { pendingReleases[write.operation.id]?.latest === write }
+                if (retry) runCatching { persist(write) }
+            }
+        }
+    }
+
+    private data class JournalWrite(
+        val operation: AttachmentCollectionOperation,
+        val keepRecord: Boolean,
+        val sequence: Long,
+    )
+
+    private class PendingRelease(
+        var latest: JournalWrite,
+    ) {
+        val heldThrough = mutableMapOf<String, Long>()
+
+        /** The chat that owns these originals until the next successful journal change. */
+        fun matches(
+            accountRef: String,
+            groupIdHex: String,
+        ): Boolean = latest.operation.accountRef == accountRef && latest.operation.groupIdHex == groupIdHex
     }
 }
 
@@ -259,18 +357,19 @@ private fun releasedStoredOriginals(
     before: AttachmentCollectionOperation,
     after: AttachmentCollectionOperation,
     remainsRegistered: Boolean,
-): Boolean {
-    if (before.isReplyDraftCleanup || (remainsRegistered && before.items === after.items)) return false
+): Set<String> {
+    if (before.isReplyDraftCleanup || (remainsRegistered && before.items === after.items)) return emptySet()
     val hiddenBefore = before.items.hiddenStoredOriginals()
-    if (hiddenBefore.isEmpty()) return false
+    if (hiddenBefore.isEmpty()) return emptySet()
     val hiddenAfter = if (remainsRegistered) after.items.hiddenStoredOriginals() else emptySet()
-    return after.items.any { item ->
-        val source = item.storedDraft
-        source != null &&
-            !source.consumed &&
-            item.state != CollectionItemState.PUBLISHED &&
-            source.attachmentId in hiddenBefore &&
-            source.attachmentId !in hiddenAfter
+    return after.items.mapNotNullTo(HashSet()) { item ->
+        item.storedDraft
+            ?.takeIf { source ->
+                !source.consumed &&
+                    item.state != CollectionItemState.PUBLISHED &&
+                    source.attachmentId in hiddenBefore &&
+                    source.attachmentId !in hiddenAfter
+            }?.attachmentId
     }
 }
 
@@ -291,7 +390,8 @@ internal fun WhiteNoiseAppState.hasCollectionDrafts(
         operation.accountRef == account &&
             operation.groupIdHex == group &&
             operation.items.any { it.storedDraft?.consumed == false }
-    }
+    } ||
+        attachmentCollections.draftReleaseJournal.ownedOriginals(account, group).isNotEmpty()
 
 /** One pre-journal collection attempt, invalidated by removal of its account or conversation. */
 internal class CollectionAdmission(
