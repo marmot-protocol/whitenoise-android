@@ -34,12 +34,22 @@ class ConversationVibrationPreferences(
     /** Includes explicit defaults that are omitted from the effective override map. */
     internal fun revision(): Long = selectionRevision.get()
 
+    /** The effective choice when the operating system prepares a conversation channel. */
     fun pattern(
         accountRef: String,
         groupIdHex: String,
     ): ConversationVibrationPattern {
-        val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return ConversationVibrationPattern.SYSTEM_DEFAULT
-        return readSelections(preferences)[key] ?: ConversationVibrationPattern.SYSTEM_DEFAULT
+        val saved = explicitPattern(accountRef, groupIdHex)
+        return saved ?: ConversationVibrationPattern.SYSTEM_DEFAULT
+    }
+
+    /** The saved choice, including an explicit System default reset. */
+    internal fun explicitPattern(
+        accountRef: String,
+        groupIdHex: String,
+    ): ConversationVibrationPattern? {
+        val key = compositeKeyOrNull(accountRef, groupIdHex) ?: return null
+        return readSelections(preferences)[key]
     }
 
     /** Saves an explicit choice, including System default, for this conversation. */

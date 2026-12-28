@@ -100,6 +100,24 @@ class LocalNotificationHeadsUpFlagsTest {
         assertEquals(listOf(first.sequence, third.sequence), ringing)
     }
 
+    /** A redacted arrival for a different message can alert again even while the earlier card is live. */
+    @Test
+    fun distinctRedactedMessageUsesTheFirstPostBudget() {
+        val first = notificationUpdate(messageIdHex = "first")
+        assertTrue(show(first))
+        val previous = manager.activeNotifications.single()
+        val channel = previous.notification.channelId
+        val fallback = RedactedFirstPostRoute(channel)
+
+        probe.clock.advanceBy(PAST_BURST_WINDOW_MS)
+        assertTrue(show(first.copy(messageIdHex = "second"), redactedFirstPostRoute = fallback))
+        assertAlerting(probe.posts.last())
+
+        probe.clock.advanceBy(PAST_BURST_WINDOW_MS)
+        assertTrue(show(first.copy(messageIdHex = "second"), redactedFirstPostRoute = fallback))
+        assertTrue(probe.posts.last().onlyAlertOnce)
+    }
+
     /** A quiet first post for a conversation with no card keeps `setSilent`, as the burst policy intends. */
     @Test
     @Config(sdk = [30, 36])
@@ -346,6 +364,7 @@ class LocalNotificationHeadsUpFlagsTest {
         senderName: String? = null,
         silentUpdate: Boolean = false,
         replaceCurrentMessage: Boolean = false,
+        redactedFirstPostRoute: RedactedFirstPostRoute? = null,
     ): Boolean =
         runBlocking {
             presenter.show(
@@ -353,6 +372,8 @@ class LocalNotificationHeadsUpFlagsTest {
                 senderNameOverride = senderName,
                 previewTextOverride = body,
                 silentUpdate = silentUpdate,
+                redactContent = redactedFirstPostRoute != null,
+                redactedFirstPostRoute = redactedFirstPostRoute,
                 replaceCurrentMessage = replaceCurrentMessage,
                 shortNpub = { "npub1test" },
             )

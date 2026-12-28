@@ -1,7 +1,10 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupRecordFfi
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Enumerate only groups with device-specific choices, including pre-index choices where ids are known. */
@@ -85,6 +88,53 @@ internal suspend fun WhiteNoiseAppState.discoverNotificationPreferences(
             profiles = profiles,
         )
     }
+
+/** Resume recorded chat moves and attachment cleanup after account activation. */
+internal fun WhiteNoiseAppState.schedulePostBootstrapRecovery() {
+    resumeBackgroundChatUpgrades()
+    scheduleAttachmentRemovalDrain()
+}
+
+/** Restore recorded moves even for signed-in accounts without a foreground chat controller. */
+private fun WhiteNoiseAppState.resumeBackgroundChatUpgrades() {
+    val foreground = activeAccountRef
+    val cleanupEpoch = NotificationChannelWriteGuard.captureEpoch()
+    accounts
+        .mapNotNull { account -> chatUpgradeOwner(account.label)?.takeUnless { it.label == foreground } }
+        .forEach { owner ->
+            mutationsScope.launch(Dispatchers.IO) { recoverRecordedChatUpgrades(owner, cleanupEpoch) }
+        }
+}
+
+/** Recheck the recorded relationship in MDK before handing its writes to the existing keyed retry lane. */
+private suspend fun WhiteNoiseAppState.recoverRecordedChatUpgrades(
+    owner: ChatUpgradeOwner,
+    cleanupEpoch: Long,
+) {
+    val checked = mutableMapOf<String, String>()
+    var attempt = 0
+    while (chatUpgradeOwner(owner.label) == owner) {
+        val pending =
+            runCatchingCancellable { conversationAlertPreferences.resources.pendingEntries(owner.label) }
+                .onFailure { appStateDebug(it) { "chat upgrade startup inventory unavailable" } }
+                .getOrNull()
+        var tryAgain = pending == null
+        for ((previous, target) in pending.orEmpty()) {
+            if (previous == target || checked[previous] == target) continue
+            val move = ChatUpgradeMove(owner, previous, target, selectionEpoch = null, cleanupEpoch = cleanupEpoch)
+            if (move.current(this)) {
+                val result = move.reconcileNotification(this, ::readNotificationUpgradeTarget, recorded = true)
+                if (result.postGate is NotificationUpgradePostGate.Verification) {
+                    tryAgain = true
+                } else {
+                    checked[previous] = target
+                }
+            }
+        }
+        if (!tryAgain) return
+        delay(chatUpgradeRetryDelayMillis(attempt++))
+    }
+}
 
 /** A restart can skip retirement. Only compare ids against complete group snapshots, never a viewport. */
 internal suspend fun ChatsController.restoreChatUpgrades(previous: Map<String, AppGroupRecordFfi>) {

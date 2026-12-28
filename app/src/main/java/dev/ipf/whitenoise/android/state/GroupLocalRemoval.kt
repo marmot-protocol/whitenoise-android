@@ -15,7 +15,7 @@ internal fun WhiteNoiseAppState.removeComposerExpansionForGroup(
     groupIdHex: String,
 ) {
     composerExpansionStateRetention.removeGroup(accountRef, groupIdHex)
-    agentMessageTargetPreferences.clearGroup(accountRef, groupIdHex)
+    agentMessageTargetPreferences.removeGroup(accountRef, groupIdHex)
     retainedConversationStates.questionDrafts.forgetGroup(accountRef, groupIdHex)
 }
 

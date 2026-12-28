@@ -107,10 +107,11 @@ private class WaitingCandidate(
         attempt: NotificationFirstPost,
         state: NotificationCandidateState,
         alertChoicesUnavailable: Boolean,
+        last: Boolean,
     ): CandidatePost {
         val outcome =
             if (alertChoicesUnavailable) {
-                postWithoutUpgradeChoices(app, attempt, state)
+                postWithoutUpgradeChoices(app, attempt, state, last)
             } else {
                 app.postDecidedCandidate(update, attempt, receivedAtElapsedMs, state)
             }
@@ -120,25 +121,44 @@ private class WaitingCandidate(
         return outcome
     }
 
-    /** Keeps an unread receipt visible without claiming the successor's conversation channel. */
+    /** Keeps an unread receipt visible without trusting any unverified Android channel. */
+    @Suppress("ReturnCount") // Every refusal ends this first-post attempt before a platform write.
     private suspend fun postWithoutUpgradeChoices(
         app: WhiteNoiseAppState,
         attempt: NotificationFirstPost,
         state: NotificationCandidateState,
-    ): CandidatePost =
-        when (state) {
-            NotificationCandidateState.Unread, NotificationCandidateState.UnreadHiddenListUnavailable ->
-                if (app.postWithoutContent(update, attempt, receivedAtElapsedMs, silent = true)) {
-                    CandidatePost.Settled
-                } else {
-                    CandidatePost.Refused
-                }
-            is NotificationCandidateState.AgentFailure -> CandidatePost.WaitingForUpgrade
-            else -> {
-                PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
-                CandidatePost.Settled
-            }
+        last: Boolean,
+    ): CandidatePost {
+        if (state is NotificationCandidateState.AgentFailure && !last) return CandidatePost.WaitingForUpgrade
+        if (!state.isVerifiedUpgradeFallback()) {
+            PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+            return CandidatePost.Settled
         }
+        val delivery =
+            app.readUpgradeFallbackDelivery(
+                update,
+                fallbackPredecessors,
+                agentFailure = state is NotificationCandidateState.AgentFailure,
+            ) ?: return CandidatePost.WaitingForUpgrade
+        if (delivery.blocked || !isWanted()) {
+            PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
+            return CandidatePost.Settled
+        }
+        val fallback = attempt.copy(fallbackDelivery = delivery)
+        val posted =
+            if (state is NotificationCandidateState.AgentFailure) {
+                app.postAgentFailure(update, fallback, receivedAtElapsedMs, state, redactForUpgrade = true)
+            } else {
+                app.postWithoutContent(update, fallback, receivedAtElapsedMs, silent = true)
+            }
+        return if (posted) CandidatePost.Settled else CandidatePost.Refused
+    }
+
+    /** An unknown, read, removed or inactive receipt cannot write a redacted card. */
+    private fun NotificationCandidateState.isVerifiedUpgradeFallback() =
+        this == NotificationCandidateState.Unread ||
+            this == NotificationCandidateState.UnreadHiddenListUnavailable ||
+            this is NotificationCandidateState.AgentFailure
 }
 
 private enum class NotificationUpgradeStatus { Ready, Waiting, Retired }
@@ -154,7 +174,7 @@ private enum class CandidatePost {
     /** The write was turned down. */
     Refused,
 
-    /** A verified agent failure still needs its restored delivery choices. */
+    /** Restored delivery choices or the Android channel state are still unavailable. */
     WaitingForUpgrade,
     ;
 
@@ -400,10 +420,10 @@ private suspend fun WhiteNoiseAppState.settleReadyCandidate(
             epoch = epoch,
             accountCacheEpoch = accountCacheEpoch,
             engineMuted = engineMuted,
-            fallbackPredecessors = if (alertChoicesUnavailable) candidate.fallbackPredecessors else emptySet(),
             upgradeChoicesReady = !alertChoicesUnavailable && candidate.firstPost.pendingUpgradeMoves.isNotEmpty(),
         )
-    if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt)) {
+    val predecessors = if (alertChoicesUnavailable) candidate.fallbackPredecessors else emptySet()
+    if (!candidate.isWanted() || !isCandidateRetryAllowed(update, attempt, predecessors)) {
         val passing = candidate.isWanted() && isRefusalPassing(epoch, sweeps)
         if (!passing) PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
         return !passing
@@ -420,7 +440,7 @@ private suspend fun WhiteNoiseAppState.settleReadyCandidate(
         PushWakeDiagnostics.event(PushWakeEvent.Suppressed)
         return true
     }
-    val outcome = candidate.postAfterWait(this, attempt, candidateState, alertChoicesUnavailable)
+    val outcome = candidate.postAfterWait(this, attempt, candidateState, alertChoicesUnavailable, last)
     return outcome.settlesAttempt { isRefusalPassing(epoch, sweeps) }
 }
 
@@ -428,6 +448,7 @@ private suspend fun WhiteNoiseAppState.settleReadyCandidate(
 private fun WhiteNoiseAppState.isCandidateRetryAllowed(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
+    fallbackPredecessors: Set<String>,
 ): Boolean =
     isNotificationGenerationPostAllowed(
         update = update.copy(reactedToPreview = null),
@@ -437,7 +458,7 @@ private fun WhiteNoiseAppState.isCandidateRetryAllowed(
         requireUnlocked = false,
         directConversation = update.isDm || firstPost.profileDirectConversation,
         reserveRepeat = true,
-        fallbackPredecessors = firstPost.fallbackPredecessors,
+        fallbackPredecessors = fallbackPredecessors,
     )
 
 /**

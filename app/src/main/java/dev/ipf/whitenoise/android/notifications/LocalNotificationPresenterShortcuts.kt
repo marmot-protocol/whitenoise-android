@@ -70,6 +70,14 @@ internal suspend fun LocalNotificationPresenter.publishReactionShortcutBeforePos
     return id.takeIf { published }
 }
 
+/** A resolved Android route for a redacted first delivery. With no child, post quietly on the shared channel. */
+internal data class RedactedFirstPostRoute(
+    val existingChildId: String?,
+    val allowAlert: Boolean = true,
+) {
+    val mayAlert: Boolean get() = allowAlert && existingChildId != null
+}
+
 /**
  * Resolves the post's target channel and its quietness off-main while rechecking [isWriteAllowed]
  * inside the channel creation lock so a locally deleted conversation or departed account cannot
@@ -84,12 +92,13 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
     senderNameOverride: String?,
     redactContent: Boolean,
     vibrationPattern: ConversationVibrationPattern,
-    alertOnlyOnExistingChannelId: String? = null,
+    redactedFirstPostRoute: RedactedFirstPostRoute? = null,
     forceQuiet: Boolean = false,
     isWriteAllowed: () -> Boolean,
 ): ResolvedPostChannel? =
     withContext(Dispatchers.Default) {
         if (!isWriteAllowed()) return@withContext null
+        val category = NotificationChannelSpec.forUpdate(update)
         val channelId =
             existingCardChannel ?: profileNotificationSoundAuthor(update)?.let { author ->
                 val selection = profileNotificationOverrides.get(update.accountRef, author)
@@ -105,12 +114,12 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
                 } else {
                     null
                 }
-            } ?: conversationShortcutId(update.accountRef, update.groupIdHex)?.takeIf { redactContent }?.let { id ->
-                val category = NotificationChannelSpec.forUpdate(update)
-                conversationNotificationRouting.existingChild(category, id, vibrationPattern)?.id
-            } ?: conversationNotificationRouting
+            } ?: redactedFirstPostRoute?.let { it.existingChildId ?: category.id }
+                ?: conversationShortcutId(update.accountRef, update.groupIdHex)?.takeIf { redactContent }?.let { id ->
+                    conversationNotificationRouting.existingChild(category, id, vibrationPattern)?.id
+                } ?: conversationNotificationRouting
                 .resolveForPost(
-                    channel = NotificationChannelSpec.forUpdate(update),
+                    channel = category,
                     conversationShortcutId = channelShortcutId,
                     conversationTitle = conversationTitleOverride,
                     primaryVibrationPattern = vibrationPattern,
@@ -125,5 +134,5 @@ internal suspend fun LocalNotificationPresenter.resolvePostChannel(
             runCatching {
                 context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(validChannelId)
             }.getOrNull()
-        resolvedPostChannel(validChannelId, channel, alertOnlyOnExistingChannelId, forceQuiet)
+        resolvedPostChannel(validChannelId, channel, redactedFirstPostRoute?.existingChildId, forceQuiet)
     }

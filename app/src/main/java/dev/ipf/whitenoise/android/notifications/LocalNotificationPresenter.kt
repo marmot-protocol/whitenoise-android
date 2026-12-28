@@ -41,7 +41,7 @@ private fun postLocalNotification(
     manager.notify(tag, id, notification)
 }
 
-class LocalNotificationPresenter(
+internal class LocalNotificationPresenter(
     internal val context: Context,
     private val shortcutPublisher: (ShortcutInfoCompat) -> Unit = { shortcut ->
         check(ConversationShortcutWrites.push(context, shortcut))
@@ -287,8 +287,8 @@ class LocalNotificationPresenter(
      * write observer runs after the first successful platform notification write.
      * A quiet write settles its alert flags at that final write, against the live
      * same-key card, so it never ends a heads-up banner that card is still showing.
-     * [alertOnlyOnExistingChannelId] lets a redacted first card use the alert
-     * budget only for that existing Android channel. A same-key rewrite stays quiet.
+     * [redactedFirstPostRoute] carries the resolved channel for a redacted first card. A live card for this
+     * exact message is kept quiet. A different message on the same conversation key can claim a new alert.
      * [identityContact] is the chat row's peer for a direct chat MDK reports as a
      * group (#3635). The card and its shortcut record them, and each write applies
      * their private picture as chosen at that moment, as for any direct chat.
@@ -313,7 +313,7 @@ class LocalNotificationPresenter(
         identityContact: String? = null,
         useDirectLayout: Boolean = false,
         silentUpdate: Boolean = false,
-        alertOnlyOnExistingChannelId: String? = null,
+        redactedFirstPostRoute: RedactedFirstPostRoute? = null,
         replaceCurrentMessage: Boolean = false,
         onNotificationWritten: (() -> Unit)? = null,
         isPostStillAllowed: () -> Boolean = { true },
@@ -358,7 +358,7 @@ class LocalNotificationPresenter(
                 return false
             }
         val rawNotificationContent = formattedContent ?: return false
-        val forceSilent = decision.cannotAlert || (silentUpdate && alertOnlyOnExistingChannelId == null)
+        val forceSilent = decision.cannotAlert || silentUpdate || redactedFirstPostRoute?.mayAlert == false
         val alertReservation = alertBudget.reserveForFirstPost(update, forceSilent, nowMillis, spokenAudioPlaying)
         val heldAlert = alertReservation?.takeIf { it.decision == NotificationAlertDecision.Alert }
         val silentPost = forceSilent || alertReservation?.decision?.silent == true
@@ -416,7 +416,7 @@ class LocalNotificationPresenter(
                     awaitShowBarrier(ConversationCardBarrier.AFTER_REGISTER, tag, id)
                     if (!showStillAllowed()) return@withRegisteredShow false
                     val liveCard =
-                        if (silentUpdate || replaceCurrentMessage) {
+                        if (silentUpdate || replaceCurrentMessage || redactedFirstPostRoute != null) {
                             captureLiveCardRewrite(update, tag, id, replaceCurrentMessage) { rewriteLease = it }
                         } else {
                             null
@@ -468,8 +468,8 @@ class LocalNotificationPresenter(
                             senderNameOverride = senderNameOverride,
                             redactContent = redactContent,
                             vibrationPattern = vibrationPattern,
-                            alertOnlyOnExistingChannelId = alertOnlyOnExistingChannelId,
-                            forceQuiet = alertOnlyOnExistingChannelId != null && rewriteGeneration != null,
+                            redactedFirstPostRoute = redactedFirstPostRoute,
+                            forceQuiet = redactedFirstPostRoute != null && rewriteGeneration != null,
                             isWriteAllowed = channelWriteAllowed,
                         ) ?: return@withRegisteredShow false
                     val (channelId, quietChannel) = resolvedChannel.releasingRingWhenQuiet(heldAlert)

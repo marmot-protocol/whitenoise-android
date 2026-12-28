@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.RingtoneManager
+import android.os.Looper
 import dev.ipf.marmotkit.ChatListViewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
@@ -17,6 +18,8 @@ import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationChannels
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationRoutingPreferences
 import dev.ipf.whitenoise.android.notifications.ConversationNotificationScope
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
+import dev.ipf.whitenoise.android.notifications.ConversationVibrationPreferences
 import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
 import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannels
@@ -37,6 +40,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
+import org.robolectric.shadows.ShadowNotificationManager
 import java.security.ProviderException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -355,28 +361,53 @@ class ChatUpgradeNotificationPostTest {
     /** A permanently failed profile store leaves a quiet first card within the push wake budget. */
     @Test
     fun permanentlyUnreadableProfileStoreStillAllowsAQuietRedactedCard() {
-        verifyUnreadableProfileFallback(copiedChild = false)
+        verifyUnreadableProfileFallback(FallbackChannel.Shared)
     }
 
     /** A copied Android child may still alert while the failed profile store keeps the content redacted. */
     @Test
-    fun copiedSuccessorChannelCanAlertWithoutExposingContent() = verifyUnreadableProfileFallback(copiedChild = true)
+    fun copiedSuccessorChannelCanAlertWithoutExposingContent() = verifyUnreadableProfileFallback(FallbackChannel.Copied)
 
-    private fun verifyUnreadableProfileFallback(copiedChild: Boolean) =
+    /** The new chat's Android setting wins over the preserved predecessor's platform block. */
+    @Test
+    fun anExplicitlyUnblockedSuccessorCanAlertWhileOtherChoicesAreUnavailable() {
+        verifyUnreadableProfileFallback(FallbackChannel.UnblockedSuccessor)
+    }
+
+    /** The default copy cannot alert while the custom quiet selection still belongs to the predecessor. */
+    @Test
+    fun anAudibleDefaultCopyDoesNotOverrideThePredecessorsQuietSelectedChannel() {
+        verifyUnreadableProfileFallback(FallbackChannel.SelectedQuiet)
+    }
+
+    /** A Binder read failure on one attempt must leave the verified new message eligible for the next. */
+    @Test
+    @Config(shadows = [FailingUpgradeChannelRead::class])
+    fun aFailedChannelReadRetriesOffMainAndStillPosts() = verifyUnreadableProfileFallback(FallbackChannel.ReadFailure)
+
+    private enum class FallbackChannel {
+        Shared,
+        Copied,
+        UnblockedSuccessor,
+        SelectedQuiet,
+        ReadFailure,
+    }
+
+    private fun verifyUnreadableProfileFallback(channel: FallbackChannel) =
         runBlocking {
             installLocalStoreTestKeys()
-            val context = RuntimeEnvironment.getApplication()
-            shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val application = RuntimeEnvironment.getApplication()
+            shadowOf(application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+            val vibrationStore = InMemorySharedPreferences()
+            val context = application.overrideSharedPreferences("whitenoise.conversation_vibration") { vibrationStore }
             val account = "account-a"
             val old = "aa11"
             val head = "bb22"
             val profile = NotificationProfile("saved", "Saved", emptySet(), false, null, 0L)
             assertTrue(NotificationProfilePreferences(context).save(profile))
             ChatUpgradeResources(context).remember(account, listOf(old)) { true }
-            val to = checkNotNull(conversationShortcutId(account, head))
-            val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
-            val after = ConversationNotificationChannels.conversationChannelId(parent, to)
-            if (copiedChild) seedAudiblePredecessorChannel(context, parent, account, old)
+            val channels = FallbackChannels(context, account, old, head)
+            channels.seed(channel, vibrationStore)
             val row = StateRecords.chatListRow(groupIdHex = head, title = "Upgraded chat")
             val presented = MarmotWindowTestFakes.windowSnapshot(ChatListViewFfi.CHATS, listOf(row)).rows.single()
             val rejections = AtomicInteger()
@@ -390,7 +421,8 @@ class ChatUpgradeNotificationPostTest {
             )
             val oldDelays = notificationCandidateRetryDelaysMillis
             try {
-                notificationCandidateRetryDelaysMillis = listOf(20L, 15_000L)
+                notificationCandidateRetryDelaysMillis =
+                    if (channel == FallbackChannel.ReadFailure) listOf(20L, 50L) else listOf(20L, 15_000L)
                 NotificationBootstrapTestFixture(
                     context = context,
                     accounts = listOf(StateRecords.accountSummary(account, "aa")),
@@ -400,41 +432,114 @@ class ChatUpgradeNotificationPostTest {
                     onPresentedChatListRow = { label, id -> presented.takeIf { label == account && id == old } },
                 ).use { fixture ->
                     fixture.bootstrap()
+                    if (channel == FallbackChannel.ReadFailure) {
+                        FailingUpgradeChannelRead.failOnceOn(channels.before, channels.after)
+                    }
                     fixture.runWithMainLooperPumping {
                         fixture.appState.processNotificationUpdateForTest(fixture.update)
                     }
                     awaitMainLooper(timeoutMillis = 2_000L) { fixture.activeCardNotificationOrNull() != null }
-                    assertTrue("delivery-choice lookup must reach the unavailable store", rejections.get() > 0)
-                    if (copiedChild) {
-                        assertAudibleRedactedFallback(fixture, after)
-                    } else {
-                        assertQuietFallback(fixture, parent, after)
-                    }
+                    assertFallbackChannel(channel, channels, fixture, vibrationStore)
+                    assertTrue(
+                        "delivery-choice lookup must reach a failed store",
+                        rejections.get() > 0 || vibrationStore.failedCommitCalls > 0,
+                    )
                 }
             } finally {
                 notificationCandidateRetryDelaysMillis = oldDelays
+                FailingUpgradeChannelRead.reset()
                 installLocalStoreTestKeys()
             }
         }
 
-    private fun seedAudiblePredecessorChannel(
-        context: Context,
-        parent: String,
-        account: String,
-        group: String,
+    /** Android's old and new children are separate, even when both were copied from the old chat. */
+    private class FallbackChannels(
+        private val context: Context,
+        private val account: String,
+        private val old: String,
+        head: String,
     ) {
         val manager = checkNotNull(context.getSystemService(NotificationManager::class.java))
-        val shortcut = checkNotNull(conversationShortcutId(account, group))
-        val id = ConversationNotificationChannels.conversationChannelId(parent, shortcut)
-        manager.createNotificationChannel(
-            NotificationChannel(id, "Predecessor chat", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                setConversationId(parent, shortcut)
-                setSound(
-                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
-                )
-            },
-        )
+        val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+        private val original = checkNotNull(conversationShortcutId(account, old))
+        private val replacement = checkNotNull(conversationShortcutId(account, head))
+        private val quiet = ConversationVibrationPattern.LONG
+        val before = ConversationNotificationChannels.conversationChannelId(parent, original)
+        val after = ConversationNotificationChannels.conversationChannelId(parent, replacement)
+        val quietAfter = ConversationNotificationChannels.conversationChannelId(parent, replacement, quiet)
+
+        /** Creates only the channel choices that already exist when the move begins. */
+        fun seed(
+            channel: FallbackChannel,
+            vibrationStore: InMemorySharedPreferences,
+        ) {
+            when (channel) {
+                FallbackChannel.Shared -> Unit
+                FallbackChannel.Copied, FallbackChannel.ReadFailure -> seedAudibleChannel(original)
+                FallbackChannel.UnblockedSuccessor -> {
+                    manager.createNotificationChannel(
+                        NotificationChannel(before, "Original chat", NotificationManager.IMPORTANCE_NONE).apply {
+                            setConversationId(parent, original)
+                        },
+                    )
+                    seedAudibleChannel(replacement)
+                }
+                FallbackChannel.SelectedQuiet -> {
+                    seedAudibleChannel(original)
+                    val quietBefore = ConversationNotificationChannels.conversationChannelId(parent, original, quiet)
+                    manager.createNotificationChannel(
+                        NotificationChannel(quietBefore, "Quiet pattern", NotificationManager.IMPORTANCE_LOW).apply {
+                            setConversationId(parent, original)
+                            setSound(null, null)
+                            enableVibration(false)
+                        },
+                    )
+                    ConversationVibrationPreferences(context).setPattern(account, old, quiet)
+                    vibrationStore.failCommits = true
+                }
+            }
+        }
+
+        /** Gives one default child a sound so a wrongly chosen child can actually alert. */
+        private fun seedAudibleChannel(shortcut: String) {
+            val id = ConversationNotificationChannels.conversationChannelId(parent, shortcut)
+            manager.createNotificationChannel(
+                NotificationChannel(id, "Existing chat", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    setConversationId(parent, shortcut)
+                    setSound(
+                        RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                        AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build(),
+                    )
+                },
+            )
+        }
+    }
+
+    /** The card remains redacted and any permitted alert uses the selected, existing child. */
+    private fun assertFallbackChannel(
+        channel: FallbackChannel,
+        channels: FallbackChannels,
+        fixture: NotificationBootstrapTestFixture,
+        vibrationStore: InMemorySharedPreferences,
+    ) {
+        when (channel) {
+            FallbackChannel.Shared -> assertQuietFallback(fixture, channels.parent, channels.after)
+            FallbackChannel.Copied, FallbackChannel.UnblockedSuccessor ->
+                assertAudibleRedactedFallback(fixture, channels.after)
+            FallbackChannel.SelectedQuiet -> {
+                val card = checkNotNull(fixture.activeCardNotificationOrNull())
+                assertTrue("selected pattern save failed", vibrationStore.failedCommitCalls > 0)
+                val defaultCopy = checkNotNull(channels.manager.getNotificationChannel(channels.after))
+                assertEquals(NotificationManager.IMPORTANCE_DEFAULT, defaultCopy.importance)
+                assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+                assertEquals(channels.quietAfter, card.channelId)
+                assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
+            }
+            FallbackChannel.ReadFailure -> {
+                assertEquals(false, FailingUpgradeChannelRead.failedOnMain)
+                assertAudibleRedactedFallback(fixture, channels.after)
+            }
+        }
     }
 
     private fun assertAudibleRedactedFallback(
@@ -502,5 +607,37 @@ class ChatUpgradeNotificationPostTest {
                 setSound(null, null)
             },
         )
+    }
+}
+
+/** Fails one lookup on either child, without intercepting creation or the provider's channel inventory. */
+@Implements(NotificationManager::class)
+class FailingUpgradeChannelRead : ShadowNotificationManager() {
+    @Implementation
+    override fun getNotificationChannel(channelId: String): NotificationChannel? {
+        if (channelId in watched && fail.compareAndSet(true, false)) {
+            failedOnMain = Looper.myLooper() == Looper.getMainLooper()
+            throw IllegalStateException("notification service unavailable")
+        }
+        return super.getNotificationChannel(channelId)
+    }
+
+    companion object {
+        @Volatile private var watched = emptySet<String>()
+        private val fail = AtomicBoolean()
+
+        @Volatile var failedOnMain: Boolean? = null
+            private set
+
+        fun failOnceOn(vararg channelIds: String) {
+            watched = channelIds.toSet()
+            fail.set(true)
+        }
+
+        fun reset() {
+            fail.set(false)
+            watched = emptySet()
+            failedOnMain = null
+        }
     }
 }

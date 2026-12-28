@@ -28,16 +28,40 @@ internal class AgentMessageTargetPreferences(
         val key = chatKey(accountRef, groupIdHex) ?: return
         val normalized = normalizedPubkeyHex(pubkeyHex)
         synchronized(mutationLock) {
-            preferences.edit().apply { if (normalized == null) remove(key) else putString(key, normalized) }.apply()
+            preferences
+                .edit()
+                .apply {
+                    when {
+                        pubkeyHex == null -> putString(key, CLEARED_TARGET)
+                        normalized != null -> putString(key, normalized)
+                        else -> remove(key)
+                    }
+                }.apply()
         }
     }
 
     fun clearGroup(
         accountRef: String?,
         groupIdHex: String,
-    ) = updateTarget(accountRef, groupIdHex, pubkeyHex = null)
+    ) {
+        val key = chatKey(accountRef, groupIdHex) ?: return
+        synchronized(mutationLock) {
+            if (normalizedPubkeyHex(preferences.all[key] as? String) != null) {
+                preferences.edit().putString(key, CLEARED_TARGET).apply()
+            }
+        }
+    }
 
-    /** Moves a saved target from chat [previousId] to [currentId] unless that chat already has one. */
+    /** Removes the saved choice when the chat itself is removed. */
+    fun removeGroup(
+        accountRef: String?,
+        groupIdHex: String,
+    ) {
+        val key = chatKey(accountRef, groupIdHex) ?: return
+        synchronized(mutationLock) { preferences.edit().remove(key).apply() }
+    }
+
+    /** Moves a saved choice unless the successor already has a target or an explicit clear. */
     fun moveGroup(
         accountRef: String,
         previousId: String,
@@ -50,7 +74,7 @@ internal class AgentMessageTargetPreferences(
         synchronized(mutationLock) {
             if (!preferences.contains(oldKey)) return
             val stored = preferences.all[oldKey]
-            val oldTarget = normalizedPubkeyHex(stored as? String)
+            val oldTarget = if (stored == CLEARED_TARGET) CLEARED_TARGET else normalizedPubkeyHex(stored as? String)
             val hasNew = preferences.contains(newKey)
             val editor = preferences.edit().remove(oldKey)
             if (!hasNew && oldTarget != null) editor.putString(newKey, oldTarget)
@@ -75,6 +99,7 @@ internal class AgentMessageTargetPreferences(
 
     companion object {
         internal const val CHAT_KEY_PREFIX = "agent_message_target_chat:"
+        internal const val CLEARED_TARGET = ""
         private const val HEX_PUBKEY_LENGTH = 64
 
         /** The saved target key of [accountRef]'s chat [groupIdHex], or null for a blank account or group ID. */
@@ -142,6 +167,7 @@ private fun hiddenAgentTargets(
     owners: List<SettingOwner>,
 ): Set<String> =
     raw.keys.filterTo(mutableSetOf()) { stored ->
+        if (raw[stored] == AgentMessageTargetPreferences.CLEARED_TARGET) return@filterTo false
         val chat = agentTargetScope(stored, owners) ?: return@filterTo false
         val toolbar =
             resolveSetting(COMPOSER_TOOLBAR_SETTING, chat) { explicitIn(toolbarSnapshot, COMPOSER_TOOLBAR_SETTING, it) }

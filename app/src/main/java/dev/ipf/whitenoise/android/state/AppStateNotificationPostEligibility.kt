@@ -4,6 +4,7 @@ import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.NotificationTriggerFfi
 import dev.ipf.marmotkit.NotificationUpdateFfi
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
+import dev.ipf.whitenoise.android.notifications.RedactedFirstPostRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -87,22 +88,15 @@ internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
     update: NotificationUpdateFfi,
     firstPost: NotificationFirstPost,
     silent: Boolean = false,
+    allowFallbackAlert: Boolean = true,
     onNotificationWritten: () -> Unit,
-): Boolean {
-    val existingAlertChannel =
-        if (silent && firstPost.fallbackPredecessors.isNotEmpty()) {
-            withContext(Dispatchers.IO) {
-                runCatching { existingNotificationUpgradeChild(update)?.id }.getOrNull()
-            }
-        } else {
-            null
-        }
-    return localNotificationPresenter.show(
+): Boolean =
+    localNotificationPresenter.show(
         update = update.copy(reactedToPreview = null),
         tapMessageIdOverride = firstPost.content?.tapMessageIdHex,
         redactContent = true,
-        silentUpdate = silent,
-        alertOnlyOnExistingChannelId = existingAlertChannel,
+        redactedFirstPostRoute =
+            if (silent) RedactedFirstPostRoute(firstPost.fallbackDelivery?.channelId, allowFallbackAlert) else null,
         shortNpub = ::cachedShortNpubOrUnknown,
         onNotificationWritten = onNotificationWritten,
         isPostStillAllowed = {
@@ -115,11 +109,10 @@ internal suspend fun WhiteNoiseAppState.showRedactedNotificationUpdate(
                     requireUnlocked = false,
                     directConversation = update.isDm || firstPost.profileDirectConversation,
                     reserveRepeat = true,
-                    fallbackPredecessors = firstPost.fallbackPredecessors,
+                    fallbackPredecessors = firstPost.fallbackDelivery?.predecessors.orEmpty(),
                 )
         },
     )
-}
 
 /**
  * Identity eviction cannot make an already-captured opaque reaction quote eligible again. Any removal in the

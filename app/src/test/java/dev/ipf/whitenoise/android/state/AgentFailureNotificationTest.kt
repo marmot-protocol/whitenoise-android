@@ -1,5 +1,6 @@
 package dev.ipf.whitenoise.android.state
 
+import android.app.Notification
 import androidx.core.app.NotificationCompat
 import androidx.work.ListenableWorker.Result
 import androidx.work.testing.TestListenableWorkerBuilder
@@ -18,6 +19,7 @@ import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.AgentFailureRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
 import dev.ipf.whitenoise.android.notifications.NotificationAction
@@ -110,6 +112,37 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             awaitMainLooper { cardActive() || !fixture.appState.notificationCandidateGate.retries.hasPending }
             assertTrue("the failure survived its first waiting attempt", attempts.get() >= 3)
             assertCardShowsOnlyFixedSentence()
+        }
+    }
+
+    /** A verified turn still gets a quiet card if its recorded settings remain unavailable at the final wait. */
+    @Test
+    fun failedTurnUsesAQuietRedactedCardOnTheLastRetry() {
+        installLocalStoreTestKeys()
+        val predecessor = "a3b4"
+        val resources = ChatUpgradeResources(context)
+        assertEquals(GROUP_ID, resources.begin(ACCOUNT_REF, predecessor, GROUP_ID) { true })
+        val delays = notificationCandidateRetryDelaysMillis
+        val reads = AtomicInteger()
+        try {
+            notificationCandidateRetryDelaysMillis = listOf(20L, 200L)
+            withFixture(predecessor = predecessor, verificationReads = reads, firstSuccessfulRead = 4) { fixture ->
+                deliver(fixture, failure(fixture))
+                awaitMainLooper { reads.get() >= 2 }
+                assertFalse(cardActive())
+                awaitMainLooper { !fixture.appState.notificationCandidateGate.retries.hasPending }
+                assertEquals(3, reads.get())
+                val card = checkNotNull(fixture.activeCardNotificationOrNull()) { "expected a verified turn to notify" }
+                assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+                assertEquals(Notification.GROUP_ALERT_SUMMARY, card.groupAlertBehavior)
+                assertFalse(activeCardText().orEmpty().contains(PROVIDER_TEXT))
+                assertFalse(activeCardText().orEmpty().contains(failureText))
+                turn.set(turnRow(version = 3uL))
+                deliver(fixture, failure(fixture).copy(timestampMs = 9_000L))
+                assertEquals(1, writes.get())
+            }
+        } finally {
+            notificationCandidateRetryDelaysMillis = delays
         }
     }
 
@@ -457,6 +490,7 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
         subscribe: Boolean = true,
         predecessor: String? = null,
         verificationReads: AtomicInteger = AtomicInteger(),
+        firstSuccessfulRead: Int = 3,
         block: suspend (NotificationBootstrapTestFixture) -> Unit,
     ) = runBlocking {
         NotificationBootstrapTestFixture(
@@ -469,7 +503,7 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             onChatListRow = { _, _ -> marker.get() },
             onPresentedChatListRow = { account, group ->
                 if (account == ACCOUNT_REF && group == predecessor) {
-                    if (verificationReads.incrementAndGet() < 3) error("predecessor read unavailable")
+                    if (verificationReads.incrementAndGet() < firstSuccessfulRead) error("predecessor read unavailable")
                     MarmotWindowTestFakes
                         .windowSnapshot(ChatListViewFfi.CHATS, listOf(marker.get()))
                         .rows

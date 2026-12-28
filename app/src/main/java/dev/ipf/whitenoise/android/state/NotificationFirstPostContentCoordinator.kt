@@ -70,7 +70,7 @@ internal data class NotificationFirstPost(
     val contentRemovalVersion: Long = 0L,
     val profileDirectConversation: Boolean = false,
     val pendingUpgradeMoves: List<NotificationUpgradePostGate> = emptyList(),
-    val fallbackPredecessors: Set<String> = emptySet(),
+    val fallbackDelivery: NotificationUpgradeFallback? = null,
     val upgradeChoicesReady: Boolean = false,
 )
 

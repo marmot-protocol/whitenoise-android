@@ -176,6 +176,7 @@ internal class ConversationNotificationRouting(
         channel: NotificationChannelSpec,
         conversationShortcutId: String,
         vibrationPattern: ConversationVibrationPattern,
+        useDefaultVibrationFallback: Boolean = true,
     ): NotificationChannel? {
         val custom = ConversationNotificationScope.CUSTOM_FOR_THIS_CHAT
         val category = OverridableConversationNotificationCategory.from(channel)
@@ -183,7 +184,13 @@ internal class ConversationNotificationRouting(
         val patterns =
             when {
                 channel.conversationPolicy == ConversationChannelPolicy.REQUIRED_CHILD ->
-                    listOf(vibrationPattern, ConversationVibrationPattern.SYSTEM_DEFAULT)
+                    if (useDefaultVibrationFallback &&
+                        vibrationPattern != ConversationVibrationPattern.SYSTEM_DEFAULT
+                    ) {
+                        listOf(vibrationPattern, ConversationVibrationPattern.SYSTEM_DEFAULT)
+                    } else {
+                        listOf(vibrationPattern)
+                    }
                 scope == custom -> listOf(ConversationVibrationPattern.SYSTEM_DEFAULT)
                 else -> emptyList()
             }
