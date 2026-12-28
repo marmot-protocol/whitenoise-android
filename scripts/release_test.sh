@@ -68,6 +68,16 @@ cat > "$FIXTURE_DIR/bin/strings" <<'EOF'
 cat
 EOF
 
+# The verifier has its own tests; record which APKs it is asked to check.
+cat > "$FIXTURE_DIR/repo/scripts/verify-baseline-profile.sh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$(basename "$1")" >> "$RELEASE_TEST_PROFILE_LOG"
+if [[ "$1" == *"${RELEASE_TEST_BAD_PROFILE:-no such APK}"* ]]; then
+  echo 'Bad install-time Baseline Profile' >&2
+  exit 1
+fi
+EOF
+
 cat > "$FIXTURE_DIR/repo/gradlew" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -99,12 +109,22 @@ chmod +x \
 export RELEASE_TEST_AAPT_LOG="$FIXTURE_DIR/aapt.log"
 export RELEASE_TEST_GRADLE_LOG="$FIXTURE_DIR/gradle.log"
 export RELEASE_TEST_GRADLE_ARGV_LOG="$FIXTURE_DIR/gradle-argv.jsonl"
+export RELEASE_TEST_PROFILE_LOG="$FIXTURE_DIR/profile.log"
 export RELEASE_TEST_INCLUDE_FIREBASE_RESOURCES="true"
 export RELEASE_TEST_INCLUDE_PUSH_CONFIG="true"
 export WHITENOISE_PRODUCTION_KEYSTORE_PATH="$FIXTURE_DIR/release.p12"
 export WHITENOISE_PRODUCTION_KEY_ALIAS="release"
 export WHITENOISE_PRODUCTION_KEYSTORE_PASSWORD="password"
 export WHITENOISE_PRODUCTION_KEY_PASSWORD="password"
+
+assert_profile_checks() {
+  local actual
+  actual="$(LC_ALL=C sort "$RELEASE_TEST_PROFILE_LOG")"
+  if [[ "$actual" != "$1" ]]; then
+    printf 'error: wrong APKs checked for the install-time profile\n  expected: %s\n  actual:   %s\n' "$1" "$actual" >&2
+    exit 1
+  fi
+}
 
 assert_exact_gradle_invocations() {
   python3 - "$RELEASE_TEST_GRADLE_ARGV_LOG" "$@" <<'PY'
@@ -391,6 +411,7 @@ fi
 : > "$RELEASE_TEST_AAPT_LOG"
 : > "$RELEASE_TEST_GRADLE_LOG"
 : > "$RELEASE_TEST_GRADLE_ARGV_LOG"
+: > "$RELEASE_TEST_PROFILE_LOG"
 rm -f "$selected_apk"
 {
   cd "$FIXTURE_DIR/repo"
@@ -406,6 +427,8 @@ if ! grep -Fq -- "dump resources $selected_apk" "$RELEASE_TEST_AAPT_LOG"; then
   echo 'error: default release build did not verify its APK resources' >&2
   exit 1
 fi
+assert_profile_checks "app-production-zapstore-arm64-v8a-release.apk
+app-production-zapstore-universal-release.apk"
 
 : > "$RELEASE_TEST_AAPT_LOG"
 : > "$RELEASE_TEST_GRADLE_LOG"
@@ -422,6 +445,7 @@ assert_exact_gradle_invocations \
 : > "$RELEASE_TEST_AAPT_LOG"
 : > "$RELEASE_TEST_GRADLE_LOG"
 : > "$RELEASE_TEST_GRADLE_ARGV_LOG"
+: > "$RELEASE_TEST_PROFILE_LOG"
 rm -f "$FIXTURE_DIR/repo/app/build/outputs/apk/productionZapstore/release"/*.apk \
   "$FIXTURE_DIR/repo/app/build/outputs/apk/stagingZapstore/release"/*.apk
 {
@@ -437,6 +461,18 @@ rm -f "$FIXTURE_DIR/repo/app/build/outputs/apk/productionZapstore/release"/*.apk
 assert_exact_gradle_invocations \
   '[":app:assembleProductionZapstoreRelease", "-Pandroid.injected.build.abi=arm64-v8a", "-Pandroid.injected.testOnly=false", "-Pkotlin.compiler.execution.strategy=in-process", "--no-daemon"]' \
   '[":app:assembleStagingZapstoreRelease", "-Pandroid.injected.build.abi=arm64-v8a", "-Pandroid.injected.testOnly=false", "-Pkotlin.compiler.execution.strategy=in-process", "--no-daemon"]'
+
+build_date="$(sed -n 's/.*-release-\(.*\)-abcdef1\.apk$/\1/p' "$RELEASE_TEST_PROFILE_LOG" | head -1)"
+assert_profile_checks "whitenoise-production-v8a-release-$build_date-abcdef1.apk
+whitenoise-staging-v8a-release-$build_date-abcdef1.apk"
+
+if output="$({
+  cd "$FIXTURE_DIR/repo"
+  RELEASE_TEST_BAD_PROFILE=universal PATH="$FIXTURE_DIR/bin:$PATH" ./scripts/release.sh
+} 2>&1)" || [[ "$output" != *"Bad install-time Baseline Profile"* ]]; then
+  printf 'error: a bad install-time profile did not stop the release\n%s\n' "$output" >&2
+  exit 1
+fi
 
 if {
   cd "$FIXTURE_DIR/repo"

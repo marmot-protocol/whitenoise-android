@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.attributes.ProductFlavorAttr
 import com.android.build.api.variant.HostTestBuilder
 import dev.detekt.gradle.Detekt
@@ -26,6 +27,10 @@ plugins {
 
 // Generate the same raw-resource contract from reviewed local attribution inputs.
 apply(from = rootProject.file("gradle/local-notices.gradle"))
+
+// Let Android compile the app while it installs an APK. An applied script cannot import AGP types.
+extra["mergedAssetsArtifact"] = SingleArtifact.ASSETS
+apply(from = rootProject.file("gradle/install-profile.gradle"))
 
 // Dev, preview, and explicitly unsigned reproducible builds remain usable
 // without Firebase credentials. Production packaging is guarded below so a
