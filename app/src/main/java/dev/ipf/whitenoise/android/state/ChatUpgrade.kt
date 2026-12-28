@@ -38,10 +38,11 @@ internal data class ChatUpgradeDelivery(
     val profileFailure: Throwable?,
 )
 
-private class ChatPreferenceMoveLifetime(
+private data class ChatPreferenceMoveLifetime(
     val current: () -> Boolean,
     val owns: () -> Boolean,
     val cleanupEpoch: Long,
+    val pendingDraftPredecessor: String? = null,
 )
 
 /** Background notifications may belong to another signed-in account. */
@@ -123,19 +124,44 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 if (!current()) return@withLock false
                 val latestPending = resources.pendingEntries(account)
                 if ((intermediates + previousId).any { latestPending[it] != pending[it] }) return@withLock false
+                // Pending targets may still have newer choices to save. Completed aliases can safely
+                // carry a late foreground probe forward through the resource journal.
                 val nextDestination = latestPending[currentId]
                 if (nextDestination != null && !nextDestination.equals(currentId, ignoreCase = true)) {
                     return@withLock false
                 }
-                for (intermediate in intermediates) {
-                    if (!upgradeStillAllowed(cleanupEpoch, account, intermediate, currentId)) continue
-                    if (!commitChatPreferenceMove(owner, intermediate, currentId, lifetime) {}) return@withLock false
-                    if (intermediate in resources.pendingEntries(account)) return@withLock false
-                }
-                commitChatPreferenceMove(owner, previousId, currentId, lifetime, notificationChoicesReady)
+                val waitingDrafts =
+                    moveIntermediateChatPreferences(owner, currentId, intermediates, pending, lifetime)
+                        ?: return@withLock false
+                val waiting = pending[previousId]?.takeIf(waitingDrafts::contains)
+                val transfer = lifetime.copy(pendingDraftPredecessor = waiting)
+                // The existing retry can finish the older draft once its durable predecessor advances.
+                val settingsSaved =
+                    commitChatPreferenceMove(owner, previousId, currentId, transfer, notificationChoicesReady)
+                settingsSaved && waiting == null
             }
         }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
     }
+
+/** Newer settings must be saved first. A remaining intermediate draft only defers older drafts. */
+private suspend fun WhiteNoiseAppState.moveIntermediateChatPreferences(
+    owner: ChatUpgradeOwner,
+    target: String,
+    intermediates: List<String>,
+    pending: Map<String, String>,
+    lifetime: ChatPreferenceMoveLifetime,
+): Set<String>? {
+    val resources = conversationAlertPreferences.resources
+    val waitingDrafts = hashSetOf<String>()
+    for (intermediate in intermediates) {
+        if (!upgradeStillAllowed(lifetime.cleanupEpoch, owner.label, intermediate, target)) continue
+        val waiting = pending[intermediate]?.takeIf(waitingDrafts::contains)
+        val transfer = lifetime.copy(pendingDraftPredecessor = waiting)
+        if (!commitChatPreferenceMove(owner, intermediate, target, transfer) {}) return null
+        if (intermediate in resources.pendingEntries(owner.label)) waitingDrafts += intermediate
+    }
+    return waitingDrafts
+}
 
 /** Only owner-keyed native confirmation lets an intermediate chat supply choices to the latest chat. */
 private suspend fun verifiedIntermediateChoices(
@@ -169,7 +195,14 @@ private suspend fun WhiteNoiseAppState.commitChatPreferenceMove(
     if (!current() || !upgradeStillAllowed(lifetime.cleanupEpoch, account, previousId, currentId)) return false
     val resources = conversationAlertPreferences.resources
     val target =
-        resources.begin(account, previousId, currentId, keepPendingPredecessors = true, current) ?: return false
+        resources.begin(
+            account,
+            previousId,
+            currentId,
+            keepPendingPredecessors = true,
+            pendingDraftPredecessor = lifetime.pendingDraftPredecessor,
+            stillCurrent = current,
+        ) ?: return false
     if (!upgradeStillAllowed(lifetime.cleanupEpoch, account, previousId, target)) return false
     val delivery = moveChatDeliveryChoices(account, previousId, target, current, notificationChoicesReady)
     if (!current()) return false
@@ -200,11 +233,18 @@ private suspend fun WhiteNoiseAppState.finishChatPreferencesMove(
     return if (!current()) {
         false
     } else {
-        val oldTake = VoiceNoteKey(account, previousId)
-        val newTake = VoiceNoteKey(account, target)
-        moveVoiceTake(oldTake, newTake, lifetime) { movedTo, ownsAttempt ->
-            if (delivery.platformMoved && remainingFailure == null) {
-                conversationAlertPreferences.resources.complete(account, previousId, movedTo.groupIdHex, ownsAttempt)
+        if (lifetime.pendingDraftPredecessor == null) {
+            val oldTake = VoiceNoteKey(account, previousId)
+            val newTake = VoiceNoteKey(account, target)
+            moveVoiceTake(oldTake, newTake, lifetime) { movedTo, ownsAttempt ->
+                if (delivery.platformMoved && remainingFailure == null) {
+                    conversationAlertPreferences.resources.complete(
+                        account,
+                        previousId,
+                        movedTo.groupIdHex,
+                        ownsAttempt,
+                    )
+                }
             }
         }
         remainingFailure?.let { throw it }

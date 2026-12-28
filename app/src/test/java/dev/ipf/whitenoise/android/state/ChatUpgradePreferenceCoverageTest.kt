@@ -207,7 +207,7 @@ class ChatUpgradePreferenceCoverageTest {
         val recovery = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeRecovery.kt")
         assertTrue(
             "moveChatPreferences must call commitChatPreferenceMove for the predecessor",
-            "commitChatPreferenceMove(owner, previousId, currentId, lifetime, notificationChoicesReady)" in
+            "commitChatPreferenceMove(owner, previousId, currentId, transfer, notificationChoicesReady)" in
                 upgrade.functionBody("moveChatPreferences"),
         )
         assertTrue(

@@ -4,6 +4,8 @@ import dev.ipf.whitenoise.android.audio.VoiceDraftRecovery
 import dev.ipf.whitenoise.android.audio.VoiceDraftStore
 import dev.ipf.whitenoise.android.audio.VoiceNoteKey
 import dev.ipf.whitenoise.android.audio.minimalCleanM4aBytes
+import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.appState
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,6 +56,69 @@ class ChatUpgradeVoiceDraftTest {
                 assertEquals(2_000L, moved.durationMs)
                 assertArrayEquals(minimalCleanM4aBytes(), VoiceDraftStore.readAudioBytes(moved.file))
                 assertEquals(VoiceDraftRecovery.None, store.recover(source))
+            } finally {
+                app.ownedScopeJobs().forEach { it.cancel() }
+            }
+        }
+
+    @Test
+    fun pendingIntermediateDraftDoesNotHoldBackSettingsOrLetAnOlderDraftPass() =
+        runBlocking {
+            val app = appState()
+            val source = VoiceNoteKey(ACCOUNT, "aa11")
+            val intermediate = VoiceNoteKey(ACCOUNT, "bb22")
+            val destination = VoiceNoteKey(ACCOUNT, "cc33")
+            val store = app.voiceDraftEvictions.draftStore
+            val oldest = store.seedDraft(source, 1_000L)
+            val newer = store.seedDraft(intermediate, 2_000L)
+            val latest = store.seedDraft(destination, 3_000L)
+            val alerts = app.conversationAlertPreferences
+            val folders = app.chatFolderPreferences
+            val folder = checkNotNull(folders.createFolder(ACCOUNT, "Original chat")).id
+            folders.setChatInFolder(ACCOUNT, folder, source.groupIdHex, true)
+            folders.awaitPendingWrites()
+            assertTrue(alerts.setEnabled(ACCOUNT, source.groupIdHex, NotificationChannelSpec.REACTIONS, false))
+            assertEquals(
+                intermediate.groupIdHex,
+                alerts.resources.begin(ACCOUNT, source.groupIdHex, intermediate.groupIdHex) { true },
+            )
+            try {
+                val move =
+                    ChatUpgradeMove(
+                        checkNotNull(app.chatUpgradeOwner(ACCOUNT)),
+                        source.groupIdHex,
+                        destination.groupIdHex,
+                        null,
+                        NotificationChannelWriteGuard.captureEpoch(),
+                    )
+                val firstPost =
+                    async(Dispatchers.Default) {
+                        move.reconcileNotification(app, { _, _ -> destination.groupIdHex })
+                    }
+                awaitChatUpgradeMigration("the settings attempt finished with drafts waiting") { firstPost.isCompleted }
+                val check = firstPost.await()
+                assertEquals(setOf(destination.groupIdHex), folders.membershipFor(ACCOUNT, folder))
+                assertEquals(false, alerts.choice(ACCOUNT, destination.groupIdHex, NotificationChannelSpec.REACTIONS))
+                assertNull("a pending voice draft must not force a redacted first card", check.postGate)
+                assertTrue(oldest.isFile)
+                assertTrue(newer.isFile)
+                assertTrue(latest.isFile)
+
+                val reopened = ChatUpgradeResources(app.appContext)
+                assertEquals(
+                    mapOf(
+                        source.groupIdHex to intermediate.groupIdHex,
+                        intermediate.groupIdHex to destination.groupIdHex,
+                    ),
+                    reopened.pendingEntries(ACCOUNT),
+                )
+                assertTrue(store.delete(destination, latest))
+                awaitChatUpgradeMigration("the intermediate draft must move before the older draft") {
+                    reopened.pendingEntries(ACCOUNT)[source.groupIdHex] == destination.groupIdHex
+                }
+                val moved = (store.recover(destination) as VoiceDraftRecovery.Ready).draft
+                assertEquals(2_000L, moved.durationMs)
+                assertTrue(oldest.isFile)
             } finally {
                 app.ownedScopeJobs().forEach { it.cancel() }
             }

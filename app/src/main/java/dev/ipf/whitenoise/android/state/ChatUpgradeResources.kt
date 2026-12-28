@@ -100,12 +100,13 @@ internal class ChatUpgradeResources(
         }
     }
 
-    /** Flatten known aliases, but retain pending sources while their intermediate transfer finishes. */
+    /** Flatten platform aliases while retaining any verified predecessor that still has a draft to move first. */
     fun begin(
         account: String,
         old: String,
         head: String,
         keepPendingPredecessors: Boolean = false,
+        pendingDraftPredecessor: String? = null,
         stillCurrent: () -> Boolean,
     ): String? =
         synchronized(lock) {
@@ -119,7 +120,12 @@ internal class ChatUpgradeResources(
                         !(preservePendingSources && value.startsWith(PENDING))
                 }
             val moved = sources.mapValues { if (it.value.startsWith(PENDING)) PENDING + target else target }
-            val value = if (entries[old] == target) target else PENDING + target
+            val value =
+                when {
+                    pendingDraftPredecessor != null -> PENDING + pendingDraftPredecessor
+                    entries[old] == target -> target
+                    else -> PENDING + target
+                }
             if (entries[old] != value || moved.isNotEmpty()) save(account, moved + (old to value))
             target
         }

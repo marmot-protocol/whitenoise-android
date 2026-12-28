@@ -2,8 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.ConversationVibrationPattern
+import dev.ipf.whitenoise.android.notifications.InMemorySharedPreferences
 import dev.ipf.whitenoise.android.notifications.NotificationChannelSpec
+import dev.ipf.whitenoise.android.notifications.NotificationChannelWriteGuard
 import dev.ipf.whitenoise.android.state.InviteAcceptanceTestData.ACCOUNT
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicReference
 
 /** Newer choices remain authoritative when notification delivery and startup meet unfinished chat moves. */
 @RunWith(RobolectricTestRunner::class)
@@ -115,6 +119,38 @@ class ChatUpgradeChoicePrecedenceTest {
             assertEquals(ConversationVibrationPattern.DOUBLE, vibration.explicitPattern(ACCOUNT, latest))
             assertEquals(ConversationVibrationPattern.SYSTEM_DEFAULT, vibration.explicitPattern(ACCOUNT, intermediate))
             assertTrue(resources.pendingEntries(ACCOUNT).isEmpty())
+        }
+
+    @Test
+    fun scheduledMoveRefreshesItsDestinationBeforeCopyingOlderChoices() =
+        runBlocking {
+            installLocalStoreTestKeys()
+            val modes = InMemorySharedPreferences()
+            val app = appWithChatUpgradeNotificationStores(mapOf("whitenoise.chat_mute" to modes))
+            val owner = checkNotNull(app.chatUpgradeOwner(ACCOUNT))
+            val newest = "dd44"
+            val resolved = AtomicReference(latest)
+            val move = ChatUpgradeMove(owner, old, latest, null, NotificationChannelWriteGuard.captureEpoch())
+            val jobs = checkNotNull(app.mutationsScope.coroutineContext[Job]).children.toSet()
+            seedRecordedMove(app)
+            app.chatMutePreferences.setMode(ACCOUNT, old, ChatNotifyMode.ALL)
+            app.chatMutePreferences.setMode(ACCOUNT, intermediate, ChatNotifyMode.MENTIONS_ONLY)
+            try {
+                modes.failCommits = true
+                assertFalse(move.reconcileNotification(app, { _, _ -> resolved.get() }).complete)
+                assertTrue(modes.failedCommitCalls > 0)
+                val retry = (checkNotNull(app.mutationsScope.coroutineContext[Job]).children.toSet() - jobs).single()
+                resolved.set(newest)
+                modes.failCommits = false
+                awaitChatUpgradeMigration("the original scheduled move must finish against the newly verified chat") {
+                    retry.isCompleted
+                }
+                val vibration = app.conversationVibrationPreferences
+                assertNull(vibration.explicitPattern(ACCOUNT, latest))
+                assertEquals(ConversationVibrationPattern.SYSTEM_DEFAULT, vibration.explicitPattern(ACCOUNT, newest))
+            } finally {
+                app.ownedScopeJobs().forEach { it.cancel() }
+            }
         }
 
     /** Evaluate the same predecessor policy used by a waiting receipt. */

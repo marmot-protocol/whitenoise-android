@@ -10,6 +10,7 @@ import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -153,6 +154,16 @@ internal data class ChatUpgradeMove(
         if (!target.equals(previous.target, ignoreCase = true)) notificationChoices.readyTarget = null
     }
 
+    /** Each retry needs fresh native confirmation before it can copy choices to a replacement. */
+    suspend fun refreshRetryTarget(readReplacement: suspend (String, String) -> String?): ChatUpgradeMove? {
+        val refreshed =
+            runCatchingCancellable { readReplacement(owner.label, previous) }
+                .getOrNull()
+                ?.takeUnless { it.isBlank() || previous.equals(it, ignoreCase = true) } ?: return null
+        if (target.equals(refreshed, ignoreCase = true)) return this
+        return copy(target = refreshed).also { it.continueNotificationMove(this) }
+    }
+
     /** Account and platform cleanup both bound a delayed attempt. */
     suspend fun current(app: WhiteNoiseAppState): Boolean = owns(app) && receiptCurrent(app) && owns(app)
 
@@ -276,7 +287,7 @@ private fun WhiteNoiseAppState.ownsUpgradeSelection(
  */
 internal class NotificationChatUpgrades {
     private data class ScheduledMove(
-        val move: ChatUpgradeMove,
+        var move: ChatUpgradeMove,
         val readReplacement: suspend (String, String) -> String?,
         val job: Job,
     )
@@ -351,12 +362,23 @@ internal class NotificationChatUpgrades {
         move: ChatUpgradeMove,
         readReplacement: suspend (String, String) -> String?,
     ) {
+        val key = move.owner to move.previous.lowercase()
+        val retryJob = currentCoroutineContext()[Job]
+        var active = move
         var attempt = 0
-        while (move.current(app)) {
+        while (active.current(app)) {
             delay(chatUpgradeRetryDelayMillis(attempt++))
             val finished =
                 withLookup(move.owner, move.previous) {
-                    !move.current(app) || move.apply(app, readReplacement)
+                    if (!active.current(app)) return@withLookup true
+                    val refreshed = active.refreshRetryTarget(readReplacement) ?: return@withLookup false
+                    if (refreshed !== active) {
+                        active = refreshed
+                        synchronized(moveRetries) {
+                            moveRetries[key]?.takeIf { it.job === retryJob }?.move = refreshed
+                        }
+                    }
+                    !active.current(app) || active.apply(app, readReplacement)
                 }
             if (finished) return
         }
