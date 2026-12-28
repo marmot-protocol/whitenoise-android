@@ -105,18 +105,54 @@ function replaceSection(body, section) {
   return `${current}${current.length ? '\n\n' : ''}${section}`
 }
 
+// pulls.listFiles stops at 3,000 paths. A release can reach that limit
+// before the first snapshot. Compare immutable tree metadata without
+// checking out or executing anything from the PR in pull_request_target.
+async function visualFiles(github, repo, pr) {
+  if ((pr.changed_files ?? 0) < 3000) {
+    return github.paginate(github.rest.pulls.listFiles, {
+      ...repo,
+      pull_number: pr.number,
+      per_page: 100,
+    })
+  }
+
+  const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
+    ...repo,
+    basehead: `${pr.base.sha}...${pr.head.sha}`,
+    per_page: 1,
+  })
+  const { data: head } = await github.rest.git.getCommit({ ...repo, commit_sha: pr.head.sha })
+
+  async function index(treeSha) {
+    const { data } = await github.rest.git.getTree({ ...repo, tree_sha: treeSha, recursive: '1' })
+    if (data.truncated) throw new Error('GitHub truncated the tree used to check screenshot coverage')
+    return new Map(data.tree
+      .filter(entry => entry.type === 'blob' && isUiFile(entry.path))
+      .map(entry => [entry.path, entry.sha]))
+  }
+
+  const before = await index(comparison.merge_base_commit.commit.tree.sha)
+  const after = await index(head.tree.sha)
+  const files = []
+  for (const [filename, sha] of after) {
+    if (before.get(filename) !== sha) {
+      files.push({ filename, status: before.has(filename) ? 'modified' : 'added' })
+    }
+  }
+  for (const filename of before.keys()) {
+    if (!after.has(filename)) files.push({ filename, status: 'removed' })
+  }
+  return files
+}
+
 async function run({ github, context, core }) {
   const { data: pr } = await github.rest.pulls.get({
     owner: context.repo.owner,
     repo: context.repo.repo,
     pull_number: context.payload.pull_request.number,
   })
-  const files = await github.paginate(github.rest.pulls.listFiles, {
-    owner: context.repo.owner,
-    repo: context.repo.repo,
-    pull_number: pr.number,
-    per_page: 100,
-  })
+  const files = await visualFiles(github, context.repo, pr)
   const section = renderSection(pr, files)
 
   try {

@@ -227,3 +227,75 @@ test('replaces the generated section without changing surrounding text', () => {
     'Intro\n\n<!-- pr-screenshots:start -->\nnew\n<!-- pr-screenshots:end -->\n\nFooter',
   )
 })
+
+// Exercise the privileged workflow with API metadata only, including a baseline
+// beyond the last page GitHub exposes through pulls.listFiles.
+async function largeComparison(before, after, truncated = false) {
+  const updates = []
+  const failures = []
+  const github = {
+    paginate: async () => assert.fail('listFiles cannot return this diff'),
+    rest: {
+      pulls: {
+        get: async () => ({ data: { ...pr, changed_files: 6511, number: 42, body: 'Release' } }),
+        update: async request => updates.push(request.body),
+      },
+      repos: {
+        compareCommitsWithBasehead: async ({ basehead }) => {
+          assert.equal(basehead, 'base-sha...head-sha')
+          return { data: { merge_base_commit: { commit: { tree: { sha: 'common' } } } } }
+        },
+      },
+      git: {
+        getCommit: async ({ commit_sha }) => {
+          assert.equal(commit_sha, 'head-sha')
+          return { data: { tree: { sha: 'candidate' } } }
+        },
+        getTree: async ({ tree_sha, recursive }) => {
+          assert.equal(recursive, '1')
+          assert.ok(['common', 'candidate'].includes(tree_sha))
+          const paths = tree_sha === 'common' ? before : after
+          const tree = Object.entries(paths).map(([path, sha]) => ({ type: 'blob', path, sha }))
+          return { data: { tree, truncated: truncated && tree_sha === 'candidate' } }
+        },
+      },
+    },
+  }
+  const context = { payload: { pull_request: { number: 42 } }, repo: { owner: 'marmot', repo: 'base' } }
+  const core = { info: () => {}, setFailed: message => failures.push(message) }
+  await run({ github, context, core })
+  return { body: updates[0], failures }
+}
+
+test('large releases compare the merge base to the head and show only changed baselines', async () => {
+  const screen = 'app/src/test/snapshots/settings.png'
+  const kept = 'app/src/test/snapshots/unchanged.png'
+  const { body, failures } = await largeComparison(
+    { [screen]: 'old', [kept]: 'same' },
+    { [screen]: 'new', [kept]: 'same' },
+  )
+  assert.deepEqual(failures, [])
+  assert.match(body, /settings\.png/)
+  assert.doesNotMatch(body, /unchanged\.png/)
+})
+
+test('large releases with only removed baselines still fail coverage', async () => {
+  const { failures, body } = await largeComparison({ 'app/src/test/snapshots/gone.png': 'old' }, {})
+  assert.match(body, /gone\.png/)
+  assert.equal(failures.length, 1)
+})
+
+test('incomplete tree metadata cannot pass the large PR check', async () => {
+  await assert.rejects(largeComparison({}, {}, true), /truncated/i)
+})
+
+test('large releases still detect UI changes beyond the file limit without counting unchanged PNGs', async () => {
+  const before = { 'app/src/test/snapshots/same.png': 'unchanged' }
+  const { failures } = await largeComparison(before, { ...before, 'app/src/main/res/values/strings.xml': 'new' })
+  assert.equal(failures.length, 1)
+})
+
+test('large documentation changes do not require a screenshot', async () => {
+  const { failures } = await largeComparison({}, { 'docs/guide.md': 'new' })
+  assert.deepEqual(failures, [])
+})
