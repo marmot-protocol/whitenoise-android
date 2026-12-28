@@ -122,6 +122,42 @@ class ChatFolderCountThreadingTest {
         assertEquals("rows read past the first page on the main thread", 0, later.mainReadsPastAPage.get())
     }
 
+    /** A first worker result for older rows cannot replace the current first-page counts. */
+    @Test
+    fun firstWorkerResultKeepsNewerPageCountsVisible() {
+        val folder = peopleFolder()
+        val firstGate = CountDownLatch(1)
+        val nextGate = CountDownLatch(1)
+        val first = MainWalkList(listOf(chat("g1", unread = true)), firstGate)
+        val next = MainWalkList(listOf(chat("g1", unread = true), chat("g2", unread = true)), nextGate)
+        controller.items = first
+        val seen = mutableListOf<Pair<Int, Int?>>()
+        try {
+            composeRule.setContent {
+                val count = settingsItems().single { it.id == folder }.chatCount
+                val chip = chipModels().singleOrNull { it.folderId == folder }
+                seen += count to chip?.trailingCount
+            }
+            awaitOnScreen { first.workerWalks.get() > 0 && seen.lastOrNull() == 1 to 1 }
+            composeRule.runOnIdle { controller.items = next }
+            awaitOnScreen { seen.lastOrNull() == 2 to 2 }
+            val newerPageFrame = composeRule.runOnIdle { seen.lastIndex }
+
+            firstGate.countDown()
+            awaitOnScreen { next.workerWalks.get() > 0 }
+            composeRule.runOnIdle {
+                assertTrue("older counts showed while waiting: $seen", seen.drop(newerPageFrame).all { it == 2 to 2 })
+            }
+            nextGate.countDown()
+            val counts = controller.folderMembership.loadedCounts
+            awaitOnScreen { counts.latest(owner())[folder]?.count?.chats == 2 }
+            composeRule.runOnIdle { assertEquals(2 to 2, seen.last()) }
+        } finally {
+            firstGate.countDown()
+            nextGate.countDown()
+        }
+    }
+
     /**
      * With more chats than the first page and the worker held, the first frame still has the chip of every populated
      * folder, also one whose only chat comes after that page, and so does the first frame after an account switch. A

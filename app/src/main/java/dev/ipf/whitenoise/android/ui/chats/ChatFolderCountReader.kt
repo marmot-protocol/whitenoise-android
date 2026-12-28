@@ -133,7 +133,7 @@ internal fun rememberChatFolderCounts(
     val narrowed = remember(shared, rows.filtered) { LoadedFolderCounts() }
     val counts = if (rows.filtered) narrowed else shared
     val current by rememberUpdatedState(request)
-    LaunchedEffect(counts, request?.owner) { counts.follow(snapshotFlow { current }.filterNotNull()) }
+    LaunchedEffect(counts, request?.owner) { counts.follow(snapshotFlow { current }.filterNotNull()) { current } }
     return remember(request, counts) { ChatFolderCountReader(request, counts) }
 }
 

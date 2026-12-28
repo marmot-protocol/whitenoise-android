@@ -92,10 +92,13 @@ class LoadedFolderCountsTest {
             val worker = HeldWorker()
             val counts = LoadedFolderCounts(worker)
             val requests = MutableSharedFlow<LoadedFolderRequest>(extraBufferCapacity = 8)
-            backgroundScope.launch { counts.follow(requests) }
+            var current: LoadedFolderRequest? = null
+            backgroundScope.launch { counts.follow(requests) { current } }
             runCurrent()
             (0..5).forEach { index ->
-                requests.emit(request(OWNER, "$index", mapOf("red" to keyword(rows("red $index"), "red"))))
+                val request = request(OWNER, "$index", mapOf("red" to keyword(rows("red $index"), "red")))
+                current = request
+                requests.emit(request)
                 runCurrent()
             }
             repeat(3) {

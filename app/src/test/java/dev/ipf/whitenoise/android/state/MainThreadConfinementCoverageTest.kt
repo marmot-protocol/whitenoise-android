@@ -425,8 +425,15 @@ class MainThreadConfinementCoverageTest {
         assertTrue("counts must default to Default", "dispatcher: CoroutineDispatcher = Dispatchers.Default" in store)
         val update = store.functionSection("update")
         val offMain = update.indexOf("withContext(dispatcher)")
+        val evaluated = update.indexOf("input.count(")
+        val current = update.indexOf("currentRequest()")
+        val publication = update.indexOf("published =")
         assertTrue("a round must leave the caller's thread", offMain >= 0)
-        assertTrue("folders must be evaluated inside that switch", update.indexOf("input.count(") > offMain)
+        assertTrue("folders must be evaluated inside that switch", evaluated > offMain)
+        assertTrue(
+            "publication must recheck the caller's current request after counting",
+            current > evaluated && publication > current,
+        )
         val firstPage = store.functionSection("firstPageCount")
         val bound = firstPage.indexOf("input.rows.firstPage(FIRST_PAGE_ROWS)")
         assertTrue("the caller's thread may only count a bounded page", bound >= 0)
