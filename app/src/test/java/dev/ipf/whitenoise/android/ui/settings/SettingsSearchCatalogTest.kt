@@ -251,6 +251,7 @@ class SettingsSearchCatalogTest {
         assertFalse(ids(withdrawn).contains("Home.update_controls"))
     }
 
+    /** The consolidated catalog keeps its section order and its explicit anchor overrides. */
     @Test fun consolidatedCatalogPreservesSectionOrderAndAnchorOverrides() {
         val byId = catalog.associateBy { it.id }
         val expectedOrder =
@@ -297,62 +298,87 @@ class SettingsSearchCatalogTest {
         assertEquals("audit_delivery_status", delivery.rowKey)
         assertEquals("audit_retention", byId.getValue("DiagnosticsImprovements.retention").rowKey)
         assertEquals("select_audit_files", byId.getValue("DiagnosticsImprovements.choose_audit_files").rowKey)
-        // The AI Agents rows moved with the review action: search must land on each row inside the item its
-        // catalog key names, under the label the screen actually shows. Checking key existence separately is
-        // not enough — a row moved into another existing item would still pass.
-        val aiAgentsSource = File(root, "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt").readText()
-        val itemStarts =
-            Regex("""item\(key = "(search\.AiAgents\.\d+)"\)""")
-                .findAll(aiAgentsSource)
-                .associate { it.groupValues[1] to it.range.first }
-        fun itemBlock(key: String): String {
-            val start = itemStarts.getValue(key)
-            val end = itemStarts.values.filter { it > start }.minOrNull() ?: aiAgentsSource.length
-            return aiAgentsSource.substring(start, end)
-        }
-        fun rowInsideItem(key: String, rowKey: String): Boolean {
-            val block = itemBlock(key)
-            val rowCall = Regex("""\b(?:row|switchRow|linkRow|actionRow)\(\s*"${Regex.escape(rowKey)}"[,)]""")
-            if (rowCall.containsMatchIn(block)) return true
-            // The review row is delegated to a helper called from this item; resolve that one hop so the
-            // declaration's file position (after the list) is not mistaken for another item's block.
-            val helperCall =
-                Regex("""\b([A-Za-z_][A-Za-z0-9_]*)\s*\(""")
-                    .findAll(block)
-                    .map { it.groupValues[1] }
-                    .firstOrNull { name ->
-                        Regex("""fun\s+(?:SettingsGroupScope\.)?$name\s*\(""").containsMatchIn(aiAgentsSource)
-                    } ?: return false
-            val helperStart = Regex("""fun\s+(?:SettingsGroupScope\.)?$helperCall\s*\(""").find(aiAgentsSource)!!.range.first
-            val helperEnd =
-                Regex("""item\(key = "search\.AiAgents\.10"\)""")
-                    .find(aiAgentsSource)
-                    ?.range
-                    ?.first
-                    ?.takeIf { it > helperStart }
-                    ?: aiAgentsSource.length
-            return rowCall.containsMatchIn(aiAgentsSource.substring(helperStart, helperEnd))
-        }
-        val reviewKey = byId.getValue("AiAgents.review_agent_key")
-        assertEquals(R.string.ai_agent_review_key, reviewKey.titleRes)
-        assertEquals("search.AiAgents.6", reviewKey.itemKey)
-        assertEquals("review_agent_key", reviewKey.rowKey)
-        assertTrue("review_agent_key inside search.AiAgents.6", rowInsideItem("search.AiAgents.6", "review_agent_key"))
-        val copyMyKey = byId.getValue("AiAgents.public_key")
-        assertEquals(R.string.ai_agents_copy_my_public_key, copyMyKey.titleRes)
-        assertEquals("search.AiAgents.7", copyMyKey.itemKey)
-        assertEquals("public_key", copyMyKey.rowKey)
-        assertTrue("public_key inside search.AiAgents.7", rowInsideItem("search.AiAgents.7", "public_key"))
-        val guide = byId.getValue("AiAgents.docs")
-        assertEquals(R.string.ai_agents_setup_guide, guide.titleRes)
-        assertEquals("search.AiAgents.10", guide.itemKey)
-        assertEquals("docs", guide.rowKey)
-        assertTrue("docs inside search.AiAgents.10", rowInsideItem("search.AiAgents.10", "docs"))
 
         val emojiSets = byId.getValue("CustomEmoji.emoji_sets")
         assertEquals(SettingsDetail.EmojiSets, emojiSets.destination)
         assertEquals(null, emojiSets.itemKey)
         assertEquals(null, emojiSets.rowKey)
         assertTrue(emojiSets.accountRequired)
+    }
+
+    /**
+     * Each moved AI Agents row sits inside the bounded list item its catalog key names, under the label the
+     * screen shows. Key-existence checks alone pass when a row moves into another existing item; these do not.
+     */
+    @Test fun aiAgentsSearchRowsSitInsideTheirCatalogItems() {
+        val source =
+            File(root, "app/src/main/java/dev/ipf/whitenoise/android/ui/settings/AiAgentsScreen.kt").readText()
+        val byId = catalog.associateBy { it.id }
+        val reviewKey = byId.getValue("AiAgents.review_agent_key")
+        assertEquals(R.string.ai_agent_review_key, reviewKey.titleRes)
+        assertEquals("search.AiAgents.6", reviewKey.itemKey)
+        assertEquals("review_agent_key", reviewKey.rowKey)
+        // The review row is delegated: item 6 must call its helper, and the helper alone must declare the row.
+        assertTrue("helper called in item 6", itemBlock(source, "search.AiAgents.6").contains("reviewAgentKeyRow("))
+        assertTrue("review row in helper", helperBlock(source, "reviewAgentKeyRow").contains("\"review_agent_key\""))
+        val copyMyKey = byId.getValue("AiAgents.public_key")
+        assertEquals(R.string.ai_agents_copy_my_public_key, copyMyKey.titleRes)
+        assertEquals("search.AiAgents.7", copyMyKey.itemKey)
+        assertEquals("public_key", copyMyKey.rowKey)
+        assertTrue("public_key in item 7", rowDeclaredIn(itemBlock(source, "search.AiAgents.7"), "public_key"))
+        val guide = byId.getValue("AiAgents.docs")
+        assertEquals(R.string.ai_agents_setup_guide, guide.titleRes)
+        assertEquals("search.AiAgents.10", guide.itemKey)
+        assertEquals("docs", guide.rowKey)
+        assertTrue("docs in item 10", rowDeclaredIn(itemBlock(source, "search.AiAgents.10"), "docs"))
+    }
+
+    /** The bounded source of one settings list item: from its `item(key = …)` line to the item's closing brace. */
+    private fun itemBlock(
+        source: String,
+        key: String,
+    ): String {
+        val start = Regex("""item\(key = "${Regex.escape(key)}"\)""").find(source)!!.range.first
+        return boundedBlock(source, start)
+    }
+
+    /** The bounded body of one top-level helper: from its `fun` line to the helper's closing brace. */
+    private fun helperBlock(
+        source: String,
+        name: String,
+    ): String {
+        val start = Regex("""fun\s+(?:SettingsGroupScope\.)?${Regex.escape(name)}\s*\(""").find(source)!!.range.first
+        return boundedBlock(source, start)
+    }
+
+    /** Source from [start] through the matching closing brace of the first block opened there; never to EOF. */
+    private fun boundedBlock(
+        source: String,
+        start: Int,
+    ): String {
+        var depth = 0
+        var opened = false
+        for (index in start until source.length) {
+            when (source[index]) {
+                '{' -> {
+                    depth++
+                    opened = true
+                }
+                '}' -> {
+                    depth--
+                    if (opened && depth == 0) return source.substring(start, index + 1)
+                }
+            }
+        }
+        return ""
+    }
+
+    /** Whether [block] declares the settings row [rowKey] directly. */
+    private fun rowDeclaredIn(
+        block: String,
+        rowKey: String,
+    ): Boolean {
+        val rowCall = Regex("""\b(?:row|switchRow|linkRow|actionRow)\(\s*"${Regex.escape(rowKey)}"[,)]""")
+        return rowCall.containsMatchIn(block)
     }
 }
