@@ -100,6 +100,7 @@ class SharedLinksFirstResultsDeviceTest {
             compose.onNodeWithTag("shared.category.Voice").performTouchInput { click() }.assertIsSelected()
             val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
+            assertEquals("Attachment tabs read an older page", 1L, pages.olderPageStarted.count)
             compose.onNodeWithTag("shared.category.Links").performTouchInput { click() }.assertIsSelected()
             pages.releaseFullRead.countDown()
             compose.waitUntil(WAIT_MS) { pages.olderPageStarted.count == 0L }

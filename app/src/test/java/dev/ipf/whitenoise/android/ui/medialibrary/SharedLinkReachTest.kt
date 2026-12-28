@@ -230,7 +230,43 @@ class SharedLinkReachTest {
         }
     }
 
-    /** A chat with a photo and no link searches all of its history once, on the first visit to Shared. */
+    /** A link can be edited out while no event arrives, so an older link found before that is searched for again. */
+    @Test fun olderLinksAreSearchedAgainAfterEventsWereMissed() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        val history = NewestPageWithoutLinks(group.groupIdHex)
+        fixture.onTimelineMessages = history::page
+        val events = Channel<MarmotEventFfi>().also { fixture.runtimeEvents = it }
+        val linksTab = { composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes() }
+        try {
+            composeRule.setUiOtherContent {
+                SharedLinksTestRoute(controller, fixture.state, setOf(AttachmentCategoryFfi.IMAGE)) {}
+            }
+            awaitShared()
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            composeRule.waitUntil(5_000) { linksTab().isNotEmpty() }
+            composeRule.onNodeWithContentDescription("Back").performClick()
+            settleReads()
+
+            val before = history.newestReads.get()
+            history.older = listOf(record(group.groupIdHex, "32", 80uL))
+            fixture.runtimeEvents = Channel()
+            events.close()
+            composeRule.waitUntil(10_000) {
+                composeRule.mainClock.advanceTimeBy(500)
+                history.newestReads.get() > before
+            }
+            settleReads()
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            settleReads()
+            assertEquals("Shared searches again", 2, history.olderReads.get())
+            assertTrue("The withdrawn link is no longer offered", linksTab().isEmpty())
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** A chat with a photo and no link searches all of its history once, then only checks for a link that is new. */
     @Test fun aSearchThatFoundNoLinkIsNotRepeated() {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
         val controller = ConversationController(fixture.state, group, startOnConstruction = false)
@@ -251,8 +287,15 @@ class SharedLinkReachTest {
                 composeRule.onNodeWithContentDescription("Back").performClick()
                 settleReads()
             }
-            assertEquals("older reads after three visits", 1, history.olderReads.get())
-            assertEquals("newest page reads of the only search", newestReads + 1, history.newestReads.get())
+            assertTrue("each visit checks the newest page", history.newestReads.get() >= newestReads + 3)
+
+            // The event stream skipped the chat's first link.
+            history.newest = recentLinkPage(group.groupIdHex)
+            composeRule.onNodeWithText("Shared in chat").performClick()
+            composeRule.waitUntil(5_000) {
+                composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals("the new link needs no older page", 1, history.olderReads.get())
         } finally {
             controller.onCleared()
         }
@@ -454,7 +497,7 @@ class SharedLinkReachTest {
     /** A chat whose newest page has no link while the page before it does. */
     private inner class NewestPageWithoutLinks(
         private val groupId: String,
-        private val older: List<TimelineMessageRecordFfi> = recentLinkPage(groupId).messages,
+        @Volatile var older: List<TimelineMessageRecordFfi> = recentLinkPage(groupId).messages,
     ) {
         val newestReads = AtomicInteger()
         val olderReads = AtomicInteger()
