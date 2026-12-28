@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -57,10 +58,11 @@ internal fun ChatRowAvatar(
         Box(
             modifier =
                 if (profileTapEnabled && openableDmAvatarAccount != null) {
-                    // The row offers Open profile to the screen reader; a separate unlabelled stop would not.
+                    // The row offers Open profile to screen readers and is the keyboard stop for this chat.
                     Modifier
                         .clip(CircleShape)
                         .clearAndSetSemantics {}
+                        .focusProperties { canFocus = false }
                         .clickable(enabled = interactionsEnabled, role = Role.Button) {
                             if (acceptsInput()) {
                                 appState.openChatRowProfile(item, accountRef, openableDmAvatarAccount, onOpenProfile)
