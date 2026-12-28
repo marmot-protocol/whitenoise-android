@@ -88,8 +88,11 @@ def verify(apk_path):
             if R8_MARKER in apk.read("classes.dex"):
                 raise ProfileError("missing from the APK")
             return None
-        listed = apk.read(ASSET).decode().splitlines()
+        # The build ends each name with "\n". splitlines() would also split where Android does not, such as at U+2028.
+        *listed, rest = apk.read(ASSET).decode().split("\n")
         expected, unsafe = preparable_classes(apk)
+    if rest:
+        raise ProfileError("the last line has no newline")
     if len(set(listed)) != len(listed):
         raise ProfileError("a class is listed twice")
     missing, unknown = expected - set(listed), set(listed) - expected

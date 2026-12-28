@@ -105,6 +105,10 @@ write("no-class-list", good, shipped, listed=None)
 write("short-class-list", good, shipped, listed="example.Library\n")
 write("stale-class-list", good, shipped, listed=LISTED + "example.Removed\n")
 write("class-list-twice", good, shipped, listed=LISTED + LISTED)
+# Python's splitlines() also splits here, but Android reads both names as one class that does not exist.
+write("class-list-other-separator", good, shipped, listed=LISTED.replace("\n", "\u2028", 1))
+# The build ends every name with a newline.
+write("class-list-cut-off", good, shipped, listed=LISTED.rstrip("\n"))
 # The app must not run a static initializer early, neither that of a listed class nor one that it inherits.
 own = {**shipped, "classes.dex": dex(3, 5, b"~~R8{one", initializer=True)}
 write("initializer-listed", profile(own), own, older_profile(own))
@@ -258,6 +262,8 @@ expect_bad_install_profile no-class-list "Bad class list assets/screen-classes.t
 expect_bad_install_profile short-class-list "1 classes of the Baseline Profile are missing"
 expect_bad_install_profile stale-class-list "1 classes are not in the Baseline Profile, first: example.Removed"
 expect_bad_install_profile class-list-twice "Bad class list assets/screen-classes.txt: a class is listed twice"
+expect_bad_install_profile class-list-other-separator "2 classes of the Baseline Profile are missing"
+expect_bad_install_profile class-list-cut-off "the last line has no newline"
 expect_bad_install_profile initializer-listed "example.Library could run code on the background thread"
 expect_bad_install_profile inherited-initializer-listed "MainActivity could run code on the background thread"
 expect_bad_install_profile initializer-in-unnamed-dex "MainActivity could run code on the background thread"

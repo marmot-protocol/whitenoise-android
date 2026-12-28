@@ -60,6 +60,37 @@ class ControllerSwapForegroundRestoreTest {
     /** A message arrives while the app is away, so the restore has to find the message being read again. */
     @Test
     fun readingPositionSurvivesALeaveAfterTheControllerWasReplaced() {
+        val reading = readOlderMessagesInTheSecondChat()
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        second.receiveMessage()
+        evidence.writes.clear()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+
+        assertTrue("the return corrected the position", evidence.writes.isNotEmpty())
+        val restored = checkNotNull(evidence.latest).anchor
+        assertEquals(reading.messageId to reading.pixelOffset, restored.messageId to restored.pixelOffset)
+    }
+
+    /**
+     * The return compares the position stored by the swipe with the one read from the list on screen. Reading the
+     * first chat's list instead gives another position, so the screen would scroll although nothing changed.
+     */
+    @Test
+    fun returnWithoutChangesDoesNotScrollAfterTheControllerWasReplaced() {
+        readOlderMessagesInTheSecondChat()
+
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        evidence.writes.clear()
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        settle()
+
+        assertEquals("scroll commands", emptyList<ConversationScrollWriteEvidence>(), evidence.writes)
+    }
+
+    /** Replaces the first chat on screen with the second, scrolls up there and returns the position. */
+    private fun readOlderMessagesInTheSecondChat(): ConversationScrollAnchor {
         composeRule.setContent {
             CompositionLocalProvider(LocalConversationScrollEvidenceSink provides evidence) {
                 WhiteNoiseTheme {
@@ -83,16 +114,7 @@ class ControllerSwapForegroundRestoreTest {
         assertTrue("reads older messages", evidence.latest?.mode is ConversationScrollMode.ReadingHistory)
         val reading = checkNotNull(evidence.latest).anchor
         assertTrue("reads the second chat", reading.messageId in second.records.map { it.messageIdHex })
-
-        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
-        second.receiveMessage()
-        evidence.writes.clear()
-        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
-        settle()
-
-        assertTrue("the return corrected the position", evidence.writes.isNotEmpty())
-        val restored = checkNotNull(evidence.latest).anchor
-        assertEquals(reading.messageId to reading.pixelOffset, restored.messageId to restored.pixelOffset)
+        return reading
     }
 
     /** Draws enough frames for scrolling and restoring to end. */

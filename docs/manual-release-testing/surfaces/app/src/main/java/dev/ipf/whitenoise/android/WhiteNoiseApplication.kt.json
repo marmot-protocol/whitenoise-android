@@ -80,7 +80,7 @@
         "source": "app/src/main/java/dev/ipf/whitenoise/android/WhiteNoiseApplication.kt",
         "anchor": "screenClassPreloader.onForegroundChanged(",
         "test_ids": [
-          "CHL-060"
+          "CHL-061"
         ]
       }
     ],

@@ -5,6 +5,7 @@ import android.content.ContextWrapper
 import android.os.Process
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -180,8 +181,9 @@ class ScreenClassPreloaderTest {
             }
 
         preloader.onForegroundChanged(foreground = true, changingConfigurations = false)
-        assertNotSame(Thread.currentThread(), reader)
         assertTrue(reading.await(WAIT_SECONDS, TimeUnit.SECONDS))
+        assertNotNull(reader)
+        assertNotSame(Thread.currentThread(), reader)
         assertEquals(Process.THREAD_PRIORITY_BACKGROUND, priority)
         returned.countDown()
         joinWorker()
