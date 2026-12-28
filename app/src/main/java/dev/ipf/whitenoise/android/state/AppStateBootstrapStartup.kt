@@ -244,13 +244,9 @@ private suspend fun WhiteNoiseAppState.finishStartupActivation(
     }
 }
 
-/** Gives every interactive local-row switch during stored startup the same post-start publication check. */
-internal fun WhiteNoiseAppState.interactiveStartupPublication(
-    label: String,
-    preloadPolicy: AccountSwitchPreloadPolicy,
-): AccountSessionPublication? {
-    val interactive = preloadPolicy == AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
-    if (!interactive || !nativeStart.openedStoredChats) return null
+/** Revalidates the target of an account switch admitted while stored chats are open during native startup. */
+internal fun WhiteNoiseAppState.storedStartupSwitchPublication(label: String): AccountSessionPublication? {
+    if (!nativeStart.openedStoredChats) return null
     val target = accounts.firstOrNull { it.label == label } ?: return null
     return StartupAccountPublication(this, target, ownsStartupInventory = false)
 }
@@ -274,7 +270,7 @@ private class StartupAccountPublication(
             if (ownsStartupInventory) {
                 appState.finishNativeStart()
                 appState.replaceStoredStartupAccounts()
-            } else if (!refreshPickerInventory()) {
+            } else if (!refreshSwitchInventory()) {
                 return false
             }
             refreshed = true
@@ -297,10 +293,10 @@ private class StartupAccountPublication(
     }
 
     /**
-     * Reads the picker inventory after native success.
+     * Reads the account inventory after native success.
      * Startup owns failure and retirement of the displayed account.
      */
-    private suspend fun refreshPickerInventory(): Boolean {
+    private suspend fun refreshSwitchInventory(): Boolean {
         val runtime = appState.marmotOrNull() ?: return false
         if (appState.nativeStart.result().isFailure || appState.marmotOrNull() !== runtime) return false
         appState.refreshUntilAccountSnapshotAccepted()

@@ -305,6 +305,39 @@ class AppAccountSessionCoordinatorTest {
             assertEquals(1, host.events.count { it.startsWith("publish:") })
         }
 
+    /** A ready publication must still be eligible after the shortcut adapter yields. */
+    @Test
+    fun setupEligibilityRevokedDuringShortcutCleanupCannotPublish() =
+        runTest {
+            val host = Activation()
+            val hiding = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            host.beforeHide = {
+                hiding.complete(Unit)
+                release.await()
+            }
+            var eligible = true
+            val publication =
+                object : AccountSessionPublication {
+                    override fun ready(): Boolean = true
+
+                    override suspend fun prepare(generation: Long): Boolean = canPublish(generation)
+
+                    override fun canPublish(generation: Long): Boolean = eligible
+                }
+            val owner = coordinator(backgroundScope, host)
+            val change =
+                async(UnconfinedTestDispatcher(testScheduler)) {
+                    owner.activate(AccountSessionActivationRequest("next", publication = publication))
+                }
+            hiding.await()
+            eligible = false
+            release.complete(Unit)
+            assertNull(change.await())
+            assertEquals("original", host.activeAccount)
+            assertFalse(host.events.any { it.startsWith("publish:") })
+        }
+
     /** Preparation failure preserves the usable account and releases intent so the same boundary can retry. */
     @Test
     fun failedPreparationRetainsCurrentAccountAndAllowsRetry() =

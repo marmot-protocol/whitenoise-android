@@ -179,8 +179,7 @@ internal class ProfileSwitcherDuringNativeStartTest : StoredChatsBeforeNativeSta
             fixture.runOnMainLooperPumping {
                 awaitPhase(fixture, AppPhase.Ready)
                 val appState = fixture.appState
-                val preloadPolicy = AccountSwitchPreloadPolicy.INTERACTIVE_LOCAL_ROWS
-                val publication = checkNotNull(appState.interactiveStartupPublication(OTHER, preloadPolicy))
+                val publication = checkNotNull(appState.storedStartupSwitchPublication(OTHER))
                 appState.withAccountLifetime {
                     fixture.allowRuntimeStart()
                     awaitMeanwhile("native start returns a failure") { appState.nativeStart.hasReturned() }

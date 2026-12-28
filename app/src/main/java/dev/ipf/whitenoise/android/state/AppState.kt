@@ -2952,7 +2952,7 @@ class WhiteNoiseAppState private constructor(
         onWipeCleanupBlocked: ((Long) -> Unit)? = null,
         onSetupUnavailable: ((Long) -> Unit)? = null,
         openPendingSetup: Boolean = true,
-        publication: AccountSessionPublication? = interactiveStartupPublication(label, preloadPolicy),
+        publication: AccountSessionPublication? = storedStartupSwitchPublication(label),
         onActivated: () -> Unit = {},
     ): Boolean =
         activateAccountSession(
