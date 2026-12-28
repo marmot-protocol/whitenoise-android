@@ -437,8 +437,8 @@ class AndroidCiGateTest(unittest.TestCase):
         for name in ('Coverage gate (Kover)', 'Coverage report (Kover)'):
             self.assertNotIn(f'      - name: {name}\n', self.tests_job)
         self.assertIn("ORG_GRADLE_PROJECT_ciTestShard: ${{ matrix.shard }}", self.tests_job)
-        self.assertIn("ORG_GRADLE_PROJECT_ciTestShardCount: '4'", self.tests_job)
-        self.assertIn('        shard: [0, 1, 2, 3]\n', self.tests_job)
+        self.assertIn("ORG_GRADLE_PROJECT_ciTestShardCount: '6'", self.tests_job)
+        self.assertIn('        shard: [0, 1, 2, 3, 4, 5]\n', self.tests_job)
         self.assertIn('kover-binary-Zapstore-${{ matrix.shard }}', self.tests_job)
         self.assertIn('scripts/kover_class_outputs.py pack', self.tests_job)
         header = self.coverage.split('    steps:', 1)[0]
@@ -451,7 +451,7 @@ class AndroidCiGateTest(unittest.TestCase):
                      '-Pwhitenoise.koverShardReportsDir=', '--no-daemon'):
             self.assertIn(task, coverage)
         restore = self.named_step(self.coverage, 'Restore shard coverage inputs')
-        self.assertIn('for shard in 0 1 2 3; do', restore)
+        self.assertIn('for shard in 0 1 2 3 4 5; do', restore)
         self.assertIn('scripts/kover_class_outputs.py unpack', restore)
         self.assertIn('whitenoise.koverShardReportsDir', self.app_build)
         self.assertIn('scripts/test_kover_class_outputs.py', self.tooling_contracts)
@@ -817,8 +817,8 @@ class AndroidCiGateTest(unittest.TestCase):
                     step,
                 )
         self.assertNotIn('uses: actions/cache@', self.workflow)
-        self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 8)
-        self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 2)
+        self.assertEqual(self.workflow.count('uses: actions/cache/restore@'), 10)
+        self.assertEqual(self.workflow.count('uses: actions/cache/save@'), 4)
         save_step = self.named_step(self.tests_job, 'Save MarmotKit artifact')
         # Zapstore is the only flavor every event runs.
         self.assertIn("matrix.flavor == 'Zapstore' && matrix.shard == 0", save_step)
@@ -833,6 +833,45 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertIn('path: ${{ runner.temp }}/video-replay-archive', step)
             self.assertIn('key: video-replay-ffmpeg-${{ steps.video-replay.outputs.ffmpeg-sha }}', step)
             self.assertNotIn('restore-keys:', step)
+
+    def test_media_decoder_cache_uses_verified_single_writer_outputs(self):
+        """Media decoder cache restores only manifest + jniLibs with exact keys and a single shared-branch writer."""
+        compute = self.named_step(self.build_contracts, 'Compute media decoder cache key')
+        restore = self.named_step(self.build_contracts, 'Restore media decoder cache')
+        save = self.named_step(self.build_contracts, 'Save media decoder cache')
+        check_x86 = self.named_step(self.build_contracts, 'Check x86_64 media decoder cache')
+        prep_x86 = self.named_step(self.build_contracts, 'Prepare x86_64 media decoder cache for shipping phases')
+        save_x86 = self.named_step(self.build_contracts, 'Save x86_64 media decoder cache')
+        self.assertIn("if: matrix.phase == 'baseline' || endsWith(matrix.phase, 'ZapstoreRelease')", compute)
+        self.assertIn('python3 scripts/prepare_media_decoder.py --cache-key', compute)
+        self.assertIn('--abi x86_64', compute)
+        self.assertIn('^[0-9a-f]{64}$', compute)
+        self.assertIn("if: matrix.phase == 'baseline' || endsWith(matrix.phase, 'ZapstoreRelease')", restore)
+        self.assertIn('lookup-only: true', check_x86)
+        self.assertIn(':app:prepareNativeMediaDecoder', prep_x86)
+        self.assertIn('-Pandroid.injected.build.abi=x86_64', prep_x86)
+        self.assertIn('--no-daemon', prep_x86)
+        for step, key_expr in (
+            (restore, '${{ steps.media_decoder.outputs.key }}'),
+            (save, '${{ steps.media_decoder.outputs.key }}'),
+            (check_x86, '${{ steps.media_decoder.outputs.x86_64_key }}'),
+            (save_x86, '${{ steps.media_decoder.outputs.x86_64_key }}'),
+        ):
+            self.assertIn(f'~/.gradle/caches/whitenoise/media-decoder/{key_expr}/manifest.json', step)
+            self.assertIn(f'~/.gradle/caches/whitenoise/media-decoder/{key_expr}/jniLibs', step)
+            self.assertIn(f'key: media-decoder-${{{{ runner.os }}}}-{key_expr}', step)
+            self.assertNotIn('restore-keys:', step)
+            self.assertNotIn('/downloads', step)
+            self.assertNotIn('/tools', step)
+        for step, hit_expr in (
+            (save, "steps.media_decoder_cache.outputs.cache-hit != 'true'"),
+            (prep_x86, "steps.media_decoder_x86_64_cache.outputs.cache-hit != 'true'"),
+            (save_x86, "steps.media_decoder_x86_64_cache.outputs.cache-hit != 'true'"),
+        ):
+            self.assertIn("matrix.phase == 'baseline'", step)
+            self.assertIn("github.event_name != 'schedule'", step)
+            self.assertIn("(github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master')", step)
+            self.assertIn(hit_expr, step)
 
     def test_gradle_cache_writers_outside_ci(self):
         """Shared branches keep one Gradle home entry per lane that PR runs restore.
@@ -1723,7 +1762,7 @@ class AndroidCiGateTest(unittest.TestCase):
                 cwd=directory, capture_output=True, text=True,
                 env={**os.environ, 'CI_PRECHECK': precheck, 'CI_FULL_MATRIX': full,
                      'GRADLE_USER_HOME': str(Path(directory) / 'gradle-home'),
-                     'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '4',
+                     'ORG_GRADLE_PROJECT_ciTestShard': shard, 'ORG_GRADLE_PROJECT_ciTestShardCount': '6',
                      'PR_BASE_SHA': base, 'RUNNER_TEMP': str(runner_temp),
                      'UNIT_TEST_DEADLINE_MONOTONIC': str(time.monotonic() + 5)})
             if summaries is not None:
@@ -1736,7 +1775,7 @@ class AndroidCiGateTest(unittest.TestCase):
         registry = (ROOT / 'config/screenshot-baseline-owners.txt').read_text()
         expected = [*gradle_test_args(registry), '--tests', 'dev.ipf.whitenoise.android.InvariantGateRegistryTest',
                     '--tests', 'dev.ipf.whitenoise.android.SourceFileSizeRatchetTest']
-        for shard in ('0', '3'):
+        for shard in ('0', '5'):
             arguments = self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', shard)
             task = arguments.index(':app:testDevZapstoreDebugUnitTest')
             self.assertEqual(arguments[task + 1:task + 1 + len(expected)], expected)
@@ -1760,7 +1799,7 @@ class AndroidCiGateTest(unittest.TestCase):
         self.assertEqual(len(summaries), 1)
         self.assertEqual(summaries[0][:1 + len(expected)], [task, *expected])
         self.assertNotIn(whole[1], summaries[0])
-        self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '3',
+        self.assertEqual(self.run_recorded_step(self.tests_job, 'Unit tests', 'Zapstore', 'true', 'false', '5',
                                                 touched=[mixed]).count(task), 1)
         self.assertIn('fetch-depth: 2', self.named_step(self.tests_job, 'Checkout'))
         for flavor, full in (('Zapstore', 'false'), ('Zapstore', 'true'), ('Play', 'true')):

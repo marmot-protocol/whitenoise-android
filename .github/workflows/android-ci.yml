@@ -586,6 +586,40 @@ jobs:
           path: ${{ runner.temp }}/marmotkit-cache
           key: marmotkit-${{ runner.os }}-${{ steps.marmotkit.outputs.sha }}
 
+      # prepareNativeMediaDecoder verifies every cached .so against manifest.json before reuse,
+      # so restoring only manifest.json + jniLibs skips the 1-5 minute native FFmpeg/dav1d build
+      # without caching downloads/ or tools/ build trees.
+      - name: Compute media decoder cache key
+        id: media_decoder
+        if: matrix.phase == 'baseline' || endsWith(matrix.phase, 'ZapstoreRelease')
+        env:
+          BUILD_PHASE: ${{ matrix.phase }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          abi_args=()
+          if [[ "$BUILD_PHASE" == *ZapstoreRelease ]]; then
+            abi_args=(--abi x86_64)
+          fi
+          key="$(python3 scripts/prepare_media_decoder.py --cache-key "${abi_args[@]}")"
+          [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid media decoder cache key" >&2; exit 1; }
+          printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
+          if [[ "$BUILD_PHASE" == baseline ]]; then
+            x86_64_key="$(python3 scripts/prepare_media_decoder.py --cache-key --abi x86_64)"
+            [[ "$x86_64_key" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid x86_64 media decoder cache key" >&2; exit 1; }
+            printf 'x86_64_key=%s\n' "$x86_64_key" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore media decoder cache
+        id: media_decoder_cache
+        if: matrix.phase == 'baseline' || endsWith(matrix.phase, 'ZapstoreRelease')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.key }}/manifest.json
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.key }}/jniLibs
+          key: media-decoder-${{ runner.os }}-${{ steps.media_decoder.outputs.key }}
+
       - name: Prepare MarmotKit API signature
         if: matrix.phase == 'tooling'
         run: ./gradlew :app:stageMarmotKitApiSignature --build-cache --profile --daemon --stacktrace
@@ -665,6 +699,58 @@ jobs:
           merged=app/build/intermediates/merged_art_profile/devZapstoreBenchmarkRelease/mergeDevZapstoreBenchmarkReleaseArtProfile/baseline-prof.txt
           bash scripts/verify-baseline-profile.sh "$app_apk" "$merged"
           printf 'apk=%s\n' "$app_apk" >> "$GITHUB_OUTPUT"
+
+      # Single shared-branch writer for both the 4-ABI cache (used by baseline) and the
+      # x86_64-only cache (used by shipping R8 phases, which stay read-only to avoid races).
+      - name: Save media decoder cache
+        if: >-
+          ${{ success() && matrix.phase == 'baseline' &&
+              github.event_name != 'schedule' &&
+              (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
+              steps.media_decoder_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.key }}/manifest.json
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.key }}/jniLibs
+          key: media-decoder-${{ runner.os }}-${{ steps.media_decoder.outputs.key }}
+
+      - name: Check x86_64 media decoder cache
+        id: media_decoder_x86_64_cache
+        if: >-
+          ${{ success() && matrix.phase == 'baseline' &&
+              github.event_name != 'schedule' &&
+              (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          lookup-only: true
+          path: |
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.x86_64_key }}/manifest.json
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.x86_64_key }}/jniLibs
+          key: media-decoder-${{ runner.os }}-${{ steps.media_decoder.outputs.x86_64_key }}
+
+      - name: Prepare x86_64 media decoder cache for shipping phases
+        if: >-
+          ${{ success() && matrix.phase == 'baseline' &&
+              github.event_name != 'schedule' &&
+              (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
+              steps.media_decoder_x86_64_cache.outputs.cache-hit != 'true' }}
+        run: >-
+          ./gradlew :app:prepareNativeMediaDecoder
+          -Pandroid.injected.build.abi=x86_64 --no-daemon --stacktrace
+
+      - name: Save x86_64 media decoder cache
+        if: >-
+          ${{ success() && matrix.phase == 'baseline' &&
+              github.event_name != 'schedule' &&
+              (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/master') &&
+              steps.media_decoder_x86_64_cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.x86_64_key }}/manifest.json
+            ~/.gradle/caches/whitenoise/media-decoder/${{ steps.media_decoder.outputs.x86_64_key }}/jniLibs
+          key: media-decoder-${{ runner.os }}-${{ steps.media_decoder.outputs.x86_64_key }}
 
       # Profile rules name methods by exact signature, and Compose renames a composable when its
       # parameters change, so the committed profile drifts as code changes. ART ignores the
@@ -1372,13 +1458,13 @@ jobs:
           path: build/reports/dependency-security
           if-no-files-found: ignore
           retention-days: 14
-  # The unit suite runs in four shards per flavor. Each shard runs the test classes whose
-  # top-level name hashes to its index (see ciTestShard in build.gradle.kts) and takes
-  # its compiled sources from compile-tests' build-cache entries, so it runs about a
-  # quarter of the suite without recompiling. The coverage job below merges every
-  # shard's screenshot summary and Kover binary report. PR prechecks run only the tests
-  # that own committed goldens (config/screenshot-baseline-owners.txt), so a screenshot
-  # mismatch fails the PR instead of the merge group; coverage stays at integration.
+  # The unit suite runs in six shards per flavor. Each shard runs the test classes packed
+  # onto its index (see ciTestShard in build.gradle.kts) and takes its compiled sources
+  # from compile-tests' build-cache entries, so it runs about a sixth of the suite without
+  # recompiling. The coverage job below merges every shard's screenshot summary and Kover
+  # binary report. PR prechecks run only the tests that own committed goldens
+  # (config/screenshot-baseline-owners.txt), so a screenshot mismatch fails the PR instead
+  # of the merge group; coverage stays at integration.
   tests:
     needs: [changes, compile-tests]
     if: needs.changes.outputs.docs_only != 'true' && needs.changes.outputs.reuse == 'none' && needs.changes.outputs.ci_mode != 'compile-pr'
@@ -1389,14 +1475,14 @@ jobs:
       # Two test forks leave room for Gradle on 16 GiB hosted runners.
       ORG_GRADLE_PROJECT_ciTestForks: '2'
       ORG_GRADLE_PROJECT_ciTestShard: ${{ matrix.shard }}
-      ORG_GRADLE_PROJECT_ciTestShardCount: '4'
+      ORG_GRADLE_PROJECT_ciTestShardCount: '6'
     strategy:
       # Keep every shard's diagnostics.
       # PRs test Zapstore only; secondary-variant runs Play's flavor-sensitive tests.
       fail-fast: false
       matrix:
         flavor: ${{ fromJSON(github.event_name == 'pull_request' && needs.changes.outputs.full_matrix != 'true' && '["Zapstore"]' || '["Zapstore", "Play"]') }}
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5]
     steps:
       # Include setup time and let the supervisor dump threads and clean up before the 30-minute step limit.
       - name: Reserve unit-test diagnostics and upload time
@@ -1704,12 +1790,12 @@ jobs:
           name: kover-classes-Zapstore
           path: build/kover-classes
 
-      # Name each shard's report uniquely in one directory and require all four.
+      # Name each shard's report uniquely in one directory and require all six.
       - name: Restore shard coverage inputs
         if: ${{ needs.changes.outputs.precheck != 'true' && (!github.event.pull_request.draft || needs.changes.outputs.full_matrix == 'true') }}
         run: |
           mkdir -p build/kover-shard-reports
-          for shard in 0 1 2 3; do
+          for shard in 0 1 2 3 4 5; do
             cp "build/kover-shards/kover-binary-Zapstore-$shard/testDevZapstoreDebugUnitTest.ic" \
               "build/kover-shard-reports/shard-$shard.ic"
           done
