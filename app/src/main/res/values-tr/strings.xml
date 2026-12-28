@@ -865,6 +865,7 @@
     <string name="toast_identity_created">Kimlik oluşturuldu</string>
     <string name="toast_couldnt_create_identity">Kimlik oluşturulamadı</string>
     <string name="toast_identity_imported">Kimlik içe aktarıldı</string>
+    <string name="sign_in_profile_saved_not_opened">Profil bu cihaza kaydedildi. Ancak açılamadı.</string>
     <string name="toast_relay_list_updated">Aktarma listesi güncellendi</string>
     <string name="toast_relay_update_failed">Röle güncellemesi başarısız oldu</string>
     <string name="error_remove_invalid_relay_urls_first">Önce geçersiz röle URL\'lerini kaldırın.</string>

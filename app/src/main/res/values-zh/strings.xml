@@ -848,6 +848,7 @@
     <string name="toast_identity_created">身份已创建</string>
     <string name="toast_couldnt_create_identity">无法创建身份</string>
     <string name="toast_identity_imported">身份已导入</string>
+    <string name="sign_in_profile_saved_not_opened">个人资料已保存到此设备。未能打开。</string>
     <string name="toast_relay_list_updated">中继列表已更新</string>
     <string name="toast_relay_update_failed">中继更新失败</string>
     <string name="error_remove_invalid_relay_urls_first">请先移除无效的中继 URL。</string>

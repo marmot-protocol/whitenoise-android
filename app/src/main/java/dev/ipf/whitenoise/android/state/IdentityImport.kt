@@ -21,6 +21,9 @@ internal sealed interface IdentityImportOutcome {
     /** The identity reached ordinary account activation. */
     data object Success : IdentityImportOutcome
 
+    /** The engine saved the profile, but its stored-start activation could not publish it. */
+    data object SavedNotOpened : IdentityImportOutcome
+
     /** Identity accepted; explicit setup routing replaces immediate activation. */
     data object SetupStarted : IdentityImportOutcome
 

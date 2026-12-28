@@ -1,6 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AccountSummaryFfi
+import dev.ipf.whitenoise.android.ui.onboarding.SignInStep
+import dev.ipf.whitenoise.android.ui.onboarding.signInStepFor
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -29,6 +31,14 @@ internal class DirectAccountActivationDuringNativeStartTest : StoredChatsBeforeN
         }
     }
 
+    /** Sign-out hands over to an eligible third profile if the first successor cannot be opened. */
+    @Test
+    fun signOutOpensTheNextEligibleProfileAfterStartupRefusal() {
+        directActivationCannotPublishAnIneligibleTarget(remaining = null, nextAfterRefusal = THIRD) { appState, _ ->
+            assertEquals(SignOutCompletion.Complete, appState.signOutActiveAccount())
+        }
+    }
+
     /** A recovered import receipt cannot activate a profile whose setup is no longer readable. */
     @Test
     fun importDoesNotPublishAProfileWithAnUnavailableSetupRead() {
@@ -39,13 +49,14 @@ internal class DirectAccountActivationDuringNativeStartTest : StoredChatsBeforeN
 
     private fun directActivationCannotPublishAnIneligibleTarget(
         remaining: String?,
+        nextAfterRefusal: String? = remaining,
         activate: suspend (WhiteNoiseAppState, AccountSummaryFfi) -> Unit,
     ) {
         val target = account(OTHER)
         val rows = HeldRead()
         val started = AtomicBoolean()
         withHeldStart(
-            listOf(account(), target),
+            listOfNotNull(account(), target, nextAfterRefusal?.takeUnless { it == remaining }?.let { account(it) }),
             onRuntimeStart = { started.set(true) },
             onboarding = { label ->
                 check(label != OTHER || !started.get()) { "synthetic unavailable setup read" }
@@ -72,8 +83,9 @@ internal class DirectAccountActivationDuringNativeStartTest : StoredChatsBeforeN
                     choice.await()
                 }
                 bootstrap.await()
-                assertEquals("the rejected direct activation never publishes", remaining, appState.activeAccountRef)
-                assertEquals(remaining, appState.preferences.getString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, null))
+                assertEquals("the refused target is skipped", nextAfterRefusal, appState.activeAccountRef)
+                val rememberedProfile = appState.preferences.getString(WhiteNoiseAppState.ACTIVE_ACCOUNT_KEY, null)
+                assertEquals(nextAfterRefusal, rememberedProfile)
             }
         }
     }
@@ -81,10 +93,49 @@ internal class DirectAccountActivationDuringNativeStartTest : StoredChatsBeforeN
     /** Both the refused choice and the display remain recoverable after a failed switch-owned read. */
     @Test
     fun failingSwitchInventoryRefusesTheChoiceAndAllowsRetry() {
+        withOneFailingInventoryRead({ setActiveAccount(OTHER) }) { choice ->
+            assertFalse("the failed read refuses the switch", choice)
+            assertEquals(SELF, activeAccountRef)
+            assertTrue("a second selection is admitted", setActiveAccount(OTHER))
+        }
+    }
+
+    /** Sign-out rereads a transiently unavailable inventory once and can keep its original eligible successor. */
+    @Test
+    fun signOutCanStillOpenItsSuccessorAfterOneInventoryFailure() {
+        withOneFailingInventoryRead({ signOutActiveAccount() }) { result ->
+            assertEquals(SignOutCompletion.Complete, result)
+            assertEquals("the eligible successor is opened after the failed read", OTHER, activeAccountRef)
+            assertEquals(AppPhase.Ready, phase)
+        }
+    }
+
+    /** The add-profile sheet receives a recovery status when native saved the key but could not open the profile. */
+    @Test
+    fun legacyImportReportsTheSavedProfileWithoutClaimingItOpened() {
+        val identity = "nsec1" + "q".repeat(58)
+        withOneFailingInventoryRead({ importIdentity(identity) }, importProfile = true) { result ->
+            assertEquals("the previous profile stays open", SELF, activeAccountRef)
+            assertTrue("native saved the imported profile", accounts.any { it.label == OTHER })
+            assertFalse("saving the profile is not an import failure", result == IdentityImportOutcome.Failed)
+            assertFalse(
+                "the sheet must not report a completed sign-in",
+                signInStepFor(result, identity) == SignInStep.SignedIn,
+            )
+        }
+    }
+
+    private fun <T> withOneFailingInventoryRead(
+        activate: suspend WhiteNoiseAppState.() -> T,
+        importProfile: Boolean = false,
+        verify: suspend WhiteNoiseAppState.(T) -> Unit,
+    ) {
         val rows = HeldRead()
         val failNextInventory = AtomicBoolean(true)
+        val target = account(OTHER)
         withHeldStart(
-            listOf(account(), account(OTHER)),
+            listOfNotNull(account(), target.takeUnless { importProfile }),
+            onLegacyIdentityLogin = if (importProfile) { saved -> target.also { saved.add(it) } } else null,
             onRows = { if (it == OTHER) rows.hold() },
             onAccountsAfterStart = {
                 check(!failNextInventory.compareAndSet(true, false)) { "synthetic switch account list failure" }
@@ -93,32 +144,29 @@ internal class DirectAccountActivationDuringNativeStartTest : StoredChatsBeforeN
             fixture.runOnMainLooperPumping {
                 awaitPhase(fixture, AppPhase.Ready)
                 val appState = fixture.appState
-                coroutineScope {
-                    val choice =
-                        async(start = CoroutineStart.UNDISPATCHED) {
-                            runCatchingCancellable { appState.setActiveAccount(OTHER) }
-                        }
-                    try {
-                        awaitMeanwhile("the switch holds the target rows") { rows.entered }
-                        // Startup must finish post-start readiness before it reads its own account inventory.
-                        appState.auditLogSettingsMutex.withLock {
-                            fixture.allowRuntimeStart()
-                            awaitMeanwhile("native start returned while startup readiness is held") {
-                                appState.nativeStart.hasReturned()
+                val result =
+                    coroutineScope {
+                        val choice = async(start = CoroutineStart.UNDISPATCHED) { appState.activate() }
+                        try {
+                            awaitMeanwhile("the switch holds the target rows") { rows.entered }
+                            // Startup is still finishing readiness, so the switch owns the inventory read.
+                            appState.auditLogSettingsMutex.withLock {
+                                fixture.allowRuntimeStart()
+                                awaitMeanwhile("native start returned while startup readiness is held") {
+                                    appState.nativeStart.hasReturned()
+                                }
+                                rows.release()
+                                awaitMeanwhile("the switch consumed the failing inventory read") {
+                                    !failNextInventory.get()
+                                }
                             }
+                            withTimeout(TIMEOUT_MS) { choice.await() }
+                        } finally {
                             rows.release()
-                            val refused = withTimeout(TIMEOUT_MS) { choice.await().getOrNull() }
-                            assertEquals("the failed read returns a normal switch refusal", false, refused)
                         }
-                        assertEquals(SELF, appState.activeAccountRef)
-                    } finally {
-                        rows.release()
                     }
-                }
                 bootstrap.await()
-                assertEquals(AppPhase.Ready, appState.phase)
-                assertTrue("a second selection is admitted", appState.setActiveAccount(OTHER))
-                assertEquals(OTHER, appState.activeAccountRef)
+                appState.verify(result)
             }
         }
     }

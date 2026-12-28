@@ -245,25 +245,25 @@ private suspend fun WhiteNoiseAppState.finishStartupActivation(
 }
 
 /** Revalidates the target of an account switch admitted while stored chats are open during native startup. */
-internal fun WhiteNoiseAppState.storedStartupSwitchPublication(label: String): AccountSessionPublication? {
+internal fun WhiteNoiseAppState.storedStartupSwitchPublication(
+    label: String,
+    onRefused: ((Long) -> Unit)? = null,
+): AccountSessionPublication? {
     if (!nativeStart.openedStoredChats) return null
     val target = accounts.firstOrNull { it.label == label } ?: return null
-    return StartupAccountPublication(this, target, ownsStartupInventory = false)
+    return StartupAccountPublication(this, target, ownsStartupInventory = false, onRefused = onRefused)
 }
 
 /** Applies stored-start validation to requests that bypass [WhiteNoiseAppState.setActiveAccount]. */
 internal fun WhiteNoiseAppState.withStoredStartupSwitchPublication(request: AccountSessionActivationRequest) =
-    request.copy(publication = storedStartupSwitchPublication(request.label))
-
-/** An automatic successor cannot open account setup in place of its chat list. */
-internal fun WhiteNoiseAppState.signOutSuccessorRequest(label: String): AccountSessionActivationRequest =
-    withStoredStartupSwitchPublication(AccountSessionActivationRequest(label, openPendingSetup = false))
+    request.copy(publication = storedStartupSwitchPublication(request.label, request.onStoredStartupRefused))
 
 /** Refreshes inventory after native start and keeps a prepared projection only for the same eligible account. */
 private class StartupAccountPublication(
     private val appState: WhiteNoiseAppState,
     private val account: AccountSummaryFfi,
     private val ownsStartupInventory: Boolean = true,
+    private val onRefused: ((Long) -> Unit)? = null,
 ) : AccountSessionPublication {
     private var refreshed = false
     var rejectedSelection: Long? = null
@@ -279,6 +279,7 @@ private class StartupAccountPublication(
                 appState.finishNativeStart()
                 appState.replaceStoredStartupAccounts()
             } else if (!refreshSwitchInventory()) {
+                onRefused?.invoke(generation)
                 return false
             }
             refreshed = true
@@ -296,7 +297,10 @@ private class StartupAccountPublication(
                     !it.unlinked &&
                     appState.accountSetup.eligible(it)
             }
-        if (!stillEligible) rejectedSelection = generation
+        if (!stillEligible) {
+            rejectedSelection = generation
+            onRefused?.invoke(generation)
+        }
         return stillEligible
     }
 

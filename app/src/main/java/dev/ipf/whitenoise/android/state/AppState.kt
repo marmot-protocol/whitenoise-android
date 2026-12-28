@@ -1112,7 +1112,8 @@ class WhiteNoiseAppState private constructor(
 
                     override suspend fun refreshLocalNotificationSettings() = this@WhiteNoiseAppState.refreshLocalNotificationSettings()
 
-                    override fun publishImportedIdentityReady() {
+                    override fun presentImportedIdentity(opened: Boolean) {
+                        if (!opened) return this@WhiteNoiseAppState.presentImportedIdentitySaved()
                         phase = AppPhase.Ready
                         presentTransient(R.string.toast_identity_imported)
                     }
@@ -3383,16 +3384,15 @@ class WhiteNoiseAppState private constructor(
             withContext(NonCancellable) {
                 runCatching {
                     owned.successor?.let { next ->
-                        val request = signOutSuccessorRequest(next)
-                        accountSession.activateAfterSignOutIfCurrent(
+                        activateSignOutSuccessor(
+                            requested,
+                            next,
                             owned.selectionGeneration,
-                            request,
-                            beforePrepare = { generation -> !routePendingAccountSetup(request, generation) },
+                            ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                             onActivated = {
                                 phase = AppPhase.Ready
                                 scheduleAttachmentRemovalDrain(allowDuringTransition = true)
                             },
-                            ownerIsCurrent = { marmotRuntime === runtime && runtimeGeneration == runtimeEpoch },
                         )
                     }
                 }

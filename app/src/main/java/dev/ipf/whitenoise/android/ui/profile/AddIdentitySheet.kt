@@ -130,10 +130,8 @@ internal fun AddIdentitySheet(
                     )
                 }
             when (step) {
-                SignInStep.SignedIn, SignInStep.SetupStarted -> {
-                    clearSubmittedIdentityClipboard(context, submitted)
-                    session.dismiss()
-                }
+                SignInStep.SignedIn, SignInStep.SetupStarted, SignInStep.SavedNotOpened ->
+                    session.finishIdentityImport(context, submitted, step, ::reportError)
                 // Recovery requires its existing dedicated consent route; adding a profile never implies that grant.
                 SignInStep.AskRecoveryConsent -> reportError(importIdentityErrorRes(submitted))
                 is SignInStep.AskRemovalConsent ->
@@ -212,6 +210,21 @@ internal fun AddIdentitySheet(
             )
         }
         session.feedback?.let { AddProfileFeedbackDialog(it, session::dismissFeedback) }
+    }
+}
+
+private fun AddProfileSession.finishIdentityImport(
+    context: Context,
+    submitted: String,
+    step: SignInStep,
+    reportError: (Int) -> Unit,
+) {
+    clearSubmittedIdentityClipboard(context, submitted)
+    if (step == SignInStep.SavedNotOpened) {
+        signInField.replaceText("")
+        reportError(SignInStep.SavedNotOpened.messageRes)
+    } else {
+        dismiss()
     }
 }
 

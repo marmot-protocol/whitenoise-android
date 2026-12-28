@@ -178,6 +178,7 @@ internal class NotificationBootstrapTestFixture(
     private val onSetChatMuted: ((String, String, Long?) -> ChatNotificationSettingsFfi)? = null,
     private val onSignOutAndWipe: ((accountRef: String) -> WipeOutcomeFfi)? = null,
     private val onBeginOnboarding: ((nsec: String) -> OnboardingSnapshotFfi)? = null,
+    private val onLegacyIdentityLogin: (() -> AccountSummaryFfi)? = null,
     nativePushFallbackPlatform: NativePushFallbackPlatform = AndroidNativePushFallbackPlatform(context),
     pushServerConfigProvider: () -> PushServerConfig? = PushServerConfig::current,
     fcmTokenReader: suspend () -> String? = { null },
@@ -338,7 +339,13 @@ internal class NotificationBootstrapTestFixture(
                 "onboardingRecoveryRequired" -> onOnboardingRecoveryRequired(arguments.str(0))
                 "recoverOnboarding" -> onRecoverOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
                 "onboardingSnapshot" -> onOnboardingSnapshot?.invoke(arguments.str(0))
-                "beginOnboarding" -> onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
+                "beginOnboarding" ->
+                    try {
+                        onBeginOnboarding?.invoke(arguments.str(0)) ?: unsupportedMarmot(method.name)
+                    } catch (error: MarmotKitException.OnboardingActionUnavailable) {
+                        failSuspendedNativeCall(arguments, error)
+                    }
+                "login" -> onLegacyIdentityLogin?.invoke() ?: unsupportedMarmot(method.name)
                 "start" -> {
                     runtimeStartCalls.incrementAndGet()
                     runtimeStartGate.await()

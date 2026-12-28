@@ -19,6 +19,7 @@ internal data class AccountSessionActivationRequest(
     val onSetupUnavailable: ((Long) -> Unit)? = null,
     val openPendingSetup: Boolean = true,
     val publication: AccountSessionPublication? = null,
+    val onStoredStartupRefused: ((Long) -> Unit)? = null,
 )
 
 /** Optional validation of a local projection before and during the final account publication. */

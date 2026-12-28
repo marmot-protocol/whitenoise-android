@@ -1197,6 +1197,7 @@
     <string name="toast_identity_created">Identity created</string>
     <string name="toast_couldnt_create_identity">Couldn\'t create identity</string>
     <string name="toast_identity_imported">Identity imported</string>
+    <string name="sign_in_profile_saved_not_opened">Profile saved to this device. It couldn\'t be opened.</string>
     <string name="toast_relay_list_updated">Relay list updated</string>
     <string name="toast_relay_update_failed">Relay update failed</string>
     <string name="error_remove_invalid_relay_urls_first">Remove invalid relay URLs first.</string>

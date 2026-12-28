@@ -6,6 +6,7 @@ import dev.ipf.marmotkit.BlockListSnapshotFfi
 import dev.ipf.marmotkit.BlockListSubscriptionInterface
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.marmotkit.LocalCleanupReportFfi
+import dev.ipf.marmotkit.MarmotKitException
 import dev.ipf.marmotkit.OnboardingSnapshotFfi
 import dev.ipf.marmotkit.WipeOutcomeFfi
 import dev.ipf.whitenoise.android.amber.AMBER_CERT
@@ -117,6 +118,7 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
         onAccountsAfterStart: () -> Unit = {},
         onAccountsRead: () -> Unit = {},
         onNip46Resume: ((String) -> Boolean)? = null,
+        onLegacyIdentityLogin: ((MutableList<AccountSummaryFfi>) -> AccountSummaryFfi)? = null,
         onWipe: (String) -> Unit = {},
         wipeCompletes: Boolean = true,
         receiverHeld: Boolean = false,
@@ -138,6 +140,9 @@ internal abstract class StoredChatsBeforeNativeStartTestBase {
             onListAccounts = onAccountsRead,
             onNip46Resume = onNip46Resume,
             onOnboardingSnapshot = onboarding,
+            onBeginOnboarding =
+                onLegacyIdentityLogin?.let { { throw MarmotKitException.OnboardingActionUnavailable() } },
+            onLegacyIdentityLogin = onLegacyIdentityLogin?.let { login -> { login(stored) } },
             onUserProfile = { null },
             onNotificationSettings = {
                 onNotificationSettings(it)

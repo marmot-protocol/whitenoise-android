@@ -72,6 +72,14 @@
         ]
       },
       {
+        "surface": "Legacy direct import saved-profile fallback after early-activation inventory-read failure",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
+        "anchor": "R.string.sign_in_profile_saved_not_opened",
+        "test_ids": [
+          "ONB-006"
+        ]
+      },
+      {
         "surface": "R.string.identity_entry_error_invalid_key",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/onboarding/OnboardingScreen.kt",
         "anchor": "R.string.identity_entry_error_invalid_key",
