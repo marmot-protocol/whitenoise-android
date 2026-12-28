@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import textwrap
 import time
@@ -14,7 +15,14 @@ import unittest
 from scripts.check_fuzz_pr_triggers import pr_paths
 from scripts.check_screenshot_baseline_owners import gradle_test_args, touched_class_args
 from scripts.check_runtime_listener_coverage import OWNER, check_coverage
-from scripts.require_green_android_ci import AGGREGATE_DEPENDENCIES, AGGREGATE_MATRIX_PREFIXES
+from scripts.prepare_media_decoder import ABIS, cache_key as media_decoder_cache_key
+from scripts.report_android_ci_stability import FULL_TEST_JOBS
+from scripts.require_green_android_ci import (
+    AGGREGATE_DEPENDENCIES,
+    AGGREGATE_MATRIX_PREFIXES,
+    FULL_UNIT_SHARDS,
+    UNIT_SHARD_COUNT,
+)
 from scripts.select_instrumented_lanes import matches
 
 
@@ -452,6 +460,18 @@ class AndroidCiGateTest(unittest.TestCase):
             self.assertIn(task, coverage)
         restore = self.named_step(self.coverage, 'Restore shard coverage inputs')
         self.assertIn('for shard in 0 1 2 3 4 5; do', restore)
+        shards_match = re.search(r'^\s+shard: \[([0-9, ]+)\]\n', self.tests_job, re.MULTILINE)
+        self.assertIsNotNone(shards_match)
+        workflow_shards = [int(value.strip()) for value in shards_match.group(1).split(',')]
+        self.assertEqual(workflow_shards, list(range(UNIT_SHARD_COUNT)))
+        self.assertIn(f"ORG_GRADLE_PROJECT_ciTestShardCount: '{len(workflow_shards)}'", self.tests_job)
+        self.assertIn(f"for shard in {' '.join(str(shard) for shard in workflow_shards)}; do", restore)
+        expected_unit_shards = {
+            f'Unit tests and screenshots ({flavor}, shard {shard})'
+            for flavor in ('Play', 'Zapstore') for shard in workflow_shards
+        }
+        self.assertEqual(FULL_UNIT_SHARDS, expected_unit_shards)
+        self.assertTrue(expected_unit_shards <= FULL_TEST_JOBS)
         self.assertIn('scripts/kover_class_outputs.py unpack', restore)
         self.assertIn('whitenoise.koverShardReportsDir', self.app_build)
         self.assertIn('scripts/test_kover_class_outputs.py', self.tooling_contracts)
@@ -844,8 +864,33 @@ class AndroidCiGateTest(unittest.TestCase):
         save_x86 = self.named_step(self.build_contracts, 'Save x86_64 media decoder cache')
         self.assertIn("if: matrix.phase == 'baseline' || endsWith(matrix.phase, 'ZapstoreRelease')", compute)
         self.assertIn('python3 scripts/prepare_media_decoder.py --cache-key', compute)
-        self.assertIn('--abi x86_64', compute)
         self.assertIn('^[0-9a-f]{64}$', compute)
+        # Execute the real key-computation step for each phase so shipping and baseline keys cannot drift.
+        compute_script = self.run_block(compute).replace('python3 ', f'{sys.executable} ')
+        expected_all = media_decoder_cache_key(list(ABIS))
+        expected_x86_64 = media_decoder_cache_key(['x86_64'])
+        self.assertNotEqual(expected_all, expected_x86_64)
+        for phase, expected_outputs in (
+            ('baseline', {'key': expected_all, 'x86_64_key': expected_x86_64}),
+            ('stagingZapstoreRelease', {'key': expected_x86_64}),
+            ('productionZapstoreRelease', {'key': expected_x86_64}),
+        ):
+            with self.subTest(phase=phase), tempfile.TemporaryDirectory() as directory:
+                github_output = Path(directory) / 'github_output.txt'
+                github_output.write_text('')
+                result = subprocess.run(
+                    ['bash', '-c', compute_script],
+                    cwd=ROOT,
+                    env={**os.environ, 'BUILD_PHASE': phase, 'GITHUB_OUTPUT': str(github_output)},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                parsed = dict(
+                    line.split('=', 1) for line in github_output.read_text().splitlines() if line
+                )
+                self.assertEqual(parsed, expected_outputs)
         self.assertIn("if: matrix.phase == 'baseline' || endsWith(matrix.phase, 'ZapstoreRelease')", restore)
         self.assertIn('lookup-only: true', check_x86)
         self.assertIn(':app:prepareNativeMediaDecoder', prep_x86)

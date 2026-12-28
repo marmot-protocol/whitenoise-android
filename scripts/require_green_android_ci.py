@@ -26,10 +26,22 @@ AGGREGATE_DEPENDENCIES = {
 AGGREGATE_MATRIX_PREFIXES = (
     'Build contracts (', 'Compile test sources (', 'Android lint (', 'Unit tests and screenshots (',
 )
-FULL_UNIT_SHARDS = {
-    f'Unit tests and screenshots ({flavor}, shard {shard})'
-    for flavor in ('Play', 'Zapstore') for shard in range(4)
-}
+UNIT_SHARD_COUNT = 6
+HISTORICAL_UNIT_SHARD_COUNTS = (4,)
+UNIT_SHARD_NAME_RE = re.compile(r'^Unit tests and screenshots \((Play|Zapstore), shard (\d+)\)$')
+
+
+def unit_shards_for_count(shard_count):
+    """Return the complete two-flavor unit-test shard job names for one shard count."""
+    if shard_count not in {UNIT_SHARD_COUNT, *HISTORICAL_UNIT_SHARD_COUNTS}:
+        raise ValueError(f'Unsupported unit shard count: {shard_count}')
+    return {
+        f'Unit tests and screenshots ({flavor}, shard {shard})'
+        for flavor in ('Play', 'Zapstore') for shard in range(shard_count)
+    }
+
+
+FULL_UNIT_SHARDS = unit_shards_for_count(UNIT_SHARD_COUNT)
 
 
 class PendingAndroidCi(ValueError):
@@ -105,7 +117,7 @@ def _is_skipped_unit_matrix(job):
     )
 
 
-def effective_run_jobs(run):
+def effective_run_jobs(run, *, required_shards=FULL_UNIT_SHARDS):
     """Build the latest job result per name across attempts up to this attempt.
 
     GitHub's "Re-run failed jobs" leaves passing jobs in earlier attempts, so a
@@ -123,16 +135,31 @@ def effective_run_jobs(run):
         by_name = {}
         for job in jobs:
             if _is_skipped_unit_matrix(job):
-                for shard_name in FULL_UNIT_SHARDS:
+                for shard_name in required_shards:
                     by_name.setdefault(shard_name, []).append(job)
             else:
                 by_name.setdefault(job['name'], []).append(job)
         for name, matching in by_name.items():
             if name not in resolved:
                 resolved[name] = matching
-        if FULL_UNIT_SHARDS <= resolved.keys():
+        if required_shards <= resolved.keys() and required_shards == FULL_UNIT_SHARDS:
             break
     return latest_jobs, resolved
+
+
+def has_complete_unit_shards(effective, *, unit_shard_count=UNIT_SHARD_COUNT):
+    """True when the effective jobs match every required shard for unit_shard_count without higher shards."""
+    expected = unit_shards_for_count(unit_shard_count)
+    observed_shards = {name for name in effective if UNIT_SHARD_NAME_RE.match(name)}
+    if observed_shards - expected:
+        return False
+    passed = {
+        name for name, matching in effective.items()
+        if len(matching) == 1
+        and matching[0].get('status') == 'completed'
+        and matching[0].get('conclusion') == 'success'
+    }
+    return expected <= passed
 
 
 def failed_before_cancellation(jobs):
@@ -148,8 +175,9 @@ def failed_before_cancellation(jobs):
                and (job.get('name') != REQUIRED_JOB or not cancelled_dependency) for job in jobs)
 
 
-def decisive_attempt(run, branch, source):
+def decisive_attempt(run, branch, source, *, unit_shard_count=UNIT_SHARD_COUNT):
     """Recover the newest substantive attempt, including a failure before an unfinished rerun."""
+    required_shards = unit_shards_for_count(unit_shard_count)
     run_id, number = run['id'], run['run_attempt']
     if any(type(value) is not int or value < 1 for value in (run_id, number)):
         raise ValueError('Invalid CI run or attempt identifier')
@@ -169,14 +197,8 @@ def decisive_attempt(run, branch, source):
             # evidence a new timestamp. Its exact merge-group run stands on its own.
             # Across partial retries ("Re-run failed jobs"), passing shards stay
             # on earlier attempts while explicit skips in a newer attempt win.
-            jobs, effective = effective_run_jobs(candidate)
-            passed = {
-                name for name, matching in effective.items()
-                if len(matching) == 1
-                and matching[0].get('status') == 'completed'
-                and matching[0].get('conclusion') == 'success'
-            }
-            if not FULL_UNIT_SHARDS <= passed:
+            jobs, effective = effective_run_jobs(candidate, required_shards=required_shards)
+            if not has_complete_unit_shards(effective, unit_shard_count=unit_shard_count):
                 continue
         if conclusion != 'cancelled':
             return candidate, conclusion, jobs
@@ -185,17 +207,18 @@ def decisive_attempt(run, branch, source):
     return None
 
 
-def require_green(branch, source, *, require_idle=False):
+def require_green(branch, source, *, require_idle=False, unit_shard_count=UNIT_SHARD_COUNT):
     """Require the latest decisive full run for the source and its successful aggregate."""
     if branch not in {'develop', 'master'} or not re.fullmatch(r'[0-9a-f]{40}', source or ''):
         raise ValueError('Require develop or master and a full source commit SHA')
+    unit_shards_for_count(unit_shard_count)
     runs = collection(f'actions/workflows/android-ci.yml/runs?head_sha={source}&per_page=100', 'workflow_runs')
     full_runs = [run for run in runs if full_run_for_source(run, branch, source)]
     if require_idle and any(run.get('status') != 'completed' for run in full_runs):
         raise ActiveAndroidCi(f'Full Android CI is still active for {branch} at {source}')
     evidence = [
         attempt for run in full_runs
-        if (attempt := decisive_attempt(run, branch, source)) is not None
+        if (attempt := decisive_attempt(run, branch, source, unit_shard_count=unit_shard_count)) is not None
     ]
     if not evidence:
         raise PendingAndroidCi(f'No completed full Android CI result for {branch} at {source}')
@@ -211,7 +234,7 @@ def require_green(branch, source, *, require_idle=False):
     return run['id']
 
 
-def wait_for_green(branch, source, wait_seconds, *, while_active=False):
+def wait_for_green(branch, source, wait_seconds, *, while_active=False, unit_shard_count=UNIT_SHARD_COUNT):
     """Poll for evidence until the deadline.
 
     Scheduled staging waits only for active full CI, even with prior green
@@ -219,10 +242,11 @@ def wait_for_green(branch, source, wait_seconds, *, while_active=False):
     Exact qualification can wait for any pending evidence. Both retry a
     temporary GitHub API error until the deadline.
     """
+    shard_arg = {'unit_shard_count': unit_shard_count} if unit_shard_count != UNIT_SHARD_COUNT else {}
     deadline = time.monotonic() + wait_seconds
     while True:
         try:
-            return require_green(branch, source, require_idle=while_active)
+            return require_green(branch, source, require_idle=while_active, **shard_arg)
         except (RedAndroidCi, PendingAndroidCi) as error:
             remaining = deadline - time.monotonic()
             retryable = isinstance(error, (ActiveAndroidCi, TransientApiError)) or (
@@ -233,11 +257,12 @@ def wait_for_green(branch, source, wait_seconds, *, while_active=False):
             time.sleep(min(30, remaining))
 
 
-def require_green_retrying(branch, source, attempts=3, delay=30):
+def require_green_retrying(branch, source, attempts=3, delay=30, *, unit_shard_count=UNIT_SHARD_COUNT):
     """Check one commit, retrying temporary API errors a bounded number of times."""
+    shard_arg = {'unit_shard_count': unit_shard_count} if unit_shard_count != UNIT_SHARD_COUNT else {}
     for attempt in range(1, attempts + 1):
         try:
-            return require_green(branch, source)
+            return require_green(branch, source, **shard_arg)
         except TransientApiError:
             if attempt == attempts:
                 raise
@@ -255,7 +280,7 @@ def first_parent_history(head, limit):
     return history
 
 
-def select_green(branch, head, wait_seconds, fallback_ancestors):
+def select_green(branch, head, wait_seconds, fallback_ancestors, *, unit_shard_count=UNIT_SHARD_COUNT):
     """Return the head if its full CI is green, else its newest green first-parent ancestor.
 
     The head's CI is awaited only while a run is still active. A red, cancelled
@@ -265,8 +290,9 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
     API error that outlasts its retries: an unknown result must never make an
     older commit win.
     """
+    shard_arg = {'unit_shard_count': unit_shard_count} if unit_shard_count != UNIT_SHARD_COUNT else {}
     try:
-        return head, wait_for_green(branch, head, wait_seconds, while_active=True)
+        return head, wait_for_green(branch, head, wait_seconds, while_active=True, **shard_arg)
     except TransientApiError:
         raise
     except (RedAndroidCi, PendingAndroidCi) as error:
@@ -274,7 +300,7 @@ def select_green(branch, head, wait_seconds, fallback_ancestors):
     history = first_parent_history(head, fallback_ancestors)
     for source in history[1:]:
         try:
-            return source, require_green_retrying(branch, source)
+            return source, require_green_retrying(branch, source, **shard_arg)
         except TransientApiError:
             raise
         except (RedAndroidCi, PendingAndroidCi) as error:
@@ -293,17 +319,24 @@ def main():
     parser.add_argument('--wait-seconds', type=int, default=0, help='Maximum time to wait for a CI result')
     parser.add_argument('--fallback-ancestors', type=int, default=0,
                         help='Accept the newest green of this many first-parent ancestors when the source is not green')
+    parser.add_argument('--unit-shards', type=int, choices=(4, 6), default=UNIT_SHARD_COUNT,
+                        help='Unit-test shard count per flavor required for master push evidence (use 4 for historical runs)')
     parser.add_argument('--output', help='Append sha=<qualified commit> to this file, such as $GITHUB_OUTPUT')
     args = parser.parse_args()
     if args.wait_seconds < 0:
         parser.error('--wait-seconds must be nonnegative')
     if not 0 <= args.fallback_ancestors <= 100:
         parser.error('--fallback-ancestors must be between 0 and 100')
+    shard_arg = {'unit_shard_count': args.unit_shards} if args.unit_shards != UNIT_SHARD_COUNT else {}
     try:
         if args.fallback_ancestors:
-            source, run_id = select_green(args.branch, args.source, args.wait_seconds, args.fallback_ancestors)
+            source, run_id = select_green(
+                args.branch, args.source, args.wait_seconds, args.fallback_ancestors, **shard_arg,
+            )
         else:
-            source, run_id = args.source, wait_for_green(args.branch, args.source, args.wait_seconds)
+            source, run_id = args.source, wait_for_green(
+                args.branch, args.source, args.wait_seconds, **shard_arg,
+            )
         if args.output:
             with open(args.output, 'a', encoding='utf-8') as output:
                 output.write(f'sha={source}\n')

@@ -116,10 +116,30 @@ class GreenAndroidCiTest(unittest.TestCase):
                        updated_at='2026-12-10T09:10:00Z')
         push = full_run(id=10, run_attempt=1, head_branch='master', updated_at='2026-12-10T09:20:00Z')
         passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
-        jobs = [passed, *({**passed, 'name': f'Unit tests and screenshots ({flavor}, shard {shard})'}
-                          for flavor in ('Play', 'Zapstore') for shard in range(4))]
+        jobs = [passed, *({**passed, 'name': name} for name in sorted(ci.FULL_UNIT_SHARDS))]
         with patch.object(ci, 'collection', side_effect=[[red, push], jobs]):
             self.assertEqual(ci.require_green('master', SHA), push['id'])
+
+    def test_six_shard_qualification_rejects_partial_four_shard_push_while_historical_mode_accepts_only_four_shards(self):
+        """Default 6-shard qualification requires all 12 shards; 4-shard mode accepts only genuine historical 4-shard runs."""
+        red = full_run(id=9, event='workflow_dispatch', head_branch='master', conclusion='failure',
+                       updated_at='2026-12-10T09:10:00Z')
+        push = full_run(id=10, run_attempt=1, head_branch='master', updated_at='2026-12-10T09:20:00Z')
+        passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+        four_shard_jobs = [passed, *({**passed, 'name': name} for name in sorted(ci.unit_shards_for_count(4)))]
+        with patch.object(ci, 'collection', side_effect=[[red, push], four_shard_jobs]):
+            with self.assertRaisesRegex(ValueError, 'run 9 is failure'):
+                ci.require_green('master', SHA)
+        with patch.object(ci, 'collection', side_effect=[[red, push], four_shard_jobs]):
+            self.assertEqual(ci.require_green('master', SHA, unit_shard_count=4), push['id'])
+        # Even in historical 4-shard mode, a 6-shard run with shard 4/5 present (e.g., skipped or failed) is rejected.
+        partial_six_shard_jobs = [
+            *four_shard_jobs,
+            {'name': 'Unit tests and screenshots (Zapstore, shard 4)', 'status': 'completed', 'conclusion': 'skipped'},
+        ]
+        with patch.object(ci, 'collection', side_effect=[[red, push], partial_six_shard_jobs]):
+            with self.assertRaisesRegex(ValueError, 'run 9 is failure'):
+                ci.require_green('master', SHA, unit_shard_count=4)
 
     def test_reused_master_retry_does_not_erase_its_prior_full_failure(self):
         """A successful reuse retry leaves the earlier independent failure decisive."""

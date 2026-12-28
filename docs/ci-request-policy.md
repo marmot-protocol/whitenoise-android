@@ -238,7 +238,7 @@ compiles and runs the Play flavor-sensitive path
 tests). `compile-tests` passes the build-cache entries written or read
 (`FROM-CACHE`) during compilation to that flavor's unit shards, which reuse them
 instead of recompiling; prechecks pass only Zapstore's. In addition to targeted tests in the `develop` compile
-jobs, PR prechecks, including drafts, run the four Zapstore unit shards with the golden-owning tests from
+jobs, PR prechecks, including drafts, run the six Zapstore unit shards with the golden-owning tests from
 `config/screenshot-baseline-owners.txt`, along with
 `InvariantGateRegistryTest` and `SourceFileSizeRatchetTest`.
 `-Proborazzi.test.verify=true` makes screenshot mismatches fail the PR. The
@@ -397,7 +397,7 @@ and running the unit tests that read `BuildConfig.SELF_UPDATE_ENABLED`. Play's
 complete unit suite and lint run in the full core matrix. Every complete unit suite
 also verifies every committed
 screenshot golden in the same execution; there are no separate screenshot test
-runners. Each suite runs as four parallel shards packed by measured class duration
+runners. Each suite runs as six parallel shards packed by measured class duration
 (`config/unit-test-shard-weights.tsv`; unlisted classes fall back to a name hash),
 and the `coverage` job merges the Zapstore shards' Kover reports and checks that the shards together
 compared every golden. PR, merge-group and branch-push lint checks main sources;

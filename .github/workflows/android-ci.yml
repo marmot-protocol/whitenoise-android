@@ -20,7 +20,7 @@ name: Android CI
 # result; a ready-for-review run on an unchanged tree reuses its draft result
 # (docs/ci-request-policy.md#same-content-reuse).
 #
-# Each full unit suite runs as four hash-selected shards per distribution; the
+# Each full unit suite runs as six weighted shards per distribution; the
 # coverage job merges the Zapstore shards' Kover reports and checks golden
 # ownership across shards. PR, merge-group and branch-push lint covers main
 # sources only; nightly and dispatch lint test sources too. Compose compiler reports run on
@@ -597,11 +597,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          abi_args=()
           if [[ "$BUILD_PHASE" == *ZapstoreRelease ]]; then
-            abi_args=(--abi x86_64)
+            key="$(python3 scripts/prepare_media_decoder.py --cache-key --abi x86_64)"
+          else
+            key="$(python3 scripts/prepare_media_decoder.py --cache-key)"
           fi
-          key="$(python3 scripts/prepare_media_decoder.py --cache-key "${abi_args[@]}")"
           [[ "$key" =~ ^[0-9a-f]{64}$ ]] || { echo "Invalid media decoder cache key" >&2; exit 1; }
           printf 'key=%s\n' "$key" >> "$GITHUB_OUTPUT"
           if [[ "$BUILD_PHASE" == baseline ]]; then

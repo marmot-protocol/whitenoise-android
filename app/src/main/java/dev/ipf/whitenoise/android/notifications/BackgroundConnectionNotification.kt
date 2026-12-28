@@ -14,9 +14,6 @@ internal object BackgroundConnectionNotification {
     internal const val NOTIFICATION_ID = 1001
     internal const val CHANNEL_ID = "whitenoise.background_connection.v1"
 
-    @Volatile
-    private var channelEnsured = false
-
     /** The ongoing connection card. While [stalled] it says that messages may not arrive (#6352). */
     fun build(
         context: Context,
@@ -58,11 +55,12 @@ internal object BackgroundConnectionNotification {
             .build()
     }
 
+    /** Creates the ongoing-connection channel when missing on [context]'s NotificationManager. */
     private fun ensureChannel(context: Context) {
-        if (channelEnsured) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         synchronized(this) {
-            if (channelEnsured) return
-            val manager = context.getSystemService(NotificationManager::class.java)
+            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
             val channel =
                 NotificationChannel(
                     CHANNEL_ID,
@@ -73,7 +71,6 @@ internal object BackgroundConnectionNotification {
                     setShowBadge(false)
                 }
             manager.createNotificationChannel(channel)
-            channelEnsured = true
         }
     }
 }
