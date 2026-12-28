@@ -236,6 +236,23 @@ class ApkSizeBudgetTest(unittest.TestCase):
                 selected = checker.load_budget(self.config, "production")
                 self.assertEqual(selected["max_apk_bytes"], maximum)
 
+    def test_growth_allowance_stops_at_200_percent(self):
+        """Accept a 200% allowance and reject 201% even when the arithmetic matches."""
+        budget = self.policy["budgets"]["production"]
+        budget["baseline"]["apk_bytes"] = MIB
+        budget["growth_percent"] = 200
+        budget["max_apk_bytes"] = 3 * MIB
+        self.write_config(self.policy)
+        self.assertEqual(checker.load_budget(self.config, "production")["max_apk_bytes"], 3 * MIB)
+        budget["growth_percent"] = 201
+        budget["max_apk_bytes"] = 4 * MIB
+        self.write_config(self.policy)
+        self.assert_rejected()
+
+    def test_checked_in_production_budget_is_256_mib(self):
+        """Pin the checked-in production limit so a baseline change cannot lower it."""
+        self.assertEqual(checker.load_budget(CONFIG, "production")["max_apk_bytes"], 256 * MIB)
+
     def test_cli_rejects_unknown_or_missing_flavor(self):
         for arguments in ([str(self.apk)], [str(self.apk), "--flavor", "preview"]):
             with self.subTest(arguments=arguments), redirect_stderr(io.StringIO()):

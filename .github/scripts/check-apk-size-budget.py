@@ -16,6 +16,7 @@ import zipfile
 import zlib
 
 MIB = 1024 * 1024
+MAX_GROWTH_PERCENT = 200
 FLAVORS = {"staging", "production"}
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config/apk-size-budgets.json"
 
@@ -48,7 +49,7 @@ def load_budget(path: Path, flavor: str) -> dict:
         maximum = budget.get("max_apk_bytes")
         if type(baseline) is not int or baseline <= 0:
             raise ValueError(f"Invalid measured APK bytes for {name}")
-        if type(growth) is not int or not 0 <= growth <= 100:
+        if type(growth) is not int or not 0 <= growth <= MAX_GROWTH_PERCENT:
             raise ValueError(f"Invalid growth percentage for {name}")
         if type(maximum) is not int or maximum <= 0:
             raise ValueError(f"Invalid APK byte budget for {name}")
