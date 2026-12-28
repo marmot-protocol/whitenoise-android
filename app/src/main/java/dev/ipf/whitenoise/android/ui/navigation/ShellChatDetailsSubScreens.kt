@@ -2,7 +2,10 @@ package dev.ipf.whitenoise.android.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsDestination
 import dev.ipf.whitenoise.android.ui.group.ChatDetailsSubScreens
 
@@ -15,6 +18,7 @@ internal class ShellChatDetailsSubScreens(
     private val holder: MainShellStateHolder,
     private val accountRef: String,
     private val groupIdHex: String,
+    openAccountRelays: (() -> Unit)? = null,
 ) : ChatDetailsSubScreens {
     private var lastShown: ChatDetailsDestination? = null
 
@@ -30,6 +34,9 @@ internal class ShellChatDetailsSubScreens(
             val top = holder.shellNavigator.stack.last() as? ShellRoute.ChatDetailsScreen
             return top?.destination.also { lastShown = it }
         }
+
+    override val onOpenAccountRelays: (() -> Unit)? =
+        openAccountRelays?.let { open -> { if (ownsRoot) open() } }
 
     override fun isActive(destination: ChatDetailsDestination): Boolean = ownsRoot && current == destination
 
@@ -55,12 +62,19 @@ internal class ShellChatDetailsSubScreens(
 internal fun rememberShellChatDetailsSubScreens(
     holder: MainShellStateHolder,
     content: ConversationTransitionContent,
+    appState: WhiteNoiseAppState,
+    openAccountRelays: () -> Unit,
 ): ShellChatDetailsSubScreens {
     val accountRef = content.accountRef
     val groupIdHex = content.chat.group.groupIdHex
+    val openCurrentAccountRelays by rememberUpdatedState(openAccountRelays)
     val subScreens =
-        remember(holder, accountRef, groupIdHex) {
-            ShellChatDetailsSubScreens(holder = holder, accountRef = accountRef, groupIdHex = groupIdHex)
+        remember(holder, accountRef, groupIdHex, appState) {
+            ShellChatDetailsSubScreens(holder, accountRef, groupIdHex) {
+                if (appState.activeAccountRef == accountRef && !appState.appLock.screenVisible) {
+                    openCurrentAccountRelays()
+                }
+            }
         }
     val detailsOpen = content.surfaceState?.showDetails?.value ?: true
     val hasScreen = subScreens.ownsRoot && holder.shellNavigator.stack.last() is ShellRoute.ChatDetailsScreen

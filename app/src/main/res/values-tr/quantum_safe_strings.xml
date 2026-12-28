@@ -28,6 +28,7 @@
     <string name="chat_encryption_upgrading_subtitle">Bu sohbetin yeni sürümünün gelmesi bekleniyor.</string>
     <string name="chat_encryption_unavailable_title">Yükseltme tamamlanmadı</string>
     <string name="chat_encryption_not_received_subtitle">Yükseltilmiş sohbet bu cihaza henüz gelmedi.</string>
+    <string name="chat_encryption_relay_recovery">Herkes gelen kutusu rölelerini kontrol etmeli. Yükseltme hâlâ ulaşmadıysa yeni bir sohbet başlatın.</string>
     <string name="chat_encryption_dismissed_subtitle">Yükseltilmiş sohbeti beklemekten vazgeçtiniz.</string>
     <string name="required_components_detail">Bu sohbetin her üyenin uygulamasından desteklemesini beklediği özellikler. Hangi şifrelemenin kullanıldığını göstermez.</string>
     <string name="mls_component_unknown">Bilinmiyor</string>

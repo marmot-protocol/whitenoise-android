@@ -2607,6 +2607,26 @@
       "second_device": ["SET-061"]
     },
     {
+      "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ChatEncryptionStatus.kt",
+      "symbol": "UpgradeRecoveryWarning",
+      "bindings": [
+        {
+          "case": "presentation-modal-trust-chat-info-relay-recovery",
+          "selector": {
+            "text": "Relays",
+            "id": "confirmation.confirm"
+          },
+          "scope": "The missing-successor status row opens the recovery dialog, which dismisses on Cancel and invokes its Relays callback on confirmation.",
+          "entry_assertion": {
+            "text": "Everyone should check their inbox relays.*"
+          },
+          "opened_by": {
+            "id": "chat_info.relay_recovery"
+          }
+        }
+      ]
+    },
+    {
       "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/group/ConversationNotificationSettingsScreen.kt",
       "symbol": "ConversationNotificationSettingsScreen",
       "bindings": [

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.state.runCatchingCancellable
+import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroup
 import dev.ipf.whitenoise.android.ui.settings.SettingsGroupPanel
 import dev.ipf.whitenoise.android.ui.settings.SettingsRichRow
@@ -221,6 +223,7 @@ internal fun ChatEncryptionFact(
 internal fun ChatEncryptionStatusSection(
     status: ChatEncryptionStatus?,
     modifier: Modifier = Modifier,
+    onOpenAccountRelays: (() -> Unit)? = null,
 ) {
     if (status == null) return
     val iconTint =
@@ -242,16 +245,51 @@ internal fun ChatEncryptionStatusSection(
                     headlineContent = { Text(stringResource(status.titleRes)) },
                     supportingContent = { status.subtitleRes?.let { Text(stringResource(it)) } },
                     leadingContent = {
-                        Icon(
-                            painter = painterResource(status.iconRes),
-                            contentDescription = null,
-                            tint = iconTint,
-                            modifier = Modifier.size(24.dp),
-                        )
+                        if (status == ChatEncryptionStatus.UPGRADED_NOT_RECEIVED && onOpenAccountRelays != null) {
+                            UpgradeRecoveryWarning(onOpenAccountRelays)
+                        } else {
+                            Icon(
+                                painter = painterResource(status.iconRes),
+                                contentDescription = null,
+                                tint = iconTint,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     },
                 )
             }
         }
+    }
+}
+
+/** Keeps the missing-invitation warning compact and puts recovery guidance behind its icon. */
+@Composable
+private fun UpgradeRecoveryWarning(onOpenAccountRelays: () -> Unit) {
+    var showHelp by remember { mutableStateOf(false) }
+    val title = stringResource(R.string.chat_encryption_unavailable_title)
+    IconButton(
+        onClick = { showHelp = true },
+        modifier = Modifier.size(48.dp).testTag("chat_info.relay_recovery"),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_warning),
+            contentDescription = title,
+            tint = MaterialTheme.statusColors.warning,
+            modifier = Modifier.size(24.dp),
+        )
+    }
+    if (showHelp) {
+        ConfirmDialog(
+            title = title,
+            message = stringResource(R.string.chat_encryption_relay_recovery),
+            confirmLabel = stringResource(R.string.relays),
+            onConfirm = {
+                showHelp = false
+                onOpenAccountRelays()
+            },
+            onDismiss = { showHelp = false },
+            emojiLabels = false,
+        )
     }
 }
 

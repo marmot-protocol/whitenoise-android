@@ -28,6 +28,7 @@
     <string name="chat_encryption_upgrading_subtitle">Ожидается новая версия этого чата.</string>
     <string name="chat_encryption_unavailable_title">Обновление не завершено</string>
     <string name="chat_encryption_not_received_subtitle">Обновлённый чат ещё не поступил на это устройство.</string>
+    <string name="chat_encryption_relay_recovery">Всем стоит проверить свои реле входящих сообщений. Начните новый чат, если обновление так и не пришло.</string>
     <string name="chat_encryption_dismissed_subtitle">Вы перестали ждать обновлённый чат.</string>
     <string name="required_components_detail">Что должны поддерживать приложения всех участников этого чата. Это не показывает, какое шифрование используется.</string>
     <string name="mls_component_unknown">Неизвестно</string>

@@ -40,6 +40,9 @@ internal interface ChatDetailsSubScreens {
     /** The open screen, or null while the details list itself shows. */
     val current: ChatDetailsDestination?
 
+    /** Opens the signed-in account's relay settings when the surrounding shell can navigate there. */
+    val onOpenAccountRelays: (() -> Unit)? get() = null
+
     /** Whether [destination] still owns the live screen, including while outgoing content is retained. */
     fun isActive(destination: ChatDetailsDestination): Boolean = current == destination
 
@@ -80,6 +83,8 @@ private class NestedChatDetailsSubScreens(
 
     override val current: ChatDetailsDestination?
         get() = delegate.current.also { if (it == null) returnParent = null }
+
+    override val onOpenAccountRelays: (() -> Unit)? get() = delegate.onOpenAccountRelays
 
     override fun isActive(destination: ChatDetailsDestination): Boolean = delegate.isActive(destination)
 

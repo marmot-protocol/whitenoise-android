@@ -28,6 +28,7 @@
     <string name="chat_encryption_upgrading_subtitle">En attente de l’arrivée de la nouvelle version de cette discussion.</string>
     <string name="chat_encryption_unavailable_title">Mise à niveau non terminée</string>
     <string name="chat_encryption_not_received_subtitle">La discussion mise à niveau n’est pas encore arrivée sur cet appareil.</string>
+    <string name="chat_encryption_relay_recovery">Tout le monde devrait vérifier ses relais de réception. Démarrez une nouvelle discussion si la mise à niveau n’est toujours pas arrivée.</string>
     <string name="chat_encryption_dismissed_subtitle">Vous avez cessé d’attendre la discussion mise à niveau.</string>
     <string name="required_components_detail">Ce que l’application de chaque membre doit prendre en charge pour cette discussion. Cela n’indique pas le chiffrement utilisé.</string>
     <string name="mls_component_unknown">Inconnu</string>

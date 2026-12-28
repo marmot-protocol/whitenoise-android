@@ -1,0 +1,27 @@
+appId: dev.ipf.whitenoise.android.maestrolab
+name: presentation-modal-trust-chat-info-relay-recovery
+---
+- runFlow: ../fixtures/emulator-interruption.yaml
+- assertVisible:
+    id: chat_info.relay_recovery
+- assertNotVisible:
+    text: Everyone should check their inbox relays.*
+- tapOn:
+    id: chat_info.relay_recovery
+- assertVisible:
+    text: Everyone should check their inbox relays.*
+- assertVisible:
+    text: Relays
+    id: confirmation.confirm
+- tapOn:
+    id: confirmation.cancel
+- assertNotVisible:
+    text: Everyone should check their inbox relays.*
+- tapOn:
+    id: chat_info.relay_recovery
+- assertVisible:
+    text: Everyone should check their inbox relays.*
+- tapOn:
+    id: confirmation.confirm
+- assertVisible:
+    id: presentation.complete

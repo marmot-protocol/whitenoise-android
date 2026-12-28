@@ -16,6 +16,8 @@ import dev.ipf.whitenoise.android.ui.common.PeerKeyHeaderActions
 import dev.ipf.whitenoise.android.ui.common.PeerKeyWarningState
 import dev.ipf.whitenoise.android.ui.conversation.composer.UpgradeComposerNotice
 import dev.ipf.whitenoise.android.ui.devices.RejectSignInDialog
+import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatus
+import dev.ipf.whitenoise.android.ui.group.ChatEncryptionStatusSection
 import dev.ipf.whitenoise.android.ui.settings.CurrentKeyPackageSlotCard
 import dev.ipf.whitenoise.android.ui.settings.KeyPackageCurrentSlot
 import dev.ipf.whitenoise.android.ui.settings.KeyPackageKind
@@ -45,6 +47,11 @@ internal fun MaestroTrustPresentation(fixture: MaestroPresentationFixture) {
             UpgradeComposerNotice(ReInitSuccessorStatusFfi.NOT_RECEIVED, busy = false) {
                 fixture.finish("upgrade-dismiss")
             }
+        "modal-trust-chat-info-relay-recovery" ->
+            ChatEncryptionStatusSection(
+                ChatEncryptionStatus.UPGRADED_NOT_RECEIVED,
+                onOpenAccountRelays = { fixture.finish("chat-info-relays") },
+            )
         "modal-trust-signin" ->
             RejectSignInDialog(
                 onReject = { fixture.finish("sign-in-reject") },

@@ -1348,14 +1348,6 @@ internal fun MainShell(
                     }
                 }
 
-            fun finishAbandonedNotificationOpen(requestId: Long?) {
-                // Leaving before the first frame abandons the request's trace. Finishing an already
-                // completed request is a no-op.
-                if (requestId == null) return
-                shellStateHolder.notificationFirstFrame.abandonEarlyOpen(requestId)
-                NotificationRouteTrace.finishRequest(requestId)
-            }
-
             fun backOutOfConversation(content: ConversationTransitionContent) {
                 // Clear notification and route ownership before retaining the outgoing screen for Back motion.
                 clearMainShellConversationOwnership(appState)
@@ -1368,7 +1360,7 @@ internal fun MainShell(
                         shellNavState,
                         ShellNavigationEvent.ConversationBackedOut,
                     ).state
-                finishAbandonedNotificationOpen(content.openContext.notificationRouteTraceRequestId)
+                shellStateHolder.finishAbandonedNotificationOpen(content.openContext.notificationRouteTraceRequestId)
                 exitingConversationContent
                     ?.takeIf { it.controller !== content.controller }
                     ?.let { displacedConversationControllers += it.controller }
@@ -1551,7 +1543,7 @@ internal fun MainShell(
                                                 // Reveal the transcript while keeping the open chat's read ownership.
                                                 shellStateHolder.revealOpenTranscript()
                                                 val traceId = selectedChatOpenContext.notificationRouteTraceRequestId
-                                                finishAbandonedNotificationOpen(traceId)
+                                                shellStateHolder.finishAbandonedNotificationOpen(traceId)
                                             } else if (panes.room) {
                                                 latestTransitionContent?.let(::backOutOfConversation)
                                             }
@@ -1661,7 +1653,12 @@ internal fun MainShell(
                                     (panes.conversationShown && selectedChat?.id == chat.id),
                                 LocalConversationSurfaceState provides content.surfaceState,
                                 LocalChatDetailsSubScreens provides
-                                    rememberShellChatDetailsSubScreens(shellStateHolder, content),
+                                    rememberShellChatDetailsSubScreens(shellStateHolder, content, appState) {
+                                        commitNotificationReadThrough()
+                                        backOutOfConversation(content)
+                                        relayNotices.closeReview()
+                                        openSettingsAt(SettingsDetail.Relays)
+                                    },
                             ) {
                                 ConversationScreen(
                                     appState = appState,

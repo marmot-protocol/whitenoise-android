@@ -28,6 +28,7 @@
     <string name="chat_encryption_upgrading_subtitle">Warten auf die neue Version dieses Chats.</string>
     <string name="chat_encryption_unavailable_title">Umstellung nicht abgeschlossen</string>
     <string name="chat_encryption_not_received_subtitle">Der umgestellte Chat ist noch nicht auf diesem Gerät angekommen.</string>
+    <string name="chat_encryption_relay_recovery">Alle sollten ihre Posteingangs-Relays prüfen. Starte einen neuen Chat, wenn das Upgrade immer noch nicht angekommen ist.</string>
     <string name="chat_encryption_dismissed_subtitle">Du wartest nicht mehr auf den umgestellten Chat.</string>
     <string name="required_components_detail">Was die Apps aller Mitglieder für diesen Chat unterstützen sollen. Das zeigt nicht, welche Verschlüsselung verwendet wird.</string>
     <string name="mls_component_unknown">Unbekannt</string>
