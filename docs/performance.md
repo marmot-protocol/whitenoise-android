@@ -1493,6 +1493,51 @@ build contain the same DEX files and assets.
 profile, so a clean `check` runs the R8 optimizer. `just lint` and `just test`
 avoid that.
 
+### Load screen classes in the background
+
+Android loads each class the first time code uses it. The first chat opened
+after a start needs about 2,000 classes. Loading them on the main thread took
+about half the time of that frame on an emulator.
+
+`ScreenClassPreloader` loads and initializes classes from the Baseline Profile
+on one background-priority thread. It runs once per process, on the first start
+of the main activity or the camera activity. The widget setup screen does not
+start it. Preloading starts when the app opens rather than after the first chat
+list, because waiting for the idle list measured no better on the emulator and
+leaves an early tap unprepared. When the user leaves the app after the work
+starts, the rest of the work ends permanently for that process. The class being
+loaded finishes. The remaining work does not run even if the user returns while
+that class is still loading. Before reading the list and before each class,
+`ScreenClassPreloader` checks whether to stop. A rotation does not stop it.
+Preloading also ends without a crash when the process runs out of memory (a
+`VirtualMachineError`). Any other failure skips only that class.
+`ScreenClassPreloader` does nothing on low-RAM devices. A process started by a
+push, a tile, a receiver, or a widget loads nothing until the user opens the
+app.
+
+It calls `Class.forName(name, true, loader)` to load, link, verify, and
+initialize each class, so the main thread has nothing left to do for it. Loading
+without linking and initializing saved clearly less of the first chat's frame on
+an emulator.
+
+Initializing a class runs its static initializer, so the class list leaves out
+every class that has or inherits one. It also leaves out every class that
+inherits from an Android class, whose initializer is unknown at build time. No
+code from the app or its libraries runs on the background thread. About 8,200 of
+the profile's 11,100 classes remain. The main thread loads and initializes the
+others at first use, as before.
+
+`gradle/screen-classes.gradle` writes `assets/screen-classes.txt` for every
+`release` variant from the profile that R8 has rewritten to the final class
+names. It reads class parents and static initializers from the DEX files of the
+same build to filter the profile. There is no hand-kept list: a class joins the
+list when it is in the generated profile and passes the filter. Debug,
+`benchmarkRelease`, and `nonMinifiedRelease` builds start the thread. It finds
+no list and ends, so a macrobenchmark does not measure this effect.
+`scripts/verify-baseline-profile.sh` recomputes the same list from the finished
+APK. It fails an R8 build when `assets/screen-classes.txt` is missing, differs,
+or names a class that could run code.
+
 ## Compose compiler reports
 
 Generate the same optimized staging report that CI uploads:

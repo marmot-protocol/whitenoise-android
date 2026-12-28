@@ -183,6 +183,8 @@ open class WhiteNoiseApplication :
         }
     internal val mainShellProcessState: MainShellProcessState by mainShellProcessStateDelegate
 
+    private val screenClassPreloader = screenClassPreloader(this)
+
     private val foregroundActivities =
         AppForegroundActivities(
             tracks = { it is MainActivity || it is ConversationCameraActivity },
@@ -190,6 +192,7 @@ open class WhiteNoiseApplication :
             onConversationHostChanged = { visible -> initializedAppState()?.setConversationHostVisible(visible) },
             onConversationHostExpected = { expected -> initializedAppState()?.onChatListScreenExpected(expected) },
             onChanged = { activity, foreground ->
+                screenClassPreloader.onForegroundChanged(foreground, activity.isChangingConfigurations)
                 VoicePlaybackController.appVisible.value = foreground
                 if (!activity.isChangingConfigurations) {
                     setEphemeralPlaybackAppBackgrounded(!foreground, cacheDir)

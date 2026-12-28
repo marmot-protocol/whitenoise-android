@@ -12,21 +12,31 @@ python3 - "$tmp_dir" <<'PY'
 import struct, sys, zipfile, zlib
 
 ASSET = "assets/art-profile/baseline.prof"
+CLASS_LIST = "assets/screen-classes.txt"
+LISTED = "dev.ipf.whitenoise.android.MainActivity\nexample.Library\n"
 
 # The tables hold two names, then the name of each type, then the class of each method.
 # Type 0 has the first name and method number app_method. Every other type has the second name.
-def dex(types, methods, tail, first=b"Ldev/ipf/whitenoise/android/MainActivity;", app_method=1):
-    names = [first, b"Lexample/Library;"]
+# The first types are defined, two of them by default. With initializer=True type 1 has a static one, and type 0 can
+# extend type 1.
+def dex(types, methods, tail, first=b"Ldev/ipf/whitenoise/android/MainActivity;", app_method=1,
+        initializer=False, extends=False, defined=2):
+    names = [first, b"Lexample/Library;", b"<clinit>"]
     text = b"".join(bytes([len(name)]) + name + b"\0" for name in names)
     at_types = 0x70 + 4 * len(names)
     at_methods = at_types + 4 * types
-    at_text = at_methods + 8 * methods
+    at_classes = at_methods + 8 * methods
+    at_text = at_classes + 32 * defined
     data = bytearray(0x70)
-    for at, value in ((0x3C, 0x70), (0x40, types), (0x44, at_types), (0x58, methods), (0x5C, at_methods)):
+    for at, value in ((0x3C, 0x70), (0x40, types), (0x44, at_types), (0x58, methods), (0x5C, at_methods),
+                      (0x60, defined), (0x64, at_classes)):
         struct.pack_into("<I", data, at, value)
-    data += struct.pack("<2I", at_text, at_text + len(first) + 2)
+    data += struct.pack("<3I", at_text, at_text + len(first) + 2, at_text + len(first) + 2 + len(names[1]) + 2)
     data += b"".join(struct.pack("<I", min(index, 1)) for index in range(types))
-    data += b"".join(struct.pack("<2HI", index != app_method, 0, 0) for index in range(methods))
+    data += b"".join(struct.pack("<2HI", index != app_method, 0, 2 * (initializer and index != app_method))
+                     for index in range(methods))
+    data += b"".join(struct.pack("<8I", index, 0, parent, 0, 0, 0, 0, 0)
+                     for index, parent in enumerate((1 if extends else 0xFFFFFFFF, 0xFFFFFFFF)[:defined]))
     return bytes(data) + text + tail
 
 # A class record is a DEX file number, a count and that many index steps.
@@ -75,7 +85,7 @@ def older_profile(dexes, bits=b"\xff\x03"):
     stored = zlib.compress(headers + content)
     return b"pro\x00010\0" + struct.pack("<BII", len(dexes), len(headers + content), len(stored)) + stored
 
-def write(name, asset, dexes, older=None):
+def write(name, asset, dexes, older=None, listed=LISTED):
     with zipfile.ZipFile(f"{sys.argv[1]}/{name}.apk", "w") as apk:
         apk.writestr("assets/dexopt/baseline.prof", older or older_profile(shipped))
         apk.writestr("assets/dexopt/baseline.profm", b"profm")
@@ -83,12 +93,32 @@ def write(name, asset, dexes, older=None):
             apk.writestr(path, data)
         if asset is not None:
             apk.writestr(ASSET, asset)
+        if listed is not None:
+            apk.writestr(CLASS_LIST, listed)
 
-shipped = {"classes.dex": dex(3, 5, b"one"), "classes2.dex": dex(2, 4, b"two")}
+shipped = {"classes.dex": dex(3, 5, b"~~R8{one"), "classes2.dex": dex(2, 4, b"two")}
 good = profile(shipped)
 (at_methods,) = struct.unpack_from("<I", good, 48)
 write("app", good, shipped)
 write("app-uncompressed-section", profile(shipped, compressed=False), shipped)
+write("no-class-list", good, shipped, listed=None)
+write("short-class-list", good, shipped, listed="example.Library\n")
+write("stale-class-list", good, shipped, listed=LISTED + "example.Removed\n")
+write("class-list-twice", good, shipped, listed=LISTED + LISTED)
+# The app must not run a static initializer early, neither that of a listed class nor one that it inherits.
+own = {**shipped, "classes.dex": dex(3, 5, b"~~R8{one", initializer=True)}
+write("initializer-listed", profile(own), own, older_profile(own))
+write("initializer-left-out", profile(own), own, older_profile(own), listed="dev.ipf.whitenoise.android.MainActivity\n")
+inherited = {name: dex(types, methods, b"~~R8{", initializer=True, extends=True)
+             for name, types, methods in (("classes.dex", 3, 5), ("classes2.dex", 2, 4))}
+write("inherited-initializer-listed", profile(inherited), inherited, older_profile(inherited),
+    listed="dev.ipf.whitenoise.android.MainActivity\n")
+# The parent is defined only in a DEX file that has no profiled code, so the profile does not name that file.
+child = {name: dex(types, methods, b"~~R8{", extends=True, defined=1)
+         for name, types, methods in (("classes.dex", 3, 5), ("classes2.dex", 2, 4))}
+for name, initializer in (("parent-in-unnamed-dex", False), ("initializer-in-unnamed-dex", True)):
+    parent = dex(2, 4, b"~~R8{", first=b"Lexample/Other;", initializer=initializer)
+    write(name, profile(child), {**child, "classes3.dex": parent}, older_profile(child))
 write("no-install-profile", None, shipped)
 write("old-format", profile(shipped, version=b"010"), shipped)
 write("truncated-table", good[:20], shipped)
@@ -152,6 +182,9 @@ for name, options in (
 ):
     other = {**shipped, "classes.dex": dex(3, 5, b"one", **options)}
     write(name, profile(other), other, older_profile(other))
+# A build without R8 has no list, and the app works without it.
+unshrunk = {**shipped, "classes.dex": dex(3, 5, b"~~D8{one")}
+write("d8-without-class-list", profile(unshrunk), unshrunk, older_profile(unshrunk), listed=None)
 write("older-wrong-format", good, shipped, good)
 write("older-damaged", good, shipped, older_profile(shipped)[:-1] + b"\xff")
 # Without startup methods, the smaller record matches as long as the older profile has no such bits either.
@@ -217,6 +250,17 @@ expect_success "$tmp_dir/app.apk"
 expect_success "$tmp_dir/app.apk" "$tmp_dir/complete.txt"
 expect_success "$tmp_dir/app-uncompressed-section.apk"
 expect_success "$tmp_dir/app-one-flag.apk"
+expect_success "$tmp_dir/d8-without-class-list.apk"
+expect_success "$tmp_dir/initializer-left-out.apk"
+expect_success "$tmp_dir/parent-in-unnamed-dex.apk"
+# The app skips a missing list or an unknown name without an error, so its first chat would only open slower.
+expect_bad_install_profile no-class-list "Bad class list assets/screen-classes.txt: missing from the APK"
+expect_bad_install_profile short-class-list "1 classes of the Baseline Profile are missing"
+expect_bad_install_profile stale-class-list "1 classes are not in the Baseline Profile, first: example.Removed"
+expect_bad_install_profile class-list-twice "Bad class list assets/screen-classes.txt: a class is listed twice"
+expect_bad_install_profile initializer-listed "example.Library could run code on the background thread"
+expect_bad_install_profile inherited-initializer-listed "MainActivity could run code on the background thread"
+expect_bad_install_profile initializer-in-unnamed-dex "MainActivity could run code on the background thread"
 # Android skips each of these without an error, so the app would install uncompiled.
 expect_bad_install_profile no-install-profile "missing from the APK"
 expect_bad_install_profile old-format "wrong profile format"

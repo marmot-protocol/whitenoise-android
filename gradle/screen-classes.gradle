@@ -1,0 +1,92 @@
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.inject.Inject
+
+/**
+ * Lists the classes that `ScreenClassPreloader` prepares in the background: every class of the compiled
+ * Baseline Profile whose preparation runs no code.
+ *
+ * R8 rewrites the profile with the names it gives the classes, so the list is made after R8 for each build.
+ */
+@DisableCachingByDefault(because = "Only reads and copies files")
+abstract class AddScreenClasses extends DefaultTask {
+    @InputDirectory @PathSensitive(PathSensitivity.RELATIVE)
+    abstract DirectoryProperty getMergedAssets()
+
+    /** The text rules that AGP compiles into the packaged profile. */
+    @InputFiles @PathSensitive(PathSensitivity.NONE)
+    abstract ConfigurableFileCollection getProfile()
+
+    @InputFiles @PathSensitive(PathSensitivity.RELATIVE)
+    abstract ConfigurableFileCollection getDexFolders()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputAssets()
+
+    @Inject
+    abstract FileSystemOperations getFileSystem()
+
+    /** Maps each class in the DEX file to its superclass and interfaces, and adds those with a static initializer. */
+    static void readDex(File file, Map<String, List<String>> parents, Set<String> initializers) {
+        def dex = ByteBuffer.wrap(file.bytes).order(ByteOrder.LITTLE_ENDIAN)
+        def string = { int index ->
+            int start = dex.getInt(dex.getInt(0x3C) + 4 * index)
+            // The length in front of the text takes one byte for each 7 bits.
+            while (dex.get(start++) < 0) {}
+            int end = start
+            while (dex.get(end) != 0) end++
+            new String(dex.array(), start, end - start, "UTF-8")
+        }
+        def type = { int index -> string(dex.getInt(dex.getInt(0x44) + 4 * index)) }
+        dex.getInt(0x60).times {
+            int definition = dex.getInt(0x64) + 32 * it
+            int superclass = dex.getInt(definition + 8)
+            int interfaces = dex.getInt(definition + 12)
+            def names = superclass == -1 ? [] : [type(superclass)]
+            if (interfaces != 0) {
+                dex.getInt(interfaces).times { names << type(dex.getShort(interfaces + 4 + 2 * it) & 0xFFFF) }
+            }
+            parents[type(dex.getInt(definition))] = names
+        }
+        dex.getInt(0x58).times {
+            int method = dex.getInt(0x5C) + 8 * it
+            if (string(dex.getInt(method + 4)) == "<clinit>") initializers << type(dex.getShort(method) & 0xFFFF)
+        }
+    }
+
+    @TaskAction
+    void add() {
+        Map<String, List<String>> parents = [:]
+        Set<String> initializers = []
+        dexFolders.asFileTree.matching { include("**/*.dex") }.each { readDex(it, parents, initializers) }
+        // Preparing a class also prepares what it inherits. Android's own classes may run code, but those of Java are ready.
+        def runsNoCode
+        runsNoCode = { String name ->
+            def inherited = parents[name]
+            inherited == null ? name.startsWith("Ljava/") : !initializers.contains(name) && inherited.every(runsNoCode)
+        }
+        // A line with only a class, such as `Lb/c;`, is there for every class that the profile covers.
+        def classes = profile.singleFile.readLines("UTF-8").findAll { it ==~ /L[^;]+;/ && parents.containsKey(it) && runsNoCode(it) }
+        if (classes.empty) throw new GradleException("No classes to list in ${profile.singleFile}")
+        fileSystem.sync {
+            from(mergedAssets)
+            into(outputAssets)
+        }
+        def names = classes.collect { it[1..-2].replace("/", ".") }.toSorted().toUnique()
+        outputAssets.file("screen-classes.txt").get().asFile.setText(names.join("\n") + "\n", "UTF-8")
+    }
+}
+
+// Only the shipping build. `benchmarkRelease` and `nonMinifiedRelease` skip R8, and the app works without the list.
+androidComponents.onVariants(androidComponents.selector().withBuildType("release")) { variant ->
+    def name = variant.name.capitalize()
+    def addScreenClasses = tasks.register("add${name}ScreenClasses", AddScreenClasses) {
+        // AGP registers this task after the variant callbacks run.
+        def profileTask = { tasks.named("compile${name}ArtProfile") }
+        profile.from({ profileTask().flatMap { it.combinedArtProfile } })
+        dexFolders.from({ profileTask().get().dexFolders })
+    }
+    variant.artifacts.use(addScreenClasses)
+        .wiredWithDirectories({ it.mergedAssets }, { it.outputAssets })
+        .toTransform(project.ext.mergedAssetsArtifact)
+}

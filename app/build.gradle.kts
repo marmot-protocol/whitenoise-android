@@ -31,6 +31,7 @@ apply(from = rootProject.file("gradle/local-notices.gradle"))
 // Let Android compile the app while it installs an APK. An applied script cannot import AGP types.
 extra["mergedAssetsArtifact"] = SingleArtifact.ASSETS
 apply(from = rootProject.file("gradle/install-profile.gradle"))
+apply(from = rootProject.file("gradle/screen-classes.gradle"))
 
 // Dev, preview, and explicitly unsigned reproducible builds remain usable
 // without Firebase credentials. Production packaging is guarded below so a
