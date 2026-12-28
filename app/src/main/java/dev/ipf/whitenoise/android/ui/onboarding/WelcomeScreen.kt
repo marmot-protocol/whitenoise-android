@@ -21,10 +21,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -84,10 +82,9 @@ internal fun OnboardingContent(
     signingInState: MutableState<Boolean> = remember { mutableStateOf(signingInBusy || loggingInWithAmber) },
     onSignInCancelled: () -> Unit = {},
 ) {
-    var signingIn by signingInState
     val busy = creatingIdentity || signingInBusy || loggingInWithAmber || reactivatingAccountLabel != null
-    val dismissSavedProfileNotice = { clearSavedProfileNotice(importErrorRes, onImportErrorChange) }
-    if (signingIn) {
+    val savedProfileNotice = OnboardingSavedProfileNotice(importErrorRes, onImportErrorChange)
+    if (signingInState.value) {
         SignInContent(
             identity = identity,
             busy = busy,
@@ -98,8 +95,8 @@ internal fun OnboardingContent(
             onErrorChange = onImportErrorChange,
             onBack = {
                 onOfflineErrorDismiss()
-                dismissSavedProfileNotice()
-                signingIn = false
+                savedProfileNotice.clear()
+                signingInState.value = false
                 onSignInCancelled()
             },
             onSignIn = { onImportIdentity((signInField?.key?.text?.toString() ?: identity).trim()) },
@@ -111,17 +108,8 @@ internal fun OnboardingContent(
             amberSignerAvailable = amberSignerAvailable,
             loggingInWithAmber = loggingInWithAmber,
             amberSignInStage = amberSignInStage,
-            onLoginWithAmber = {
-                dismissSavedProfileNotice()
-                onLoginWithAmber()
-            },
-            onUseRemoteSigner =
-                onUseRemoteSigner?.let { start ->
-                    { entry: RemoteSignerEntry ->
-                        dismissSavedProfileNotice()
-                        start(entry)
-                    }
-                },
+            onLoginWithAmber = savedProfileNotice.beforeAmber(onLoginWithAmber),
+            onUseRemoteSigner = onUseRemoteSigner?.let(savedProfileNotice::beforeRemoteSigner),
             groupSignerOptions = true,
         )
     } else {
@@ -130,7 +118,7 @@ internal fun OnboardingContent(
             creatingIdentity = creatingIdentity,
             onSignIn = {
                 onOfflineErrorDismiss()
-                signingIn = true
+                signingInState.value = true
             },
             onSignUp = onCreateIdentity,
             savedAccounts = savedAccounts,
@@ -144,11 +132,25 @@ internal fun OnboardingContent(
 }
 
 /** Clears feedback for the prior saved profile while preserving unrelated sign-in errors. */
-private fun clearSavedProfileNotice(
-    errorRes: Int?,
-    onImportErrorChange: (Int?) -> Unit,
+private class OnboardingSavedProfileNotice(
+    private val errorRes: Int?,
+    private val onImportErrorChange: (Int?) -> Unit,
 ) {
-    if (errorRes == SignInStep.SavedNotOpened.messageRes) onImportErrorChange(null)
+    fun clear() {
+        if (errorRes == SignInStep.SavedNotOpened.messageRes) onImportErrorChange(null)
+    }
+
+    fun beforeAmber(start: () -> Unit): () -> Unit =
+        {
+            clear()
+            start()
+        }
+
+    fun beforeRemoteSigner(start: (RemoteSignerEntry) -> Unit): (RemoteSignerEntry) -> Unit =
+        { entry ->
+            clear()
+            start(entry)
+        }
 }
 
 /** Flexible monochrome mark above a 520 dp action column; no editor or outgoing IME owns this screen. */
