@@ -114,7 +114,10 @@ private fun WhiteNoiseAppState.localNotificationPolicyAllows(
                 successorId != null && memberMutePreferences.explicitlyUnmuted(account, successorId, sender)
             !successorUnmuted && memberMutePreferences.isMuted(account, group, sender)
         },
-        categoryEnabled = conversationAlertPreferences::choice,
+        categoryEnabled = { account, group, channel ->
+            successorId?.let { conversationAlertPreferences.choice(account, it, channel) }
+                ?: conversationAlertPreferences.choice(account, group, channel)
+        },
         profileMuted = { account, author ->
             profileNotificationOverrides.get(account, author).mode == ProfileNotificationMode.MUTED
         },

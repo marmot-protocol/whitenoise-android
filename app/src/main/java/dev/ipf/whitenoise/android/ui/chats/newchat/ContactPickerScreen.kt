@@ -34,6 +34,7 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.EmojiLabel
@@ -125,6 +126,10 @@ internal fun ContactPickerScreen(
     // the screen beneath: Ctrl+F or Ctrl+N must not leave a conversation behind it and drop the selection (#4005).
     HardwareShortcutBlocker()
 
+    val activeHex = appState.activeAccount?.accountIdHex
+    val addingMembers = reviewGroup != null
+    val selectedIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.accountIdHex } }
+    val (candidates, pictures, reviewPictures) = rememberRecipientSuggestions(appState, activeHex, selectedIds)
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
             members = selection,
@@ -141,6 +146,7 @@ internal fun ContactPickerScreen(
             confirmLabel = confirmLabel,
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
+            suggestionPictures = reviewPictures,
         )
         return
     }
@@ -160,14 +166,10 @@ internal fun ContactPickerScreen(
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
             description = reviewDescription,
+            suggestionPictures = reviewPictures,
         )
     }
 
-    val activeHex = appState.activeAccount?.accountIdHex
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
     val identifierQuery = query.isNotBlank() && !isPlainNameQuery(query, appState::accountIdHexForMention)
     val discovered = lookup.search.candidates
     val followedIds = lookup.search.followedAccountIds
@@ -196,7 +198,6 @@ internal fun ContactPickerScreen(
     val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
     val listState = rememberLazyListState()
-    val addingMembers = reviewGroup != null
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -283,7 +284,7 @@ internal fun ContactPickerScreen(
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
                     }
-                    contactPickerSelectedRows(appState, selection, busy, addingMembers, ::toggle)
+                    pickedContactRows(appState, selection, addingMembers, reviewPictures, if (busy) null else ::toggle)
                     if (showingSelected || matches.isEmpty()) return@ContactPickerList
                 }
                 // A pasted/scanned self identifier is dropped like the browse
@@ -351,20 +352,8 @@ internal fun ContactPickerScreen(
                     itemsIndexed(matches, key = { _, person -> person.accountIdHex }) { index, candidate ->
                         val isSelected = candidate.accountIdHex.lowercase(Locale.ROOT) in selectedHexes
                         val (profileModifier, profileClick) = rememberCandidateProfileClick(appState, candidate)
-                        val subtitle =
-                            when {
-                                addressQuery -> stringResource(R.string.user_search_address_result)
-                                candidate.isFollowing -> stringResource(R.string.user_search_you_follow)
-                                candidate.searchProfile != null -> stringResource(R.string.user_search_result)
-                                else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
-                            }
                         RecipientPersonRow(
-                            person =
-                                listedPerson(
-                                    appState,
-                                    candidate.copy(npub = appState.npubForDisplay(candidate.accountIdHex)),
-                                    subtitle,
-                                ),
+                            person = contactPickerListedPerson(appState, candidate, addressQuery, pictures),
                             modifier = profileModifier,
                             index = index,
                             count = matches.size,
@@ -504,19 +493,20 @@ private fun LazyListScope.contactPickerEmptyState() {
 }
 
 /** Checked rows in Selected and above contacts in All. Match the public identity in group review. */
-private fun LazyListScope.contactPickerSelectedRows(
+private fun LazyListScope.pickedContactRows(
     appState: WhiteNoiseAppState,
     members: List<RecipientSearch.Candidate>,
-    busy: Boolean,
     addingMembers: Boolean,
-    onToggle: (RecipientSearch.Candidate) -> Unit,
+    reviewPictures: SelectedRecipientPictures,
+    onToggle: ((RecipientSearch.Candidate) -> Unit)?,
 ) {
     // Display the latest pick first, preserving the share caller's send order.
     val visible = if (addingMembers) members else members.asReversed()
     itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
-        val person = if (addingMembers) rememberGroupReviewPerson(appState, member) else null
-        val npub = person?.identifier ?: appState.npubForDisplay(hex)
+        val person =
+            if (addingMembers) rememberGroupReviewPerson(appState, member, reviewPictures) else null
+        val npub = person?.identifier ?: remember(hex) { canonicalNpubFromHex(hex).orEmpty() }
         val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
         val name =
             if (person == null) {
@@ -536,9 +526,13 @@ private fun LazyListScope.contactPickerSelectedRows(
                     if (person != null) {
                         person.picture
                     } else {
-                        appState.contactAvatarSource(hex)
-                            ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
+                        appState.selectedSuggestedAvatar(
+                            member,
+                            published = reviewPictures.published[hex],
+                            localSearchPicture = ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture),
+                        )
                     },
+                    suggestionPictures = reviewPictures.permission,
                 ),
             modifier = profileModifier,
             index = index,
@@ -549,10 +543,10 @@ private fun LazyListScope.contactPickerSelectedRows(
             followedAccount = hex,
             readyAccount = hex,
             selectionState = true,
-            enabled = !busy,
-            onClick = { onToggle(member) },
+            enabled = onToggle != null,
+            onClick = onToggle?.let { toggle -> { toggle(member) } },
             onLongClick = profileClick,
-            publicKeyCopyEnabled = !busy,
+            publicKeyCopyEnabled = onToggle != null,
         )
     }
 }

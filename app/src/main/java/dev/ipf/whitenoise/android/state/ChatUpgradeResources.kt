@@ -27,10 +27,16 @@ internal class ChatUpgradeResources(
             rollbackOnFailedCommit = true,
         )
 
-    /** Candidate and retry state share one encrypted transaction with the cleanup alias. */
-    fun entries(account: String): Map<String, String> =
+    /** Platform aliases follow the latest head. Deferred draft writes follow their own journal destination. */
+    fun entries(
+        account: String,
+        followPendingAliases: Boolean = true,
+    ): Map<String, String> =
         synchronized(lock) {
-            store.accountEntries(account).mapValues { it.value.removePrefix(PENDING) }
+            val entries = store.accountEntries(account)
+            entries.mapValues { (id, destination) ->
+                if (followPendingAliases) entries.latestTarget(id) else destination.removePrefix(PENDING)
+            }
         }
 
     /** Platform resource hashes confirmed absent from [account]'s complete chat list on an earlier scan. */
@@ -104,7 +110,7 @@ internal class ChatUpgradeResources(
     ): String? =
         synchronized(lock) {
             val entries = store.accountEntries(account)
-            val target = entries[head]?.removePrefix(PENDING) ?: head
+            val target = entries.latestTarget(head)
             if (target == old || !stillCurrent()) return@synchronized null
             val preservePendingSources = keepPendingPredecessors || entries[old] == PENDING + target
             val sources =
@@ -126,9 +132,11 @@ internal class ChatUpgradeResources(
         stillCurrent: () -> Boolean,
     ) {
         synchronized(lock) {
-            if (store.accountEntries(account)[old] == PENDING + head && stillCurrent()) {
-                save(account, mapOf(old to head))
-            }
+            val entries = store.accountEntries(account)
+            if (entries[old] != PENDING + head || !stillCurrent()) return
+            // These sources can now retry directly against the head without skipping newer choices.
+            val completedPredecessors = entries.filterValues { it == PENDING + old }.mapValues { PENDING + head }
+            save(account, completedPredecessors + (old to head))
         }
     }
 
@@ -180,6 +188,20 @@ internal class ChatUpgradeResources(
 
         /** Robolectric supplies an in-memory key in place of Android Keystore. */
         internal fun installKeyProvider(provider: SecureStoreKeyProvider?) = keys.install(provider)
+
+        /** Resolve alias chains without following a corrupt cycle. */
+        @Suppress("ReturnCount") // Missing links and self-links both identify a final target.
+        private fun Map<String, String>.latestTarget(id: String): String {
+            var target = get(id)?.removePrefix(PENDING) ?: return id
+            if (target == id || target !in this) return target
+            val visited = hashSetOf(id)
+            while (true) {
+                if (!visited.add(target)) return id
+                val next = get(target)?.removePrefix(PENDING) ?: return target
+                if (next == target) return target
+                target = next
+            }
+        }
 
         /** Reads non-unmatched upgrade entries belonging to [account], with the key itself when [fresh]. */
         private fun KeystoreSecureStore.accountEntries(

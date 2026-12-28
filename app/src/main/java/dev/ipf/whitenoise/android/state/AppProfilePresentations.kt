@@ -58,6 +58,7 @@ internal class AppProfilePresentations(
     private fun beginHostPerformance(operation: HostPerformanceOperationFfi) = host.beginHostPerformance(operation)
 
     private val lock = Any()
+    private val presentationObservers = mutableSetOf<(String, ProfilePresentation) -> Unit>()
 
     internal val npubs =
         BoundedNpubCache(
@@ -80,13 +81,21 @@ internal class AppProfilePresentations(
         synchronized(lock) { profilePresentations.put(accountIdHex, presentation) }
     }
 
-    private fun cached(id: String): ProfilePresentation? = synchronized(lock) { profilePresentations[id] }
+    /** Reads an already published presentation without scheduling work on a cache miss. */
+    internal fun cachedPresentation(id: String): ProfilePresentation? = synchronized(lock) { profilePresentations[id] }
 
-    internal fun cachedAvatarUrl(accountIdHex: String): String? = cached(accountIdHex)?.avatarUrl
+    internal fun cachedAvatarUrl(accountIdHex: String): String? = cachedPresentation(accountIdHex)?.avatarUrl
 
-    internal fun cachedDisplayName(accountIdHex: String): String? = cached(accountIdHex)?.displayName
+    internal fun cachedDisplayName(accountIdHex: String): String? = cachedPresentation(accountIdHex)?.displayName
 
-    internal fun hasCachedPresentation(accountIdHex: String): Boolean = cached(accountIdHex) != null
+    internal fun hasCachedPresentation(accountIdHex: String): Boolean = cachedPresentation(accountIdHex) != null
+
+    /** Observes publications on Main for the lifetime of a screen that already owns local presentations. */
+    internal fun observePublications(observer: (String, ProfilePresentation) -> Unit): () -> Unit {
+        assertMainThread { "observePublications" }
+        presentationObservers.add(observer)
+        return { presentationObservers.remove(observer) }
+    }
 
     internal fun notificationDisplayNameHint(accountIdHex: String): String? = notificationDisplayNameHints[accountIdHex]
 
@@ -296,12 +305,12 @@ internal class AppProfilePresentations(
         accountIdHex: String,
         owner: ProfileRefreshOwner = refreshOwner(profileCacheLifetime.capture()),
     ) {
-        val epoch = owner.epoch
-        var asked = true
+        var asked = isCurrentRefresh(owner)
         var hydrated = false
         var completedNormally = false
         val profile =
             try {
+                if (!asked) return
                 val result =
                     runCatching {
                         if (profileReader != null) {
@@ -310,14 +319,14 @@ internal class AppProfilePresentations(
                         } else {
                             marmotIo {
                                 asked = refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }
-                                userProfile(accountIdHex)
+                                if (asked) userProfile(accountIdHex) else null
                             }
                         }
                     }
                 result.exceptionOrNull()?.let(::rethrowIfCancellation)
                 completedNormally = result.isSuccess
                 result.getOrNull().also { loaded ->
-                    hydrated = loaded != null || cached(accountIdHex)?.displayName != null
+                    hydrated = loaded != null || cachedDisplayName(accountIdHex) != null
                 }
             } finally {
                 profileRefreshGate.finish(
@@ -329,26 +338,22 @@ internal class AppProfilePresentations(
                     asked = asked,
                 )
             }
+        if (!isCurrentRefresh(owner)) return
         val rawDisplayName = readRefreshedProfileDisplayName(accountIdHex, profile)
-        val canonicalNpub = readRefreshedIdentityPresentation(accountIdHex, epoch, rawDisplayName, profile)
+        val canonicalNpub = readRefreshedIdentityPresentation(accountIdHex, owner.epoch, rawDisplayName, profile)
         val hasProfileData = profile != null || rawDisplayName != null
         if (hasProfileData || canonicalNpub != null) {
-            // Drop the result if an account switch / sign-out cleared the caches
-            // while this refresh was in flight, so we don't repopulate them with
-            // the previous account's data.
             withContext(Dispatchers.Main.immediate) {
-                if (profileCacheLifetime.isCurrent(epoch)) {
+                if (isCurrentRefresh(owner)) {
                     publishNpubPresentation(accountIdHex, canonicalNpub)
-                    if (!hasProfileData) return@withContext
-                    val current =
-                        synchronized(lock) {
-                            profilePresentations[accountIdHex] ?: ProfilePresentation.Empty
-                        }
-                    applyProfilePresentation(
-                        accountIdHex = accountIdHex,
-                        profile = profile,
-                        presentation = refreshedProfilePresentation(current, profile, rawDisplayName),
-                    )
+                    if (hasProfileData) {
+                        val current = cachedPresentation(accountIdHex) ?: ProfilePresentation.Empty
+                        applyProfilePresentation(
+                            accountIdHex = accountIdHex,
+                            profile = profile,
+                            presentation = refreshedProfilePresentation(current, profile, rawDisplayName),
+                        )
+                    }
                 }
             }
         }
@@ -391,7 +396,7 @@ internal class AppProfilePresentations(
     /** Reads the cached profile presentation for [accountIdHex], subscribing only to that account's revision. */
     internal fun profilePresentation(accountIdHex: String): ProfilePresentation {
         profileAccountRevisionForCompose(accountIdHex)
-        cached(accountIdHex)?.let { return it }
+        cachedPresentation(accountIdHex)?.let { return it }
         // Cache miss: never cross the FFI on the caller's thread — these
         // accessors run during composition. Materialize from local storage
         // off-main (instant, ungated — survives an account-switch cache clear)
@@ -512,7 +517,13 @@ internal class AppProfilePresentations(
 
     /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
     internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
-        applyProfilePresentation(seed.accountIdHex, seed.profile, ProfilePresentation(seed.displayName, seed.avatarUrl))
+        val presentation =
+            ProfilePresentation(
+                displayName = seed.displayName,
+                avatarUrl = seed.avatarUrl,
+                avatarExplicitlyAbsent = seed.profile != null && seed.avatarUrl == null,
+            )
+        applyProfilePresentation(seed.accountIdHex, seed.profile, presentation)
     }
 
     /**
@@ -549,6 +560,7 @@ internal class AppProfilePresentations(
             }
         }
         if (changed) {
+            presentationObservers.forEach { it(accountIdHex, presentation) }
             revisions.bump(accountIdHex)
             host.onProfilePresentationChanged(accountIdHex, presentation)
         }

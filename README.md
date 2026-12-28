@@ -327,8 +327,12 @@ owns committed baselines lists its golden-producing methods there.
 class has no registered owner, and the `coverage` job fails if any committed PNG was
 not compared by the union of that distribution's unit shards. A mismatch fails the
 test; diff/compare images are uploaded in `android-ci-reports-<flavor>-<shard>`. All goldens remain
-protected. PR descriptions show up to four inline comparisons and preserve links
-to the complete visual diff.
+protected. PR descriptions show up to four baseline comparisons. Before images
+come from the merge base and After images from the PR head. For more than four
+changes, the description lists every changed filename and its status, including
+removals. If the list is too long, the description links to the Actions run
+summary and includes a local Git command to reproduce the list. If the report
+also exceeds GitHub’s summary limit, use the command in the description.
 
 Before pushing a change to a shared control, trace its callers through to each
 screen that renders it. Run the control’s screenshot tests and all affected

@@ -20,6 +20,9 @@
     <string name="translation_install_open_failed">Ни одно приложение не смогло открыть Offline Translator или страницу загрузки. Установите веб-браузер и повторите попытку.</string>
     <string name="translation_composer_toggle">Перевести</string>
     <string name="translation_composer_will_send">Будет отправлено</string>
+    <string name="translation_composer_outdated">Не соответствует оригиналу</string>
+    <string name="translation_composer_translate_again">Перевести заново</string>
+    <string name="translation_composer_keep_edit">Оставить правку</string>
     <string name="translation_composer_placeholder">Здесь появится перевод</string>
     <string name="translation_composer_missing_engine">Переводчик не установлен.</string>
     <string name="translation_composer_detection_failed">Не удалось определить язык. Напишите чуть больше.</string>

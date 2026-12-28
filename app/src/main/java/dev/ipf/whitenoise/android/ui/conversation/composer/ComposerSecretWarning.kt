@@ -114,9 +114,10 @@ internal class ComposerSecretGuard(
     private val isEditing: () -> Boolean,
     private val onDraftChange: (TextFieldValue, Boolean) -> Unit,
 ) : SecretSendConfirmation(ownerKey) {
-    /** Cancels any pending send and strips detected secret keys from the active draft. */
+    /** Cancels any pending send and strips detected secret keys from the active draft and its edited translation. */
     fun removeKeyFromDraft() {
         dismissPendingSend()
+        textState.unsavedEdits.stripTranslationSecrets()
         val current = textState.valueState.value
         val cleaned = OutgoingSecretDetector.stripSecrets(current.text)
         if (cleaned == current.text) return
@@ -184,7 +185,9 @@ internal fun ComposerSecretWarningHost(
 ) {
     val detectedKind by remember(textState) {
         derivedStateOf(structuralEqualityPolicy()) {
+            val edited = textState.unsavedEdits.translation?.takeIf { it.open }
             OutgoingSecretDetector.detect(textState.valueState.value.text)
+                ?: edited?.let { OutgoingSecretDetector.detect(it.text) }
         }
     }
     detectedKind?.let { kind ->

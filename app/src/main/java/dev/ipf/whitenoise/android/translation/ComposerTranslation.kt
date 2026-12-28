@@ -7,18 +7,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,9 +41,9 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslation
 import dev.ipf.whitenoise.android.audio.ConversationDictationTranslationChoice
 import dev.ipf.whitenoise.android.audio.noteOriginTranslationChoiceInvalidated
+import dev.ipf.whitenoise.android.state.ConversationUnsavedEdits
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.ConfirmDialog
-import dev.ipf.whitenoise.android.ui.common.fadingVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,8 +61,10 @@ internal data class ComposerTranslationResult(
 
 /**
  * Transient translate-as-you-type state for one mounted account/group/runtime composer. Nothing here is
- * persisted except the chosen outgoing language. Every request detects the source language, waits for typing
- * to settle, replaces the previous request, and is dropped if the editor, language or owner changed meanwhile.
+ * persisted except the chosen outgoing language. A translation changed by hand lives in [edits], in memory with
+ * the chat's draft, so it outlasts this state when the app lock or leaving the chat takes the screen away. Every
+ * request detects the source language, waits for typing to settle, replaces the previous request, and is dropped if
+ * the editor, language or owner changed meanwhile.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
 internal class ComposerTranslationState(
@@ -78,10 +78,14 @@ internal class ComposerTranslationState(
     private val onNoticeAccepted: () -> Unit = {},
     private val suggestedTarget: () -> String? = { null },
     private val onChoiceInvalidated: () -> Unit = {},
+    private val edits: ConversationUnsavedEdits = ConversationUnsavedEdits(),
 ) {
     /** True while the translation line is shown and Send delivers only its current translation. */
-    var active by mutableStateOf(false)
+    var active by mutableStateOf(edits.translation?.open == true)
         private set
+
+    /** The translation the person changed by hand, which Send delivers in place of the engine's text. */
+    val edit: ComposerTranslationEdit? get() = edits.translation?.takeIf { active }
 
     /** True while the one-time provider privacy notice waits for the person to accept or decline. */
     var consenting by mutableStateOf(false)
@@ -94,7 +98,7 @@ internal class ComposerTranslationState(
     private var savedTarget = initialTarget?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
 
     /** The selected or suggested outgoing language for the current compose session. */
-    var target by mutableStateOf(savedTarget)
+    var target by mutableStateOf(savedTarget ?: edit?.target)
         private set
 
     /** The latest translation, which Send may use only while it still matches the editor and target. */
@@ -142,12 +146,18 @@ internal class ComposerTranslationState(
         consenting = false
     }
 
-    /** Leaves translate mode, for example when editing takes over the composer. */
+    /**
+     * Leaves translate mode, for example when editing takes over the composer. An edited translation is set aside
+     * until its draft changes. A close the person did not ask for leaves it open for the next composer of this chat.
+     */
     fun close(userInitiated: Boolean = true) {
         consenting = false
         if (!active) return
         active = false
-        if (userInitiated) onChoiceInvalidated()
+        if (userInitiated) {
+            edits.translations.setOpen(false)
+            onChoiceInvalidated()
+        }
         invalidate()
     }
 
@@ -169,40 +179,87 @@ internal class ComposerTranslationState(
         epoch += 1
     }
 
-    /** Requests [text] once typing settles, unless the shown translation already matches it. */
+    /**
+     * Requests [text] once typing settles, unless the shown translation already matches it. An edited translation is
+     * never replaced from here, and one set aside is dropped once its draft changes.
+     */
     fun update(text: String) {
         // Any newer text replaces the previous request, including typing back to the text already translated.
         cancelPreview()
         val chosen = target
-        if (!active || chosen == null || text.isBlank()) {
+        edits.translations.dropSetAsideUnless(text)
+        val translates = active && edit == null && text.isNotBlank()
+        if (!translates || chosen == null) {
             result = null
         } else if (result?.let { it.source == text && it.target == chosen } != true) {
             pending = true
             val requestGeneration = generation
-            job = scope.launch { perform(text, chosen, requestGeneration) }
+            job = scope.launch { perform(text, chosen, requestGeneration, settleMillis) }
         }
     }
 
     /**
-     * What Send delivers for exactly [text]: the text itself outside translate mode, otherwise its current
-     * translation, or null while that is missing, pending or stale. Blank text has nothing to translate, so an
-     * attachment can still go without a caption.
+     * Keeps [text] as the outgoing translation of the draft and language it was made for. The first change cancels
+     * any request still running, so a late result cannot replace it.
      */
-    fun outgoingFor(text: String): String? =
-        if (!active || text.isBlank()) {
-            text
-        } else {
-            result
-                ?.takeIf { !pending && failure == null && it.source == text && it.target == target }
-                ?.text
+    fun changeTranslation(text: String) {
+        val current = edit ?: result?.let { ComposerTranslationEdit(it.source, it.target, it.text) }
+        if (!active || current == null || text == current.text) return
+        cancelPreview()
+        edits.changeTranslation(current.copy(text = text))
+    }
+
+    /** True while an edited translation belongs to another draft or language than [text] and the chosen one. */
+    fun editOutdated(text: String): Boolean = edit?.matches(text, target) == false
+
+    /** Accepts the edited translation as it stands for [text] and the chosen language. */
+    fun keepEdit(text: String) {
+        val current = edit ?: return
+        val chosen = target ?: return
+        cancelPreview()
+        edits.changeTranslation(current.copy(source = text, target = chosen))
+    }
+
+    /** Translates [text] again. The edit it replaces stays until the new translation arrives, so a failure keeps it. */
+    fun translateAgain(text: String) {
+        val chosen = target
+        if (!active || chosen == null) return
+        cancelPreview()
+        if (text.isBlank()) {
+            edits.changeTranslation(null)
+            return
         }
+        pending = true
+        val requestGeneration = generation
+        job = scope.launch { perform(text, chosen, requestGeneration, settle = 0L) }
+    }
+
+    /**
+     * What Send delivers for exactly [text]: the text itself outside translate mode, otherwise its current
+     * translation, or null while that is missing, pending or stale. An edited translation goes out exactly as shown,
+     * and nothing does while it is empty or outdated. Blank text has nothing to translate, so an attachment can
+     * still go without a caption.
+     */
+    fun outgoingFor(text: String): String? {
+        val edited = edit
+        return when {
+            !active -> text
+            edited != null ->
+                edited.text.takeIf { !pending && it.isNotBlank() && edited.matches(text, target) }
+            text.isBlank() -> text
+            else ->
+                result
+                    ?.takeIf { !pending && failure == null && it.source == text && it.target == target }
+                    ?.text
+        }
+    }
 
     /** Captures the current choice for one dictation before its final text is available. */
     fun dictationTranslation(originCurrent: () -> Boolean): ConversationDictationTranslation? {
         if (!active) return null
         val chosen = target
         return ConversationDictationTranslation(
-            choice = ConversationDictationTranslationChoice(chosen),
+            choice = ConversationDictationTranslationChoice(chosen, edited = edit != null),
             currentEpoch = {
                 epoch.takeIf { active && target == chosen && noticeAccepted() && ownerCurrent() && originCurrent() }
             },
@@ -210,9 +267,18 @@ internal class ComposerTranslationState(
         )
     }
 
+    /** Turns translate mode on for an edit that came back after this state was created, such as a refused send's. */
+    fun showReturnedEdit() {
+        if (!active && edits.translation?.open == true) open()
+    }
+
     /** Turns translate mode on and asks the composer for its current text. */
     private fun open() {
-        target = savedTarget ?: suggestedTarget()?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
+        edits.translations.setOpen(true)
+        target =
+            savedTarget
+                ?: edits.translation?.target
+                ?: suggestedTarget()?.takeIf(OfflineTranslatorLanguageCatalog::supportsTarget)
         active = true
         invalidate()
     }
@@ -229,17 +295,21 @@ internal class ComposerTranslationState(
     /** True while [requestGeneration] is still the latest request and its chat still owns the composer. */
     private fun current(requestGeneration: Long) = requestGeneration == generation && ownerCurrent()
 
-    /** Waits for typing to settle, translates [text] into [chosen], and keeps the outcome only if still current. */
+    /** Waits [settle], translates [text] into [chosen], and keeps the outcome only if still current. */
     private suspend fun perform(
         text: String,
         chosen: String,
         requestGeneration: Long,
+        settle: Long,
     ) {
         try {
-            delay(settleMillis)
+            delay(settle)
             if (!current(requestGeneration)) return
             val translated = translateWithPrivacyGate(engine(), text, "", chosen)
-            if (current(requestGeneration)) result = ComposerTranslationResult(text, chosen, translated)
+            if (current(requestGeneration)) {
+                result = ComposerTranslationResult(text, chosen, translated)
+                if (edits.translation != null) edits.changeTranslation(null)
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: TranslationException) {
@@ -258,7 +328,8 @@ internal class ComposerTranslationState(
 
 /**
  * The composer's translation owner for one chat. Like the conversation session, it clears on pause, resume,
- * app lock, runtime or account changes and engine package changes, so no late result reaches another chat.
+ * app lock, runtime or account changes and engine package changes, so no late result reaches another chat. Only a
+ * translation changed by hand stays, in [edits] of the same chat.
  */
 @Composable
 internal fun rememberComposerTranslation(
@@ -266,6 +337,7 @@ internal fun rememberComposerTranslation(
     account: String?,
     group: String?,
     replyId: String? = null,
+    edits: ConversationUnsavedEdits = remember(account, group) { ConversationUnsavedEdits() },
 ): ComposerTranslationState? {
     if (account.isNullOrBlank() || group.isNullOrBlank()) return null
     val context = LocalContext.current
@@ -277,7 +349,7 @@ internal fun rememberComposerTranslation(
     SideEffect { session?.replyLanguage?.select(replyId) }
     val currentReplyId by rememberUpdatedState(replyId)
     val state =
-        remember(account, group, runtime) {
+        remember(account, group, runtime, edits) {
             ComposerTranslationState(
                 scope = scope,
                 engine = { withContext(Dispatchers.IO) { OfflineTranslatorClient(context.applicationContext) } },
@@ -290,9 +362,12 @@ internal fun rememberComposerTranslation(
                 onChoiceInvalidated = {
                     appState.initializedConversationDictation()?.noteOriginTranslationChoiceInvalidated(account, group)
                 },
+                edits = edits,
             )
         }
     LaunchedEffect(state, appState.appLock.screenVisible) { state.invalidate() }
+    val editOpen by remember(edits) { derivedStateOf { edits.translation?.open == true } }
+    LaunchedEffect(state, editOpen) { if (editOpen) state.showReturnedEdit() }
     TranslationOwnerResetEffect(state, onReset = state::invalidate, onDispose = { state.close(userInitiated = false) })
     return state
 }
@@ -326,8 +401,8 @@ internal fun ComposerTranslationSync(
 }
 
 /**
- * The read-only top line: a compact language chip, then the text Send will deliver. It never edits the draft;
- * the person keeps typing in the editor below.
+ * The top line: a compact language chip, then the text Send will deliver, which the person can change in place.
+ * Changing it leaves the draft in the editor below as it is. [onFocused] runs when this text takes the cursor.
  */
 @Composable
 internal fun ComposerTranslationPreview(
@@ -335,6 +410,7 @@ internal fun ComposerTranslationPreview(
     text: String,
     modifier: Modifier = Modifier,
     dictating: Boolean = false,
+    onFocused: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val choices = rememberTranslationLanguageChoices(allowDetection = false)
@@ -355,6 +431,16 @@ internal fun ComposerTranslationPreview(
         onOpenEngine = { openOfflineTranslator(context) },
         modifier = modifier,
         canChooseLanguage = !dictating,
+        editing =
+            ComposerTranslationEditing(
+                text = state.edit?.text,
+                outdated = state.editOutdated(text),
+                enabled = !dictating,
+                onChange = state::changeTranslation,
+                onFocused = onFocused,
+                onTranslateAgain = { state.translateAgain(text) },
+                onKeep = { state.keepEdit(text) },
+            ),
     )
     if (choosing && !dictating) {
         TranslationLanguagePickerSheet(
@@ -386,6 +472,7 @@ internal fun ComposerTranslationBar(
     onOpenEngine: () -> Boolean,
     modifier: Modifier = Modifier,
     canChooseLanguage: Boolean = true,
+    editing: ComposerTranslationEditing = ComposerTranslationEditing(),
 ) {
     Column(modifier.fillMaxWidth().testTag("composer.translation")) {
         // Top-aligned with no button frame, so the line starts as close to the composer edge as typed text does.
@@ -415,41 +502,38 @@ internal fun ComposerTranslationBar(
                     )
                 }
             }
-            ComposerTranslationLine(outgoing, pending, failure, onRetry, Modifier.weight(1f))
+            ComposerTranslationLine(outgoing, pending, failure, onRetry, editing, Modifier.weight(1f))
         }
+        ComposerTranslationEditNotice(editing, pending, failure)
         failure?.takeIf(::needsEngine)?.let { OfflineTranslatorEngineAction(onOpen = onOpenEngine) }
     }
 }
 
-/** A "Will send" label over the outgoing text, which scrolls instead of hiding any of it; status lines have none. */
+/** The outgoing text as an editable field, or while there is none its placeholder, progress or failure. */
+@Suppress("LongParameterList")
 @Composable
 private fun ComposerTranslationLine(
     outgoing: String?,
     pending: Boolean,
     failure: TranslationFailure?,
     onRetry: () -> Unit,
+    editing: ComposerTranslationEditing,
     modifier: Modifier,
 ) {
-    Column(modifier.padding(end = 8.dp).semantics(mergeDescendants = true) {}) {
-        // Nothing will be sent while the line shows a placeholder, progress or a failure.
-        if (outgoing != null && failure == null) {
-            Text(
-                stringResource(R.string.translation_composer_will_send),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("composer.translation.label"),
-            )
+    Column(modifier.padding(end = 8.dp)) {
+        // One call for the engine's text and for an edit of it, so the first change keeps the cursor and keyboard.
+        val shown = editing.text ?: outgoing?.takeIf { failure == null }
+        if (shown != null) {
+            ComposerTranslationField(shown, sendable = outgoing != null, editing = editing)
+        } else {
+            ComposerTranslationContent(pending, failure, onRetry)
         }
-        ComposerTranslationContent(outgoing, pending, failure, onRetry)
     }
 }
 
-/** The line body: the translation, a progress or placeholder hint, or the failure, which retries when tapped. */
+/** The line without any text to send: a progress or placeholder hint, or the failure, which retries when tapped. */
 @Composable
 private fun ComposerTranslationContent(
-    outgoing: String?,
     pending: Boolean,
     failure: TranslationFailure?,
     onRetry: () -> Unit,
@@ -458,42 +542,29 @@ private fun ComposerTranslationContent(
         Modifier
             .semantics { liveRegion = LiveRegionMode.Polite }
             .testTag("composer.translation.text")
-    when {
-        failure != null ->
-            Text(
-                stringResource(composerFailureResource(failure)),
-                modifier = lineModifier.clickable(onClick = onRetry),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        outgoing != null ->
-            SelectionContainer(
-                lineModifier
-                    .heightIn(max = PREVIEW_MAX_HEIGHT)
-                    .fadingVerticalScroll(rememberScrollState()),
-            ) {
-                Text(
-                    outgoing,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        else ->
-            Text(
-                stringResource(
-                    if (pending) R.string.translation_loading else R.string.translation_composer_placeholder,
-                ),
-                modifier = lineModifier,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    if (failure != null) {
+        Text(
+            stringResource(composerFailureResource(failure)),
+            modifier = lineModifier.clickable(onClick = onRetry),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    } else {
+        Text(
+            stringResource(
+                if (pending) R.string.translation_loading else R.string.translation_composer_placeholder,
+            ),
+            modifier = lineModifier,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 /** Composer status identifies the problem beside the relevant recovery action. */
-private fun composerFailureResource(failure: TranslationFailure): Int =
+internal fun composerFailureResource(failure: TranslationFailure): Int =
     when (failure) {
         TranslationFailure.DETECTION -> R.string.translation_composer_detection_failed
         TranslationFailure.MISSING_ENGINE -> R.string.translation_composer_missing_engine
@@ -513,6 +584,4 @@ private fun needsEngine(failure: TranslationFailure): Boolean =
         else -> false
     }
 
-/** About four body lines; longer translations scroll inside the line. */
-private val PREVIEW_MAX_HEIGHT = 96.dp
 private val LANGUAGE_SELECTOR_MAX_WIDTH = 160.dp

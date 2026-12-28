@@ -75,7 +75,6 @@ internal fun selectedMemberDisplayName(
     appState: WhiteNoiseAppState,
 ): String {
     val live = appState.contactDisplayNameCachedOrNull(member.accountIdHex)
-    // Same in-composition prefetch appState.displayName() would have done.
     if (live == null) appState.requestProfile(member.accountIdHex)
     return selectedMemberDisplayName(member, live)
 }
@@ -106,6 +105,7 @@ internal fun SelectedMembersReviewScreen(
     initialAdminIds: Set<String> = emptySet(),
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)? = null,
     startingAs: StartingAccount? = null,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
     WhiteNoiseScaffold(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
@@ -146,7 +146,7 @@ internal fun SelectedMembersReviewScreen(
             contentPadding = PaddingValues(bottom = Dimens.spaceXl),
         ) {
             items(members, key = { it.accountIdHex }) { member ->
-                val person = groupPickerPerson(appState, member)
+                val person = selectedGroupPickerPerson(appState, member, suggestionPictures)
                 val memberName = person.candidate.displayName
                 Column(Modifier.fillMaxWidth()) {
                     RecipientPersonRow(

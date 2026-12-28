@@ -33,6 +33,19 @@ class OutgoingSecretDetectorTest {
         )
     }
 
+    /** A key is found wherever it sits in a very long draft, after digits and near misses (#6461). */
+    @Test
+    fun detectsAKeyAnywhereInAVeryLongDraft() {
+        val filler = "nse1 11 sec1 " + "x".repeat(75_000)
+        assertNull(OutgoingSecretDetector.detect(filler))
+        assertEquals(OutgoingSecretKind.PrivateKey, OutgoingSecretDetector.detect("$filler $validChecksumNsec"))
+        assertEquals(OutgoingSecretKind.PrivateKey, OutgoingSecretDetector.detect("$validChecksumNsec $filler"))
+        assertEquals(
+            OutgoingSecretKind.EncryptedPrivateKey,
+            OutgoingSecretDetector.detect("$filler ${validChecksumNcryptsec.uppercase()}"),
+        )
+    }
+
     /** Table-driven guard: checksum-valid nsec and ncryptsec are detected in every boundary context. */
     @Test
     fun detectsChecksumValidNsecAndNcryptsecAcrossAllBoundaryCharacterClasses() {

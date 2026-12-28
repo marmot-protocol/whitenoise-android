@@ -87,7 +87,7 @@ internal suspend fun ChatsController.readChatUpgrade(
             appState.chatMuteOwner.upgrades.movePreferences(
                 appState,
                 ChatUpgradeMove(owner, requestedId, record.groupIdHex, selectionEpoch, cleanupEpoch),
-            )
+            ) { account, previous -> read(account, previous).groupIdHex }
             if (current()) upgrades.confirm(requestedId, record.groupIdHex)
         }
         record.takeIf { current() }
@@ -101,7 +101,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     currentId: String,
     cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
     notificationChoicesReady: (String) -> Unit = {},
-    keepPendingPredecessors: Boolean = false,
+    readReplacement: suspend (String, String) -> String? = this::readNotificationUpgradeTarget,
     stillCurrent: () -> Boolean = { true },
 ): Boolean =
     withContext(Dispatchers.IO) {
@@ -112,22 +112,69 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
         if (!current()) return@withContext false
         runCatchingCancellable {
             val resources = conversationAlertPreferences.resources
+            val pending = resources.pendingEntries(account)
+            val intermediates =
+                verifiedIntermediateChoices(pending, previousId, currentId) { id ->
+                    if (current()) readReplacement(account, id) else null
+                }
+            val lifetime = ChatPreferenceMoveLifetime(current, owns, cleanupEpoch)
             // A confirmed local deletion retires captures before it deletes the platform inventory.
             localGroupDeleteCleanupMutex.withLock {
-                if (!current() || !upgradeStillAllowed(cleanupEpoch, account, previousId, currentId)) {
+                if (!current()) return@withLock false
+                val latestPending = resources.pendingEntries(account)
+                if ((intermediates + previousId).any { latestPending[it] != pending[it] }) return@withLock false
+                val nextDestination = latestPending[currentId]
+                if (nextDestination != null && !nextDestination.equals(currentId, ignoreCase = true)) {
                     return@withLock false
                 }
-                val target =
-                    resources.begin(account, previousId, currentId, keepPendingPredecessors, current)
-                        ?: return@withLock false
-                if (!upgradeStillAllowed(cleanupEpoch, account, previousId, target)) return@withLock false
-                val delivery = moveChatDeliveryChoices(account, previousId, target, current, notificationChoicesReady)
-                if (!current()) return@withLock false
-                val lifetime = ChatPreferenceMoveLifetime(current, owns, cleanupEpoch)
-                finishChatPreferencesMove(owner, previousId, target, delivery, lifetime)
+                for (intermediate in intermediates) {
+                    if (!upgradeStillAllowed(cleanupEpoch, account, intermediate, currentId)) continue
+                    if (!commitChatPreferenceMove(owner, intermediate, currentId, lifetime) {}) return@withLock false
+                    if (intermediate in resources.pendingEntries(account)) return@withLock false
+                }
+                commitChatPreferenceMove(owner, previousId, currentId, lifetime, notificationChoicesReady)
             }
         }.onFailure { appStateDebug(it) { "chat preferences upgrade pending" } }.getOrDefault(false)
     }
+
+/** Only owner-keyed native confirmation lets an intermediate chat supply choices to the latest chat. */
+private suspend fun verifiedIntermediateChoices(
+    pending: Map<String, String>,
+    previousId: String,
+    currentId: String,
+    readReplacement: suspend (String) -> String?,
+): List<String> {
+    val visited = hashSetOf(previousId.lowercase(), currentId.lowercase())
+    val verified = mutableListOf<String>()
+    var intermediate = pending[previousId]
+    while (intermediate != null && visited.add(intermediate.lowercase())) {
+        if (!currentId.equals(readReplacement(intermediate), ignoreCase = true)) break
+        verified += intermediate
+        intermediate = pending[intermediate]
+    }
+    return verified.asReversed()
+}
+
+/** Leave other pending predecessors linked until this chat's newer choices are durable. */
+@Suppress("ReturnCount") // A retired owner or deleted source cannot write into its successor.
+private suspend fun WhiteNoiseAppState.commitChatPreferenceMove(
+    owner: ChatUpgradeOwner,
+    previousId: String,
+    currentId: String,
+    lifetime: ChatPreferenceMoveLifetime,
+    notificationChoicesReady: (String) -> Unit,
+): Boolean {
+    val account = owner.label
+    val current = lifetime.current
+    if (!current() || !upgradeStillAllowed(lifetime.cleanupEpoch, account, previousId, currentId)) return false
+    val resources = conversationAlertPreferences.resources
+    val target =
+        resources.begin(account, previousId, currentId, keepPendingPredecessors = true, current) ?: return false
+    if (!upgradeStillAllowed(lifetime.cleanupEpoch, account, previousId, target)) return false
+    val delivery = moveChatDeliveryChoices(account, previousId, target, current, notificationChoicesReady)
+    if (!current()) return false
+    return finishChatPreferencesMove(owner, previousId, target, delivery, lifetime)
+}
 
 /** Finish the other local stores before retiring the persisted predecessor record. */
 private suspend fun WhiteNoiseAppState.finishChatPreferencesMove(
@@ -219,7 +266,8 @@ private suspend fun WhiteNoiseAppState.moveVoiceTake(
                     val target =
                         withContext(Dispatchers.IO) {
                             runCatching {
-                                resources.entries(old.accountRef)[old.groupIdHex]?.takeIf { latest ->
+                                val destinations = resources.entries(old.accountRef, followPendingAliases = false)
+                                destinations[old.groupIdHex]?.takeIf { latest ->
                                     upgradeStillAllowed(lifetime.cleanupEpoch, old.accountRef, old.groupIdHex, latest)
                                 }
                             }

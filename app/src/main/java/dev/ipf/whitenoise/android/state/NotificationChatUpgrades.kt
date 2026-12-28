@@ -137,7 +137,6 @@ internal data class ChatUpgradeMove(
     val target: String,
     val selectionEpoch: Long?,
     val cleanupEpoch: Long,
-    val keepPendingPredecessors: Boolean = false,
 ) {
     private class NotificationChoices {
         @Volatile var readyTarget: String? = null
@@ -177,14 +176,17 @@ internal data class ChatUpgradeMove(
     fun ownsAccount(app: WhiteNoiseAppState): Boolean = app.chatUpgradeOwner(owner.label) == owner
 
     /** Recheck account ownership inside the migration's serialized writes. */
-    suspend fun apply(app: WhiteNoiseAppState): Boolean =
+    suspend fun apply(
+        app: WhiteNoiseAppState,
+        readReplacement: suspend (String, String) -> String?,
+    ): Boolean =
         app.moveChatPreferences(
             owner,
             previous,
             target,
             cleanupEpoch,
             notificationChoicesReady = { notificationChoices.readyTarget = it },
-            keepPendingPredecessors = keepPendingPredecessors,
+            readReplacement = readReplacement,
         ) { owns(app) }
 
     /** Verify and move the intermediate chat first so its newer saved choices keep precedence. */
@@ -194,17 +196,6 @@ internal data class ChatUpgradeMove(
         val latest = result.verifiedReplacement ?: return result.postGate !is NotificationUpgradePostGate.Verification
         val retargeted = copy(target = latest)
         if (!retargeted.current(app)) return true
-
-        // Keep the previous journal target until the intermediate write is durable, including across restart.
-        val intermediate = copy(previous = target, target = latest, keepPendingPredecessors = true)
-        val carried =
-            if (intermediate.current(app)) {
-                val moved = intermediate.reconcileNotification(app, resolve, recorded = true)
-                moved.complete && moved.verifiedReplacement == null
-            } else {
-                true
-            }
-        if (!carried) return false
 
         val updated = retargeted.reconcileNotification(app, resolve, recorded = true)
         return updated.postGate !is NotificationUpgradePostGate.Verification && updated.verifiedReplacement == null
@@ -231,7 +222,7 @@ internal data class ChatUpgradeMove(
                         complete = true,
                         verifiedReplacement = resolved?.takeUnless { it.equals(previous, ignoreCase = true) },
                     )
-                else -> app.chatMuteOwner.upgrades.movePreferences(app, this)
+                else -> app.chatMuteOwner.upgrades.movePreferences(app, this, resolve)
             }
         }
 }
@@ -286,6 +277,7 @@ private fun WhiteNoiseAppState.ownsUpgradeSelection(
 internal class NotificationChatUpgrades {
     private data class ScheduledMove(
         val move: ChatUpgradeMove,
+        val readReplacement: suspend (String, String) -> String?,
         val job: Job,
     )
 
@@ -307,6 +299,7 @@ internal class NotificationChatUpgrades {
     suspend fun movePreferences(
         app: WhiteNoiseAppState,
         move: ChatUpgradeMove,
+        readReplacement: suspend (String, String) -> String?,
     ): ChatUpgradeCheck {
         if (!move.current(app)) {
             return ChatUpgradeCheck(complete = false, postGate = NotificationUpgradePostGate.Delivery(move))
@@ -315,8 +308,10 @@ internal class NotificationChatUpgrades {
         val previous = synchronized(moveRetries) { moveRetries[key] }
         previous?.let { move.continueNotificationMove(it.move) }
         // A foreground probe of the same replacement must not retire an account-owned retry on the next switch.
-        val attempt = previous?.move?.takeIf { it.shouldContinueFor(app, move) } ?: move
-        val moved = attempt.apply(app)
+        val continued = previous?.takeIf { it.move.shouldContinueFor(app, move) }
+        val attempt = continued?.move ?: move
+        val read = continued?.readReplacement ?: readReplacement
+        val moved = attempt.apply(app, read)
         val retryNeeded = !moved && attempt.current(app)
         val scheduled =
             synchronized(moveRetries) {
@@ -325,8 +320,8 @@ internal class NotificationChatUpgrades {
                 moveRetries.remove(key)
                 pending?.job?.cancel()
                 if (!retryNeeded) return@synchronized null
-                val job = app.mutationsScope.launch(start = CoroutineStart.LAZY) { retryMove(app, attempt) }
-                ScheduledMove(attempt, job).also {
+                val job = app.mutationsScope.launch(start = CoroutineStart.LAZY) { retryMove(app, attempt, read) }
+                ScheduledMove(attempt, read, job).also {
                     moveRetries[key] = it
                     job.invokeOnCompletion {
                         synchronized(moveRetries) {
@@ -354,13 +349,14 @@ internal class NotificationChatUpgrades {
     private suspend fun retryMove(
         app: WhiteNoiseAppState,
         move: ChatUpgradeMove,
+        readReplacement: suspend (String, String) -> String?,
     ) {
         var attempt = 0
         while (move.current(app)) {
             delay(chatUpgradeRetryDelayMillis(attempt++))
             val finished =
                 withLookup(move.owner, move.previous) {
-                    !move.current(app) || move.apply(app)
+                    !move.current(app) || move.apply(app, readReplacement)
                 }
             if (finished) return
         }

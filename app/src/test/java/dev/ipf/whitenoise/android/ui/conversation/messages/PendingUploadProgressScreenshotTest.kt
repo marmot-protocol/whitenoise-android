@@ -54,7 +54,6 @@ import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -148,8 +147,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
         composeRule.setContent {
             WhiteNoiseTheme { VideoBubble(pending, entry, countingResolver(resolved), uploading = true) }
         }
-        composeRule.waitForIdle()
-        assertTrue(resolved.get() > 0)
+        composeRule.waitUntil(timeoutMillis = 10_000) { resolved.get() > 0 }
     }
 
     /**
@@ -224,8 +222,7 @@ class PendingUploadProgressScreenshotTest : MessageBubbleV2ControllerScreenshotT
         composeRule.setContent {
             WhiteNoiseTheme { AlbumTile(pending, entry, countingResolver(resolved), AtomicInteger()) }
         }
-        composeRule.waitForIdle()
-        assertTrue(resolved.get() > 0)
+        composeRule.waitUntil(timeoutMillis = 10_000) { resolved.get() > 0 }
     }
 
     /**

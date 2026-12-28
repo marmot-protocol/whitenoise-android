@@ -142,20 +142,21 @@ internal class ProfileAccountWideGroupsHolder(
 
 /**
  * Keeps one [ProfileAccountWideGroupsHolder] per active account and, once [enabled], reads its snapshot again
- * whenever the controller's chat rows change, so a surface that is not showing group lookups never pays for the
- * account-wide read and a showing one never keeps a chat deleted since its last read.
+ * whenever the controller's chat rows change or the caller's [refreshRevision] advances. A surface that is not showing
+ * group lookups never pays for the account-wide read.
  */
 @Composable
 internal fun rememberProfileAccountWideGroups(
     appState: WhiteNoiseAppState,
     enabled: Boolean,
+    refreshRevision: Long = 0L,
 ): ProfileAccountWideGroupsHolder {
     val scope = rememberCoroutineScope()
     val accountRef = appState.activeAccountRef
     val holder =
         remember(appState, accountRef, appState.runtimeGeneration) { ProfileAccountWideGroupsHolder(appState, scope) }
     val rowsRevision = appState.chatRowsRevision()
-    LaunchedEffect(holder, enabled, rowsRevision) {
+    LaunchedEffect(holder, enabled, rowsRevision, refreshRevision) {
         if (enabled) holder.load()
     }
     return holder

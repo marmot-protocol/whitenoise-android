@@ -1,13 +1,43 @@
 package dev.ipf.whitenoise.android.ui.chats
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Opening identity and pointer ownership are independent from recycled row IDs and account labels. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class ChatContextMenuOwnerTest {
+    @get:Rule val composeRule = createComposeRule()
+
+    /** A moving list cancels the hold without a release. The menu stays open and can be used at once. */
+    @Test fun aListThatStopsAcceptingInputHandsOverTheHeldMenu() {
+        val owner = ChatContextMenuOwner()
+        var acceptsInput by mutableStateOf(true)
+        val accepts = { acceptsInput }
+        composeRule.setContent { owner.CancelledHoldEffect(accepts) }
+        val opening = composeRule.runOnIdle { owner.open(held = true) }
+        composeRule.runOnIdle { assertTrue(owner.pointerHeld) }
+
+        composeRule.runOnIdle { acceptsInput = false }
+        composeRule.runOnIdle { acceptsInput = true }
+
+        composeRule.runOnIdle {
+            assertFalse(owner.pointerHeld)
+            assertTrue(owner.isCurrent(opening))
+        }
+    }
+
     @Test fun olderHeldPointerCannotReleaseOrDismissNewOpening() {
         val owner = ChatContextMenuOwner()
         val first = owner.open(held = true)

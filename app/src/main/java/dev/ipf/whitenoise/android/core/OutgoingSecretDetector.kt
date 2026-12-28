@@ -17,6 +17,7 @@ internal enum class OutgoingSecretKind {
 internal object OutgoingSecretDetector {
     private const val NSEC_PREFIX = "nsec1"
     private const val NCRYPTSEC_PREFIX = "ncryptsec1"
+    private const val PREFIX_END = '1'
     private const val NOSTR_URI_PREFIX = "nostr:"
     private const val NSEC_PAYLOAD_BYTES = 32
     private const val NIP49_STANDARD_LENGTH = 162
@@ -70,10 +71,15 @@ internal object OutgoingSecretDetector {
         return mergeSecretRanges(matches)
     }
 
-    /** Fast-path substring precheck avoiding regex allocations on ordinary drafts. */
+    /**
+     * Fast-path precheck avoiding regex allocations on ordinary drafts. It runs on every keystroke, so it
+     * looks only at the text before each `1`: comparing letters at every position took a large share of each
+     * keystroke in a 75,000 character draft (#6461).
+     */
     private fun mayContainSecret(text: String): Boolean =
-        text.contains(NSEC_PREFIX, ignoreCase = true) ||
-            text.contains(NCRYPTSEC_PREFIX, ignoreCase = true)
+        generateSequence(text.indexOf(PREFIX_END)) { text.indexOf(PREFIX_END, it + 1) }
+            .takeWhile { it >= 0 }
+            .any { text.hasPrefixEndingAt(it, NSEC_PREFIX) || text.hasPrefixEndingAt(it, NCRYPTSEC_PREFIX) }
 
     /** Resolves a bounded shape match or a glued checksum-valid 63-char `nsec1...` match. */
     private fun resolveNsecRange(
@@ -200,6 +206,12 @@ internal object OutgoingSecretDetector {
         return if (matchesPrefix && boundaryBefore) prefixStart else tokenStart
     }
 }
+
+/** Whether [prefix], in any case, ends with the character at [end]. */
+private fun String.hasPrefixEndingAt(
+    end: Int,
+    prefix: String,
+): Boolean = regionMatches(end + 1 - prefix.length, prefix, 0, prefix.length, ignoreCase = true)
 
 /** Yields a match for every candidate start so a rejected prefix cannot hide a later valid key. */
 private fun Regex.overlappingMatches(text: String): Sequence<MatchResult> =

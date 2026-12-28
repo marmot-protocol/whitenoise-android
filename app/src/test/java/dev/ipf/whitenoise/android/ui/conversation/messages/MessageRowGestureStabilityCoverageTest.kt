@@ -17,6 +17,8 @@ class MessageRowGestureStabilityCoverageTest {
         val helpers =
             listOf(
                 "ui/common/AnchoredDragSelection.kt" to "longPressOrVerticalDrag",
+                // The hold detector installs its node through this helper, so it has to keep the node as well.
+                "ui/common/PointerInputWhile.kt" to "pointerInputWhile",
                 "ui/common/DirectionalSwipe.kt" to "directionalSwipe",
                 "ui/conversation/messages/MessageBubbleDoubleTapSeek.kt" to "observeMessageTextDoubleTap",
             )
@@ -28,7 +30,8 @@ class MessageRowGestureStabilityCoverageTest {
                     Regex("""\breturn(@\w+)?\s+this\b|\bthis\s+else\b|\belse\s+this\b""")
                         .containsMatchIn(declaration),
             )
-            assertTrue("$function must always install pointerInput", declaration.contains("pointerInput("))
+            val installs = if (function == "longPressOrVerticalDrag") "pointerInputWhile(" else "pointerInput("
+            assertTrue("$function must always install pointerInput", declaration.contains(installs))
         }
     }
 

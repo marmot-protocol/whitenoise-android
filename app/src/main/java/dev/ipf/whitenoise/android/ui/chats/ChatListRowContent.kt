@@ -18,6 +18,19 @@ import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.state.ChatListItem
 import dev.ipf.whitenoise.android.state.SwipeAction
 
+/** Places a chat-list row and moves it to [targetIndex]. A row that only moves skips its content. */
+@Composable
+internal fun LazyItemScope.ChatListPlacedRow(
+    item: ChatListItem,
+    targetIndex: Int,
+    placementDurationMillis: Int,
+    inputs: ChatListRowInputs,
+    actions: ChatsScreenActions,
+) {
+    val motion = if (inputs.searchActive) Modifier else chatListRowMotion(targetIndex, placementDurationMillis)
+    Box(motion) { ChatListRowContent(item, inputs, actions) }
+}
+
 /**
  * One chat-list row as the chat screen lays it out: swipe actions around the row and its context menu.
  *
@@ -26,9 +39,8 @@ import dev.ipf.whitenoise.android.state.SwipeAction
  */
 @Composable
 @Suppress("LongMethod", "CyclomaticComplexMethod")
-internal fun LazyItemScope.ChatListRowContent(
+private fun LazyItemScope.ChatListRowContent(
     item: ChatListItem,
-    targetIndex: Int,
     inputs: ChatListRowInputs,
     actions: ChatsScreenActions,
 ) {
@@ -46,23 +58,14 @@ internal fun LazyItemScope.ChatListRowContent(
     var pendingLeaveAndDelete by inputs.selection.pendingLeaveAndDelete
     var pendingAbandonment by inputs.selection.pendingAbandonment
     val searchActive = inputs.searchActive
-    val rowPlacementDurationMillis = inputs.rowPlacementDurationMillis
-    val chatListInteractionsEnabled = inputs.chatListInteractionsEnabled
+    val acceptsInput = inputs.acceptsInput
     val actionMenuOwner = inputs.actionMenuOwner
     var actionSheetChatId by inputs.actionSheetChatId
     val chatDragSelection = inputs.chatDragSelection
-    val chatDragInputs = inputs.chatDragInputs
     val chatNavigation = inputs.chatNavigation
     val searchViewport = inputs.searchViewport
     val rowId = chatListRowId(item, searchActive)
-    Box(
-        modifier =
-            if (searchActive) {
-                Modifier
-            } else {
-                chatListRowMotion(targetIndex, rowPlacementDurationMillis)
-            },
-    ) {
+    Box {
         val menuAccount = appState.activeAccountRef
         val menuRuntime = appState.runtimeGeneration
         val menuToken = actionMenuOwner.token
@@ -97,18 +100,17 @@ internal fun LazyItemScope.ChatListRowContent(
         }
         val swipeSettings = appState.swipePreferences.state
         val swipeEnabled =
-            chatListInteractionsEnabled &&
-                !selectionMode &&
-                chatDragSelection.dragAnchorChatId == null &&
-                actionSheetChatId == null
+            !selectionMode && chatDragSelection.dragAnchorChatId == null && actionSheetChatId == null
         val latestSwipeAdmission by rememberUpdatedState<() -> Boolean> {
             val visible = rowId in visibleChatIds && item.group.groupIdHex !in leavingAndDeleting
-            menuActionsCurrent() && swipeEnabled && visible && appState.swipePreferences.state == swipeSettings
+            val admitted = menuActionsCurrent() && acceptsInput() && swipeEnabled
+            admitted && visible && appState.swipePreferences.state == swipeSettings
         }
         ChatSwipeActions(
             owner = rememberOwner(controller, rowId, menuAccount, menuRuntime, item.actions, item.projection),
             settings = swipeSettings,
             enabled = swipeEnabled,
+            acceptsInput = acceptsInput,
             leftAllowed = chatSwipeAllowed(swipeSettings.chatLeft, item, appState.activeAccount?.accountIdHex),
             rightAllowed =
                 chatSwipeAllowed(swipeSettings.chatRight, item, appState.activeAccount?.accountIdHex),
@@ -167,7 +169,7 @@ internal fun LazyItemScope.ChatListRowContent(
                 appState = appState,
                 accountRef = controller.boundAccountRef,
                 isMuted = item.engineMuted(),
-                interactionsEnabled = chatListInteractionsEnabled,
+                acceptsInput = acceptsInput,
                 selectionMode = selectionMode,
                 selected = rowId in selectedChatIds,
                 menuHighlighted = actionSheetChatId == rowId,
@@ -208,7 +210,7 @@ internal fun LazyItemScope.ChatListRowContent(
                 onDragSelection = { pointerWindowY ->
                     if (menuActionsCurrent() && actionMenuOwner.isLatest(heldMenuToken[1])) {
                         chatDragSelection.moveChatDragPointer(pointerWindowY)
-                        chatDragSelection.updateChatDragSelection(pointerWindowY, chatDragInputs)
+                        chatDragSelection.updateChatDragSelection(pointerWindowY)
                     } else {
                         false
                     }

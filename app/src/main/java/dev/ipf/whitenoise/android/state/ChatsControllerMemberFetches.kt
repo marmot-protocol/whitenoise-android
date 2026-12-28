@@ -1,5 +1,8 @@
 package dev.ipf.whitenoise.android.state
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -210,11 +213,16 @@ internal class ChatListMemberFetches(
         selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
     }
 
+    /** Lets open pickers reread unresolved off-window groups after a roster update, including failed first reads. */
+    var invalidationRevision by mutableLongStateOf(0L)
+        private set
+
     /** Resets a group invalidated by a live update; its backoff tier survives, unlike [forget]. */
     fun forgetForInvalidation(groupIdHex: String) {
         cancelMemberSnapshotRetry(groupIdHex)
         failedMemberFetches.remove(groupIdHex)
         selfOnlyDirectGraceRetryGroups.remove(groupIdHex)
+        invalidationRevision += 1L
     }
 
     /** Drops retry, backoff, failure and grace state for every group outside [liveGroupIds]. */

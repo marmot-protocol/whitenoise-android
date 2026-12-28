@@ -20,6 +20,9 @@
     <string name="translation_install_open_failed">No app could open Offline Translator or its download page. Install a web browser, then retry.</string>
     <string name="translation_composer_toggle">Translate</string>
     <string name="translation_composer_will_send">Will send</string>
+    <string name="translation_composer_outdated">Doesn\'t match the original</string>
+    <string name="translation_composer_translate_again">Translate again</string>
+    <string name="translation_composer_keep_edit">Keep edit</string>
     <string name="translation_composer_placeholder">Translation appears here</string>
     <string name="translation_composer_missing_engine">Translator missing.</string>
     <string name="translation_composer_detection_failed">Couldn\'t detect the language. Type a bit more.</string>

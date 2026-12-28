@@ -39,6 +39,7 @@ internal fun ConversationDictationController.noteOriginTranslationChoiceInvalida
     accountRef: String,
     groupIdHex: String,
 ) {
+    keepQueuedWordsInDraft(accountRef, groupIdHex, onlyTranslated = true)
     val target = state.target ?: return
     val sessionId = state.sessionId ?: return
     if (
@@ -48,6 +49,29 @@ internal fun ConversationDictationController.noteOriginTranslationChoiceInvalida
     ) {
         originTranslationInvalidatedSessionId = sessionId
     }
+}
+
+/**
+ * Makes the recordings that wait for this chat join its draft instead of being sent. The person changed the translation
+ * since they were queued, which stays editable while another chat's dictation is transcribed. This also holds for a
+ * recording queued with Translate off, because sending would leave the edit out. A changed choice alone concerns
+ * [onlyTranslated] recordings.
+ */
+internal fun ConversationDictationController.keepQueuedWordsInDraft(
+    accountRef: String,
+    groupIdHex: String,
+    onlyTranslated: Boolean = false,
+) {
+    followUp.queue =
+        followUp.queue.map { pending ->
+            val target = pending.target
+            val concerned = !onlyTranslated || target.outgoingTranslation != null
+            if (concerned && target.matchesConversation(accountRef, groupIdHex)) {
+                pending.copy(target = target.copy(translationEditedSince = true))
+            } else {
+                pending
+            }
+        }
 }
 
 /**

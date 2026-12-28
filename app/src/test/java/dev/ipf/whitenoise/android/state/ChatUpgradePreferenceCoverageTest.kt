@@ -206,6 +206,11 @@ class ChatUpgradePreferenceCoverageTest {
         val upgrade = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgrade.kt")
         val recovery = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeRecovery.kt")
         assertTrue(
+            "moveChatPreferences must call commitChatPreferenceMove for the predecessor",
+            "commitChatPreferenceMove(owner, previousId, currentId, lifetime, notificationChoicesReady)" in
+                upgrade.functionBody("moveChatPreferences"),
+        )
+        assertTrue(
             "finishChatPreferencesMove must call moveRemainingChatPreferences",
             "moveRemainingChatPreferences(account, previousId, target, current)" in
                 upgrade.functionBody("finishChatPreferencesMove"),
@@ -294,6 +299,7 @@ class ChatUpgradePreferenceCoverageTest {
         val resources = appModuleSource("src/main/java/dev/ipf/whitenoise/android/state/ChatUpgradeResources.kt")
         val moveBodies =
             upgrade.functionBody("moveChatPreferences") + "\n" +
+                upgrade.functionBody("commitChatPreferenceMove") + "\n" +
                 upgrade.functionBody("finishChatPreferencesMove") + "\n" +
                 local.functionBody("moveChatDeliveryChoices") + "\n" +
                 local.functionBody("moveRemainingChatPreferences")
