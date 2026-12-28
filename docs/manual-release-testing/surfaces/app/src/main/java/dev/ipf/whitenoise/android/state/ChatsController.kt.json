@@ -74,14 +74,6 @@
     ],
     "source_coverage": [
       {
-        "surface": "DM trace attribution and owner-approved diagnostic export",
-        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
-        "anchor": "diagnosticAttempt = diagnosticAttempt,",
-        "test_ids": [
-          "SEC-009"
-        ]
-      },
-      {
         "surface": "Single-owner initial chat-list Retry and timeout",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ChatsController.kt",
         "anchor": "publishInitialLoadTimeout(",

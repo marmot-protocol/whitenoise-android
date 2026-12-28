@@ -20,9 +20,7 @@ import dev.ipf.marmotkit.HostPerformanceOperationFfi
 import dev.ipf.marmotkit.SelectedChatPreviewFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.GroupProjector
-import dev.ipf.whitenoise.android.diagnostics.DmCreationAttempt
 import dev.ipf.whitenoise.android.diagnostics.PerformancePhase
-import dev.ipf.whitenoise.android.ui.chats.newchat.NewMessageDirectChatResolution
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -430,7 +428,7 @@ class ChatsController private constructor(
         internal set
 
     // Chats this controller deleted locally, in order, so an earlier full-list read can drop exactly those.
-    internal val locallyDeletedGroupIds = mutableListOf<String>()
+    internal var locallyDeletedGroupIds by mutableStateOf<List<String>>(emptyList())
 
     /** How many local deletions have been recorded, the mark a full-list read captures before it starts. */
     internal val locallyDeletedGroupCount: Int get() = locallyDeletedGroupIds.size
@@ -456,7 +454,7 @@ class ChatsController private constructor(
         return nextActivitySequence
     }
 
-    internal val chatRowsByGroup = RetainedChatRows()
+    internal val chatRowsByGroup = RetainedChatRows { selectedPresentationsByGroup[it]?.peerId }
     internal var selectedAvatarAssetsByGroup: Map<String, AvatarAssetFfi> = emptyMap()
 
     internal var selectedPresentationsByGroup = emptyMap<String, ConversationPresentationFfi>()
@@ -501,7 +499,11 @@ class ChatsController private constructor(
     // enriched per-group `groupMembers` reader. These snapshots drive unnamed
     // titles, folder rules, shared groups, and profile actions without becoming
     // a second persistent source of protocol truth.
-    internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
+    // The picture loader rechecks the published authoritative roster from its I/O dispatcher.
+    @Volatile internal var memberCacheByGroup: Map<String, List<AppGroupMemberRecordFfi>> = emptyMap()
+
+    // Keep invalidation distinct from a cold roster even after a chat leaves the native window.
+    @Volatile internal var invalidatedPictureRosters: Set<String> = emptySet()
 
     // Pending pickers can retain their group's last roster across a stream invalidation.
     internal val memberSnapshotEvictions = mutableSetOf<(String, List<AppGroupMemberRecordFfi>) -> Unit>()
@@ -994,32 +996,12 @@ class ChatsController private constructor(
         return row?.let { projectChatRow(it) }
     }
 
-    /**
-     * Revalidate picker provenance against the current backing row and an
-     * authoritative local [groupDetails] read (#1701). Uses [chatRowsByGroup],
-     * not the debounced [items] snapshot.
-     */
-    internal suspend fun resolveProvenanceDirectChat(
-        provenanceGroupIdHex: String?,
-        targetReference: String,
-        diagnosticAttempt: DmCreationAttempt? = null,
-    ): NewMessageDirectChatResolution {
-        val unavailable = NewMessageDirectChatResolution(item = null, createRequired = false)
-        val account = accountRef ?: return unavailable
-        return resolveDirectChatGroup(
-            account = account,
-            epoch = bindEpoch,
-            activeAccountIdHex = boundAccountIdHex() ?: appState.activeAccount?.accountIdHex,
-            groupIdHex = provenanceGroupIdHex,
-            targetReference = targetReference,
-            chatItemForGroup = ::chatItemForGroup,
-            diagnosticAttempt = diagnosticAttempt,
-        )
-    }
-
     // Lightweight membership probe over the raw rows — no per-row ChatListItem
     // projection.
     fun containsGroup(groupIdHex: String): Boolean = chatRowsByGroup.containsKey(chatRowKey(groupIdHex))
+
+    /** Whether the chat retains a row, safe for a queued picture permission to check off-main. */
+    internal fun retainsPicturePermissionRow(id: String): Boolean = chatRowsByGroup.pictureRow(chatRowKey(id)) != null
 
     /**
      * Chats the active account can forward a message into, recent first.
@@ -1166,7 +1148,7 @@ class ChatsController private constructor(
             if (!archiveActions.ownsIntent(groupIdHex, intent)) return@withGroupCommitLock false
             val updated = groupArchivedUpdater(account, groupIdHex, archived)
             if (currentCoroutineContext().isActive && archiveActions.ownsCompletion(groupIdHex, intent)) {
-                applyLocalGroupUpdate(updated.keepingDepartureOf(groupRecordsById[groupIdHex]))
+                applyLocalArchiveUpdate(updated.keepingDepartureOf(groupRecordsById[groupIdHex]))
                 true
             } else {
                 false
@@ -1562,6 +1544,7 @@ class ChatsController private constructor(
         optimisticChatListPreviewByGroup.clear()
         archiveActions.clear()
         memberCacheByGroup = emptyMap()
+        invalidatedPictureRosters = emptySet()
         presentationMembersByGroup = emptyMap()
         memberSnapshotsRevision += 1L
         removedGroupIds = emptySet()

@@ -1,16 +1,18 @@
 package dev.ipf.whitenoise.android.state
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.core.withholdsPictures
 
 /**
  * The rows a chat list retains, in list order, which also say whether each chat withholds its pictures (#6279). A
- * waiting download reads that answer from any thread, also while a hidden list publishes nothing. The rows themselves
- * belong to the main thread.
+ * waiting download reads picture evidence from any thread, including while a hidden list publishes nothing. The full
+ * rows belong to the main thread.
  *
  * A chat that withholds its pictures keeps that answer when its row goes, because the row can leave the loaded window,
  * or be deleted with the chat, before the downloads get their turn. A new row replaces the answer, and so does a new
@@ -18,18 +20,23 @@ import dev.ipf.whitenoise.android.core.withholdsPictures
  */
 internal class RetainedChatRows private constructor(
     private val rows: LinkedHashMap<String, ChatListRowFfi>,
+    private val presentedPeer: (String) -> String?,
 ) : MutableMap<String, ChatListRowFfi> by rows {
     private var withheld by mutableStateOf<Map<String, Boolean>>(emptyMap())
+    private val pictureRows = mutableStateMapOf<String, RetainedPictureRow>()
     private var replacing = false
 
     /** [withheld] for a change to it, which must not make the caller's composition depend on it. */
     private val current: Map<String, Boolean> get() = Snapshot.withoutReadObservation { withheld }
 
-    /** Starts without a row. */
-    constructor() : this(LinkedHashMap())
+    /** Starts without a row. [presentedPeer] reads the controller's current native presentation by row key. */
+    constructor(presentedPeer: (String) -> String? = { null }) : this(LinkedHashMap(), presentedPeer)
 
     /** Whether the chat of [key] withholds its pictures, or null when no row has said so. */
     fun withholdsPictures(key: String): Boolean? = withheld[key]
+
+    /** The current identity evidence for [key], readable by a queued picture download. */
+    fun pictureRow(key: String): RetainedPictureRow? = pictureRows[key]
 
     /** Withholds the pictures of the chat of [key], which was deleted on this device. */
     fun withholdDeleted(key: String) {
@@ -48,7 +55,10 @@ internal class RetainedChatRows private constructor(
         value: ChatListRowFfi,
     ): ChatListRowFfi? {
         val previous = rows.put(key, value)
-        if (!replacing && current[key] != value.withholdsPictures) withheld = current + (key to value.withholdsPictures)
+        if (!replacing) {
+            pictureRows[key] = value.pictureRow(key, presentedPeer)
+            if (current[key] != value.withholdsPictures) withheld = current + (key to value.withholdsPictures)
+        }
         return previous
     }
 
@@ -64,6 +74,7 @@ internal class RetainedChatRows private constructor(
     /** Drops every row with everything it said, as for another account. */
     override fun clear() {
         rows.clear()
+        pictureRows.clear()
         withheld = emptyMap()
     }
 
@@ -81,6 +92,32 @@ internal class RetainedChatRows private constructor(
 
     /** Answers for every retained row, and for the chats without one that withheld their pictures. */
     private fun publish() {
+        val currentRows = rows.mapValues { (key, row) -> row.pictureRow(key, presentedPeer) }
+        Snapshot.withMutableSnapshot {
+            pictureRows.clear()
+            pictureRows.putAll(currentRows)
+        }
         withheld = current.filterValues { it } + rows.mapValues { (_, row) -> row.withholdsPictures }
     }
 }
+
+/** The native fields a live row contributes to an open recipient picker's picture permission. */
+internal data class RetainedPictureRow(
+    val groupIdHex: String,
+    val archived: Boolean,
+    val withholdsPictures: Boolean,
+    val lastSender: String?,
+    val directPeer: String?,
+)
+
+private fun ChatListRowFfi.pictureRow(
+    key: String,
+    presentedPeer: (String) -> String?,
+): RetainedPictureRow =
+    RetainedPictureRow(
+        groupIdHex = groupIdHex,
+        archived = archived,
+        withholdsPictures = withholdsPictures,
+        lastSender = lastMessage?.sender,
+        directPeer = if (conversationKind == ChatConversationKindFfi.DIRECT) presentedPeer(key) else null,
+    )

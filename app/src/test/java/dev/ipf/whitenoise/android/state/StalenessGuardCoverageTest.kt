@@ -148,7 +148,21 @@ class StalenessGuardCoverageTest {
                         "return current === sending.runtime",
                     ),
                 "AppProfilePresentations.kt:refreshProfile" to
-                    listOf("profileCacheLifetime.capture", "profileCacheLifetime.isCurrent"),
+                    listOf(
+                        "refreshOwner(profileCacheLifetime.capture())",
+                        "var asked = isCurrentRefresh(owner)",
+                        "if (!asked) return\n",
+                        "refreshProfileFor(owner, accountIdHex) { isCurrentRefresh(owner) }",
+                        "if (isCurrentRefresh(owner)) {",
+                    ),
+                "ProfileRefreshOwner.kt:isCurrentRefresh" to
+                    listOf("profileCacheLifetime.isCurrent(owner.epoch)", "owner.accountRef == activeAccountRef"),
+                "ProfileRefreshOwner.kt:refreshProfileFor" to
+                    listOf(
+                        "if (!isCurrent()) return false",
+                        "accountNip65Relays(it)",
+                        "refreshProfile(accountIdHex, relays)",
+                    ),
                 "AppProfilePresentations.kt:requestProfile" to
                     listOf("refreshOwner(profileCacheLifetime.capture())", "refreshProfile(id, owner)"),
                 "AppProfilePresentations.kt:materializeProfileLocally" to
@@ -438,6 +452,8 @@ class StalenessGuardCoverageTest {
                 // One in-flight discard per message, its cache purge is account-keyed and notices recheck the owner.
                 "ConversationController.kt:applyDiscardOutcome" to
                     "single-flight discard command result with captured owner checks",
+                // Local ranking helper; resolveExistingDirectChat rechecks the binding before returning its result.
+                "DirectChatResolution.kt:resolve" to "call-local candidate cache, published by a guarded caller",
             )
         assertTrue(
             "every exemption must explain why no latest-wins guard is required",

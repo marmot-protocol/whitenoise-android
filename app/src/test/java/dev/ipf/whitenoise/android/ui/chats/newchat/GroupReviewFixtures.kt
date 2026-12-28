@@ -100,6 +100,7 @@ private fun groupReviewMember(rtl: Boolean): RecipientSearch.Candidate {
         REVIEW_SECOND_MEMBER_HEX,
         "Private Alice",
         REVIEW_SECOND_MEMBER_NPUB,
+        isLookedUp = true,
         searchProfile =
             UserProfileMetadataFfi(
                 if (rtl) "Alice Public with a long profile name" else "alice",

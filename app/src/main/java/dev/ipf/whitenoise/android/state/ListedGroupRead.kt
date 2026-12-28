@@ -51,7 +51,7 @@ internal class ListedGroupRead(
         val held = chats.memberFetches.claimsOf(claims.keys)
         val own = claims.keys.filter { held[it] === claims[it] }
         chats.memberFetches.finishInFlight(own, read = groupIdHex in chats.memberCacheByGroup)
-        if (overtaken) chats.invalidateMemberCacheForGroup(groupIdHex)
+        if (overtaken && chats.isActiveBindEpoch(binding)) chats.invalidateMemberCacheForGroup(groupIdHex)
         chats.memberFetches.schedulePendingMemberFetches(listOf(groupIdHex))
     }
 }

@@ -159,6 +159,7 @@ internal fun TransientNotice.isForConversation(
 internal data class ProfilePresentation(
     val displayName: String?,
     val avatarUrl: String?,
+    val avatarExplicitlyAbsent: Boolean = false,
 ) {
     companion object {
         val Empty = ProfilePresentation(displayName = null, avatarUrl = null)
@@ -178,15 +179,14 @@ internal fun refreshedProfilePresentation(
     rawDisplayName: String?,
 ): ProfilePresentation =
     if (profile != null) {
+        val avatar = ProfileSanitizer.protocolImageUrl(profile.picture)
         ProfilePresentation(
             displayName = ProfileSanitizer.displayName(profile.displayName ?: profile.name),
-            avatarUrl = ProfileSanitizer.protocolImageUrl(profile.picture),
+            avatarUrl = avatar,
+            avatarExplicitlyAbsent = avatar == null,
         )
     } else {
-        ProfilePresentation(
-            displayName = mdkFallbackDisplayName(rawDisplayName) ?: current.displayName,
-            avatarUrl = current.avatarUrl,
-        )
+        current.copy(displayName = mdkFallbackDisplayName(rawDisplayName) ?: current.displayName)
     }
 
 internal data class ProfileMaterializationReservation(

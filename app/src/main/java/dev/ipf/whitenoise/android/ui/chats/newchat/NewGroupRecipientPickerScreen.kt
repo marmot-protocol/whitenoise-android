@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
+import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.isValidPastedNpub
 import dev.ipf.whitenoise.android.state.ChatListItem
@@ -46,11 +47,20 @@ internal fun NewGroupRecipientPickerScreen(
         QrScannerDialog(onDismiss = dismiss, onScan = scan)
     },
     onMemberRemoved: (String) -> Unit = {},
+    suggestions: RecipientSuggestions? = null,
 ) {
     if (appState.signOutInProgress || appState.wipeInProgress) return
     key(appState.activeAccountRef, appState.runtimeGeneration) {
         ProvideLookalikeRows(appState) {
-            NewGroupRecipientAccountScreen(appState, selected, onBack, onConfirm, scannerContent, onMemberRemoved)
+            NewGroupRecipientAccountScreen(
+                appState,
+                selected,
+                onBack,
+                onConfirm,
+                scannerContent,
+                onMemberRemoved,
+                suggestions,
+            )
         }
     }
 }
@@ -65,6 +75,7 @@ private fun NewGroupRecipientAccountScreen(
     onConfirm: () -> Unit,
     scannerContent: @Composable (onDismiss: () -> Unit, onScan: (String) -> Unit) -> Unit,
     onMemberRemoved: (String) -> Unit,
+    suggestions: RecipientSuggestions?,
 ) {
     val followedLabel = stringResource(R.string.user_search_you_follow)
     val resultLabel = stringResource(R.string.user_search_result)
@@ -85,10 +96,8 @@ private fun NewGroupRecipientAccountScreen(
     val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
-    val candidates =
-        remember(appState.chatListItems, activeHex, appState.profileRevisionForCompose) {
-            deriveRecipientCandidates(appState, activeHex)
-        }
+    val recipients = suggestions ?: rememberNewGroupPickerSuggestions(appState, activeHex, selected)
+    val (candidates, suggestionPictures) = recipients
     val profileRevision = appState.profileRevisionForCompose
     val matches =
         rememberNewGroupPickerMatches(
@@ -109,12 +118,9 @@ private fun NewGroupRecipientAccountScreen(
             followedLabel = followedLabel,
             resultLabel = resultLabel,
             profileRevision = profileRevision,
+            suggestionPictures = suggestionPictures,
         )
-    val selectedSnapshot = selected.toList()
-    val selectedPeople =
-        remember(selectedSnapshot, profileRevision) {
-            selectedSnapshot.asReversed().map { groupPickerPerson(appState, it) }
-        }
+    val selectedPeople = rememberNewGroupSelectedPeople(appState, selected, recipients.selectedPictures)
 
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -243,6 +249,31 @@ private fun rememberNewGroupPickerMatches(
     }
 }
 
+/** Keeps selected recipients in the publication scope when this picker owns its suggestions. */
+@Composable
+private fun rememberNewGroupPickerSuggestions(
+    appState: WhiteNoiseAppState,
+    activeHex: String?,
+    selected: List<RecipientSearch.Candidate>,
+): RecipientSuggestions {
+    val selectedIds = selected.mapTo(mutableSetOf()) { it.accountIdHex }
+    return rememberRecipientSuggestions(appState, activeHex, selectedIds)
+}
+
+/** Remaps the selected rows when the current profile or permission changes. */
+@Composable
+private fun rememberNewGroupSelectedPeople(
+    appState: WhiteNoiseAppState,
+    selected: SnapshotStateList<RecipientSearch.Candidate>,
+    selectedPictures: SelectedRecipientPictures,
+): List<NewMessagePerson> {
+    val picked = selected.toList()
+    val profileRevision = appState.profileRevisionForCompose
+    return remember(picked, profileRevision, selectedPictures) {
+        picked.asReversed().map { selectedGroupPickerPerson(appState, it, selectedPictures) }
+    }
+}
+
 /** Memoizes [NewMessagePerson] rows for [matches] so selection changes skip full directory re-mapping. */
 @Composable
 private fun rememberNewGroupPickerPeople(
@@ -253,17 +284,32 @@ private fun rememberNewGroupPickerPeople(
     followedLabel: String,
     resultLabel: String,
     profileRevision: Any,
+    suggestionPictures: PicturePermission,
 ): List<NewMessagePerson> =
-    remember(matches, addressFallback, addressResultLabel, followedLabel, resultLabel, profileRevision) {
+    remember(
+        matches,
+        addressFallback,
+        addressResultLabel,
+        followedLabel,
+        resultLabel,
+        profileRevision,
+        suggestionPictures,
+    ) {
         matches.map { candidate ->
             val subtitle =
                 when {
                     addressFallback -> addressResultLabel
                     candidate.isFollowing -> followedLabel
                     candidate.searchProfile != null -> resultLabel
-                    else -> appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() }
+                    else -> candidate.npub.shortRecipientKey()
                 }
-            groupPickerPerson(appState, candidate, subtitle)
+            groupPickerPerson(
+                appState,
+                candidate,
+                subtitle,
+                refreshOnMiss = false,
+                suggestionPictures = suggestionPictures,
+            )
         }
     }
 

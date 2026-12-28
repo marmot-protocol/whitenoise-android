@@ -1,9 +1,12 @@
+@file:Suppress("TooManyFunctions") // Cohesive profile last-message lookup, departure guard, and timeline matching.
+
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.TimelineMessageQueryFfi
 import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.ChatListMessageSearch
+import dev.ipf.whitenoise.android.core.agent.isAgentOwnThreadMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +61,9 @@ internal sealed interface ProfileGroupLastMessageResult {
  * A row is eligible when it is user-authored conversation text or an attachment-only message, is not
  * deleted, invalidated on a losing branch, past its disappearing deadline or hidden on this device.
  * Edits, reactions, deletes and membership events therefore never answer the row.
+ *
+ * A blocked member's history stays stored but is never answered, and neither is a group this account has left, whether
+ * the block or departure landed before or during the read.
  */
 internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
     context: ProfileGroupContext,
@@ -67,29 +73,136 @@ internal suspend fun WhiteNoiseAppState.findLatestGroupMemberMessage(
     // through the whole group to find this sender, which is exactly the unbounded read this lookup
     // refuses; report that it cannot answer instead of implying the member has no messages.
     val sender = nativeSenderFilter(setOf(context.memberIdHex)) ?: return ProfileGroupLastMessageResult.Unavailable
+    withheldLastMessageAnswer(context)?.let { return it }
     return try {
         val hiddenIds =
             withContext(Dispatchers.IO) {
                 hiddenMessageIdsInGroupOrNull(context.accountRef, context.groupIdHex)
-            } ?: return ProfileGroupLastMessageResult.Unavailable
-        readLatestGroupMemberMessage(
-            groupIdHex = context.groupIdHex,
-            senderIdHex = sender,
-            hiddenIds = hiddenIds,
-            nowMillis = nowMillis,
-            readPage = { query ->
-                messageSearchNativeGate.read {
-                    // No traced overload here: #4892 asks for no extra telemetry beyond the read itself.
-                    marmotIo { timelineMessages(context.accountRef, query) }
-                }
-            },
-        )
+            }
+        if (hiddenIds == null) {
+            ProfileGroupLastMessageResult.Unavailable
+        } else {
+            val result = readShowableGroupMemberMessage(context, sender, hiddenIds, nowMillis)
+            withheldLastMessageAnswer(context) ?: result
+        }
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (_: Exception) {
         ProfileGroupLastMessageResult.Unavailable
     }
 }
+
+/**
+ * The newest message of [senderIdHex] that is not being removed here. A delete or hide admitted while the search ran
+ * excludes its message and searches once more; a second one leaves the answer unavailable.
+ */
+private suspend fun WhiteNoiseAppState.readShowableGroupMemberMessage(
+    context: ProfileGroupContext,
+    senderIdHex: String,
+    hiddenIds: Set<String>,
+    nowMillis: Long,
+): ProfileGroupLastMessageResult {
+    /** One bounded search that skips [excluded]. */
+    suspend fun search(excluded: Set<String>) =
+        readLatestGroupMemberMessage(context.groupIdHex, senderIdHex, excluded, nowMillis) { query ->
+            messageSearchNativeGate.read {
+                // No traced overload here: #4892 asks for no extra telemetry beyond the read itself.
+                marmotIo { timelineMessages(context.accountRef, query) }
+            }
+        }
+
+    /** What a pending or stored delete or hide covers at this moment. */
+    fun removed() =
+        conversationControllers
+            .newestMatching(context.accountRef, context.groupIdHex)
+            ?.messageIdsBeingRemoved()
+            .orEmpty() + cachedHiddenMessageIdsInGroup(context.accountRef, context.groupIdHex)
+
+    /** Whether this answer names a message that is now being removed. */
+    fun ProfileGroupLastMessageResult.isRemoved(): Boolean =
+        this is ProfileGroupLastMessageResult.Found &&
+            messageIdHex in removed()
+
+    val excluded = hiddenIds + removed()
+    val first = search(excluded)
+    val answer = if (first.isRemoved()) search(excluded + removed()) else first
+    return if (answer.isRemoved()) ProfileGroupLastMessageResult.Unavailable else answer
+}
+
+/** Messages a delete or hide in this conversation is removing, before MDK or the hidden-message store says so. */
+private fun ConversationController.messageIdsBeingRemoved(): Set<String> =
+    deletedMessageIds + pendingTimelineRemovedMessageIds + batchDeletePresentation.pendingLocalHideIds.value
+
+/**
+ * What the row answers in place of a message while this member's messages may not be shown, or null when they may.
+ * A blocked member and a group this account has left have nothing available here. An unknown block list cannot prove
+ * that the member is not blocked, so it offers a retry.
+ */
+private fun WhiteNoiseAppState.withheldLastMessageAnswer(context: ProfileGroupContext): ProfileGroupLastMessageResult? =
+    if (hasLeftProfileGroup(context)) {
+        ProfileGroupLastMessageResult.Exhausted
+    } else {
+        when (runtimeMirrors.blocks.automaticHoldFor(context.accountRef, context.memberIdHex)) {
+            null -> null
+            AutomaticAttachmentHold.BlockedSender -> ProfileGroupLastMessageResult.Exhausted
+            else -> ProfileGroupLastMessageResult.Unavailable
+        }
+    }
+
+/** Whether the open conversation behind [context] says this account is no longer a member of its group. */
+internal fun WhiteNoiseAppState.hasLeftProfileGroup(context: ProfileGroupContext): Boolean =
+    conversationControllers.newestMatching(context.accountRef, context.groupIdHex)?.let { controller ->
+        controller.selfMembership.selfLeft ||
+            controller.group.selfMembership.isNonMember() ||
+            (controller.membersVerified && !controller.isSelfMember)
+    } == true
+
+/**
+ * The answer of [findLatestGroupMemberMessage] taken from the messages the open conversation has already loaded, or
+ * null when they cannot prove it. It reads nothing from MDK or the hidden-message store: visibility is what that
+ * conversation last published, so it is safe during composition. The same eligibility rules apply, and it also
+ * withholds messages being deleted or hidden here, people who are or may be blocked, and chats this account has left.
+ * The window must hold the newest messages of this account's conversation in the current runtime.
+ */
+internal fun WhiteNoiseAppState.loadedLatestGroupMemberMessage(
+    context: ProfileGroupContext,
+    nowMillis: Long = System.currentTimeMillis(),
+): ProfileGroupLastMessageResult.Found? =
+    nativeSenderFilter(setOf(context.memberIdHex))
+        ?.takeIf { withheldLastMessageAnswer(context) == null }
+        ?.let { sender ->
+            val controller =
+                conversationControllers
+                    .newestMatching(context.accountRef, context.groupIdHex)
+                    ?.takeIf { it.holdsNewestMessagesFor(this) }
+            val visible = controller?.resolvedVisibleMessageIds()
+            visible?.let {
+                controller.timelineRecords.values
+                    .filter {
+                        it.messageIdHex in visible && it.isEligibleGroupMemberMessage(sender, emptySet(), nowMillis)
+                    }.maxWithOrNull(compareBy({ it.timelineAt }, { it.messageIdHex }))
+                    ?.toFoundResult()
+            }
+        }
+
+/**
+ * The messages this conversation shows right now, or null when it last published without a readable hide list. It
+ * uses only what is already in memory.
+ */
+private fun ConversationController.resolvedVisibleMessageIds(): Set<String>? {
+    val key = MessageHidePreferences.preferenceKey(conversationAccountRef, group.groupIdHex)
+    if (key != null && key in appState.hiddenMessageStoreRecovery().withheldTimelines.value) return null
+    val hidden = appState.cachedHiddenMessageIdsInGroup(conversationAccountRef, group.groupIdHex)
+    val removed = messageIdsBeingRemoved() + hidden
+    return timeline.mapNotNullTo(HashSet()) { row -> row.record.messageIdHex.takeIf { it !in removed } }
+}
+
+/** Whether this conversation still speaks for [appState]'s runtime and its loaded messages reach the newest one. */
+private fun ConversationController.holdsNewestMessagesFor(appState: WhiteNoiseAppState): Boolean =
+    conversationRuntimeGeneration == appState.runtimeGeneration &&
+        hasPublishedAuthoritativeTimeline &&
+        !hasMoreAfter &&
+        isSelfMember
 
 /**
  * The bounded read behind [findLatestGroupMemberMessage], with the native page read injected so the
@@ -174,13 +287,14 @@ private fun profilePageQuery(
     )
 
 /** Whether this row may answer the profile row for [senderIdHex] right now. */
-private fun TimelineMessageRecordFfi.isEligibleGroupMemberMessage(
+internal fun TimelineMessageRecordFfi.isEligibleGroupMemberMessage(
     senderIdHex: String,
     hiddenIds: Set<String>,
     nowMillis: Long,
 ): Boolean =
     sender.equals(senderIdHex, ignoreCase = true) &&
         invalidationStatus == null &&
+        !isAgentOwnThreadMessage() &&
         isTimelineMessageVisible(messageIdHex, hiddenIds) &&
         !isRetentionExpiredForSearch(this, nowMillis) &&
         // No needle: this admits a body or an accepted attachment, and excludes edits, reactions,

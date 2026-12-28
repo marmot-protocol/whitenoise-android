@@ -83,12 +83,15 @@ internal fun rememberPicturesOfPeopleIn(
  * and it is asked live, so a row that shows initials gets its picture as soon as there is a reason to load it.
  */
 @Composable
-internal fun picturesOf(person: RecipientSearch.Candidate): PicturePermission? {
+internal fun picturesOf(
+    person: RecipientSearch.Candidate,
+    suggestionPictures: PicturePermission? = null,
+): PicturePermission? {
     val surface = LocalPicturePermission.current
     return when {
         person.isLookedUp -> LookedUpPictures
         surface is ProfilePictures -> surface
-        else -> LocalPeoplePictures.current ?: surface
+        else -> suggestionPictures ?: LocalPeoplePictures.current ?: surface
     }
 }
 
