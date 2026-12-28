@@ -30,8 +30,6 @@ internal class HardwareShortcutWindowCallback(
     private val context: Context,
     val router: HardwareShortcutRouter,
 ) : Window.Callback by original {
-    val mouseButtonChords = MouseButtonChords()
-
     /** Runs a messaging shortcut before the focused view, so a text field cannot swallow it (#4005). */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         InteractionPerformance.inputClock.recordKey(event.action, event.eventTime)
@@ -46,7 +44,7 @@ internal class HardwareShortcutWindowCallback(
 
     /** Observes stationary mouse or touchpad button changes before forwarding Android's event unchanged. */
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        mouseButtonChords.observe(event)
+        router.mouseButtonChords.observe(event)
         return original.dispatchGenericMotionEvent(event)
     }
 

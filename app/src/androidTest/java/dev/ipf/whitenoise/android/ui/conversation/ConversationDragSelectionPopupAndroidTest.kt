@@ -9,6 +9,8 @@ import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -53,11 +55,14 @@ import dev.ipf.whitenoise.android.state.conversationTimelineTestAppState
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.timelinePage
 import dev.ipf.whitenoise.android.state.timelineRecord
+import dev.ipf.whitenoise.android.ui.common.ObscuredTouchGuard
+import dev.ipf.whitenoise.android.ui.common.ProtectDialogInput
 import dev.ipf.whitenoise.android.ui.conversation.messages.FOCUSED_OVERLAY_FRAME_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.FORWARD_CHAT_PICKER_SCREEN_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.MESSAGE_ACTION_MENU_TEST_TAG
 import dev.ipf.whitenoise.android.ui.conversation.messages.messageBubbleRowTestTag
 import dev.ipf.whitenoise.android.ui.keyboard.HardwareShortcutRouter
+import dev.ipf.whitenoise.android.ui.keyboard.LocalHardwareShortcutRouter
 import dev.ipf.whitenoise.android.ui.keyboard.installHardwareShortcuts
 import dev.ipf.whitenoise.android.ui.testing.PerformanceTestTags
 import dev.ipf.whitenoise.android.ui.theme.WhiteNoiseTheme
@@ -120,8 +125,17 @@ class ConversationDragSelectionPopupAndroidTest {
 
     /** Android reports an inserted primary press through generic motion even when the pointer stays still. */
     @Test
-    fun stationaryMouseChordDoesNotOpenMessageActions() =
-        withMouseActionConversation {
+    fun stationaryMouseChordDoesNotOpenMessageActions() = assertStationaryMouseChord(protectedWindow = false)
+
+    /** A conversation mounted beside protected settings still observes the native chord. */
+    @Test
+    fun stationaryMouseChordUnderInputProtectionDoesNotOpenMessageActions() {
+        assertStationaryMouseChord(protectedWindow = true)
+    }
+
+    /** Rejects a stationary chord and checks a standalone secondary click on the same row. */
+    private fun assertStationaryMouseChord(protectedWindow: Boolean) =
+        withMouseActionConversation(protectedWindow = protectedWindow) {
             val target = composeRule.onNodeWithText("Second message", useUnmergedTree = true).assertIsDisplayed()
             val point = target.fetchSemanticsNode().boundsInWindow.center
             val window = composeRule.activity.window
@@ -133,7 +147,10 @@ class ConversationDragSelectionPopupAndroidTest {
         }
 
     /** Hosts a loaded conversation behind the same window input callback as the app's Activity. */
-    private fun withMouseActionConversation(check: (TimelineMessageRecordFfi) -> Unit) {
+    private fun withMouseActionConversation(
+        protectedWindow: Boolean = false,
+        check: (TimelineMessageRecordFfi) -> Unit,
+    ) {
         val group = conversationTimelineTestGroup()
         val members = conversationTimelineMemberSnapshot()
         val previous = timelineRecord("7".repeat(64), 1uL, "First message")
@@ -151,26 +168,47 @@ class ConversationDragSelectionPopupAndroidTest {
             )
         val window = composeRule.activity.window
         val originalCallback = window.callback
+        val router = HardwareShortcutRouter()
+        val protectInput = mutableStateOf(protectedWindow)
+        val showConversation = mutableStateOf(!protectedWindow)
         try {
             composeRule.runOnUiThread {
-                installHardwareShortcuts(window, HardwareShortcutRouter())
+                installHardwareShortcuts(window, router)
                 runBlocking { controller.applyTimelinePage(page, replaceWindow = true, updatePagination = true) }
                 controller.markAuthoritativeTimelinePublishedForTest()
             }
             composeRule.setContent {
                 WhiteNoiseTheme {
-                    ConversationScreen(
-                        appState = appState,
-                        chat = ChatListItem(group, null, null, 2, memberSnapshot = members),
-                        controller = controller,
-                        onBack = {},
-                    )
+                    CompositionLocalProvider(LocalHardwareShortcutRouter provides router) {
+                        if (protectInput.value) ProtectDialogInput {}
+                        if (showConversation.value) {
+                            ConversationScreen(
+                                appState = appState,
+                                chat = ChatListItem(group, null, null, 2, memberSnapshot = members),
+                                controller = controller,
+                                onBack = {},
+                            )
+                        }
+                    }
+                }
+            }
+            if (protectedWindow) {
+                composeRule.runOnIdle {
+                    assertTrue(window.callback is ObscuredTouchGuard)
+                    showConversation.value = true
                 }
             }
 
             check(target)
         } finally {
-            retireController(controller, originalCallback)
+            try {
+                if (protectedWindow) {
+                    composeRule.runOnUiThread { protectInput.value = false }
+                    composeRule.waitForIdle()
+                }
+            } finally {
+                retireController(controller, originalCallback)
+            }
         }
     }
 

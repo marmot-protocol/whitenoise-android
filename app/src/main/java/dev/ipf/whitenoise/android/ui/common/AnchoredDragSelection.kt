@@ -23,7 +23,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.layout.LocalPinnableContainer
 import androidx.compose.ui.layout.PinnableContainer
 import dev.ipf.whitenoise.android.ui.keyboard.MouseButtonChords
-import dev.ipf.whitenoise.android.ui.keyboard.currentMouseButtonChords
+import dev.ipf.whitenoise.android.ui.keyboard.currentHardwareShortcutRouter
 import kotlin.math.abs
 
 /** A visible lazy-list item expressed in the list's local coordinate space. */
@@ -256,7 +256,7 @@ private fun rememberSecondaryClickAction(
     onClick: (() -> Unit)?,
     accepts: () -> Boolean,
 ): State<SecondaryClickAction?> {
-    val action = onClick?.let { SecondaryClickAction(accepts, it, currentMouseButtonChords()) }
+    val action = onClick?.let { SecondaryClickAction(accepts, it, currentHardwareShortcutRouter()?.mouseButtonChords) }
     return rememberUpdatedState(action)
 }
 

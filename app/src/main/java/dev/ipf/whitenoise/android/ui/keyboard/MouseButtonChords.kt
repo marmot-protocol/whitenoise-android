@@ -1,15 +1,6 @@
 package dev.ipf.whitenoise.android.ui.keyboard
 
 import android.view.MotionEvent
-import androidx.activity.compose.LocalActivity
-import androidx.compose.runtime.Composable
-
-/** Supplies the mouse button observer owned by the active Activity window. */
-@Composable
-internal fun currentMouseButtonChords(): MouseButtonChords? {
-    val callback = LocalActivity.current?.window?.callback
-    return (callback as? HardwareShortcutWindowCallback)?.mouseButtonChords
-}
 
 /** Tracks a secondary press through the generic button events that bypass Compose pointer input. */
 internal class MouseButtonChords {
