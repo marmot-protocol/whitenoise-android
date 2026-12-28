@@ -1,6 +1,8 @@
 """Verify exact-source full CI qualification without live GitHub calls."""
 
 import itertools
+import os
+from pathlib import Path
 import subprocess
 import tempfile
 import unittest
@@ -24,6 +26,12 @@ def full_run(**overrides):
 
 class GreenAndroidCiTest(unittest.TestCase):
     """A release cannot rely on stale, partial, or unrelated evidence."""
+
+    def setUp(self):
+        """Provide the current six-shard workflow count for synthetic-SHA tests."""
+        shard_patch = patch.object(ci, 'workflow_unit_shard_count', return_value=ci.UNIT_SHARD_COUNT)
+        shard_patch.start()
+        self.addCleanup(shard_patch.stop)
 
     def test_exact_source_requires_the_successful_aggregate_from_latest_attempt(self):
         """Use the selected run attempt and require the ready aggregate."""
@@ -526,3 +534,83 @@ class MainOutputTest(unittest.TestCase):
         select.assert_called_once_with('develop', SHA, 3600, 50)
         with patch.object(ci, 'select_green', side_effect=ValueError('No full Android CI success')):
             self.assertEqual(self.run_main('--fallback-ancestors', '50'), (1, ''))
+
+
+class WorkflowShardCountDetectionTest(unittest.TestCase):
+    """Unflagged master-push qualification reads the expected shard count from the source commit's workflow."""
+
+    @staticmethod
+    def _git(cwd, *args):
+        """Run git inside the temporary fixture repository."""
+        return subprocess.check_output(
+            ['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+             '-c', 'commit.gpgSign=false', '-c', 'tag.gpgSign=false', *args],
+            cwd=cwd, text=True,
+        ).strip()
+
+    @staticmethod
+    def _commit_workflow(root, content, message):
+        """Commit one android-ci.yml fixture variant and return its SHA."""
+        workflow = root / ci.WORKFLOW
+        workflow.parent.mkdir(parents=True, exist_ok=True)
+        workflow.write_text(content)
+        WorkflowShardCountDetectionTest._git(root, 'add', ci.WORKFLOW)
+        WorkflowShardCountDetectionTest._git(root, 'commit', '-m', message)
+        return WorkflowShardCountDetectionTest._git(root, 'rev-parse', 'HEAD')
+
+    def test_unflagged_qualification_uses_source_commit_workflow_and_rejects_ambiguous_configs(self):
+        """Historical four-shard commits pass unflagged with eight shards; six-shard commits reject eight shards."""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._git(root, 'init', '-q', '-b', 'master')
+            four_sha = self._commit_workflow(
+                root,
+                "      ORG_GRADLE_PROJECT_ciTestShardCount: '4'\n        shard: [0, 1, 2, 3]\n",
+                'four-shard workflow',
+            )
+            six_sha = self._commit_workflow(
+                root,
+                "      ORG_GRADLE_PROJECT_ciTestShardCount: '6'\n        shard: [0, 1, 2, 3, 4, 5]\n",
+                'six-shard workflow',
+            )
+            missing_sha = self._commit_workflow(root, "name: Android CI\n", 'missing shard count')
+            ambiguous_sha = self._commit_workflow(
+                root,
+                "      ORG_GRADLE_PROJECT_ciTestShardCount: '4'\n"
+                "      ORG_GRADLE_PROJECT_ciTestShardCount: '6'\n"
+                "        shard: [0, 1, 2, 3]\n",
+                'ambiguous shard count',
+            )
+            mismatched_sha = self._commit_workflow(
+                root,
+                "      ORG_GRADLE_PROJECT_ciTestShardCount: '6'\n        shard: [0, 1, 2, 3]\n",
+                'mismatched matrix',
+            )
+            previous = os.getcwd()
+            os.chdir(root)
+            self.addCleanup(os.chdir, previous)
+
+            passed = {'name': ci.REQUIRED_JOB, 'status': 'completed', 'conclusion': 'success'}
+            eight_shards = [passed, *({**passed, 'name': name} for name in sorted(ci.unit_shards_for_count(4)))]
+            twelve_shards = [passed, *({**passed, 'name': name} for name in sorted(ci.unit_shards_for_count(6)))]
+
+            # Complete historical 4-shard master push qualifies without --unit-shards even when HEAD is 6 shards.
+            four_push = full_run(id=11, run_attempt=1, head_branch='master', head_sha=four_sha)
+            with patch.object(ci, 'collection', side_effect=[[four_push], eight_shards]):
+                self.assertEqual(ci.require_green('master', four_sha), 11)
+
+            # Partial 6-shard master push (only 8 shards) is rejected without --unit-shards.
+            six_push = full_run(id=12, run_attempt=1, head_branch='master', head_sha=six_sha)
+            with patch.object(ci, 'collection', side_effect=[[six_push], eight_shards]):
+                with self.assertRaisesRegex(ValueError, 'No completed full Android CI'):
+                    ci.require_green('master', six_sha)
+
+            # Complete 6-shard master push passes without --unit-shards.
+            with patch.object(ci, 'collection', side_effect=[[six_push], twelve_shards]):
+                self.assertEqual(ci.require_green('master', six_sha), 12)
+
+            # Missing, ambiguous, mismatched, or unreadable workflow configs fail closed.
+            for bad_sha in (missing_sha, ambiguous_sha, mismatched_sha, '0' * 40):
+                with self.subTest(bad_sha=bad_sha):
+                    with self.assertRaises(ValueError):
+                        ci.workflow_unit_shard_count(bad_sha)
