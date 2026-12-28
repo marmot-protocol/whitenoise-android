@@ -68,17 +68,13 @@ internal enum class SharedLinkReach {
 
     /** Whether a search that has read a page, and [found] a link or not, goes on to the page before it. */
     fun readsOn(found: Boolean): Boolean = this == FullHistory || (this == FirstMatch && !found)
-
-    /** The search to run once an earlier one [found] links, which looks for the first link at least. */
-    fun after(found: Boolean): SharedLinkReach = if (found) maxOf(this, FirstMatch) else this
 }
 
 /**
  * Details looks for links only on the newest page, unless the chat has no attachments to offer Shared: a chat without
  * links would otherwise have all of its messages read on every visit. An open Shared page looks for the first link, and
- * opening Links keeps the full history for the rest of that visit. Once links were found, later reads look for the
- * first one as well, so a change to another message cannot lose older links. [attachments] is null until they were
- * looked up, and a lookup that failed shows no attachment.
+ * opening Links keeps the full history for the rest of that visit. An answer is reused until a message changes.
+ * [attachments] is null until they were looked up, and a lookup that failed shows no attachment.
  */
 @Composable
 internal fun rememberSharedMediaTiles(
@@ -130,7 +126,6 @@ private fun rememberSharedLinks(
     val suppressed = controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds
     val owner = remember(observedHidden, suppressed, appState.runtimeMirrors.blocks.users) { Any() }
     val readOwner = remember(owner, reach) { Any() }
-    val linksFound = remember { AtomicBoolean() }
     val invalidations = remember(owner) { MutableStateFlow(SharedLinkInvalidation()) }
     val invalidation by invalidations.collectAsState()
     // Keep observing across Details and Shared so presenting probe rows does not leave an observation gap.
@@ -161,7 +156,6 @@ private fun rememberSharedLinks(
                             else -> {
                                 pendingInitialRead = true
                                 history = rows
-                                linksFound.set(true)
                                 true
                             }
                         }
@@ -171,11 +165,13 @@ private fun rememberSharedLinks(
                 }
             val read =
                 runCatchingCancellable {
-                    readChatLinkHistory(appState, account, group, suppressed, reach.after(linksFound.get()), firstRows)
+                    val rows = readChatLinkHistory(appState, account, group, suppressed, reach, firstRows)
+                    val keepsOlder = reach == SharedLinkReach.NewestPage && !before.all
+                    if (keepsOlder) rows.followedBy(history, changed = before.ids) else rows
                 }
             if (!stillOwnsRead()) break
             if (invalidations.compareAndSet(before, SharedLinkInvalidation())) {
-                history = read.onSuccess { linksFound.set(it.urls.isNotEmpty()) }.getOrDefault(SharedLinkRows())
+                history = read.getOrDefault(SharedLinkRows())
                 failed = read.isFailure
                 pendingInitialRead = false
             }
@@ -213,11 +209,11 @@ private data class SharedLinkInvalidation(
     val ids: Set<String> = emptySet(),
     val all: Boolean = false,
 ) {
-    /** Whether a search of a new [reach] has to read, or a link in [rows] that no change affects already answers it. */
+    /** Whether a search of a new [reach] has to read, or [rows] already answer it and no change affects them. */
     fun needsRead(
         reach: SharedLinkReach,
         rows: SharedLinkRows,
-    ): Boolean = reach == SharedLinkReach.FullHistory || all || ids.isNotEmpty() || !rows.hasVisibleLinks(ids)
+    ): Boolean = reach == SharedLinkReach.FullHistory || all || ids.isNotEmpty() || !rows.canAnswer(reach)
 
     /** An event with unknown affected rows withdraws the whole projection until the next complete read. */
     fun withChanged(changed: Set<String>) =
@@ -315,7 +311,30 @@ private data class SharedLinkRows(
     val urls: List<MediaInventory.UrlEntry> = emptyList(),
     val sections: List<MediaMonthSection<IndexedValue<MediaInventory.UrlEntry>>> = emptyList(),
     val expiries: Map<String, ULong> = emptyMap(),
+    val reach: SharedLinkReach? = null,
 ) {
+    /** Whether a search of [wanted] would find nothing new: a link is there, or a search as wide found none. */
+    fun canAnswer(wanted: SharedLinkReach): Boolean {
+        val foundNone = urls.isEmpty() && reach != null && reach >= wanted
+        return foundNone || hasVisibleLinks(emptySet())
+    }
+
+    /**
+     * These rows of the newest page and then the rows of [earlier], which can be older. A row that expired or whose
+     * message is among the [changed] ones is left out.
+     */
+    suspend fun followedBy(
+        earlier: SharedLinkRows,
+        changed: Set<String>,
+    ): SharedLinkRows =
+        withContext(Dispatchers.Default) {
+            val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
+            val expired = earlier.expiries.filterValues { it <= now }.keys
+            val replaced = urls.mapTo(hashSetOf()) { it.messageIdHex } + changed + expired
+            val older = earlier.urls.filterNot { it.messageIdHex in replaced }
+            copy(urls = urls + older, expiries = earlier.expiries + expiries).groupedIn(ZoneId.systemDefault())
+        }
+
     /** A removed or expired row cannot hold up an eligible replacement page. */
     fun hasVisibleLinks(invalidatedIds: Set<String>): Boolean {
         val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
@@ -403,7 +422,7 @@ private suspend fun readChatLinkHistory(
             ) { query ->
                 appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, query) } }
             }
-        links.toSharedLinkRows()
+        links.toSharedLinkRows().copy(reach = reach)
     }
 
 /** Keeps the sections and retention deadlines identical for early rows and the completed read. */

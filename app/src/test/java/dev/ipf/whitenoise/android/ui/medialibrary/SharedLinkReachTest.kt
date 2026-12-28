@@ -188,6 +188,15 @@ class SharedLinkReachTest {
         val events = Channel<MarmotEventFfi>(Channel.UNLIMITED).also { fixture.runtimeEvents = it }
         val categories = setOf(AttachmentCategoryFfi.IMAGE)
 
+        /** Waits for the read of the newest page that a change starts. */
+        fun awaitNewestRead(after: Int) {
+            composeRule.waitUntil(5_000) {
+                composeRule.waitForIdle()
+                history.newestReads.get() > after
+            }
+            settleReads()
+        }
+
         /** Opens Shared, which offers Links once a link is found, and goes back to Details. */
         fun visitShared() {
             composeRule.onNodeWithText("Shared in chat").performClick()
@@ -204,20 +213,46 @@ class SharedLinkReachTest {
             assertEquals("Shared searches for the older link", 1, history.olderReads.get())
 
             val edit = TimelineUpdateTriggerFfi.MESSAGE_EDITED_OR_REPROJECTED
+            val beforeEdit = history.newestReads.get()
             events.trySend(changedMessage(group.groupIdHex, history.newest.messages.last(), edit))
-            composeRule.waitUntil(5_000) { history.olderReads.get() == 2 }
-            settleReads()
+            awaitNewestRead(after = beforeEdit)
             visitShared()
-            assertEquals("the edit kept the older link", 2, history.olderReads.get())
+            assertEquals("the edit kept the older link", 1, history.olderReads.get())
 
+            val beforeRemoval = history.newestReads.get()
             composeRule.runOnIdle { controller.deletedMessageIds = setOf("44".repeat(32)) }
-            composeRule.waitUntil(5_000) {
-                composeRule.waitForIdle()
-                history.olderReads.get() == 3
-            }
-            settleReads()
+            awaitNewestRead(after = beforeRemoval)
+            assertEquals("Details reads no older page after a removal", 1, history.olderReads.get())
             visitShared()
-            assertEquals("the removal kept the older link", 3, history.olderReads.get())
+            assertEquals("Shared searches again after a removal", 2, history.olderReads.get())
+        } finally {
+            controller.onCleared()
+        }
+    }
+
+    /** A chat with a photo and no link searches all of its history once, on the first visit to Shared. */
+    @Test fun aSearchThatFoundNoLinkIsNotRepeated() {
+        val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
+        val controller = ConversationController(fixture.state, group, startOnConstruction = false)
+        controller.timeline = listOf(loadedPhoto())
+        val history = NewestPageWithoutLinks(group.groupIdHex, older = listOf(record(group.groupIdHex, "32", 80uL)))
+        fixture.onTimelineMessages = history::page
+        val categories = setOf(AttachmentCategoryFfi.IMAGE)
+        try {
+            composeRule.setUiOtherContent { SharedLinksTestRoute(controller, fixture.state, categories) {} }
+            awaitShared()
+            settleReads()
+            val newestReads = history.newestReads.get()
+            assertEquals("Details reads no older page", 0, history.olderReads.get())
+            repeat(3) {
+                composeRule.onNodeWithText("Shared in chat").performClick()
+                settleReads()
+                assertEquals("older reads of the only search", 1, history.olderReads.get())
+                composeRule.onNodeWithContentDescription("Back").performClick()
+                settleReads()
+            }
+            assertEquals("older reads after three visits", 1, history.olderReads.get())
+            assertEquals("newest page reads of the only search", newestReads + 1, history.newestReads.get())
         } finally {
             controller.onCleared()
         }
@@ -235,8 +270,9 @@ class SharedLinkReachTest {
             awaitShared()
             settleReads()
             val reads = history.newestReads.get()
-            repeat(5) {
-                composeRule.runOnIdle { controller.timeline = listOf(loadedPhoto()) }
+            repeat(5) { round ->
+                // An equal list would not build the tiles again.
+                composeRule.runOnIdle { controller.timeline = listOf(loadedPhoto(at = 41uL + round.toUInt())) }
                 settleReads()
             }
             assertEquals("reads of the newest page", reads, history.newestReads.get())
@@ -354,6 +390,11 @@ class SharedLinkReachTest {
         assertSharedStaysAfterTheLastAttachmentGoes(null)
     }
 
+    /** Here the categories are known to be empty first, and the tiles without the photo are still being built. */
+    @Test fun sharedStaysWhenTheCategoriesEmptyBeforeTheLoadedPhotoGoes() {
+        assertSharedStaysAfterTheLastAttachmentGoes(emptySet())
+    }
+
     /** Removes the only photo while the native categories are [known], then holds the search for an older link. */
     private fun assertSharedStaysAfterTheLastAttachmentGoes(known: Set<AttachmentCategoryFfi>?) {
         val group = conversationTimelineTestGroup().copy(groupIdHex = MediaDownloadIntegrationFixture.GROUP)
@@ -413,6 +454,7 @@ class SharedLinkReachTest {
     /** A chat whose newest page has no link while the page before it does. */
     private inner class NewestPageWithoutLinks(
         private val groupId: String,
+        private val older: List<TimelineMessageRecordFfi> = recentLinkPage(groupId).messages,
     ) {
         val newestReads = AtomicInteger()
         val olderReads = AtomicInteger()
@@ -426,13 +468,13 @@ class SharedLinkReachTest {
                 return newest
             }
             olderReads.incrementAndGet()
-            return recentLinkPage(groupId).copy(hasMoreBefore = false)
+            return TimelinePageFfi(older, hasMoreBefore = false, hasMoreAfter = false)
         }
     }
 
     /** A loaded message with one photo. */
-    private fun loadedPhoto(): TimelineMessage {
-        val message = projectedTimelineMessage(timelineAppMessage("loaded-photo", 40uL))
+    private fun loadedPhoto(at: ULong = 40uL): TimelineMessage {
+        val message = projectedTimelineMessage(timelineAppMessage("loaded-photo", at))
         val media = MessageAttachments.acceptedOutcomes(listOf(MediaDownloadIntegrationFixture.reference(1)))
         return message.copy(projected = requireNotNull(message.projected).copy(media = media))
     }
