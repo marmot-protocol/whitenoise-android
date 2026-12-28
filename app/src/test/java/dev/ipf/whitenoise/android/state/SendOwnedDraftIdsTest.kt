@@ -2,11 +2,11 @@ package dev.ipf.whitenoise.android.state
 
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.whitenoise.android.ui.conversation.collectionOwnedDraftIds
-import dev.ipf.whitenoise.android.ui.conversation.discardCollection
 import dev.ipf.whitenoise.android.ui.profile.personTestGroup
 import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,8 +72,16 @@ class SendOwnedDraftIdsTest {
         val registry = app.attachmentCollections
         assertTrue(registry.start(operation, registry.admissions.begin("acct", group.groupIdHex)) { true })
         assertEquals(setOf("waiting"), app.collectionOwnedDraftIds("acct", group.groupIdHex))
-        val before = app.nativeComposerCleanupRevision("acct", group.groupIdHex)
-        app.discardCollection("op")
+        registry.update(operation.id) {
+            it.withChunkToken(chunk.id, "unresolved", 2L).copy(paused = true)
+        }
+        val before = app.nativeComposerCleanupRevision("acct", groupId)
+        assertFalse(registry.discard(operation.id))
+        assertEquals(setOf("waiting"), app.collectionOwnedDraftIds("acct", groupId))
+        assertEquals(before, app.nativeComposerCleanupRevision("acct", groupId))
+
+        registry.update(operation.id) { it.withChunkToken(chunk.id, null, 3L) }
+        assertTrue(registry.discard(operation.id))
         awaitAttachmentCollectionJournal()
         assertTrue(app.collectionOwnedDraftIds("acct", group.groupIdHex).isEmpty())
         assertTrue(app.nativeComposerCleanupRevision("acct", group.groupIdHex) > before)

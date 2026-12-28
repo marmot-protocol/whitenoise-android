@@ -322,11 +322,7 @@ internal fun ConversationMediaSender.resumeCollection(
                     // As on restore: with nothing accepted, the composer's draft still owns the selection, the
                     // caption and its clearing, so sending from here would lose the caption or duplicate the draft.
                     registry.update(operationId) { it.withTokenStatuses(statuses, registry.now()) }
-                    registry.discard(operationId)
-                    appState.retainedConversationStates.recordNativeComposerCleanup(
-                        paused.accountRef,
-                        paused.groupIdHex,
-                    )
+                    appState.discardReconciledComposerCollection(paused)
                     return@launchMutation
                 }
                 keepPdfMetadata = confirmResumedPdfMetadata(reconciled, canAskForPdfConsent) ?: return@launchMutation
@@ -417,7 +413,10 @@ internal suspend fun ConversationController.cancelCollection(operationId: String
     val registry = appState.attachmentCollections
     val before = registry.operations.value[operationId] ?: return
     val cancelled = registry.update(operationId) { it.cancelUnaccepted(registry.now()) }
-    if (before.paused || cancelled == null) return appState.discardCollection(operationId)
+    if (before.paused || cancelled == null) {
+        registry.discard(operationId)
+        return
+    }
     // Tokens come from the cancelled snapshot, so one recorded after `before` is withdrawn as well, and a chunk
     // MDK accepted meanwhile is never touched.
     val wasOpen = before.chunks.filter { !it.state.isSettled }.mapTo(hashSetOf()) { it.id }

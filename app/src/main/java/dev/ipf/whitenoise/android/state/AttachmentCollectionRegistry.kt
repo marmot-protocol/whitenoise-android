@@ -105,8 +105,9 @@ internal class AttachmentCollectionRegistry(
     ): AppliedTransition? {
         val before = state.value[operationId] ?: return null
         val next = transform(before)
+        val remainsRegistered = next.phase != CollectionOperationPhase.FINISHED || next.needsStoredDraftCleanup
         val effect =
-            if (next.phase == CollectionOperationPhase.FINISHED && !next.needsStoredDraftCleanup) {
+            if (!remainsRegistered) {
                 state.update { it - operationId }
                 journaled {
                     journal.delete(next.accountRef, next.groupIdHex, next.id)
@@ -116,32 +117,41 @@ internal class AttachmentCollectionRegistry(
                 state.update { it + (operationId to next) }
                 journaled { journal.write(next) }
             }
-        return AppliedTransition(next, effect, releasedStoredOriginals(before, next))
+        return AppliedTransition(next, effect, releasedStoredOriginals(before, next, remainsRegistered))
     }
 
-    /** Forgets one operation and its record, after an explicit discard or a lost destination. */
-    fun discard(operationId: String) {
-        synchronized(lock) {
-            val removed = state.value[operationId]?.takeIf { it.canDiscard } ?: return
-            if (removed.needsStoredDraftCleanup) {
-                apply(operationId) { current ->
-                    current.chunks.fold(current) { op, chunk ->
-                        op.withChunkState(
-                            chunk.id,
-                            CollectionChunkState.CANCELLED,
-                            CollectionItemState.CANCELLED,
-                            now(),
-                        )
+    /** Discards a collection and reports whether releasing its draft originals refreshed the composer. */
+    fun discard(operationId: String): Boolean {
+        val transition =
+            synchronized(lock) {
+                val removed = state.value[operationId]?.takeIf { it.canDiscard } ?: return false
+                if (removed.needsStoredDraftCleanup) {
+                    apply(operationId) { current ->
+                        current.chunks.fold(current) { op, chunk ->
+                            op.withChunkState(
+                                chunk.id,
+                                CollectionChunkState.CANCELLED,
+                                CollectionItemState.CANCELLED,
+                                now(),
+                            )
+                        }
                     }
+                } else {
+                    state.update { it - operationId }
+                    val effect =
+                        journaled {
+                            journal.delete(removed.accountRef, removed.groupIdHex, removed.id)
+                            true
+                        }
+                    AppliedTransition(
+                        removed,
+                        effect,
+                        releasedStoredOriginals(removed, removed, remainsRegistered = false),
+                    )
                 }
-                return
-            }
-            state.update { it - operationId }
-            journaled {
-                journal.delete(removed.accountRef, removed.groupIdHex, removed.id)
-                true
-            }
-        }
+            } ?: return false
+        transition.notifyOriginalRelease(onDraftOriginalsReleased)
+        return transition.releasedDraftOriginals
     }
 
     /** Forgets every operation of a conversation whose destination is no longer valid. */
@@ -244,22 +254,33 @@ internal class AttachmentCollectionRegistry(
     }
 }
 
-/** Detects a stored original returned by settlement, including when it removes the last live chunk. */
+/** Detects a persisted original that the transition stops hiding, including picks sharing one native ID. */
 private fun releasedStoredOriginals(
     before: AttachmentCollectionOperation,
     after: AttachmentCollectionOperation,
+    remainsRegistered: Boolean,
 ): Boolean {
-    if (before.items === after.items) return false
-    val unsettledIds =
-        before.items.mapNotNullTo(HashSet()) { item ->
-            item.id.takeIf { !item.state.isSettled && item.storedDraft?.consumed == false }
-        }
-    if (unsettledIds.isEmpty()) return false
+    if (before.isReplyDraftCleanup || (remainsRegistered && before.items === after.items)) return false
+    val hiddenBefore = before.items.hiddenStoredOriginals()
+    if (hiddenBefore.isEmpty()) return false
+    val hiddenAfter = if (remainsRegistered) after.items.hiddenStoredOriginals() else emptySet()
     return after.items.any { item ->
-        (item.state == CollectionItemState.CANCELLED || item.state == CollectionItemState.SKIPPED) &&
-            item.id in unsettledIds
+        val source = item.storedDraft
+        source != null &&
+            !source.consumed &&
+            item.state != CollectionItemState.PUBLISHED &&
+            source.attachmentId in hiddenBefore &&
+            source.attachmentId !in hiddenAfter
     }
 }
+
+/** Mirrors the stored ID ownership used by the composer for ordinary collections. */
+private fun List<CollectionItem>.hiddenStoredOriginals(): Set<String> =
+    mapNotNullTo(HashSet()) { item ->
+        item.storedDraft?.attachmentId?.takeUnless {
+            item.state == CollectionItemState.CANCELLED || item.state == CollectionItemState.SKIPPED
+        }
+    }
 
 /** Whether a current collection still owns native originals that an unrelated send must preserve. */
 internal fun WhiteNoiseAppState.hasCollectionDrafts(

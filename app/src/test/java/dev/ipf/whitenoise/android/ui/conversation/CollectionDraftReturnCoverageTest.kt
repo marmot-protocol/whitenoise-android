@@ -25,10 +25,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
@@ -48,7 +50,7 @@ class CollectionDraftReturnCoverageTest {
     /** A cancel can return an uploading file only after the send attempt has settled. */
     @Test
     fun lastUploadingDocumentReturnsWhenCancellationSettles() =
-        verifyCollectionDocumentReturn { controller, operation ->
+        verifyCollectionDocumentReturn { controller, operation, _ ->
             controller.cancelCollection(operation.id)
             operation.withChunkState(
                 operation.chunks.single().id,
@@ -58,17 +60,32 @@ class CollectionDraftReturnCoverageTest {
             )
         }
 
+    /** Cancelling a queued copy keeps its original hidden until the accepted copy settles. */
+    @Test
+    fun cancelledDuplicateReturnsAfterItsUploadingCopyIsAccepted() =
+        verifyCollectionDocumentReturn(repeatFirstDocument = true) { controller, operation, _ ->
+            controller.cancelCollection(operation.id)
+            val cancelling = requireNotNull(controller.appState.attachmentCollections.operations.value[operation.id])
+            assertEquals(CollectionItemState.CANCELLED, cancelling.items.last().state)
+            cancelling.withChunkState(
+                cancelling.chunks.first().id,
+                CollectionChunkState.ACCEPTED,
+                CollectionItemState.PUBLISHED,
+                cancelling.updatedAtMs,
+            )
+        }
+
     /** Dismissing a failed bubble settles its stored file without a separate composer action. */
     @Test
     fun discardingFailedUploadReturnsTheStoredDocument() =
-        verifyCollectionDocumentReturn(failed = true) { _, operation ->
+        verifyCollectionDocumentReturn(failed = true) { _, operation, _ ->
             operation.skipItems(setOf(operation.items.single().id), operation.updatedAtMs)
         }
 
     /** The collection's Skip failed action returns the original even when there is no upload bubble. */
     @Test
     fun skippingFailedChunkReturnsTheStoredDocument() =
-        verifyCollectionDocumentReturn(failed = true) { controller, operation ->
+        verifyCollectionDocumentReturn(failed = true) { controller, operation, _ ->
             controller.skipCollectionChunk(operation.id, operation.chunks.single().id)
             null
         }
@@ -76,7 +93,7 @@ class CollectionDraftReturnCoverageTest {
     /** An accepted upload retains ownership when the same attempt settles after a cancel. */
     @Test
     fun lateAcceptanceAfterCancellationKeepsTheOriginalHidden() =
-        verifyCollectionDocumentReturn(returnsDocument = false) { controller, operation ->
+        verifyCollectionDocumentReturn(returnsDocument = false) { controller, operation, _ ->
             controller.cancelCollection(operation.id)
             operation.withChunkState(
                 operation.chunks.single().id,
@@ -86,24 +103,58 @@ class CollectionDraftReturnCoverageTest {
             )
         }
 
-    /** Observes the same restore owner before and after the operation settles. */
+    /** Retry wakes a stale sender and returns all its stored files after switching back. */
+    @Test
+    fun retryAfterAccountSwitchReturnsTheOriginalToTheReopenedComposer() =
+        verifyCollectionDocumentReturn(failed = true, documentCount = 2) { controller, operation, reopenComposer ->
+            val app = controller.appState
+            val run = CollectionRun(operation.id, "account", operation.groupIdHex, app.mediaUploadSessionEpoch(), null)
+            val sender = ConversationMediaSender(app, controller, app.appContext, onRevealSent = {})
+            val drive = backgroundScope.launch { AttachmentCollectionSender { sender }.drive(run, lease = null) }
+            try {
+                runCurrent()
+                assertTrue("runner is waiting on the pre-token failure", drive.isActive)
+                app.switchMediaSessionForTest("other-account")
+                app.switchMediaSessionForTest("account")
+                reopenComposer()
+                controller.retryCollectionChunk(operation.id, operation.chunks.first().id)
+                drive.join()
+                assertNull(app.attachmentCollections.operations.value[operation.id])
+            } finally {
+                drive.cancelAndJoin()
+            }
+            null
+        }
+
+    /** Observes the composer already mounted when the operation settles. */
     private fun verifyCollectionDocumentReturn(
         returnsDocument: Boolean = true,
         failed: Boolean = false,
-        settle: suspend (ConversationController, AttachmentCollectionOperation) -> AttachmentCollectionOperation?,
+        documentCount: Int = 1,
+        repeatFirstDocument: Boolean = false,
+        settle: suspend TestScope.(
+            ConversationController,
+            AttachmentCollectionOperation,
+            reopenComposer: suspend () -> Unit,
+        ) -> AttachmentCollectionOperation?,
     ) = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val group = conversationTimelineTestGroup()
         val groupId = group.groupIdHex
-        val document = nativeAttachment("native-document", "notes.pdf", "application/pdf")
-        val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(groupId, "", null, listOf(document), 1L, 1L))
+        val documents =
+            List(documentCount) { index ->
+                nativeAttachment("native-$index", "notes-$index.pdf", "application/pdf")
+            }
+        val gateway = DraftRestoreRemovalGateway(MessageDraftFfi(groupId, "", null, documents, 1L, 1L))
         val repository = MessageDraftRepository(gateway, EditorSessionStore(EmptyRestoreEditorStrings), dispatcher)
         Dispatchers.setMain(dispatcher)
         val app = createDraftRestoreTestApp(context, repository)
         try {
             val controller = ConversationController(appState = app, initialGroup = group)
-            val owner =
+
+            /** Opens another composer while leaving the send attached to the app. */
+            fun restoreOwner() =
                 ConversationMediaDraftState(
                     app,
                     controller,
@@ -111,29 +162,47 @@ class CollectionDraftReturnCoverageTest {
                     backgroundScope,
                     PhotoEditorMessages("", "", "", ""),
                 )
+
             val registry = app.attachmentCollections
-            val operation = uploadingOrFailedDocument(groupId, document, registry.now(), failed)
+            val selected = if (repeatFirstDocument) documents + documents.first() else documents
+            val operation = uploadingOrFailedDocuments(groupId, selected, registry.now(), failed)
             assertTrue(registry.start(operation))
-            owner.updateInputs(emptyList(), emptyList(), "account")
-            val before = requireNotNull(owner.restorePersistedAttachments())
-            assertTrue(before.documentUris.isEmpty())
+            var owner = restoreOwner()
+
+            /** Native restore has read the draft while the collection still owns its originals. */
+            suspend fun verifyHidden() {
+                owner.updateInputs(emptyList(), emptyList(), "account")
+                val before = requireNotNull(owner.restorePersistedAttachments())
+                assertTrue(before.documentUris.isEmpty())
+            }
+
+            verifyHidden()
 
             val otherRevision = app.nativeComposerCleanupRevision("other-account", groupId)
-            settle(controller, operation)?.let { finished ->
+            settle(controller, operation) {
+                owner.dispose()
+                owner = restoreOwner()
+                verifyHidden()
+            }?.let { finished ->
                 val stillUploading = owner.restorePersistedAttachments()
                 assertTrue(stillUploading?.documentUris.orEmpty().isEmpty())
                 registry.update(operation.id) { finished.copy(cancelRequested = it.cancelRequested) }
             }
             assertEquals(otherRevision, app.nativeComposerCleanupRevision("other-account", groupId))
-            assertEquals(listOf(document), gateway.current?.mediaAttachments)
+            assertEquals(documents, gateway.current?.mediaAttachments)
             val returned = owner.restorePersistedAttachments()
             if (returnsDocument) {
                 val restored = requireNotNull(returned) { "settlement must refresh the mounted composer" }
-                assertReturnedDocumentCanBeRemoved(owner, restored.documentUris.single(), gateway)
+                assertReturnedDocumentsCanBeRemoved(
+                    owner,
+                    restored.documentUris,
+                    documents.map { it.fileName },
+                    gateway,
+                )
             } else {
                 assertNull(returned)
                 assertTrue(owner.preparedDocumentAttachments().isEmpty())
-                assertTrue(document.id in app.collectionOwnedDraftIds("account", groupId))
+                assertTrue(documents.all { it.id in app.collectionOwnedDraftIds("account", groupId) })
             }
         } finally {
             withContext(NonCancellable) {
@@ -143,46 +212,58 @@ class CollectionDraftReturnCoverageTest {
         }
     }
 
-    /** Models one separately sent PDF whose stored original still belongs to the collection. */
-    private fun uploadingOrFailedDocument(
+    /** Models separately sent PDFs whose stored originals still belong to the collection. */
+    private fun uploadingOrFailedDocuments(
         groupId: String,
-        document: MessageDraftAttachmentFfi,
+        documents: List<MessageDraftAttachmentFfi>,
         now: Long,
         failed: Boolean,
     ): AttachmentCollectionOperation {
         val id = "return-native-document"
-        val byteCount = document.plaintext.size.toLong()
-        val item = PlannedCollectionItem("pick", CollectionItemKind.DOCUMENT, byteCount)
-        val chunks = planAttachmentChunks(id, listOf(item))
-        val source = CollectionStoredDraft(document.id, byteCount, document.mediaType, fileBacked = false)
-        val storedItem = CollectionItem(item.id, "content://collection.test/notes.pdf", item.kind, storedDraft = source)
+        val items =
+            documents.mapIndexed { index, document ->
+                val bytes = document.plaintext.size.toLong()
+                val original = CollectionStoredDraft(document.id, bytes, document.mediaType, fileBacked = false)
+                CollectionItem(
+                    "pick-$index",
+                    "content://collection.test/notes-$index.pdf",
+                    CollectionItemKind.DOCUMENT,
+                    storedDraft = original,
+                )
+            }
+        val selection = items.map { PlannedCollectionItem(it.id, it.kind, it.storedDraft?.byteCount) }
+        val chunks = planAttachmentChunks(id, selection)
         return AttachmentCollectionOperation(
             id = id,
             accountRef = "account",
             groupIdHex = groupId,
-            items = listOf(storedItem),
+            items = items,
             chunks = chunks,
             createdAtMs = now,
             updatedAtMs = now,
         ).withChunkState(
-            chunks.single().id,
+            chunks.first().id,
             if (failed) CollectionChunkState.FAILED else CollectionChunkState.UPLOADING,
             if (failed) CollectionItemState.FAILED else CollectionItemState.UPLOADING,
             now,
         )
     }
 
-    /** Removes the restored URI through the composer and observes the persisted draft disappearing. */
-    private fun TestScope.assertReturnedDocumentCanBeRemoved(
+    /** Removes the restored documents through the composer and observes the persisted draft disappearing. */
+    private fun TestScope.assertReturnedDocumentsCanBeRemoved(
         owner: ConversationMediaDraftState,
-        document: Uri,
+        documents: List<Uri>,
+        expectedFileNames: List<String>,
         gateway: DraftRestoreRemovalGateway,
     ) {
-        val prepared = owner.preparedDocumentAttachments().values.single()
-        assertEquals("notes.pdf", prepared.fileName)
-        owner.updateInputs(emptyList(), listOf(document), "account")
-        owner.releasePreparedDocument(document)
-        advanceUntilIdle()
+        assertEquals(expectedFileNames, documents.map { owner.preparedDocumentAttachments()[it]?.fileName })
+        var pending = documents
+        for (document in documents) {
+            owner.updateInputs(emptyList(), pending, "account")
+            owner.releasePreparedDocument(document)
+            pending = pending - document
+            advanceUntilIdle()
+        }
         assertNull(gateway.current)
     }
 }
