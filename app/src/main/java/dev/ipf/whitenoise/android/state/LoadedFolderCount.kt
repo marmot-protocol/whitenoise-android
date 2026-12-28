@@ -33,10 +33,18 @@ internal class LoadedFolderRows(
     /** Whether the rules match other rows than the ones counted. */
     val filtered: Boolean get() = active !== countedActive || archived !== countedArchived
 
-    /** Whether chats were added to match or to count since the [earlier] rows. */
-    fun grewSince(earlier: LoadedFolderRows): Boolean =
-        active.size + archived.size > earlier.active.size + earlier.archived.size ||
-            countedActive.size + countedArchived.size > earlier.countedActive.size + earlier.countedArchived.size
+    /** Whether chats were added to the windows [rule] matches or counts since the [earlier] rows. */
+    fun grewSince(
+        earlier: LoadedFolderRows,
+        rule: ChatFolderRule?,
+    ): Boolean =
+        if (rule?.smartFilter != null) {
+            // Read the sizes without materializing the combined rows on the calling thread.
+            active.size + archived.size > earlier.active.size + earlier.archived.size ||
+                countedActive.size + countedArchived.size > earlier.countedActive.size + earlier.countedArchived.size
+        } else {
+            source(rule).size > earlier.source(rule).size || countedSource(rule).size > earlier.countedSource(rule).size
+        }
 
     // Computed once per rows by the thread that counts them, however many folders ask.
     private val everyRow by lazy { allLoadedFolderChats(active, archived) }
