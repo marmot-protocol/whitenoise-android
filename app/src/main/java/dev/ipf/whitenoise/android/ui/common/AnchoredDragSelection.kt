@@ -141,7 +141,7 @@ internal fun Modifier.longPressOrVerticalDrag(
             if (!currentEnabled) return@awaitEachGesture
             val longPress = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
             // Availability can change during the timeout; only a won hold keeps ownership.
-            if (!currentEnabled) return@awaitEachGesture
+            if (!currentEnabled || acceptsInput?.invoke() == false) return@awaitEachGesture
             longPress.consume()
             val origin = longPress.position
             var displacement = Offset.Zero
@@ -159,16 +159,15 @@ internal fun Modifier.longPressOrVerticalDrag(
                 currentLongPressStart(origin)
 
                 while (true) {
-                    val change =
-                        // Consume the won hold before a descendant ListItem sees its release.
-                        awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
-                            ?: run {
-                                terminalCallbackDelivered = true
-                                currentGestureCancel()
-                                break
-                            }
+                    // Consume the won hold before a descendant ListItem sees its release.
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id }
+                    // An event can arrive before the refusal has cancelled this detector. It ends the same way.
+                    if (acceptsInput?.invoke() == false) {
+                        change?.consume()
+                        break
+                    }
                     // Compose cancellation synthesizes a consumed up. It must never commit a range.
-                    if (change.isConsumed) {
+                    if (change == null || change.isConsumed) {
                         terminalCallbackDelivered = true
                         currentGestureCancel()
                         break

@@ -54,6 +54,10 @@ class ChatRowPortGestureTest {
     private val rangeActive = mutableStateOf(false)
     private val visible = mutableStateOf(true)
     private val acceptsInput = mutableStateOf(true)
+
+    /** Set when the list refuses input and the watchers of [acceptsInput] have not run yet. */
+    private var refusesUnnoticed = false
+    private val gateOpen = mutableStateOf(true)
     private val swipeSettings = mutableStateOf(SwipePreferenceState())
     private val swipes = mutableListOf<SwipeAction>()
     private var listScope = AtomicBoolean(true)
@@ -280,6 +284,45 @@ class ChatRowPortGestureTest {
         assertEquals(1, events.starts)
         assertEquals(1, events.cancels)
         assertEquals(0, events.ends)
+    }
+
+    /** A release that arrives before the list motion has cancelled the range drops the range too. */
+    @Test fun aReleaseRightAfterAListMotionStartsDropsTheRange() {
+        render()
+        row().performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset.Zero)
+        }
+        composeRule.waitForIdle()
+        row().performTouchInput { moveTo(Offset(center.x, center.y + viewConfiguration.touchSlop + 24f)) }
+        composeRule.waitForIdle()
+        refusesUnnoticed = true
+        row().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(1, events.starts)
+        assertEquals(1, events.cancels)
+        assertEquals(0, events.ends)
+    }
+
+    /** A held menu is not dismissed by a release that arrives before the list motion has cancelled the hold. */
+    @Test fun aReleaseRightAfterAListMotionStartsKeepsTheMenu() {
+        render(inList = true)
+        row().performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveBy(Offset.Zero)
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            refusesUnnoticed = true
+            gateOpen.value = false
+        }
+        row().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(1, events.actions)
+        assertEquals(0, events.cancels)
+        assertEquals(0, events.opens)
     }
 
     /** Scrolls the list once under a held row. */
@@ -511,7 +554,7 @@ class ChatRowPortGestureTest {
     @Composable
     private fun listGate(inList: Boolean): Modifier {
         if (!inList) return Modifier
-        return Modifier.cancelPointersAcrossChatListMotion(acceptsInput.value)
+        return Modifier.cancelPointersAcrossChatListMotion(acceptsInput.value && gateOpen.value)
     }
 
     /** Uses real row state and callbacks, with no native IO or synthetic gesture-only Box substitute. */
@@ -534,7 +577,7 @@ class ChatRowPortGestureTest {
                                 owner = rowOwner.value ?: state,
                                 settings = swipeSettings.value,
                                 enabled = enabled && !selecting.value && !rangeActive.value && !heldMenu.value,
-                                acceptsInput = acceptsInput::value,
+                                acceptsInput = { acceptsInput.value && !refusesUnnoticed },
                                 leftAllowed = chatSwipeAllowed(swipeSettings.value.chatLeft, item, null),
                                 rightAllowed = chatSwipeAllowed(swipeSettings.value.chatRight, item, null),
                                 hasUnread = item.effectiveHasUnread(null),
@@ -548,7 +591,7 @@ class ChatRowPortGestureTest {
                                     appState = state,
                                     isMuted = item.engineMuted(),
                                     interactionsEnabled = enabled,
-                                    acceptsInput = acceptsInput::value,
+                                    acceptsInput = { acceptsInput.value && !refusesUnnoticed },
                                     selectionMode = selecting.value,
                                     selected = selecting.value,
                                     onOpen = { events.opens++ },
