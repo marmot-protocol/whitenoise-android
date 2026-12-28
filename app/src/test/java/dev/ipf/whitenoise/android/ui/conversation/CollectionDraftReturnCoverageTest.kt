@@ -2,9 +2,11 @@ package dev.ipf.whitenoise.android.ui.conversation
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.test.core.app.ApplicationProvider
 import dev.ipf.marmotkit.MessageDraftAttachmentFfi
 import dev.ipf.marmotkit.MessageDraftFfi
+import dev.ipf.whitenoise.android.core.TimelineProjector
 import dev.ipf.whitenoise.android.media.editor.EditorSessionStore
 import dev.ipf.whitenoise.android.media.editor.MessageDraftRepository
 import dev.ipf.whitenoise.android.state.AttachmentCollectionOperation
@@ -14,12 +16,15 @@ import dev.ipf.whitenoise.android.state.CollectionItemKind
 import dev.ipf.whitenoise.android.state.CollectionItemState
 import dev.ipf.whitenoise.android.state.CollectionStoredDraft
 import dev.ipf.whitenoise.android.state.ConversationController
+import dev.ipf.whitenoise.android.state.MessageStatus
 import dev.ipf.whitenoise.android.state.PlannedCollectionItem
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.attachmentCollections
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.planAttachmentChunks
-import dev.ipf.whitenoise.android.state.skipItems
+import dev.ipf.whitenoise.android.state.timelineRecord
 import dev.ipf.whitenoise.android.state.withChunkState
+import dev.ipf.whitenoise.android.state.withChunkToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -78,8 +83,32 @@ class CollectionDraftReturnCoverageTest {
     /** Dismissing a failed bubble settles its stored file without a separate composer action. */
     @Test
     fun discardingFailedUploadReturnsTheStoredDocument() =
-        verifyCollectionDocumentReturn(failed = true) { _, operation, _ ->
-            operation.skipItems(setOf(operation.items.single().id), operation.updatedAtMs)
+        verifyCollectionDocumentReturn(failed = true) { controller, operation, _ ->
+            val app = controller.appState
+            val registry = app.attachmentCollections
+            val chunk = operation.chunks.single()
+            val token = "failed-document-upload"
+            val key = collectionChunkKey(token)
+            val record = TimelineProjector.toAppMessageRecord(timelineRecord(token, 1uL))
+            val row = TimelineMessage(key, record, MessageStatus.Failed)
+            registry.update(operation.id) { it.withChunkToken(chunk.id, token, registry.now()) }
+            controller.optimisticMessages[key] = row
+            val run = CollectionRun(operation.id, "account", operation.groupIdHex, app.mediaUploadSessionEpoch(), null)
+            val sender = ConversationMediaSender(app, controller, app.appContext, onRevealSent = {})
+            val drive = backgroundScope.launch { AttachmentCollectionSender { sender }.drive(run, lease = null) }
+            try {
+                runCurrent()
+                assertTrue("runner is waiting on the failed row", drive.isActive)
+                controller.discardFailedSend(row)
+                assertNull(controller.optimisticMessages[key])
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                assertTrue("runner settled the discarded row", drive.isCompleted)
+                assertNull(registry.operations.value[operation.id])
+            } finally {
+                drive.cancelAndJoin()
+            }
+            null
         }
 
     /** The collection's Skip failed action returns the original even when there is no upload bubble. */
