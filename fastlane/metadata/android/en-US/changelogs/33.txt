@@ -1,0 +1,1 @@
+Group admins can remove several members at once and see pending invitations in the member list. You can change your vote while a poll response is still sending and queue photos while they’re being prepared. White Noise now explains why a device link was blocked and shows the quantum-safe status of your chats. Search results appear sooner as you type.

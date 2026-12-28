@@ -95,8 +95,8 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     /** Available Settings update row uses the requested green emblem and real release-version wording. */
     @Test fun settingsScreenAvailableUpdateLight() {
-        render(darkTheme = false, latestVersion = "2026.12.22")
-        composeRule.onNodeWithText("Version 2026.12.22 is available on Zapstore.").assertIsDisplayed()
+        render(darkTheme = false, latestVersion = "2026.12.29")
+        composeRule.onNodeWithText("Version 2026.12.29 is available on Zapstore.").assertIsDisplayed()
         capture("settings_screen_available_update_light")
     }
 
@@ -134,7 +134,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
 
     private fun captureVersionFooter(name: String) {
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings.version_footer"))
-        composeRule.onNodeWithText("Version 2026.12.21").assertIsDisplayed()
+        composeRule.onNodeWithText("Version 2026.12.28").assertIsDisplayed()
         capture(name)
     }
 
@@ -300,7 +300,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
         // the fixture draw the prominent placement above an "Up to date" subtitle.
         val appUpdateInfo =
             AppUpdateInfo(
-                installedVersion = "2026.12.21",
+                installedVersion = "2026.12.28",
                 latestVersion = latestVersion,
                 checkedAtMillis = null,
                 dismissedVersion = null,
@@ -323,7 +323,7 @@ class SettingsScreenScreenshotTest : ShotsComposeTest() {
                 ),
             profileCount = profileCount,
             appUpdateInfo = appUpdateInfo,
-            versionName = "2026.12.21",
+            versionName = "2026.12.28",
             onBack = {},
             onOpenShareConnect = {},
             onAddProfile = {},

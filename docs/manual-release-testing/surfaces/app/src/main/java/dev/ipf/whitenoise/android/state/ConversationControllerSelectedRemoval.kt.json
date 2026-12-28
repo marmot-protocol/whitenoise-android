@@ -22,6 +22,22 @@
         ]
       },
       {
+        "surface": "R.string.group_pending_commit_sending_body",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSelectedRemoval.kt",
+        "anchor": "R.string.group_pending_commit_sending_body",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
+        "surface": "R.string.group_pending_commit_sending_title",
+        "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSelectedRemoval.kt",
+        "anchor": "R.string.group_pending_commit_sending_title",
+        "test_ids": [
+          "GRP-072"
+        ]
+      },
+      {
         "surface": "R.string.remove_member",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/state/ConversationControllerSelectedRemoval.kt",
         "anchor": "R.string.remove_member",
