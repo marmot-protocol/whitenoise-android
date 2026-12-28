@@ -90,18 +90,17 @@ internal data class ChatListSelectionInputs(
     val pendingAbandonment: MutableState<PendingChatAbandonment?>,
 )
 
-/** What each chat row reads beyond the screen and selection: motion, the context menu and drag selection. */
+/** What each chat row reads beyond the screen and selection: the context menu and drag selection. */
 @Stable
 internal data class ChatListRowInputs(
     val screen: ChatListScreenInputs,
     val selection: ChatListSelectionInputs,
     val searchActive: Boolean,
-    val rowPlacementDurationMillis: Int,
-    val chatListInteractionsEnabled: Boolean,
+    /** Whether the list takes taps, holds and swipes now. Asked when one lands, so no row runs when it changes. */
+    val acceptsInput: () -> Boolean,
     val actionMenuOwner: ChatContextMenuOwner,
     val actionSheetChatId: MutableState<String?>,
     val chatDragSelection: ChatListDragSelection,
-    val chatDragInputs: ChatListDragSelection.Inputs,
     val chatNavigation: ChatListNavigation,
     val searchViewport: GlobalSearchViewport?,
 )
