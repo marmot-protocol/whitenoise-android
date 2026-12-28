@@ -538,8 +538,8 @@ internal fun GroupDetailsScreen(
             }
         }
 
-        val attachments = rememberSharedAttachmentCategories(controller, appState)
-        val sharedMediaTiles = rememberSharedMediaTiles(controller, appState, mediaLibraryCategory, attachments)
+        val sharedMediaTiles = rememberSharedMediaTiles(controller, appState, mediaLibraryCategory != null)
+        val sharedAttachmentHistory = rememberSharedAttachmentCategories(controller, appState)
         val showDisappearingPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
         val showFolderPickerState = remember(controller.group.groupIdHex) { mutableStateOf(false) }
 
@@ -548,7 +548,7 @@ internal fun GroupDetailsScreen(
             detailsRoute {
                 SharedContentDestination(
                     tiles = sharedMediaTiles,
-                    history = attachments?.categories,
+                    history = sharedAttachmentHistory,
                     controller = controller,
                     appState = appState,
                     selectedCategory = category,
@@ -711,7 +711,7 @@ internal fun GroupDetailsScreen(
                 mediaLibraryCategoryState = mediaLibraryCategoryState,
                 openAddMembers = openAddMembers,
                 sharedMediaTiles = sharedMediaTiles,
-                sharedAttachmentHistory = attachments?.categories,
+                sharedAttachmentHistory = sharedAttachmentHistory,
                 groupTitleCopy = groupTitleCopy,
                 folderAccountRef = folderAccountRef,
                 conversationNotifyMode = conversationNotifyMode,

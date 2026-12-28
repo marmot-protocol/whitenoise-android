@@ -15,7 +15,6 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -91,16 +90,9 @@ class SharedLinksFirstResultsDeviceTest {
             compose.waitUntil(WAIT_MS) { compose.onAllNodesWithText(shared).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(shared).assertIsDisplayed().performTouchInput { click() }
             compose.onNodeWithTag("shared.category.Media").assertIsSelected()
-            // Details offered Shared from the attachments, so the search for links began when Shared opened. The Links
-            // tab moves the tabs after it, so a tap must wait for it.
-            compose.waitUntil(WAIT_MS) {
-                compose.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
-            }
-            pages.holdFullRead()
             compose.onNodeWithTag("shared.category.Voice").performTouchInput { click() }.assertIsSelected()
             val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
-            assertEquals("Attachment tabs read an older page", 1L, pages.olderPageStarted.count)
             compose.onNodeWithTag("shared.category.Links").performTouchInput { click() }.assertIsSelected()
             pages.releaseFullRead.countDown()
             compose.waitUntil(WAIT_MS) { pages.olderPageStarted.count == 0L }

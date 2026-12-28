@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,7 +20,6 @@ import dev.ipf.marmotkit.AttachmentEntryFfi
 import dev.ipf.marmotkit.MediaAttachmentOutcomeFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.core.DateTimeFormatState
-import dev.ipf.whitenoise.android.core.MessageAttachments
 import dev.ipf.whitenoise.android.notifications.PushTokenKeyRule
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
@@ -29,7 +27,6 @@ import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companio
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.reference
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture.Companion.request
 import dev.ipf.whitenoise.android.state.SHARED_ATTACHMENT_CATEGORIES
-import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
 import dev.ipf.whitenoise.android.state.projectedTimelineMessage
 import dev.ipf.whitenoise.android.state.timelineAppMessage
@@ -38,7 +35,6 @@ import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,6 +48,7 @@ import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.util.TimeZone
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -76,7 +73,7 @@ class SharedMediaMonthZoneTest {
         savedZone = TimeZone.getDefault()
         TimeZone.setDefault(NEW_YORK)
         fixture = MediaDownloadIntegrationFixture()
-        fixture.runtimeEvents = Channel()
+        fixture.allowsQuietEvents = true
         fixture.historyEntries =
             SHARED_KINDS.flatMapIndexed { kind, (category, mediaType) ->
                 listOf(sharedEntry(kind * 2, BOUNDARY, category, mediaType)) +
@@ -103,7 +100,7 @@ class SharedMediaMonthZoneTest {
     fun everyOpenTabFollowsTheZone() {
         openSharedMedia()
         for (tab in SharedContentCategory.entries) {
-            openTab(tab)
+            composeRule.onNodeWithTag("shared.category.${tab.name}").performClick()
             awaitMonths(tab.name, "January 2024")
             moveTo(BERLIN)
             awaitMonths(tab.name, "February 2024", "January 2024")
@@ -118,10 +115,11 @@ class SharedMediaMonthZoneTest {
     @Test
     fun linkHistoryIsNotReadAgain() {
         openSharedMedia()
-        openTab(SharedContentCategory.Links)
+        composeRule.onNodeWithTag("shared.category.Links").performClick()
         awaitMonths("Links", "January 2024")
         await("the full history read") { composeRule.onAllNodesWithText(LOADING).fetchSemanticsNodes().isEmpty() }
         val reads = linkReads.get()
+        assertEquals("the probe and the full history", 2, reads)
         moveTo(BERLIN)
         awaitMonths("Links", "February 2024", "January 2024")
         moveTo(BERLIN)
@@ -154,17 +152,17 @@ class SharedMediaMonthZoneTest {
     /** The loaded messages' months follow the zone without a loading state, which would empty an open viewer. */
     @Test
     fun loadedMessagesFollowTheZoneWithoutReloading() {
-        controller.timeline = listOf(loadedPhoto(JANUARY_10), loadedPhoto(BOUNDARY))
+        controller.timeline = listOf(loadedLink(JANUARY_10), loadedLink(BOUNDARY))
         val shown = mutableListOf<SharedMediaTiles>()
         composeRule.setUiOtherContent {
             // Read here, since a read inside the effect alone would not recompose for new tiles.
             val tiles = rememberSharedMediaTilesState(controller, fixture.state).value
             SideEffect { shown += tiles }
         }
-        await("the loaded month") { shown.last().imageSections.map { it.monthKey } == listOf(JANUARY_KEY) }
+        await("the loaded month") { shown.last().urlSections.map { it.monthKey } == listOf(JANUARY_KEY) }
         val settled = shown.size
         moveTo(BERLIN)
-        await("the new month") { shown.last().imageSections.map { it.monthKey } == listOf(FEBRUARY_KEY, JANUARY_KEY) }
+        await("the new month") { shown.last().urlSections.map { it.monthKey } == listOf(FEBRUARY_KEY, JANUARY_KEY) }
         assertTrue(shown.drop(settled).none { it.isLoading })
     }
 
@@ -258,13 +256,6 @@ class SharedMediaMonthZoneTest {
         composeRule.onNodeWithText(SHARED).performClick()
     }
 
-    /** Opens [tab] once it exists; attachments offer Shared before the links have been read. */
-    private fun openTab(tab: SharedContentCategory) {
-        val tag = "shared.category.${tab.name}"
-        await(tag) { composeRule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-        composeRule.onNodeWithTag(tag).performClick()
-    }
-
     /** Moves the phone to [zone] and reports it as the system broadcast does, which the same zone does at midnight. */
     private fun moveTo(zone: TimeZone) {
         composeRule.runOnIdle {
@@ -332,12 +323,12 @@ class SharedMediaMonthZoneTest {
         at: ULong,
     ) = record(GROUP, id, at).copy(contentTokens = mdParagraphDoc(mdAutolink("https://link-$id.example/page")))
 
-    /** A loaded message holding one photo. */
-    private fun loadedPhoto(at: ULong): TimelineMessage {
-        val message = projectedTimelineMessage(timelineAppMessage("zone-$at", at))
-        val media = MessageAttachments.acceptedOutcomes(listOf(reference(1)))
-        return message.copy(projected = requireNotNull(message.projected).copy(media = media))
-    }
+    /** A loaded message holding one link; ids are unique because the link inventory caches them for the process. */
+    private fun loadedLink(at: ULong) =
+        projectedTimelineMessage(
+            timelineAppMessage("zone-${UUID.randomUUID()}", at)
+                .copy(contentTokens = mdParagraphDoc(mdAutolink("https://loaded.example/page"))),
+        )
 
     private companion object {
         val NEW_YORK: TimeZone = TimeZone.getTimeZone("America/New_York")

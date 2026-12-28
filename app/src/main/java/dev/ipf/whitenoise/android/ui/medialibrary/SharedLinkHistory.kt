@@ -46,7 +46,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.time.ZoneId
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class SharedLinkStatus(
     val loading: Boolean,
@@ -59,53 +58,24 @@ internal data class SharedHistoryLink(
     val expiresAt: ULong?,
 )
 
-/** How far back a search for links goes. */
-internal enum class SharedLinkReach {
-    NewestPage,
-    FirstMatch,
-    FullHistory,
-    ;
-
-    /** Whether a search that has read a page, and [found] a link or not, goes on to the page before it. */
-    fun readsOn(found: Boolean): Boolean = this == FullHistory || (this == FirstMatch && !found)
-}
-
-/**
- * Details looks for links only on the newest page, unless the chat has no attachments to offer Shared: a chat without
- * links would otherwise have all of its messages read on every visit. An open Shared page looks for the first link, and
- * opening Links keeps the full history for the rest of that visit. An answer is reused until a message changes, and
- * one without links is checked against the newest page.
- * [attachments] is null until they were looked up, and a lookup that failed shows no attachment.
- */
+/** Use the presence probe until Links opens, then keep its full history for the rest of that Shared visit. */
 @Composable
 internal fun rememberSharedMediaTiles(
     controller: ConversationController,
     appState: WhiteNoiseAppState,
-    openCategory: SharedContentCategory?,
-    attachments: SharedAttachments?,
+    inSharedContent: Boolean,
 ): SharedMediaTiles {
     val loaded by rememberSharedMediaTilesState(controller, appState)
     val account = attachmentLibraryAccount(controller.boundAccountRef, appState.activeAccountRef)
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     if (account == null || !lifecycle.isAtLeast(Lifecycle.State.STARTED)) {
-        return loaded
+        return loaded.copy(urls = emptyList(), urlSections = emptyList())
     }
     val group = controller.group.groupIdHex
     val (rows, status) =
         key(controller, account, group, appState.runtimeGeneration) {
-            var openedLinks by remember(openCategory != null) { mutableStateOf(false) }
-            val offersAttachments = attachments == null || (attachments.known && attachments.categories.isNotEmpty())
-            // The tiles are empty while they are built again, so the last answer stays until they are ready.
-            var attachmentsLoaded by remember { mutableStateOf(true) }
-            if (!loaded.isLoading) attachmentsLoaded = loaded.hasAttachments
-            val noAttachments = !offersAttachments && !attachmentsLoaded
-            val reach =
-                when {
-                    openedLinks -> SharedLinkReach.FullHistory
-                    openCategory != null || noAttachments -> SharedLinkReach.FirstMatch
-                    else -> SharedLinkReach.NewestPage
-                }
-            val (links, status) = rememberSharedLinks(controller, appState, account, group, reach)
+            var openedLinks by remember(inSharedContent) { mutableStateOf(false) }
+            val (links, status) = rememberSharedLinks(controller, appState, account, group, openedLinks)
             links to status.copy(onOpen = { openedLinks = true })
         }
     return loaded.copy(urls = rows.urls, urlSections = rows.sections, linkStatus = status)
@@ -119,21 +89,21 @@ private fun rememberSharedLinks(
     appState: WhiteNoiseAppState,
     account: String,
     group: String,
-    reach: SharedLinkReach,
+    fullHistory: Boolean,
 ): Pair<SharedLinkRows, SharedLinkStatus> {
     val generation = appState.runtimeGeneration
     val hiddenKey = remember(account, group) { MessageHidePreferences.preferenceKey(account, group) }
     val observedHidden = hiddenKey?.let { appState.hiddenMessageIdsByAccountGroup[it]?.value }
     val suppressed = controller.deletedMessageIds + controller.pendingTimelineRemovedMessageIds
     val owner = remember(observedHidden, suppressed, appState.runtimeMirrors.blocks.users) { Any() }
-    val readOwner = remember(owner, reach) { Any() }
+    val readOwner = remember(owner, fullHistory) { Any() }
     val invalidations = remember(owner) { MutableStateFlow(SharedLinkInvalidation()) }
     val invalidation by invalidations.collectAsState()
     // Keep observing across Details and Shared so presenting probe rows does not leave an observation gap.
-    val observing = remember(owner) { AtomicBoolean() }
-    val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations, observing)
+    val wakeups = rememberSharedLinkWakeups(owner, appState, account, group, invalidations)
     var history by rememberSharedLinkHistory(owner)
-    var pendingInitialRead by remember(readOwner) { mutableStateOf(invalidations.value.needsRead(reach, history)) }
+    var startedReading by remember(owner) { mutableStateOf(false) }
+    var pendingInitialRead by remember(readOwner) { mutableStateOf(true) }
     var failed by remember(readOwner) { mutableStateOf(false) }
 
     fun stillOwnsRead(): Boolean =
@@ -141,16 +111,15 @@ private fun rememberSharedLinks(
             appState.activeAccountRef == account &&
             controller.acceptsConversationActionOwner(account, group)
     LaunchedEffect(readOwner) {
-        // The observer starts the first read. The reader of the previous reach may have been cancelled with a wakeup
-        // that it had received but not started on, so whatever still needs a read is asked for again.
-        if (observing.get() && invalidations.value.asksAgain(reach, history)) wakeups.trySend(Unit)
+        // The observer starts the first read. A mode change requests a new read on the same subscription.
+        if (startedReading) wakeups.trySend(Unit)
         for (ignored in wakeups) {
+            startedReading = true
             if (failed) pendingInitialRead = true
             failed = false
             val before = invalidations.value
-            val wanted = before.reachToRead(reach, history)
             val firstRows: ((SharedLinkRows) -> Boolean)? =
-                if (reach == SharedLinkReach.FullHistory && !before.all && !history.hasVisibleLinks(before.ids)) {
+                if (fullHistory && !before.all && !history.hasVisibleLinks(before.ids)) {
                     { rows ->
                         when {
                             invalidations.value != before || !stillOwnsRead() -> true
@@ -167,8 +136,7 @@ private fun rememberSharedLinks(
                 }
             val read =
                 runCatchingCancellable {
-                    val rows = readChatLinkHistory(appState, account, group, suppressed, wanted, firstRows)
-                    before.joined(rows, history, wanted)
+                    readChatLinkHistory(appState, account, group, suppressed, fullHistory, firstRows)
                 }
             if (!stillOwnsRead()) break
             if (invalidations.compareAndSet(before, SharedLinkInvalidation())) {
@@ -181,11 +149,12 @@ private fun rememberSharedLinks(
     val rows =
         rememberUnexpiredSharedLinkRows(history, readOwner) {
             // The presence probe needs a new page if its last visible link expires while Details is open.
-            if (reach != SharedLinkReach.FullHistory) wakeups.trySend(Unit)
+            if (!fullHistory) wakeups.trySend(Unit)
         }
     val retry: (() -> Unit)? = if (failed) ({ wakeups.trySend(Unit) }) else null
     val visible = remember(rows, invalidation) { invalidation.visibleRows(rows) }
-    return (visible ?: SharedLinkRows()) to SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
+    val status = SharedLinkStatus(invalidation.isLoading(visible, pendingInitialRead), retry)
+    return (visible ?: SharedLinkRows()) to status
 }
 
 /**
@@ -209,43 +178,10 @@ private data class SharedLinkInvalidation(
     val revision: Long = 0,
     val ids: Set<String> = emptySet(),
     val all: Boolean = false,
-    /** Times the event stream was opened again. A change can be missed in between, so rows stay only until a read. */
-    val gaps: Int = 0,
 ) {
-    /** Whether a search of a new [reach] has to read, or [rows] already answer it and no change affects them. */
-    fun needsRead(
-        reach: SharedLinkReach,
-        rows: SharedLinkRows,
-    ): Boolean = reach == SharedLinkReach.FullHistory || all || gaps > 0 || ids.isNotEmpty() || !rows.canAnswer(reach)
-
-    /**
-     * Whether a reader that starts has to read. An answer without links is checked again, because the event stream can
-     * skip a new link.
-     */
-    fun asksAgain(
-        reach: SharedLinkReach,
-        rows: SharedLinkRows,
-    ): Boolean = needsRead(reach, rows) || rows.urls.isEmpty()
-
-    /** The search to run now. [rows] that already answer [reach] are only checked against the newest page. */
-    fun reachToRead(
-        reach: SharedLinkReach,
-        rows: SharedLinkRows,
-    ): SharedLinkReach = if (needsRead(reach, rows)) reach else SharedLinkReach.NewestPage
-
-    /** The rows just [read], followed by the [older] ones when the search left them out and they can still be right. */
-    suspend fun joined(
-        read: SharedLinkRows,
-        older: SharedLinkRows,
-        wanted: SharedLinkReach,
-    ): SharedLinkRows {
-        val keepsOlder = wanted == SharedLinkReach.NewestPage && !all && gaps == 0
-        return if (keepsOlder) read.followedBy(older, changed = ids) else read
-    }
-
     /** An event with unknown affected rows withdraws the whole projection until the next complete read. */
     fun withChanged(changed: Set<String>) =
-        copy(
+        SharedLinkInvalidation(
             revision = revision + 1,
             ids = ids + changed,
             all = all || changed.isEmpty(),
@@ -264,7 +200,7 @@ private data class SharedLinkInvalidation(
     }
 }
 
-/** Probes after subscribing, which sets [observing], and refreshes on changes that can replace link rows. */
+/** Probes after subscribing and refreshes on changes that can replace link rows. */
 @Composable
 private fun rememberSharedLinkWakeups(
     owner: Any,
@@ -272,18 +208,12 @@ private fun rememberSharedLinkWakeups(
     account: String,
     group: String,
     invalidations: MutableStateFlow<SharedLinkInvalidation>,
-    observing: AtomicBoolean,
 ): Channel<Unit> {
     val wakeups = remember(owner) { Channel<Unit>(Channel.CONFLATED) }
     val runtimeKey = appState.marmotOrNull()?.let(::SameInstanceKey)
     LaunchedEffect(wakeups, runtimeKey) {
         val runtime = runtimeKey?.value
-        val opened = {
-            if (observing.getAndSet(true)) invalidations.update { it.copy(gaps = it.gaps + 1) }
-            true
-        }
         if (runtime == null) {
-            opened()
             wakeups.send(Unit)
         } else {
             val touched: (MarmotEventFfi) -> Boolean = { event ->
@@ -291,7 +221,7 @@ private fun rememberSharedLinkWakeups(
                 if (changed != null) invalidations.update { it.withChanged(changed) }
                 changed != null
             }
-            while (observeLibraryChanges(runtime, account, wakeups, touched, opened)) {
+            while (observeLibraryChanges(runtime, account, wakeups, touched = touched)) {
                 delay(LINK_OBSERVER_RETRY_MILLIS)
             }
         }
@@ -339,32 +269,7 @@ private data class SharedLinkRows(
     val urls: List<MediaInventory.UrlEntry> = emptyList(),
     val sections: List<MediaMonthSection<IndexedValue<MediaInventory.UrlEntry>>> = emptyList(),
     val expiries: Map<String, ULong> = emptyMap(),
-    val reach: SharedLinkReach? = null,
 ) {
-    /** Whether a search of [wanted] would find nothing new: a link is there, or a search as wide found none. */
-    fun canAnswer(wanted: SharedLinkReach): Boolean {
-        val foundNone = urls.isEmpty() && reach != null && reach >= wanted
-        return foundNone || hasVisibleLinks(emptySet())
-    }
-
-    /**
-     * These rows of the newest page and then the rows of [earlier], which can be older. A row that expired or whose
-     * message is among the [changed] ones is left out. Without a change, the older history stays searched.
-     */
-    suspend fun followedBy(
-        earlier: SharedLinkRows,
-        changed: Set<String>,
-    ): SharedLinkRows =
-        withContext(Dispatchers.Default) {
-            val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
-            val expired = earlier.expiries.filterValues { it <= now }.keys
-            val replaced = urls.mapTo(hashSetOf()) { it.messageIdHex } + changed + expired
-            val older = earlier.urls.filterNot { it.messageIdHex in replaced }
-            val searched = if (changed.isEmpty()) listOfNotNull(reach, earlier.reach).maxOrNull() else reach
-            copy(urls = urls + older, expiries = earlier.expiries + expiries, reach = searched)
-                .groupedIn(ZoneId.systemDefault())
-        }
-
     /** A removed or expired row cannot hold up an eligible replacement page. */
     fun hasVisibleLinks(invalidatedIds: Set<String>): Boolean {
         val now = (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong()
@@ -422,12 +327,13 @@ private const val MILLIS_PER_SECOND = 1_000L
  * Resolve the chat's local hides, then read one bounded native page at a time. An unreadable hide list fails the
  * read with [HiddenMessageStoreUnavailableException], so no link from a message hidden with "Delete for me" shows.
  */
+@Suppress("LongParameterList")
 private suspend fun readChatLinkHistory(
     appState: WhiteNoiseAppState,
     account: String,
     group: String,
     suppressed: Set<String>,
-    reach: SharedLinkReach,
+    fullHistory: Boolean,
     firstRows: ((SharedLinkRows) -> Boolean)?,
 ): SharedLinkRows =
     withContext(Dispatchers.Default) {
@@ -436,7 +342,7 @@ private suspend fun readChatLinkHistory(
             readSharedLinkHistory(
                 group,
                 hidden + suppressed,
-                reach = reach,
+                stopAfterFirstMatch = !fullHistory,
                 readCanonicalHides = { canonical ->
                     withContext(Dispatchers.IO) { appState.requireHiddenMessageIdsInGroup(account, canonical) }
                 },
@@ -452,7 +358,7 @@ private suspend fun readChatLinkHistory(
             ) { query ->
                 appState.marmotIo { messageSearchNativeGate.read { timelineMessages(account, query) } }
             }
-        links.toSharedLinkRows().copy(reach = reach)
+        links.toSharedLinkRows()
     }
 
 /** Keeps the sections and retention deadlines identical for early rows and the completed read. */
@@ -474,7 +380,7 @@ internal suspend fun readSharedLinkHistory(
     group: String,
     hiddenIds: Set<String>,
     nowSeconds: () -> ULong = { (System.currentTimeMillis() / MILLIS_PER_SECOND).toULong() },
-    reach: SharedLinkReach = SharedLinkReach.FullHistory,
+    stopAfterFirstMatch: Boolean = false,
     readCanonicalHides: suspend (String) -> Set<String> = { emptySet() },
     onFirstLinks: (suspend (List<SharedHistoryLink>) -> Boolean)? = null,
     readPage: suspend (TimelineMessageQueryFfi) -> TimelinePageFfi,
@@ -520,7 +426,7 @@ internal suspend fun readSharedLinkHistory(
             offerFirstLinks = onFirstLinks?.invoke(links.toList()) == false
         }
         cursor = next
-    } while (page.hasMoreBefore && reach.readsOn(found = links.isNotEmpty()))
+    } while (page.hasMoreBefore && (!stopAfterFirstMatch || links.isEmpty()))
     return links
 }
 

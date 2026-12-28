@@ -15,7 +15,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,14 +30,16 @@ import dev.ipf.marmotkit.MarkdownLinkConfirmationReasonFfi
 import dev.ipf.marmotkit.MarkdownLinkDestinationKindFfi
 import dev.ipf.marmotkit.MarkdownLinkDisplayHostFfi
 import dev.ipf.marmotkit.MarkdownLinkVerdictFfi
-import dev.ipf.marmotkit.TimelineMessageRecordFfi
 import dev.ipf.marmotkit.TimelinePageFfi
 import dev.ipf.whitenoise.android.mainKotlinFiles
 import dev.ipf.whitenoise.android.mainSource
 import dev.ipf.whitenoise.android.media.MediaInventory
 import dev.ipf.whitenoise.android.state.ConversationController
 import dev.ipf.whitenoise.android.state.MediaDownloadIntegrationFixture
+import dev.ipf.whitenoise.android.state.TimelineMessage
 import dev.ipf.whitenoise.android.state.conversationTimelineTestGroup
+import dev.ipf.whitenoise.android.state.projectedTimelineMessage
+import dev.ipf.whitenoise.android.state.timelineAppMessage
 import dev.ipf.whitenoise.android.ui.chats.GlobalSearchTestFixtures.record
 import dev.ipf.whitenoise.android.ui.linkFixture
 import dev.ipf.whitenoise.android.ui.markdownSafeDisplayText
@@ -46,7 +47,6 @@ import dev.ipf.whitenoise.android.ui.mdAutolink
 import dev.ipf.whitenoise.android.ui.mdParagraphDoc
 import dev.ipf.whitenoise.android.ui.parsedOpenableMarkdownLink
 import dev.ipf.whitenoise.android.ui.setUiOtherContent
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,6 +60,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.ZoneId
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -82,8 +83,10 @@ class MediaLibraryLinkOpenCoverageTest {
     }
 
     private fun showTab(vararg urls: String) {
-        val messages = urls.mapIndexed { index, url -> linkMessage("link-$index", url, index.toULong() + 1uL) }
-        val tiles = linkTiles(messages)
+        // MediaInventory caches URLs by message id and timestamps for the whole JVM, so ids must be unique per mount.
+        val run = UUID.randomUUID()
+        val messages = urls.mapIndexed { index, url -> linkMessage("link-$run-$index", url, index.toULong() + 1uL) }
+        val tiles = buildVisibleSharedMediaTiles(messages, null, emptySet(), emptySet(), 100uL)
         composeRule.setUiOtherContent {
             UrlLibraryTab(
                 tiles = tiles,
@@ -187,7 +190,7 @@ class MediaLibraryLinkOpenCoverageTest {
         val removed = linkMessage("removed", "https://example.com/removed", 1uL)
         val kept = linkMessage("kept", "https://example.net/kept", 2uL)
         val newer = linkMessage("newer", "https://example.com/removed", 3uL)
-        val initial = linkTiles(listOf(removed, kept))
+        val initial = buildVisibleSharedMediaTiles(listOf(removed, kept), null, emptySet(), emptySet(), 100uL)
         var tiles by mutableStateOf(initial)
         composeRule.setUiOtherContent {
             UrlLibraryTab(tiles, rememberLazyListState(), fixture.state, onJumpToMessage = {})
@@ -195,11 +198,11 @@ class MediaLibraryLinkOpenCoverageTest {
         composeRule.onNodeWithText("example.com").performClick()
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
         composeRule.runOnIdle {
-            tiles = linkTiles(listOf(removed, kept, newer))
+            tiles = buildVisibleSharedMediaTiles(listOf(removed, kept, newer), null, emptySet(), emptySet(), 100uL)
         }
         composeRule.onNodeWithText("Open external link?").assertIsDisplayed()
         composeRule.runOnIdle {
-            tiles = linkTiles(listOf(kept, newer))
+            tiles = buildVisibleSharedMediaTiles(listOf(kept, newer), null, emptySet(), emptySet(), 100uL)
         }
         composeRule.onNodeWithText("Open external link?").assertDoesNotExist()
         composeRule.onNodeWithText("example.com").assertIsDisplayed()
@@ -237,7 +240,6 @@ class MediaLibraryLinkOpenCoverageTest {
             composeRule.waitUntil(5_000) {
                 composeRule.onAllNodesWithText("Shared in chat").fetchSemanticsNodes().isNotEmpty()
             }
-            pages.holdFullRead()
             composeRule.onNodeWithText("Shared in chat").performClick()
             // Polling the latch alone doesn't deliver the state change to composition.
             composeRule.waitForIdle()
@@ -291,11 +293,6 @@ class MediaLibraryLinkOpenCoverageTest {
             }
             composeRule.onNodeWithText("Shared in chat").performClick()
             media.assertIsSelected()
-            // The Links tab moves the tabs after it, so a tap must wait for it.
-            composeRule.waitUntil(5_000) {
-                composeRule.onAllNodesWithTag("shared.category.Links").fetchSemanticsNodes().isNotEmpty()
-            }
-            pages.holdFullRead()
             voice.performClick().assertIsSelected()
             val startedOnAttachmentTab = pages.fullReadStarted.await(500, TimeUnit.MILLISECONDS)
             assertFalse("Attachment tabs started the full scan", startedOnAttachmentTab)
@@ -316,7 +313,7 @@ class MediaLibraryLinkOpenCoverageTest {
             }
             composeRule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("old.example"))
             composeRule.onNodeWithText("old.example").assertIsDisplayed()
-            assertEquals(1, pages.fullReadCount)
+            assertEquals(2, pages.headReadCount)
         } finally {
             pages.close()
             controller.onCleared()
@@ -351,6 +348,18 @@ class MediaLibraryLinkOpenCoverageTest {
         }
     }
 
+    /** Fills more than one viewport while keeping the newest message easy to identify. */
+    private fun recentLinkPage(groupId: String): TimelinePageFfi {
+        val precedingLinks =
+            (1..16).map { index ->
+                record(groupId, (index + 3).toString(16).padStart(2, '0'), (index + 12).toULong())
+                    .copy(contentTokens = mdParagraphDoc(mdAutolink("https://recent-$index.example/page")))
+            }
+        val newest =
+            record(groupId, "03", 30uL).copy(contentTokens = mdParagraphDoc(mdAutolink("https://new.example/page")))
+        return TimelinePageFfi(precedingLinks + newest, hasMoreBefore = true, hasMoreAfter = false)
+    }
+
     /** No library file may launch a message URL itself; the Links tab must use the shared opener. */
     @Test fun libraryLaunchesMessageUrlsOnlyThroughTheSharedOpener() {
         val sources = mainKotlinFiles("ui/medialibrary")
@@ -365,22 +374,11 @@ class MediaLibraryLinkOpenCoverageTest {
         assertTrue("rememberLibraryLinkOpener(tiles.urls)" in tab)
     }
 
-    /** The Links tab's rows for [messages], oldest first, read as chat history the way the app reads them. */
-    private fun linkTiles(messages: List<TimelineMessageRecordFfi>): SharedMediaTiles {
-        val page = TimelinePageFfi(messages, hasMoreBefore = false, hasMoreAfter = false)
-        val links = runBlocking { readSharedLinkHistory(MediaDownloadIntegrationFixture.GROUP, emptySet()) { page } }
-        val urls = links.map { it.entry }
-        return buildVisibleSharedMediaTiles(emptyList(), null, emptySet(), emptySet(), 100uL).copy(
-            urls = urls,
-            urlSections = groupIntoMonthSections(urls.withIndex().toList()) { it.value.recordedAt },
-        )
-    }
-
     private fun linkMessage(
         id: String,
         url: String,
         recordedAt: ULong,
-    ): TimelineMessageRecordFfi {
+    ): TimelineMessage {
         val body =
             MarkdownDocumentFfi(
                 truncated = false,
@@ -400,18 +398,6 @@ class MediaLibraryLinkOpenCoverageTest {
                     ),
                 blankLinesBefore = ByteArray(0),
             )
-        return record(MediaDownloadIntegrationFixture.GROUP, id, recordedAt).copy(contentTokens = body)
+        return projectedTimelineMessage(timelineAppMessage(id, recordedAt).copy(contentTokens = body))
     }
-}
-
-/** Fills more than one viewport while keeping the newest message easy to identify. */
-internal fun recentLinkPage(groupId: String): TimelinePageFfi {
-    val precedingLinks =
-        (1..16).map { index ->
-            record(groupId, (index + 3).toString(16).padStart(2, '0'), (index + 12).toULong())
-                .copy(contentTokens = mdParagraphDoc(mdAutolink("https://recent-$index.example/page")))
-        }
-    val newest =
-        record(groupId, "03", 30uL).copy(contentTokens = mdParagraphDoc(mdAutolink("https://new.example/page")))
-    return TimelinePageFfi(precedingLinks + newest, hasMoreBefore = true, hasMoreAfter = false)
 }

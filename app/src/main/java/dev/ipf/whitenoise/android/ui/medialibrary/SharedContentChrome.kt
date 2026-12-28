@@ -24,7 +24,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -150,9 +149,6 @@ internal class SharedContentHub(
 /**
  * The overview must observe the empty state before the optional row exists. A prepopulated
  * overview, a returning child route and a page still opening all need their full height at once.
- *
- * Older links are searched only once no attachment offers the row. When the last attachment goes, the row stays until
- * the attachments and tiles are known and that search has settled, so a chat with links does not lose it for a moment.
  */
 @Composable
 internal fun rememberSharedContentHub(
@@ -165,12 +161,8 @@ internal fun rememberSharedContentHub(
     val category =
         categories.firstOrNull { it != SharedContentCategory.Links || tiles.urls.isNotEmpty() }
             ?: categories.firstOrNull().takeIf { history != null }
-    val offered = remember(owner) { OfferedShared() }
-    val pending = history == null || tiles.isLoading || tiles.linkStatus?.loading == true
-    val shown = category ?: SharedContentCategory.Links.takeIf { offered.now && pending }
-    SideEffect { offered.now = shown != null }
-    var presented by remember(owner) { mutableStateOf(shown != null) }
-    if (shown == null) return null
+    var presented by remember(owner) { mutableStateOf(category != null) }
+    if (category == null) return null
 
     val motion = rememberSystemAnimationsEnabled()
     val bodyBlocked = LocalScaffoldBodyInputBlocked.current
@@ -182,12 +174,7 @@ internal fun rememberSharedContentHub(
         }
     // A rebind or change of the leading category must not replay the entrance.
     SideEffect { presented = true }
-    return SharedContentHub(shown, entrance)
-}
-
-/** Whether the last composition offered the Shared row. Only the next one reads it, so it is not snapshot state. */
-private class OfferedShared {
-    var now = false
+    return SharedContentHub(category, entrance)
 }
 
 /** Single 1-line hub row for chat details linking to the shared-content tabs. */
@@ -277,15 +264,12 @@ private fun SharedContentCategoryTabs(
         edgePadding = 16.dp,
     ) {
         categories.forEach { category ->
-            // The Links tab can appear during a tap on the tab after it, which must then not open Links.
-            key(category) {
-                Tab(
-                    selected = category == selected,
-                    onClick = { onSelect(category) },
-                    modifier = Modifier.testTag("shared.category.${category.name}"),
-                    text = { Text(stringResource(category.titleRes)) },
-                )
-            }
+            Tab(
+                selected = category == selected,
+                onClick = { onSelect(category) },
+                modifier = Modifier.testTag("shared.category.${category.name}"),
+                text = { Text(stringResource(category.titleRes)) },
+            )
         }
     }
 }

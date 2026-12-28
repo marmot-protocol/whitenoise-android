@@ -1,10 +1,14 @@
 package dev.ipf.whitenoise.android.ui.navigation
 
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,12 +17,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import dev.ipf.marmotkit.ChatListRowFfi
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.state.StateRecords
 import dev.ipf.whitenoise.android.ui.composableRuns
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +34,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Typing in global search composes the field and the results, not the app frame or unchanged rows (#5951). A changed
- * chat composes its own row, not the others.
+ * chat composes its own row, not the others, and a move leaves a held row menu usable.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "en-w360dp-h780dp-mdpi")
@@ -122,6 +128,38 @@ class MainShellSearchTypingTest {
             assertEquals("Rows placed", fixture.rows.size - 1 + CHANGED_ROW_RUNS, runs.count { it == PLACED_ROW })
             assertEquals("Rows of the list", CHANGED_ROW_RUNS, runs.count { it == ROW })
         }
+    }
+
+    /** A chat moving to the top while a finger holds another row's menu open leaves that menu open and usable. */
+    @Test
+    fun aHeldMenuTakesInputAfterAnotherChatMoves() {
+        shell.withMountedShell(mutableStateOf(360.dp)) { fixture, _ ->
+            val held = "chat.row.${fixture.rows[1].groupIdHex}"
+            composeRule.onNodeWithTag(held).performTouchInput {
+                down(center)
+                advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+                moveBy(Offset.Zero)
+            }
+            assertFalse("The finger still owns the menu", menuTakesInput())
+
+            replaceRows(fixture) { rows ->
+                listOf(rows[3].withNewMessage(rows.first().activitySortAt + 1uL)) + (rows - rows[3])
+            }
+
+            assertTrue("The menu takes input with the finger still down", menuTakesInput())
+            composeRule.onNodeWithTag(held).performTouchInput { up() }
+            shell.settle()
+            composeRule.onNodeWithTag(SELECT_ACTION).performClick()
+            shell.settle()
+            composeRule.onNodeWithTag(held).assertIsSelected()
+        }
+    }
+
+    /** Whether the window of the open row menu can take focus, which its buttons and keys need. */
+    private fun menuTakesInput(): Boolean {
+        val root = composeRule.onNodeWithTag(SELECT_ACTION).fetchSemanticsNode().root as ViewRootForTest
+        val window = root.view.rootView.layoutParams as WindowManager.LayoutParams
+        return window.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
     }
 
     /** Publishes [change] of the fixture's rows and returns every composable that ran for it. */

@@ -115,7 +115,7 @@ class SharedAttachmentCategoryCoverageTest {
         var mounted by mutableStateOf(true)
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                if (mounted) Text(rememberSharedAttachmentCategories(controller, state)?.categories.toString())
+                if (mounted) Text(rememberSharedAttachmentCategories(controller, state).toString())
             }
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithText("[IMAGE]").fetchSemanticsNodes().isNotEmpty() }

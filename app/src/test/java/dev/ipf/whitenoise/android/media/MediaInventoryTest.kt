@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.media
 import dev.ipf.marmotkit.MarkdownBlockFfi
 import dev.ipf.marmotkit.MarkdownDocumentFfi
 import dev.ipf.marmotkit.MarkdownInlineFfi
+import dev.ipf.marmotkit.MediaAttachmentReferenceFfi
 import dev.ipf.marmotkit.MediaLocatorFfi
 import dev.ipf.marmotkit.MessageTagFfi
 import dev.ipf.whitenoise.android.state.StateRecords
@@ -82,10 +83,25 @@ class MediaInventoryTest {
     }
 
     @Test
+    fun urlOnlyExtractionReturnsLinksWithoutMediaBuckets() {
+        val urls =
+            MediaInventory.urls(
+                listOf(
+                    record(
+                        id = "m",
+                        attachments = listOf(attachment("image/png", "a.png")),
+                        body = link("https://example.com/article"),
+                    ),
+                ),
+            )
+        assertEquals(listOf("https://example.com/article"), urls.map { it.url })
+    }
+
+    @Test
     fun urlExtractionStopsAtInlineBreadthCap() {
         val inlines =
             List(MARKDOWN_MAX_CONTAINER_SIBLINGS) { mdText("") } + mdLink("https://example.com/never", "never")
-        assertTrue(MediaInventory.build(listOf(record(id = "m", body = mdDoc(mdParagraph(inlines))))).urls.isEmpty())
+        assertTrue(MediaInventory.urls(listOf(record(id = "m", body = mdDoc(mdParagraph(inlines))))).isEmpty())
     }
 
     @Test
@@ -180,9 +196,10 @@ class MediaInventoryTest {
 
     private fun link(url: String) = mdParagraphDoc(mdLink(url))
 
-    /** Builds an incoming message record with the given body. */
+    /** Builds an incoming message record with the given attachments and body. */
     private fun record(
         id: String,
+        attachments: List<MediaAttachmentReferenceFfi> = emptyList(),
         body: MarkdownDocumentFfi = mdParagraphDoc(""),
     ) = StateRecords.messageRecord(
         messageIdHex = id,
@@ -190,6 +207,7 @@ class MediaInventoryTest {
         sender = "sender-$id",
         plaintext = "",
         contentTokens = body,
+        sourceEpoch = attachments.firstOrNull()?.sourceEpoch,
         recordedAt = 0uL,
         receivedAt = 0uL,
     )

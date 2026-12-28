@@ -8,4 +8,4 @@ The library Links tab has no row for a link the chat's link check refuses (user-
 
 ## Owning primitive or boundary
 
-`ui/medialibrary/MediaLibraryUrlTab.kt` `UrlLibraryTab` and `rememberLibraryLinkOpener`, and `ui/medialibrary/SharedLinkHistory.kt` `readSharedLinkHistory`, over `ui/MarkdownRenderer.kt` `parsedOpenableMarkdownLink` and `openMarkdownLink`
+`ui/medialibrary/MediaLibraryUrlTab.kt` `UrlLibraryTab`, `openableLibraryUrls` and `rememberLibraryLinkOpener`, over `ui/MarkdownRenderer.kt` `parsedOpenableMarkdownLink` and `openMarkdownLink`
