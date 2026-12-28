@@ -1638,8 +1638,9 @@ When a budget fails, the log names the source method, its residual identity and
 DEX file, and its size against the budget. The JSON and Markdown reports are in
 the lane's report artifact (`dex-method-budget-<variant>` for the Android CI
 phases, `dex-method-budget-benchmark` for the benchmark check). Split the method
-using the patterns from the PRs above. The budget cannot be raised because ART
-will not compile a larger method. After a split, record the new measurement in
+using the patterns from the PRs above. The instruction budget cannot be raised,
+because ART will not compile a larger method. A register budget below ART's limit
+can be raised as a reviewed change. After a split, record the new measurement in
 `basis`. Moving code into another composable or a `remember`ed holder class
 shrinks the method. Each `remember` call and each lambda that captures state
 adds code units to the screen itself, so one holder for several values is
