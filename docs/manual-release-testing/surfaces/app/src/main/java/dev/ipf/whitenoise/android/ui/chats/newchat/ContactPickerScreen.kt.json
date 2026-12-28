@@ -155,7 +155,7 @@
       {
         "surface": "Checked group invitees appear above contacts with their review identity",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/ContactPickerScreen.kt",
-        "anchor": "pickedContactRows(appState, selection, addingMembers, pictures, if (busy) null else ::toggle)",
+        "anchor": "pickedContactRows(appState, selection, addingMembers, reviewPictures, if (busy) null else ::toggle)",
         "test_ids": [
           "GRP-005"
         ]

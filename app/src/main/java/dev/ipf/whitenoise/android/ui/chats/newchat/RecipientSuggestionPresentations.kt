@@ -39,6 +39,13 @@ internal data class RecipientChats(
 internal data class RecipientSuggestions(
     val candidates: List<RecipientSearch.Candidate>,
     val pictures: PicturePermission,
+    val selectedPictures: SelectedRecipientPictures,
+)
+
+/** A picker's current permission and the profile publications retained for its selected recipients. */
+internal data class SelectedRecipientPictures(
+    val permission: PicturePermission,
+    val published: Map<String, ProfilePresentation>,
 )
 
 private data class RecipientLocalPresentation(
@@ -58,6 +65,7 @@ private const val RECIPIENT_PRESENTATION_BATCH = 64
 internal fun rememberRecipientPresentations(
     appState: WhiteNoiseAppState,
     candidates: List<RecipientSearch.Candidate>,
+    published: Map<String, ProfilePresentation>,
 ): List<RecipientSearch.Candidate> {
     val account = appState.activeAccountRef
     val runtime = appState.runtimeGeneration
@@ -66,7 +74,6 @@ internal fun rememberRecipientPresentations(
     val epoch = appState.profiles.revisions.epoch
     val local =
         remember(appState, account, runtime, epoch, owns) { mutableStateMapOf<String, RecipientLocalPresentation>() }
-    val published = rememberRecipientProfileUpdates(appState, account, runtime, epoch, ids, owns)
     val batch = remember(local) { mutableMapOf<String, RecipientLocalPresentation>() }
     LaunchedEffect(local, ids, owns) {
         if (!owns) return@LaunchedEffect
@@ -105,37 +112,6 @@ internal fun rememberRecipientPresentations(
             }
         }
     }
-}
-
-/** Retains updates only for this visit's suggestions, even if the bounded shared cache later evicts them. */
-@Composable
-private fun rememberRecipientProfileUpdates(
-    appState: WhiteNoiseAppState,
-    account: String?,
-    runtime: Int,
-    epoch: Int,
-    ids: List<String>,
-    owns: Boolean,
-): Map<String, ProfilePresentation> {
-    val updates = remember(appState, account, runtime, epoch, owns) { mutableStateMapOf<String, ProfilePresentation>() }
-    val idSet = remember(ids) { ids.toHashSet() }
-    val currentIds = rememberUpdatedState(idSet)
-    LaunchedEffect(updates, idSet) { updates.keys.retainAll(idSet) }
-    DisposableEffect(updates, owns) {
-        val stop =
-            if (owns) {
-                appState.profiles.observePublications { id, profile ->
-                    val eligible = id in currentIds.value && profile != ProfilePresentation.Empty
-                    val stillOwned =
-                        appState.ownsRecipientPicker(account, runtime) && appState.profiles.revisions.epoch == epoch
-                    if (eligible && stillOwned) updates[id] = profile
-                }
-            } else {
-                null
-            }
-        onDispose { stop?.invoke() }
-    }
-    return updates.toMap()
 }
 
 private suspend fun WhiteNoiseAppState.readRecipientPresentation(id: String): RecipientLocalPresentation {
@@ -202,23 +178,37 @@ internal fun contactPickerListedPerson(
 }
 
 /** Keeps an eligible local picture while an explicit selection warms the shared presentation. */
-internal fun WhiteNoiseAppState.selectedSuggestedAvatar(candidate: RecipientSearch.Candidate): String? =
-    contactAvatarSource(candidate.accountIdHex) ?: localSuggestedAvatar(candidate)
+internal fun WhiteNoiseAppState.selectedSuggestedAvatar(
+    candidate: RecipientSearch.Candidate,
+    published: ProfilePresentation? = null,
+    localSearchPicture: String? = null,
+): String? {
+    val latest = published ?: profiles.cachedPresentation(candidate.accountIdHex)
+    if (latest?.avatarUrl != null || latest?.avatarExplicitlyAbsent == true) {
+        return localSuggestedAvatar(candidate, latest, localSearchPicture)
+    }
+    return contactAvatarSource(candidate.accountIdHex) ?: localSuggestedAvatar(candidate, latest, localSearchPicture)
+}
 
 /** The locally held avatar and private override, without an implicit profile lookup. */
-internal fun WhiteNoiseAppState.localSuggestedAvatar(candidate: RecipientSearch.Candidate): String? {
-    val published = suggestedPublicAvatar(candidate)
-    val picture = contactDetails.privatePicture(candidate.accountIdHex, activeAccountRef) ?: return published
-    return PrivateContactAvatarLoader.source(picture, published)
+internal fun WhiteNoiseAppState.localSuggestedAvatar(
+    candidate: RecipientSearch.Candidate,
+    published: ProfilePresentation? = null,
+    localSearchPicture: String? = null,
+): String? {
+    val publicUrl = suggestedPublicAvatar(candidate, localSearchPicture, published)
+    val picture = contactDetails.privatePicture(candidate.accountIdHex, activeAccountRef) ?: return publicUrl
+    return PrivateContactAvatarLoader.source(picture, publicUrl)
 }
 
 /** An authoritative cached removal supersedes the local picture carried by a selected suggestion. */
 internal fun WhiteNoiseAppState.suggestedPublicAvatar(
     candidate: RecipientSearch.Candidate,
     localSearchPicture: String? = null,
+    published: ProfilePresentation? = null,
 ): String? {
-    val cached = profiles.cachedPresentation(candidate.accountIdHex)
-    return cached.avatarWithLocalFallback(candidate.localChatAvatarUrl ?: localSearchPicture)
+    val latest = published ?: profiles.cachedPresentation(candidate.accountIdHex)
+    return latest.avatarWithLocalFallback(candidate.localChatAvatarUrl ?: localSearchPicture)
 }
 
 /** A completed miss can use allowed local metadata. An explicitly absent picture takes precedence. */
@@ -227,7 +217,7 @@ private fun ProfilePresentation?.avatarWithLocalFallback(local: String?): String
     return this?.avatarUrl ?: fallback
 }
 
-/** Rechecks the account, block list and chat evidence when a suggestion's picture can load. */
+/** Rechecks the account, block list and active-chat evidence when a picker picture can load. */
 @Composable
 internal fun rememberRecipientPicturePermission(
     appState: WhiteNoiseAppState,

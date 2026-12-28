@@ -114,7 +114,10 @@ class RecipientIdentityCoverageTest {
         }
         val recipient = mainSource("ui/chats/newchat/RecipientPersonRow.kt").functionBody("RecipientPersonRow")
         assertTrue(recipient.contains("officialAccount = candidate.accountIdHex,"))
-        assertTrue(recipient.contains("personKeyPlacement(candidate.displayName, person.subtitle, candidate.npub)"))
+        assertTrue("Place the resolved key", recipient.contains("personKeyPlacement(title, person.subtitle, npub)"))
+        assertTrue("Keep the resolved title on the shared row", recipient.contains("title = title,"))
+        assertTrue("Keep the placed key on the shared row", recipient.contains("publicKey = key.publicKey,"))
+        assertTrue("Respect the shared title placement rule", recipient.contains("publicKeyInTitle = key.inTitle,"))
     }
 
     /** Keeps member selection and group setup on the same row implementation. */

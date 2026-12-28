@@ -33,6 +33,7 @@ import dev.ipf.whitenoise.android.state.noteOffWindowChange
 import dev.ipf.whitenoise.android.state.noteOffWindowChatEvent
 import dev.ipf.whitenoise.android.state.presentedRow
 import dev.ipf.whitenoise.android.state.removeChatRow
+import dev.ipf.whitenoise.android.state.replacePresentedChatRows
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.LOADED
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.OLDER
 import dev.ipf.whitenoise.android.ui.chats.newchat.RecipientSuggestionsFixture.Companion.OTHER_HEX
@@ -227,6 +228,66 @@ class RecipientSuggestionsAllChatsTest {
             assertTrue("an active chat allows the picture again", permission.allows(PEER_B))
             controller.foldGroupRecordForTest(group(OLDER).copy(selfMembership = SelfMembershipFfi.LEFT))
             assertFalse("a departed chat no longer allows the picture", permission.allows(PEER_B))
+        }
+    }
+
+    /** A cold direct chat uses the current native peer for pictures before its roster settles. */
+    @Test
+    fun aRetainedDirectChatAllowsItsPresentedPeersPictureBeforeTheRosterArrives() {
+        val roster = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
+        val state = fixture.suggestionsState(retainedRoster = roster::await)
+        val controller = fixture.controllers.single()
+        val row = presentedRow(LOADED)
+        val direct =
+            row.copy(
+                row = row.row.copy(groupName = "", conversationKind = ChatConversationKindFfi.DIRECT),
+                presentation = row.presentation.copy(peerId = PEER_C),
+            )
+        composeRule.runOnIdle {
+            controller.replacePresentedChatRows(listOf(direct))
+            controller.invalidateMemberCacheForGroup(LOADED)
+        }
+        collect(state)
+
+        composeRule.runOnIdle {
+            val permission = suggestionPictures
+            assertFalse(controller.hasMemberSnapshot(LOADED))
+            assertTrue("the native direct peer allows its picture", permission.allows(PEER_C))
+            val replacement = direct.copy(presentation = direct.presentation.copy(peerId = PEER_A))
+            controller.replacePresentedChatRows(listOf(replacement))
+            assertFalse("the previous peer loses queued permission", permission.allows(PEER_C))
+            assertTrue("the replacement peer allows its picture", permission.allows(PEER_A))
+            controller.applyLocalArchiveUpdate(group(LOADED).copy(archived = true))
+            assertFalse("an archived chat no longer allows the picture", permission.allows(PEER_A))
+        }
+    }
+
+    /** A cold direct chat beyond the retained window can also prove its native peer. */
+    @Test
+    fun anOlderDirectChatAllowsItsPresentedPeersPictureBeforeTheRosterArrives() {
+        val rosterRequested = CompletableDeferred<Unit>()
+        val roster = CompletableDeferred<List<AppGroupMemberRecordFfi>>()
+        val older = fixture.olderRow("", archived = false)
+        val direct = older.copy(presentation = older.presentation.copy(peerId = PEER_B))
+        val state =
+            fixture.suggestionsState(
+                olderName = "",
+                presented = { listOf(presentedRow(LOADED), direct) },
+                olderRoster = {
+                    rosterRequested.complete(Unit)
+                    roster.await()
+                },
+            )
+        val controller = fixture.controllers.single()
+        collect(state)
+        composeRule.waitUntil(WAIT_MS) { rosterRequested.isCompleted }
+
+        composeRule.runOnIdle {
+            val permission = suggestionPictures
+            assertFalse(controller.hasMemberSnapshot(OLDER))
+            assertTrue("the native older direct peer allows its picture", permission.allows(PEER_B))
+            controller.applyLocalArchiveUpdate(group(OLDER).copy(archived = true))
+            assertFalse("an archived chat no longer allows the picture", permission.allows(PEER_B))
         }
     }
 

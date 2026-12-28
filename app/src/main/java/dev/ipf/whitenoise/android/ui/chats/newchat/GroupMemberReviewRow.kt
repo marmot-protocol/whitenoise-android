@@ -42,7 +42,7 @@ internal fun GroupMembersReviewBody(
     initialAdminIds: Set<String>,
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)?,
     destinationRoles: GroupReviewDestinationRoles?,
-    suggestionPictures: PicturePermission? = null,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
     Column(
         Modifier.fillMaxWidth().fadingVerticalScroll(rememberScrollState()),
@@ -77,9 +77,9 @@ internal fun GroupMemberReviewRow(
     busy: Boolean,
     initialAdminIds: Set<String>,
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)?,
-    suggestionPictures: PicturePermission? = null,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
-    val person = rememberGroupReviewPerson(appState, member, useSuggestionPicture = suggestionPictures != null)
+    val person = rememberGroupReviewPerson(appState, member, suggestionPictures)
     val label =
         person.publicName
             ?: IdentityFormatter.short(person.identifier, prefix = 10, suffix = 8).ifBlank {
@@ -93,7 +93,7 @@ internal fun GroupMemberReviewRow(
         val stacked = groupReviewStacked(maxWidth) || person.official
         val identity: @Composable (Modifier) -> Unit = { modifier ->
             val content: @Composable RowScope.() -> Unit = {
-                GroupReviewPersonAvatar(member, person, GroupReviewAvatarSize, suggestionPictures)
+                GroupReviewPersonAvatar(member, person, GroupReviewAvatarSize, suggestionPictures?.permission)
                 Column(Modifier.weight(1f)) {
                     GroupReviewPersonText(person, memberRole, copyable = false)
                 }

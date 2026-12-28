@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.testTag
 import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
+import dev.ipf.whitenoise.android.state.ProfilePresentation
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
 import dev.ipf.whitenoise.android.ui.common.rememberMeasuredControlClick
 
@@ -17,10 +18,16 @@ internal fun groupPickerPerson(
     subtitle: String? = appState.shortNpub(candidate.accountIdHex).takeIf { it.isNotBlank() },
     refreshOnMiss: Boolean = true,
     suggestionPictures: PicturePermission? = null,
+    published: ProfilePresentation? = null,
 ): NewMessagePerson {
     val id = candidate.accountIdHex
+    val searchPicture = ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture)
     val avatar =
-        if (refreshOnMiss) appState.selectedSuggestedAvatar(candidate) else appState.localSuggestedAvatar(candidate)
+        if (refreshOnMiss) {
+            appState.selectedSuggestedAvatar(candidate, published, searchPicture)
+        } else {
+            appState.localSuggestedAvatar(candidate, published, searchPicture)
+        }
     val person =
         if (refreshOnMiss) {
             candidate.copy(
@@ -30,8 +37,21 @@ internal fun groupPickerPerson(
         } else {
             candidate
         }
-    return NewMessagePerson(person, subtitle, selectedMemberAvatarUrl(person, avatar), suggestionPictures)
+    return NewMessagePerson(person, subtitle, avatar, suggestionPictures)
 }
+
+/** Renders a chosen recipient using the picker's live permission and any retained profile update. */
+internal fun selectedGroupPickerPerson(
+    appState: WhiteNoiseAppState,
+    candidate: RecipientSearch.Candidate,
+    pictures: SelectedRecipientPictures?,
+): NewMessagePerson =
+    groupPickerPerson(
+        appState,
+        candidate,
+        suggestionPictures = pictures?.permission,
+        published = pictures?.published?.get(candidate.accountIdHex),
+    )
 
 /** The direct chat already known for [accountIdHex], so a pasted or scanned key opens it like its listed row does. */
 internal fun List<RecipientSearch.Candidate>.knownDirectChatId(accountIdHex: String): String? =
@@ -135,7 +155,7 @@ internal fun listedPerson(
     return NewMessagePerson(
         candidate,
         subtitle,
-        avatar ?: ProfileSanitizer.protocolImageUrl(candidate.searchProfile?.picture),
+        selectedMemberAvatarUrl(candidate, avatar),
         suggestionPictures,
     )
 }

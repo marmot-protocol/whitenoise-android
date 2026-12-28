@@ -675,7 +675,7 @@ class PublicKeyCopyPresentationCoverageTest {
                 "ui/chats/newchat/ContactPickerScreen.kt" to
                     """enabled = !busy && !alreadyMember,[\s\S]*?publicKeyCopyEnabled = !busy,""",
                 "ui/chats/newchat/SelectedMembersComponents.kt" to
-                    """groupPickerPerson\(appState, member, suggestionPictures = suggestionPictures\)""",
+                    """selectedGroupPickerPerson\(appState, member, suggestionPictures\)""",
             )
     }
 }

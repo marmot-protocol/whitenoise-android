@@ -1,6 +1,7 @@
 package dev.ipf.whitenoise.android.state
 
 import dev.ipf.marmotkit.AppGroupMemberRecordFfi
+import dev.ipf.marmotkit.ChatConversationKindFfi
 import dev.ipf.marmotkit.PresentedChatRowFfi
 import java.util.Locale
 
@@ -266,17 +267,20 @@ internal class AccountWideForwardTargets(
     }
 }
 
-/** Old display rows can name a sender or inviter, but stale rosters cannot establish membership. */
+/** A native row can name its direct peer, sender or inviter. Membership evidence needs the current roster. */
 private fun ChatListItem.knowsCurrentRecipientPictureOwner(
     person: String,
     roster: List<AppGroupMemberRecordFfi>?,
 ): Boolean {
     val snapshot = memberSnapshot
     val knowsMember =
-        if (snapshot != null && snapshot.members === roster) {
+        if (roster == null) {
+            projection?.conversationKind == ChatConversationKindFfi.DIRECT &&
+                selectedPresentation?.peerId.equals(person, ignoreCase = true)
+        } else if (snapshot != null && snapshot.members === roster) {
             person in snapshot.foldedMemberIds
         } else {
-            roster?.any { it.memberIdHex.equals(person, ignoreCase = true) } == true
+            roster.any { it.memberIdHex.equals(person, ignoreCase = true) }
         }
     return knowsMember ||
         latest?.sender.equals(person, ignoreCase = true) ||

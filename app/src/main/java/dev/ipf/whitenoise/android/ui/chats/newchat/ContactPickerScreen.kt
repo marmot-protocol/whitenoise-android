@@ -32,7 +32,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.core.canonicalNpubFromHex
@@ -128,7 +127,9 @@ internal fun ContactPickerScreen(
     HardwareShortcutBlocker()
 
     val activeHex = appState.activeAccount?.accountIdHex
-    val (candidates, pictures) = rememberRecipientSuggestions(appState, activeHex)
+    val addingMembers = reviewGroup != null
+    val selectedIds = remember(selection) { selection.mapTo(mutableSetOf()) { it.accountIdHex } }
+    val (candidates, pictures, reviewPictures) = rememberRecipientSuggestions(appState, activeHex, selectedIds)
     if (reviewingSelection && reviewGroup == null) {
         SelectedMembersReviewScreen(
             members = selection,
@@ -145,7 +146,7 @@ internal fun ContactPickerScreen(
             confirmLabel = confirmLabel,
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
-            suggestionPictures = pictures,
+            suggestionPictures = reviewPictures,
         )
         return
     }
@@ -165,7 +166,7 @@ internal fun ContactPickerScreen(
             initialAdminIds = initialAdminIds,
             onInitialAdminChange = onInitialAdminChange,
             description = reviewDescription,
-            suggestionPictures = pictures,
+            suggestionPictures = reviewPictures,
         )
     }
 
@@ -197,7 +198,6 @@ internal fun ContactPickerScreen(
     val showingSelected = showSelectedFilter && selection.isNotEmpty()
 
     val listState = rememberLazyListState()
-    val addingMembers = reviewGroup != null
 
     /** Toggles an eligible candidate in the selection owned by this picker. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -284,7 +284,7 @@ internal fun ContactPickerScreen(
                     if (!showingSelected && matches.isNotEmpty()) {
                         item { SectionHeader(stringResource(R.string.selected)) }
                     }
-                    pickedContactRows(appState, selection, addingMembers, pictures, if (busy) null else ::toggle)
+                    pickedContactRows(appState, selection, addingMembers, reviewPictures, if (busy) null else ::toggle)
                     if (showingSelected || matches.isEmpty()) return@ContactPickerList
                 }
                 // A pasted/scanned self identifier is dropped like the browse
@@ -497,7 +497,7 @@ private fun LazyListScope.pickedContactRows(
     appState: WhiteNoiseAppState,
     members: List<RecipientSearch.Candidate>,
     addingMembers: Boolean,
-    suggestionPictures: PicturePermission,
+    reviewPictures: SelectedRecipientPictures,
     onToggle: ((RecipientSearch.Candidate) -> Unit)?,
 ) {
     // Display the latest pick first, preserving the share caller's send order.
@@ -505,7 +505,7 @@ private fun LazyListScope.pickedContactRows(
     itemsIndexed(visible, key = { _, member -> member.accountIdHex }) { index, member ->
         val hex = member.accountIdHex
         val person =
-            if (addingMembers) rememberGroupReviewPerson(appState, member, useSuggestionPicture = true) else null
+            if (addingMembers) rememberGroupReviewPerson(appState, member, reviewPictures) else null
         val npub = person?.identifier ?: remember(hex) { canonicalNpubFromHex(hex).orEmpty() }
         val shortKey = IdentityFormatter.short(npub, prefix = 10, suffix = 8)
         val name =
@@ -526,10 +526,13 @@ private fun LazyListScope.pickedContactRows(
                     if (person != null) {
                         person.picture
                     } else {
-                        appState.selectedSuggestedAvatar(member)
-                            ?: ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture)
+                        appState.selectedSuggestedAvatar(
+                            member,
+                            published = reviewPictures.published[hex],
+                            localSearchPicture = ProfileSanitizer.protocolImageUrl(member.searchProfile?.picture),
+                        )
                     },
-                    suggestionPictures = suggestionPictures,
+                    suggestionPictures = reviewPictures.permission,
                 ),
             modifier = profileModifier,
             index = index,

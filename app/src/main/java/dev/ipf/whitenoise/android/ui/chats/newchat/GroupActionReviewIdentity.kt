@@ -70,7 +70,7 @@ internal data class GroupReviewPerson(
 internal fun rememberGroupReviewPerson(
     appState: WhiteNoiseAppState,
     member: RecipientSearch.Candidate,
-    useSuggestionPicture: Boolean = false,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ): GroupReviewPerson {
     val revision = appState.profileRevisionForCompose
     val profile = remember(appState, member.accountIdHex, revision) { appState.userProfile(member.accountIdHex) }
@@ -88,8 +88,9 @@ internal fun rememberGroupReviewPerson(
     val publicPicture = ProfileSanitizer.protocolImageUrl(profile?.picture ?: member.searchProfile?.picture)
     val picture =
         when {
-            !useSuggestionPicture || member.isLookedUp -> publicPicture
-            else -> appState.suggestedPublicAvatar(member, localSearchPicture = publicPicture)
+            suggestionPictures == null -> publicPicture
+            else ->
+                appState.suggestedPublicAvatar(member, publicPicture, suggestionPictures.published[member.accountIdHex])
         }
     val official = OfficialAccounts.isOfficialAccount(member.accountIdHex)
     return GroupReviewPerson(identifier, publicName, nickname, picture, official)

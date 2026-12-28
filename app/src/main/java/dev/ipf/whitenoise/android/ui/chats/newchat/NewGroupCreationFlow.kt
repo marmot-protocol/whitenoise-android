@@ -65,9 +65,11 @@ private fun NewGroupAccountFlow(
     /** True while the flow still belongs to the account and runtime that started it. */
     fun current() = active && appState.ownsRecipientPicker(account, runtime)
     val activeHex = appState.accountHexForRef(account)
-    val suggestions = rememberRecipientSuggestions(appState, activeHex ?: appState.activeAccount?.accountIdHex)
     val selected =
         rememberSaveable(saver = GroupMemberSelectionSaver) { initialGroupMemberSelection(initialMembers, activeHex) }
+    val selectedIds = remember(selected.toList()) { selected.mapTo(mutableSetOf()) { it.accountIdHex } }
+    val pickerAccountHex = activeHex ?: appState.activeAccount?.accountIdHex
+    val suggestions = rememberRecipientSuggestions(appState, pickerAccountHex, selectedIds)
     val draft =
         rememberNewGroupDraft(
             initialRetentionSeconds = appState.defaultDisappearingMessagesSeconds(account),
@@ -93,7 +95,7 @@ private fun NewGroupAccountFlow(
                 members = selected,
                 draft = draft,
                 preparedImage = preparedImage,
-                suggestionPictures = suggestions.pictures,
+                suggestionPictures = suggestions.selectedPictures,
                 onRemoveMember = { removeUnacceptedGroupMember(current(), draft, selected, it) },
                 onBack = {
                     handleNewGroupSetupBack(

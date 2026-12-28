@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -106,7 +105,7 @@ internal fun SelectedMembersReviewScreen(
     initialAdminIds: Set<String> = emptySet(),
     onInitialAdminChange: ((RecipientSearch.Candidate, Boolean) -> Unit)? = null,
     startingAs: StartingAccount? = null,
-    suggestionPictures: PicturePermission? = null,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
     WhiteNoiseScaffold(
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
@@ -147,7 +146,7 @@ internal fun SelectedMembersReviewScreen(
             contentPadding = PaddingValues(bottom = Dimens.spaceXl),
         ) {
             items(members, key = { it.accountIdHex }) { member ->
-                val person = groupPickerPerson(appState, member, suggestionPictures = suggestionPictures)
+                val person = selectedGroupPickerPerson(appState, member, suggestionPictures)
                 val memberName = person.candidate.displayName
                 Column(Modifier.fillMaxWidth()) {
                     RecipientPersonRow(

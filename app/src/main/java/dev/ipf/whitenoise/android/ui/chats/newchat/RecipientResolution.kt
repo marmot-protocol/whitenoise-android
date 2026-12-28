@@ -134,15 +134,23 @@ internal fun isPlainNameQuery(
 internal fun rememberRecipientSuggestions(
     appState: WhiteNoiseAppState,
     activeAccountIdHex: String?,
+    selectedIds: Set<String> = emptySet(),
 ): RecipientSuggestions {
     val chats = rememberRecipientChats(appState)
     val candidates =
         remember(chats.active, activeAccountIdHex) {
             deriveRecipientCandidates(chats.active, activeAccountIdHex, displayName = { "" }, npub = { "" })
         }
+    val published = rememberRecipientProfileUpdates(appState, candidates, selectedIds)
+    val selectedProfiles =
+        buildMap {
+            for (id in selectedIds) published[id]?.let { put(id, it) }
+        }
+    val pictures = rememberRecipientPicturePermission(appState, chats)
     return RecipientSuggestions(
-        rememberRecipientPresentations(appState, candidates),
-        rememberRecipientPicturePermission(appState, chats),
+        rememberRecipientPresentations(appState, candidates, published),
+        pictures,
+        SelectedRecipientPictures(pictures, selectedProfiles),
     )
 }
 

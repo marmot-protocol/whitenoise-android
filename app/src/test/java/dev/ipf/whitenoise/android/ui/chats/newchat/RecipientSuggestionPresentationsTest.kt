@@ -137,10 +137,7 @@ class RecipientSuggestionPresentationsTest {
         composeRule.runOnIdle {
             val seed = AccountSwitchProfileSeed(PEER_B, updated, updated.displayName, null)
             state.profiles.applyAccountSwitchProfileSeed(seed)
-            for (id in 1..4_100) {
-                state.profiles.seedPresentationForTest(id.toString(16).padStart(64, '0'), ProfilePresentation.Empty)
-            }
-            assertEquals(null, state.profiles.cachedPresentation(PEER_B))
+            evictPeerPresentation(state)
         }
         composeRule.runOnIdle {
             val person = suggestions.single { it.accountIdHex == PEER_B }
@@ -293,6 +290,60 @@ class RecipientSuggestionPresentationsTest {
     @Test
     fun addMembersKeepsTheSearchPictureAfterACachedLocalMiss() = assertPickedSearchPicture(cacheLocalMiss = true)
 
+    /** A removed picture must stay gone from the open Add Members dialog and the checked row. */
+    @Test
+    fun addMembersKeepsAnOlderPictureRemovedAfterSharedCacheEviction() {
+        val name = "Zelda peer"
+        val url = "https://example.test/older-selected.png"
+        val metadata = profile(name).copy(picture = url)
+        val state = fixture.suggestionsState(olderProfile = metadata)
+        val selected = mutableStateListOf<RecipientSearch.Candidate>()
+        val group = MemberReviewGroup(LOADED, "Active group", colorSeed = LOADED)
+        AvatarImageLoader.clear()
+        AvatarImageLoader.attachProfileImageFetcher { _, _ -> Base64.getDecoder().decode(PICTURE_PNG) }
+        try {
+            composeRule.setUiOtherContent {
+                ContactPickerScreen(state, "Add members", selected, {}, {}, reviewGroup = group)
+            }
+            composeRule.awaitTextDisplayed(name)
+            composeRule.waitUntil(WAIT_MS) { AvatarImageLoader.peek(url) != null }
+            composeRule.onNodeWithText(name).performClick()
+            composeRule.runOnIdle { assertEquals(url, selected.single().localChatAvatarUrl) }
+            val checkedInitials = composeRule.onNodeWithText("Z", useUnmergedTree = true)
+            checkedInitials.assertDoesNotExist()
+            composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()
+            val dialogInitials = composeRule.onNode(hasText("Z") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
+            dialogInitials.assertDoesNotExist()
+            composeRule.runOnIdle { removeAndEvictPeerPicture(state, metadata) }
+            dialogInitials.assertExists()
+            composeRule.runOnIdle {
+                state.profiles.applyAccountSwitchProfileSeed(AccountSwitchProfileSeed(PEER_B, null, name, null))
+            }
+            dialogInitials.assertExists()
+            composeRule.onNodeWithText("Cancel").performClick()
+            checkedInitials.assertExists()
+        } finally {
+            AvatarImageLoader.clear()
+            AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    private fun removeAndEvictPeerPicture(
+        state: WhiteNoiseAppState,
+        metadata: UserProfileMetadataFfi,
+    ) {
+        val removed = AccountSwitchProfileSeed(PEER_B, metadata.copy(picture = null), metadata.displayName, null)
+        state.profiles.applyAccountSwitchProfileSeed(removed)
+        evictPeerPresentation(state)
+    }
+
+    private fun evictPeerPresentation(state: WhiteNoiseAppState) {
+        for (id in 1..4_100) {
+            state.profiles.seedPresentationForTest(id.toString(16).padStart(64, '0'), ProfilePresentation.Empty)
+        }
+        assertEquals(null, state.profiles.cachedPresentation(PEER_B))
+    }
+
     private fun assertPickedSearchPicture(cacheLocalMiss: Boolean) {
         val name = "Followed person"
         val url = "https://example.test/on-device-follow.png"
@@ -416,6 +467,16 @@ class RecipientSuggestionPresentationsTest {
     @Test
     fun shareUserKeepsThePickedOlderPictureUntilArchive() = pickedOlderPicture()
 
+    /** Share User's checked row keeps showing initials when the replacement picture data is evicted. */
+    @Test
+    fun shareUserKeepsThePickedOlderPictureRemovedAfterEviction() = pickedOlderPicture(removePicture = true)
+
+    /** The New Group setup screen keeps an explicit removal from the selection visit. */
+    @Test
+    fun newGroupSetupKeepsThePickedOlderPictureRemovedAfterEviction() {
+        pickedOlderPicture(newGroup = true, removePicture = true)
+    }
+
     /** Add members keeps the same permission when the checked row uses the public group review identity. */
     @Test
     fun addMembersKeepsThePickedOlderPictureUntilArchive() {
@@ -443,16 +504,15 @@ class RecipientSuggestionPresentationsTest {
     private fun pickedOlderPicture(
         newGroup: Boolean = false,
         reviewGroup: MemberReviewGroup? = null,
+        removePicture: Boolean = false,
     ) {
         val name = "Older peer"
         val url = "https://example.test/checked-older.png"
         val metadata = profile(displayName = name, name = name).copy(picture = url)
         val archived = AtomicBoolean(false)
-        val state =
-            fixture.suggestionsState(olderProfile = metadata) {
-                listOf(presentedRow(LOADED), fixture.olderRow("Older group", archived.get()))
-            }
-        val selected = mutableStateListOf(RecipientSearch.Candidate(PEER_B, name, ""))
+        val localProfiles = ConcurrentHashMap<String, UserProfileMetadataFfi>()
+        val state = pickedOlderPictureState(metadata, archived, localProfiles)
+        val selected = mutableStateListOf(RecipientSearch.Candidate(PEER_B, name, "", localChatAvatarUrl = url))
         AvatarImageLoader.clear()
         AvatarImageLoader.attachProfileImageFetcher { _, _ -> Base64.getDecoder().decode(PICTURE_PNG) }
         try {
@@ -491,14 +551,41 @@ class RecipientSuggestionPresentationsTest {
                     composeRule.onNode(hasText("O") and hasAnyAncestor(isDialog()), useUnmergedTree = true)
                 }
             initials.assertDoesNotExist()
-            composeRule.runOnIdle {
-                archived.set(true)
-                fixture.controllers.single().applyLocalArchiveUpdate(group(OLDER).copy(archived = true))
-            }
+            composeRule.runOnIdle { updatePickedOlderPicture(state, metadata, archived, localProfiles, removePicture) }
             initials.assertExists()
         } finally {
             AvatarImageLoader.clear()
             AvatarImageLoader.resetProfileImageFetcherForTests()
+        }
+    }
+
+    private fun pickedOlderPictureState(
+        metadata: UserProfileMetadataFfi,
+        archived: AtomicBoolean,
+        localProfiles: MutableMap<String, UserProfileMetadataFfi>,
+    ): WhiteNoiseAppState =
+        fixture.suggestionsState(
+            olderProfile = metadata,
+            localProfiles = localProfiles,
+            profileDisplayName = { id -> if (id == PEER_B) awaitCancellation() else null },
+        ) {
+            listOf(presentedRow(LOADED), fixture.olderRow("Older group", archived.get()))
+        }
+
+    private fun updatePickedOlderPicture(
+        state: WhiteNoiseAppState,
+        metadata: UserProfileMetadataFfi,
+        archived: AtomicBoolean,
+        localProfiles: MutableMap<String, UserProfileMetadataFfi>,
+        removePicture: Boolean,
+    ) {
+        if (removePicture) {
+            // Rehydration after eviction may wait, but it cannot return the superseded profile.
+            localProfiles.remove(PEER_B)
+            removeAndEvictPeerPicture(state, metadata)
+        } else {
+            archived.set(true)
+            fixture.controllers.single().applyLocalArchiveUpdate(group(OLDER).copy(archived = true))
         }
     }
 

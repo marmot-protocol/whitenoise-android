@@ -96,7 +96,8 @@ private fun NewGroupRecipientAccountScreen(
     val addressFallback = recipientAddressDomain(query) != null && resolution.resolvedHex == null
     val addressResultLabel = stringResource(R.string.user_search_address_result)
     val activeHex = appState.accountHexForRef(account) ?: appState.activeAccount?.accountIdHex
-    val (candidates, suggestionPictures) = suggestions ?: rememberRecipientSuggestions(appState, activeHex)
+    val recipients = suggestions ?: rememberNewGroupPickerSuggestions(appState, activeHex, selected)
+    val (candidates, suggestionPictures) = recipients
     val profileRevision = appState.profileRevisionForCompose
     val matches =
         rememberNewGroupPickerMatches(
@@ -119,11 +120,7 @@ private fun NewGroupRecipientAccountScreen(
             profileRevision = profileRevision,
             suggestionPictures = suggestionPictures,
         )
-    val picked = selected.toList()
-    val selectedPeople =
-        remember(picked, profileRevision, suggestionPictures) {
-            picked.asReversed().map { groupPickerPerson(appState, it, suggestionPictures = suggestionPictures) }
-        }
+    val selectedPeople = rememberNewGroupSelectedPeople(appState, selected, recipients.selectedPictures)
 
     /** Adds or removes a candidate, never the active account itself. */
     fun toggle(candidate: RecipientSearch.Candidate) {
@@ -249,6 +246,31 @@ private fun rememberNewGroupPickerMatches(
                 accountIdHex = appState::accountIdHexForMention,
             )
         }
+    }
+}
+
+/** Keeps selected recipients in the publication scope when this picker owns its suggestions. */
+@Composable
+private fun rememberNewGroupPickerSuggestions(
+    appState: WhiteNoiseAppState,
+    activeHex: String?,
+    selected: List<RecipientSearch.Candidate>,
+): RecipientSuggestions {
+    val selectedIds = selected.mapTo(mutableSetOf()) { it.accountIdHex }
+    return rememberRecipientSuggestions(appState, activeHex, selectedIds)
+}
+
+/** Remaps the selected rows when the current profile or permission changes. */
+@Composable
+private fun rememberNewGroupSelectedPeople(
+    appState: WhiteNoiseAppState,
+    selected: SnapshotStateList<RecipientSearch.Candidate>,
+    selectedPictures: SelectedRecipientPictures,
+): List<NewMessagePerson> {
+    val picked = selected.toList()
+    val profileRevision = appState.profileRevisionForCompose
+    return remember(picked, profileRevision, selectedPictures) {
+        picked.asReversed().map { selectedGroupPickerPerson(appState, it, selectedPictures) }
     }
 }
 

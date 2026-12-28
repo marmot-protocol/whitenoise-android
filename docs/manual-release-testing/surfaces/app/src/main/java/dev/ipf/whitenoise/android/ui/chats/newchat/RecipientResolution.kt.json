@@ -6,7 +6,7 @@
       {
         "surface": "Known recipients use locally held names and real-name status",
         "source": "app/src/main/java/dev/ipf/whitenoise/android/ui/chats/newchat/RecipientResolution.kt",
-        "anchor": "rememberRecipientPresentations(appState, candidates)",
+        "anchor": "rememberRecipientPresentations(appState, candidates, published)",
         "test_ids": [
           "PRO-019"
         ]

@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.core.AvatarImageLoader
 import dev.ipf.whitenoise.android.core.IdentityFormatter
-import dev.ipf.whitenoise.android.core.PicturePermission
 import dev.ipf.whitenoise.android.core.ProfileSanitizer
 import dev.ipf.whitenoise.android.core.RecipientSearch
 import dev.ipf.whitenoise.android.state.WhiteNoiseAppState
@@ -92,7 +91,7 @@ internal fun GroupMembersReviewDialog(
     showProgress: Boolean = busy,
     destructive: Boolean = false,
     destinationRoles: GroupReviewDestinationRoles? = null,
-    suggestionPictures: PicturePermission? = null,
+    suggestionPictures: SelectedRecipientPictures? = null,
 ) {
     val actingAccount = remember(appState) { appState.activeAccountRef }
     val runtime = remember(appState) { appState.runtimeGeneration }
