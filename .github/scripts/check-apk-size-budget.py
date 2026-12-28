@@ -17,6 +17,8 @@ import zlib
 
 MIB = 1024 * 1024
 MAX_GROWTH_PERCENT = 200
+# The in-app updater refuses larger APKs: MAX_APK_BYTES in AppSelfUpdateDownloader.kt.
+MAX_PRODUCTION_APK_BYTES = 256 * MIB
 FLAVORS = {"staging", "production"}
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "config/apk-size-budgets.json"
 
@@ -57,6 +59,8 @@ def load_budget(path: Path, flavor: str) -> dict:
         expected = ((baseline * (100 + growth) + 100 * MIB - 1) // (100 * MIB)) * MIB
         if maximum != expected:
             raise ValueError(f"APK budget for {name} must be {expected} bytes from its baseline and allowance")
+        if name == "production" and maximum > MAX_PRODUCTION_APK_BYTES:
+            raise ValueError(f"Production APK budget exceeds the in-app updater limit of {MAX_PRODUCTION_APK_BYTES} bytes")
     return budgets[flavor]
 
 

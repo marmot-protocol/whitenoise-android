@@ -23,9 +23,11 @@ Each limit is the baseline plus its allowance, rounded **up** to a whole MiB
 code growth while making a larger increase a review decision. Production uses a 121%
 allowance to give a fixed 256 MiB ceiling, so ordinary growth does not block a
 release. The budget check logs each APK's total size and remaining headroom, and the
-component size report shows which parts of the APK take up the space. Neither limit is
-a measured platform or service maximum. The checker validates the arithmetic in the
-configuration and accepts an allowance up to 200%.
+component size report shows which parts of the APK take up the space. The production
+ceiling matches the in-app updater, which refuses larger APKs (`MAX_APK_BYTES` in
+`AppSelfUpdateDownloader.kt`), so the checker rejects any production limit above 256
+MiB; the staging limit is not a measured platform or service maximum. The checker
+validates the arithmetic in the configuration and accepts an allowance up to 200%.
 
 The bases come from successful signed builds and their component reports:
 

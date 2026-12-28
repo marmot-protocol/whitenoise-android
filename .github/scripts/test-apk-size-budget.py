@@ -249,9 +249,18 @@ class ApkSizeBudgetTest(unittest.TestCase):
         self.write_config(self.policy)
         self.assert_rejected()
 
-    def test_checked_in_production_budget_is_at_least_256_mib(self):
-        """Keep the checked-in production limit from dropping below 256 MiB."""
-        self.assertGreaterEqual(checker.load_budget(CONFIG, "production")["max_apk_bytes"], 256 * MIB)
+    def test_production_limit_cannot_exceed_the_updater_limit(self):
+        """Keep a new baseline from allowing APKs that installed apps refuse to download."""
+        budget = self.policy["budgets"]["production"]
+        budget["baseline"]["apk_bytes"] = 124890181
+        budget["growth_percent"] = 114
+        budget["max_apk_bytes"] = 255 * MIB
+        self.write_config(self.policy)
+        self.assertEqual(checker.load_budget(self.config, "production")["max_apk_bytes"], 255 * MIB)
+        budget["growth_percent"] = 115
+        budget["max_apk_bytes"] = 257 * MIB
+        self.write_config(self.policy)
+        self.assert_rejected()
 
     def test_cli_rejects_unknown_or_missing_flavor(self):
         for arguments in ([str(self.apk)], [str(self.apk), "--flavor", "preview"]):
