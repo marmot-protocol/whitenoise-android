@@ -880,9 +880,9 @@ androidComponents {
         }
     }
 
-    // The commit SHA changes on every push. Kotlin recompiles every reader of
-    // a changed class, and BuildConfig has about fifty; keeping the SHA in its
-    // own generated object limits a new commit to the few files that log it.
+    // The commit SHA changes on every push. Emitting it as a packaged Java resource
+    // (loaded by static AppRevision.kt) instead of a generated Kotlin source file keeps
+    // Kotlin compilation, Detekt, and Android Lint build-cache entries reusable across commits.
     onVariants { variant ->
         val generateAppRevision =
             tasks.register<GenerateAppRevision>(
@@ -892,7 +892,10 @@ androidComponents {
                 fullSha.set(buildFullSha)
                 sourcePr.set(if (variant.productFlavors.contains("environment" to "production")) "" else appSourcePr)
             }
-        variant.sources.kotlin?.addGeneratedSourceDirectory(generateAppRevision, GenerateAppRevision::outputDirectory)
+        variant.sources.resources?.addGeneratedSourceDirectory(
+            generateAppRevision,
+            GenerateAppRevision::outputDirectory,
+        )
     }
 
     // Mirror the release-build naming convention onto dev debug APKs during
@@ -1299,6 +1302,21 @@ configure<KtlintExtension> {
     // Enable ktlint's Android rule set (this is an AGP application module).
     android.set(true)
     ignoreFailures.set(false)
+    val changedFilesFilter: Set<String>? =
+        providers
+            .gradleProperty("whitenoise.ktlintChangedFilesFile")
+            .orNull
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path ->
+                val listFile = file(path)
+                require(listFile.isFile) { "ktlint changed-files list not found: $path" }
+                listFile
+                    .readLines()
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .map { rootProject.file(it).canonicalPath.replace('\\', '/') }
+                    .toSet()
+            }
     filter {
         // Never lint/format prepared MarmotKit sources. They are verified as
         // immutable artifact bytes with their matching native libraries.
@@ -1312,6 +1330,11 @@ configure<KtlintExtension> {
         exclude { normalized(it.file.path).contains("Keyring.kt") }
         // Generated outputs (BuildConfig, etc.).
         exclude { normalized(it.file.path).contains("/build/") }
+        if (changedFilesFilter != null) {
+            exclude { element ->
+                !element.isDirectory && normalized(element.file.canonicalPath) !in changedFilesFilter
+            }
+        }
     }
 }
 
@@ -1581,7 +1604,7 @@ android.sourceSets.named("main") {
     kotlin.srcDir("src/main/generated/material-icons")
 }
 
-/** Writes `AppRevision.SHORT_SHA`, the source revision diagnostics report for this build. */
+/** Writes deterministic `META-INF/whitenoise-app-revision.properties` for [AppRevision]. */
 abstract class GenerateAppRevision : DefaultTask() {
     @get:Input
     abstract val shortSha: Property<String>
@@ -1597,17 +1620,13 @@ abstract class GenerateAppRevision : DefaultTask() {
 
     @TaskAction
     fun generate() {
-        val file = outputDirectory.file("dev/ipf/whitenoise/android/AppRevision.kt").get().asFile
+        val file = outputDirectory.file("META-INF/whitenoise-app-revision.properties").get().asFile
         file.parentFile.mkdirs()
         file.writeText(
             """
-            |package dev.ipf.whitenoise.android
-            |
-            |object AppRevision {
-            |    const val SHORT_SHA: String = "${shortSha.get()}"
-            |    const val FULL_SHA: String = "${fullSha.get()}"
-            |    const val SOURCE_PR: String = "${sourcePr.get()}"
-            |}
+            |short_sha=${shortSha.get()}
+            |full_sha=${fullSha.get()}
+            |source_pr=${sourcePr.get()}
             |
             """.trimMargin(),
         )

@@ -49,6 +49,28 @@ baselineProfile {
 ktlint {
     version.set(libs.versions.ktlint.get())
     android.set(true)
+    val changedFilesFilter: Set<String>? =
+        providers
+            .gradleProperty("whitenoise.ktlintChangedFilesFile")
+            .orNull
+            ?.takeIf { it.isNotBlank() }
+            ?.let { path ->
+                val listFile = file(path)
+                require(listFile.isFile) { "ktlint changed-files list not found: $path" }
+                listFile
+                    .readLines()
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .map { rootProject.file(it).canonicalPath.replace('\\', '/') }
+                    .toSet()
+            }
+    filter {
+        if (changedFilesFilter != null) {
+            exclude { element ->
+                !element.isDirectory && element.file.canonicalPath.replace('\\', '/') !in changedFilesFilter
+            }
+        }
+    }
 }
 
 dependencies {

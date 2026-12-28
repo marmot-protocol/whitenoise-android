@@ -1982,10 +1982,10 @@ class WorkflowBoundaryTests(unittest.TestCase):
                 (stubs / 'apkanalyzer').write_text(f'#!/bin/sh\necho {case["version"]}\n')
                 (stubs / 'apkanalyzer').chmod(0o755)
                 if case['revisions']:
-                    source = tree / 'app/build/generated/kotlin/generateStagingZapstoreReleaseAppRevision'
-                    source = source / 'dev/ipf/whitenoise/android/AppRevision.kt'
+                    source = tree / 'app/build/generated/res/generateStagingZapstoreReleaseAppRevision'
+                    source = source / 'META-INF/whitenoise-app-revision.properties'
                     source.parent.mkdir(parents=True)
-                    source.write_text(f'object AppRevision {{\n    const val FULL_SHA: String = "{case["revision"]}"\n}}\n')
+                    source.write_text(f'short_sha={case["revision"][:7]}\nfull_sha={case["revision"]}\nsource_pr=\n')
                 env = {**os.environ, 'PATH': f'{stubs}:{os.environ["PATH"]}', 'STAGING_SOURCE_SHA': built,
                        'GITHUB_SHA': head}
                 result = subprocess.run(['bash', '-c', labels], cwd=tree, env=env, capture_output=True, text=True)

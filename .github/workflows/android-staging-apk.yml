@@ -350,10 +350,10 @@ jobs:
           [[ "${apks[0]}" == *"-$short.apk" ]] || fail "file name ${apks[0]##*/}"
           version=$(apkanalyzer manifest version-name "${apks[0]}")
           [[ "$version" =~ -staging-$short(-|$) ]] || fail "versionName $version"
-          mapfile -t revisions < <(find app/build -type f -name AppRevision.kt -ipath '*stagingzapstorerelease*')
+          mapfile -t revisions < <(find app/build -type f -name whitenoise-app-revision.properties -ipath '*stagingzapstorerelease*')
           (( ${#revisions[@]} > 0 )) || fail "no generated AppRevision"
           for revision in "${revisions[@]}"; do
-            grep -Fqx "    const val FULL_SHA: String = \"$STAGING_SOURCE_SHA\"" "$revision" || fail "AppRevision $revision"
+            grep -Fqx "full_sha=$STAGING_SOURCE_SHA" "$revision" || fail "AppRevision $revision"
           done
 
       - name: Verify transport-safe staging APK
