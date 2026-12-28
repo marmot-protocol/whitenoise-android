@@ -101,6 +101,7 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
     currentId: String,
     cleanupEpoch: Long = NotificationChannelWriteGuard.captureEpoch(),
     notificationChoicesReady: (String) -> Unit = {},
+    keepPendingPredecessors: Boolean = false,
     stillCurrent: () -> Boolean = { true },
 ): Boolean =
     withContext(Dispatchers.IO) {
@@ -116,7 +117,9 @@ internal suspend fun WhiteNoiseAppState.moveChatPreferences(
                 if (!current() || !upgradeStillAllowed(cleanupEpoch, account, previousId, currentId)) {
                     return@withLock false
                 }
-                val target = resources.begin(account, previousId, currentId, current) ?: return@withLock false
+                val target =
+                    resources.begin(account, previousId, currentId, keepPendingPredecessors, current)
+                        ?: return@withLock false
                 if (!upgradeStillAllowed(cleanupEpoch, account, previousId, target)) return@withLock false
                 val delivery = moveChatDeliveryChoices(account, previousId, target, current, notificationChoicesReady)
                 if (!current()) return@withLock false

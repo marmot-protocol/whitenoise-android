@@ -123,11 +123,10 @@ private suspend fun WhiteNoiseAppState.recoverRecordedChatUpgrades(
             if (previous == target || checked[previous] == target) continue
             val move = ChatUpgradeMove(owner, previous, target, selectionEpoch = null, cleanupEpoch = cleanupEpoch)
             if (move.current(this)) {
-                val result = move.reconcileNotification(this, ::readNotificationUpgradeTarget, recorded = true)
-                if (result.postGate is NotificationUpgradePostGate.Verification) {
-                    tryAgain = true
-                } else {
+                if (move.recoverRecorded(this)) {
                     checked[previous] = target
+                } else {
+                    tryAgain = true
                 }
             }
         }

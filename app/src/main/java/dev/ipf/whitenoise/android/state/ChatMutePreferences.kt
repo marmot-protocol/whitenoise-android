@@ -46,9 +46,13 @@ class ChatMutePreferences(
     fun mode(
         accountRef: String,
         groupIdHex: String,
-    ): ChatNotifyMode =
-        compositeKeyOrNull(accountRef, groupIdHex)?.let(_state.value.notificationModes::get)
-            ?: ChatNotifyMode.ALL
+    ): ChatNotifyMode = explicitMode(accountRef, groupIdHex) ?: ChatNotifyMode.ALL
+
+    /** A saved ALL is distinct from a conversation that still inherits a predecessor choice. */
+    internal fun explicitMode(
+        accountRef: String,
+        groupIdHex: String,
+    ): ChatNotifyMode? = compositeKeyOrNull(accountRef, groupIdHex)?.let(_state.value.notificationModes::get)
 
     /** Returns the delivery preference retained beneath the independent native mute. */
     fun restoreNotifyMode(

@@ -79,7 +79,11 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
     val predecessorChoicesAllow =
         allowedByLocalPolicy &&
             fallbackPredecessors.all { id ->
-                localNotificationPolicyAllows(update.copy(groupIdHex = id), engineMuted)
+                localNotificationPolicyAllows(
+                    update.copy(groupIdHex = id),
+                    engineMuted,
+                    successorId = update.groupIdHex,
+                )
             }
     return predecessorChoicesAllow &&
         !suppressedByNotificationProfile(update, directConversation, reserveRepeat, fallbackPredecessors)
@@ -88,6 +92,7 @@ internal fun WhiteNoiseAppState.shouldPostNotification(
 private fun WhiteNoiseAppState.localNotificationPolicyAllows(
     update: NotificationUpdateFfi,
     engineMuted: Boolean,
+    successorId: String? = null,
 ): Boolean {
     val visibility = suppression
     return LocalNotificationPolicy.shouldPost(
@@ -99,9 +104,16 @@ private fun WhiteNoiseAppState.localNotificationPolicyAllows(
             },
         activeConversationAccountRef = visibility.activeConversationAccountRef,
         appLockCoversApp = appLock.coversApp,
-        conversationNotifyMode = chatMutePreferences::mode,
+        conversationNotifyMode = { account, group ->
+            successorId?.let { chatMutePreferences.explicitMode(account, it) }
+                ?: chatMutePreferences.mode(account, group)
+        },
         engineMuted = engineMuted,
-        senderMutedInGroup = memberMutePreferences::isMuted,
+        senderMutedInGroup = { account, group, sender ->
+            val successorUnmuted =
+                successorId != null && memberMutePreferences.explicitlyUnmuted(account, successorId, sender)
+            !successorUnmuted && memberMutePreferences.isMuted(account, group, sender)
+        },
         categoryEnabled = conversationAlertPreferences::choice,
         profileMuted = { account, author ->
             profileNotificationOverrides.get(account, author).mode == ProfileNotificationMode.MUTED

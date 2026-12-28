@@ -114,10 +114,10 @@ internal suspend fun WhiteNoiseAppState.postAgentFailure(
     var written = false
     try {
         if (redactForUpgrade) {
-            written =
-                showRedactedNotificationUpdate(update, firstPost, silent = true, allowFallbackAlert = false) {
-                    noteNotificationWritten(update, receivedAtElapsedMs)
-                }
+            showRedactedNotificationUpdate(update, firstPost, silent = true, allowFallbackAlert = false) {
+                written = true
+                noteNotificationWritten(update, receivedAtElapsedMs)
+            }
             PushWakeDiagnostics.event(if (written) PushWakeEvent.Posted else PushWakeEvent.Suppressed)
         } else {
             val preview = appContext.getString(R.string.agent_run_failed)

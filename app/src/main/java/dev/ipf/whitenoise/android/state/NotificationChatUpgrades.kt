@@ -106,11 +106,13 @@ internal suspend fun WhiteNoiseAppState.upgradePostGates(update: NotificationUpd
         if (shortcut == null || gates.none(::isUnconfirmedUpgrade)) return@let gates
         val existing =
             withContext(Dispatchers.IO) {
-                conversationNotificationRouting.existingChild(
-                    NotificationChannelSpec.forUpdate(update),
-                    shortcut,
-                    conversationVibrationPreferences.pattern(update.accountRef, update.groupIdHex),
-                )
+                runCatchingCancellable {
+                    conversationNotificationRouting.existingChild(
+                        NotificationChannelSpec.forUpdate(update),
+                        shortcut,
+                        conversationVibrationPreferences.pattern(update.accountRef, update.groupIdHex),
+                    )
+                }.getOrNull()
             }
         if (existing == null) gates else gates.filterNot(::isUnconfirmedUpgrade)
     }
@@ -135,6 +137,7 @@ internal data class ChatUpgradeMove(
     val target: String,
     val selectionEpoch: Long?,
     val cleanupEpoch: Long,
+    val keepPendingPredecessors: Boolean = false,
 ) {
     private class NotificationChoices {
         @Volatile var readyTarget: String? = null
@@ -181,7 +184,31 @@ internal data class ChatUpgradeMove(
             target,
             cleanupEpoch,
             notificationChoicesReady = { notificationChoices.readyTarget = it },
+            keepPendingPredecessors = keepPendingPredecessors,
         ) { owns(app) }
+
+    /** Verify and move the intermediate chat first so its newer saved choices keep precedence. */
+    suspend fun recoverRecorded(app: WhiteNoiseAppState): Boolean {
+        val resolve = app::readNotificationUpgradeTarget
+        val result = reconcileNotification(app, resolve, recorded = true)
+        val latest = result.verifiedReplacement ?: return result.postGate !is NotificationUpgradePostGate.Verification
+        val retargeted = copy(target = latest)
+        if (!retargeted.current(app)) return true
+
+        // Keep the previous journal target until the intermediate write is durable, including across restart.
+        val intermediate = copy(previous = target, target = latest, keepPendingPredecessors = true)
+        val carried =
+            if (intermediate.current(app)) {
+                val moved = intermediate.reconcileNotification(app, resolve, recorded = true)
+                moved.complete && moved.verifiedReplacement == null
+            } else {
+                true
+            }
+        if (!carried) return false
+
+        val updated = retargeted.reconcileNotification(app, resolve, recorded = true)
+        return updated.postGate !is NotificationUpgradePostGate.Verification && updated.verifiedReplacement == null
+    }
 
     /** The incoming group may inherit local choices only after the native read verifies the old id. */
     suspend fun reconcileNotification(
@@ -192,13 +219,18 @@ internal data class ChatUpgradeMove(
         app.chatMuteOwner.upgrades.withLookup(owner, previous) {
             if (!owns(app)) return@withLookup ChatUpgradeCheck(complete = false)
             val result = runCatchingCancellable { resolve(owner.label, previous) }
+            val resolved = result.getOrNull()
             when {
                 result.isFailure ->
                     ChatUpgradeCheck(
                         complete = false,
                         postGate = NotificationUpgradePostGate.Verification(this, recorded),
                     )
-                !target.equals(result.getOrNull(), ignoreCase = true) -> ChatUpgradeCheck(complete = true)
+                !target.equals(resolved, ignoreCase = true) ->
+                    ChatUpgradeCheck(
+                        complete = true,
+                        verifiedReplacement = resolved?.takeUnless { it.equals(previous, ignoreCase = true) },
+                    )
                 else -> app.chatMuteOwner.upgrades.movePreferences(app, this)
             }
         }
@@ -235,6 +267,7 @@ internal sealed interface NotificationUpgradePostGate {
 internal data class ChatUpgradeCheck(
     val complete: Boolean,
     val postGate: NotificationUpgradePostGate? = null,
+    val verifiedReplacement: String? = null,
 )
 
 /** Foreground captures are retired by a selection change, even after returning to the same account. */

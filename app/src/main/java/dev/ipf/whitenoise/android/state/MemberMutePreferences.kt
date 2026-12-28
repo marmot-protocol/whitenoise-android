@@ -78,6 +78,13 @@ class MemberMutePreferences(
         senderIdHex: String?,
     ): Boolean = memberKeyOrNull(accountRef, groupIdHex, senderIdHex)?.let { it in mutedMemberKeys.value } == true
 
+    /** A saved unmute overrides inheritance even when the effective mute set is unchanged. */
+    internal fun explicitlyUnmuted(
+        accountRef: String,
+        groupIdHex: String,
+        senderIdHex: String,
+    ): Boolean = memberKeyOrNull(accountRef, groupIdHex, senderIdHex)?.let { it in unmutedMemberKeys } == true
+
     /** Publishes the member filter immediately and queues its durable choice. */
     fun setMuted(
         accountRef: String?,

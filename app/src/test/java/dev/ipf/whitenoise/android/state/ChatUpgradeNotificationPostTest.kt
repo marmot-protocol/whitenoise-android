@@ -29,7 +29,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationProfilePreferences
 import dev.ipf.whitenoise.android.notifications.OverridableConversationNotificationCategory
 import dev.ipf.whitenoise.android.notifications.conversationShortcutId
 import dev.ipf.whitenoise.android.notifications.overrideSharedPreferences
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -189,6 +191,24 @@ class ChatUpgradeNotificationPostTest {
     @Test
     fun firstPushRetriesAnUnverifiedPredecessorLookup() = verifyLookupRetry(recordedMove = false)
 
+    /** A Binder read failure cannot discard the pending lookup or force the incoming card onto a default. */
+    @Test
+    @Config(shadows = [FailingUpgradeChannelRead::class])
+    fun unconfirmedPredecessorStillRetriesWhenItsSuccessorChannelReadThrows() {
+        try {
+            verifyLookupRetry(recordedMove = false) { _, account, _, successor ->
+                val parent = ConversationNotificationChannels.primaryMessageParent(isDm = false).id
+                val shortcut = checkNotNull(conversationShortcutId(account, successor))
+                FailingUpgradeChannelRead.failOnceOn(
+                    ConversationNotificationChannels.conversationChannelId(parent, shortcut),
+                )
+            }
+            assertEquals(false, FailingUpgradeChannelRead.failedOnMain)
+        } finally {
+            FailingUpgradeChannelRead.reset()
+        }
+    }
+
     /** A durable pending move still requires a fresh native lookup after restart. */
     @Test
     fun firstPushRetriesARecordedPredecessorLookupAfterRestart() = verifyLookupRetry(recordedMove = true)
@@ -205,6 +225,60 @@ class ChatUpgradeNotificationPostTest {
     fun recordedPredecessorMemberMuteStillSuppressesTheMutedSender() =
         verifyLookupRetry(recordedMove = true, expectFallback = false) { fixture, account, old, _ ->
             fixture.appState.setMemberMutedInGroup(account, old, fixture.update.sender.accountIdHex, muted = true)
+        }
+
+    /** An explicit successor setting wins while a recorded predecessor is still unreadable. */
+    @Test
+    fun choosingAllOnTheSuccessorLetsItsFirstOrdinaryMessagePost() =
+        verifyLookupRetry(recordedMove = true, expectFallback = true) { fixture, account, old, successor ->
+            fixture.appState.chatMutePreferences.setMode(account, old, ChatNotifyMode.MENTIONS_ONLY)
+            fixture.appState.chatMutePreferences.setMode(account, successor, ChatNotifyMode.ALL)
+        }
+
+    /** A sender explicitly unmuted on the successor may alert during the interrupted preference move. */
+    @Test
+    fun unmutingTheSenderOnTheSuccessorLetsTheirFirstMessagePost() =
+        verifyLookupRetry(recordedMove = true, expectFallback = true) { fixture, account, old, successor ->
+            val sender = fixture.update.sender.accountIdHex
+            fixture.appState.setMemberMutedInGroup(account, old, sender, muted = true)
+            fixture.appState.setMemberMutedInGroup(account, successor, sender, muted = false)
+        }
+
+    /** Selecting the displayed default persists a choice even when the effective channel is unchanged. */
+    @Test
+    fun explicitlySelectingSystemVibrationOnTheSuccessorSurvivesRetry() =
+        runBlocking {
+            installLocalStoreTestKeys()
+            val context = RuntimeEnvironment.getApplication()
+            val account = "account-a"
+            val old = "aa11"
+            val successor = "bb22"
+            NotificationBootstrapTestFixture(
+                context = context,
+                accounts = listOf(StateRecords.accountSummary(account, "aa")),
+                groupIdHex = successor,
+                emitStartupNotification = false,
+            ).use { fixture ->
+                fixture.bootstrap()
+                val app = fixture.appState
+                val vibration = app.conversationVibrationPreferences
+                vibration.setPattern(account, old, ConversationVibrationPattern.DOUBLE)
+                val settingsJob = checkNotNull(app.mutationsScope.coroutineContext[Job])
+                val selection =
+                    app.conversationVibrationChannelMutex.withLock {
+                        val previous = settingsJob.children.toSet()
+                        app.setConversationVibrationPattern(
+                            successor,
+                            isDm = false,
+                            conversationTitle = "Replacement",
+                            pattern = ConversationVibrationPattern.SYSTEM_DEFAULT,
+                        )
+                        settingsJob.children.single { it !in previous }
+                    }
+                fixture.runWithMainLooperPumping { selection.join() }
+                vibration.moveVibrationPattern(account, old, successor)
+                assertEquals(ConversationVibrationPattern.SYSTEM_DEFAULT, vibration.explicitPattern(account, successor))
+            }
         }
 
     /** A blocked Android conversation channel remains blocked while delivery choices are unresolved. */

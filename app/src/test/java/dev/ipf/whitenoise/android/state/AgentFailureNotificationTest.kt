@@ -18,7 +18,10 @@ import dev.ipf.whitenoise.android.R
 import dev.ipf.whitenoise.android.media.sandbox.installLocalStoreTestKeys
 import dev.ipf.whitenoise.android.notifications.AgentFailureRegistry
 import dev.ipf.whitenoise.android.notifications.AgentSenderRegistry
+import dev.ipf.whitenoise.android.notifications.ConversationCardBarrier
+import dev.ipf.whitenoise.android.notifications.ConversationCardOp
 import dev.ipf.whitenoise.android.notifications.ConversationCardPostSynchronizer
+import dev.ipf.whitenoise.android.notifications.ConversationCardTestHook
 import dev.ipf.whitenoise.android.notifications.EXTRA_CONTENT_REDACTED
 import dev.ipf.whitenoise.android.notifications.LocalNotificationFormatter
 import dev.ipf.whitenoise.android.notifications.LocalNotificationPresenter
@@ -36,6 +39,9 @@ import dev.ipf.whitenoise.android.notifications.NotificationWorkerTestApplicatio
 import dev.ipf.whitenoise.android.notifications.isValidAction
 import dev.ipf.whitenoise.android.notifications.markReadAfterNotificationSend
 import dev.ipf.whitenoise.android.notifications.notificationActionTargetDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -145,6 +151,57 @@ internal class AgentFailureNotificationTest : NotificationContentRetractionTestB
             notificationCandidateRetryDelaysMillis = delays
         }
     }
+
+    /** A platform write consumes the turn's retry claim even if the posting wait is cancelled. */
+    @Test
+    fun cancellationAfterTheRedactedCardWriteKeepsTheTurnClaim() =
+        withFixture { fixture ->
+            val update = failure(fixture)
+            val app = fixture.appState
+            val first =
+                NotificationFirstPost(
+                    epoch = app.notificationPostEpoch.capture(),
+                    accountCacheEpoch = app.profileCacheLifetime.capture(),
+                    engineMuted = false,
+                    shouldPost = true,
+                    content = null,
+                    presentation = NotificationContentPresentation(null, null),
+                )
+            try {
+                fixture.runOnMainLooperPumping {
+                    val posting = currentCoroutineContext().job
+                    ConversationCardPostSynchronizer.testHook =
+                        object : ConversationCardTestHook {
+                            override fun onBarrier(
+                                op: ConversationCardOp,
+                                barrier: ConversationCardBarrier,
+                                notificationTag: String,
+                                notificationId: Int,
+                            ) {
+                                if (op == ConversationCardOp.SHOW_NOTIFY &&
+                                    barrier == ConversationCardBarrier.AFTER_WRITE
+                                ) {
+                                    writes.incrementAndGet()
+                                    posting.cancel()
+                                }
+                            }
+                        }
+                    app.postAgentFailure(
+                        update = update,
+                        firstPost = first,
+                        receivedAtElapsedMs = 0L,
+                        failure = NotificationCandidateState.AgentFailure(null, null),
+                        redactForUpgrade = true,
+                    )
+                }
+                error("the platform-write barrier did not cancel the caller")
+            } catch (_: CancellationException) {
+                assertEquals(1, writes.get())
+                val card = checkNotNull(fixture.activeCardNotificationOrNull())
+                assertTrue(card.extras.getBoolean(EXTRA_CONTENT_REDACTED))
+                assertNotNull(AgentFailureRegistry.receipt(ACCOUNT_REF, GROUP_ID, MESSAGE_ID))
+            }
+        }
 
     /** A repeated delivery and a later failed version of the same turn stay quiet; another turn alerts. */
     @Test

@@ -94,21 +94,25 @@ internal class ChatUpgradeResources(
         }
     }
 
-    /** Flatten both directions, even when the second retirement finished before the first probe. */
+    /** Flatten known aliases, but retain pending sources while their intermediate transfer finishes. */
     fun begin(
         account: String,
         old: String,
         head: String,
+        keepPendingPredecessors: Boolean = false,
         stillCurrent: () -> Boolean,
     ): String? =
         synchronized(lock) {
             val entries = store.accountEntries(account)
             val target = entries[head]?.removePrefix(PENDING) ?: head
             if (target == old || !stillCurrent()) return@synchronized null
-            val moved =
-                entries
-                    .filterValues { it.removePrefix(PENDING) == old }
-                    .mapValues { if (it.value.startsWith(PENDING)) PENDING + target else target }
+            val preservePendingSources = keepPendingPredecessors || entries[old] == PENDING + target
+            val sources =
+                entries.filterValues { value ->
+                    value.removePrefix(PENDING) == old &&
+                        !(preservePendingSources && value.startsWith(PENDING))
+                }
+            val moved = sources.mapValues { if (it.value.startsWith(PENDING)) PENDING + target else target }
             val value = if (entries[old] == target) target else PENDING + target
             if (entries[old] != value || moved.isNotEmpty()) save(account, moved + (old to value))
             target
