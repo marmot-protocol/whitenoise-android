@@ -673,6 +673,11 @@ the list. Give each a recognizable title and last message. Include an
 image-free chat and a genuinely missing picture to exercise valid fallbacks.
 Repeat with a large account and use the same target group in every run.
 
+Name the commit of both builds next to every before/after table. `git diff
+BEFORE AFTER` may contain only the change being measured. If it contains anything
+else, such as another PR's changes, label the table as a comparison across PRs and do
+not use it to tick an acceptance criterion.
+
 Compare force-stop cold startup, ordinary process death, warm resume and opening
 a visible conversation. Use the populated offline test above to verify that a
 retained row opens before a relay is reachable. Repeat online with pending
