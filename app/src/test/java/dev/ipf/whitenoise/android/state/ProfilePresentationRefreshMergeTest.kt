@@ -3,6 +3,7 @@ package dev.ipf.whitenoise.android.state
 import dev.ipf.marmotkit.UserProfileMetadataFfi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProfilePresentationRefreshMergeTest {
@@ -44,6 +45,8 @@ class ProfilePresentationRefreshMergeTest {
 
         assertNull(result.displayName)
         assertNull(result.avatarUrl)
+        assertTrue(result.avatarExplicitlyAbsent)
+        assertEquals(result, refreshedProfilePresentation(result, profile = null, rawDisplayName = null))
     }
 
     @Test

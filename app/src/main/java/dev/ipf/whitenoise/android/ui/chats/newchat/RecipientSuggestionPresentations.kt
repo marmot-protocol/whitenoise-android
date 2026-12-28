@@ -160,13 +160,15 @@ internal fun WhiteNoiseAppState.localSuggestedAvatar(candidate: RecipientSearch.
     return PrivateContactAvatarLoader.source(picture, published)
 }
 
-/** An authoritative cached removal supersedes the older URL carried by a selected suggestion. */
+/** An authoritative cached removal supersedes the local picture carried by a selected suggestion. */
 internal fun WhiteNoiseAppState.suggestedPublicAvatar(
     candidate: RecipientSearch.Candidate,
-    uncachedPicture: String? = null,
+    localSearchPicture: String? = null,
 ): String? {
-    val cached = profiles.cachedPresentation(candidate.accountIdHex)
-    return if (cached == null) candidate.localChatAvatarUrl ?: uncachedPicture else cached.avatarUrl
+    val fallback = candidate.localChatAvatarUrl ?: localSearchPicture
+    val cached = profiles.cachedPresentation(candidate.accountIdHex) ?: return fallback
+    val stillUnresolved = cached.avatarUrl == null && !cached.avatarExplicitlyAbsent
+    return if (localSearchPicture != null && stillUnresolved) fallback else cached.avatarUrl
 }
 
 /** Rechecks the account, block list and chat evidence when a suggestion's picture can load. */

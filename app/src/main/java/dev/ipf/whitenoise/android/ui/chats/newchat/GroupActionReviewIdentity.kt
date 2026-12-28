@@ -89,7 +89,7 @@ internal fun rememberGroupReviewPerson(
     val picture =
         when {
             !useSuggestionPicture || member.isLookedUp -> publicPicture
-            else -> appState.suggestedPublicAvatar(member, uncachedPicture = publicPicture)
+            else -> appState.suggestedPublicAvatar(member, localSearchPicture = publicPicture)
         }
     val official = OfficialAccounts.isOfficialAccount(member.accountIdHex)
     return GroupReviewPerson(identifier, publicName, nickname, picture, official)

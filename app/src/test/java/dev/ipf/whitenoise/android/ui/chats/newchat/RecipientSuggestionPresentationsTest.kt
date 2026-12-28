@@ -181,7 +181,13 @@ class RecipientSuggestionPresentationsTest {
 
     /** Add Members retains an allowed local search picture while selected and under review. */
     @Test
-    fun addMembersKeepsAnOnDeviceSearchPictureWhenPicked() {
+    fun addMembersKeepsAnOnDeviceSearchPictureWhenPicked() = assertPickedSearchPicture(cacheLocalMiss = false)
+
+    /** A completed local miss cannot hide a permitted search picture in Add Members. */
+    @Test
+    fun addMembersKeepsTheSearchPictureAfterACachedLocalMiss() = assertPickedSearchPicture(cacheLocalMiss = true)
+
+    private fun assertPickedSearchPicture(cacheLocalMiss: Boolean) {
         val name = "Followed person"
         val url = "https://example.test/on-device-follow.png"
         val metadata = profile(name).copy(picture = url)
@@ -191,7 +197,7 @@ class RecipientSuggestionPresentationsTest {
             fixture.suggestionsState(
                 olderRoster = { fixture.roster(PEER_A) },
                 olderProfile = null,
-                profileDisplayName = { awaitCancellation() },
+                profileDisplayName = { if (cacheLocalMiss) null else awaitCancellation() },
             )
         val selected = mutableStateListOf<RecipientSearch.Candidate>()
         val group = MemberReviewGroup(LOADED, "Active group", colorSeed = LOADED)
@@ -210,13 +216,18 @@ class RecipientSuggestionPresentationsTest {
             val row = hasText(name) and hasSetTextAction().not()
             composeRule.waitUntil(WAIT_MS) { composeRule.onAllNodes(row).fetchSemanticsNodes().isNotEmpty() }
             composeRule.waitUntil(WAIT_MS) { AvatarImageLoader.peek(url) != null }
+            if (cacheLocalMiss) {
+                composeRule.runOnIdle { state.profiles.ensureProfileMaterialized(PEER_B) }
+                composeRule.waitUntil(WAIT_MS) { state.profiles.hasCachedPresentation(PEER_B) }
+            }
             composeRule.onNode(row).performClick()
             composeRule.runOnIdle {
                 val candidate = selected.single()
                 assertFalse(candidate.isLookedUp)
                 assertEquals(null, candidate.localChatAvatarUrl)
                 assertEquals(url, candidate.searchProfile?.picture)
-                assertFalse(state.profiles.hasCachedPresentation(PEER_B))
+                assertEquals(cacheLocalMiss, state.profiles.hasCachedPresentation(PEER_B))
+                assertEquals(null, state.profiles.cachedUserProfile(PEER_B))
             }
             composeRule.onNodeWithText("F", useUnmergedTree = true).assertDoesNotExist()
             composeRule.onNodeWithTag(CONTACT_PICKER_CONFIRM_TAG).performClick()

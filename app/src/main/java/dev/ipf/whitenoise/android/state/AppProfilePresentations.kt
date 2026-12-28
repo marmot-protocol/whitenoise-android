@@ -509,7 +509,13 @@ internal class AppProfilePresentations(
 
     /** Publishes sanitized authoritative metadata, including explicit profile-field removal. */
     internal fun applyAccountSwitchProfileSeed(seed: AccountSwitchProfileSeed) {
-        applyProfilePresentation(seed.accountIdHex, seed.profile, ProfilePresentation(seed.displayName, seed.avatarUrl))
+        val presentation =
+            ProfilePresentation(
+                displayName = seed.displayName,
+                avatarUrl = seed.avatarUrl,
+                avatarExplicitlyAbsent = seed.profile != null && seed.avatarUrl == null,
+            )
+        applyProfilePresentation(seed.accountIdHex, seed.profile, presentation)
     }
 
     /**
